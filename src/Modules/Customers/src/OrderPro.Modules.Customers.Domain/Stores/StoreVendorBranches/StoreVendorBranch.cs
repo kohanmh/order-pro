@@ -3,21 +3,20 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 
-public sealed class StoreVendorBranch
+public sealed class StoreVendorBranch : Entity<Guid>
 {
     private StoreVendorBranch()
     {
     }
 
     private StoreVendorBranch(Guid id, Guid storeId, Guid vendorId, Guid vendorBranchId)
+        : base(id)
     {
-        Id = id;
         StoreId = storeId;
         VendorId = vendorId;
         VendorBranchId = vendorBranchId;
     }
 
-    public Guid Id { get; private set; }
     public Guid StoreId { get; private set; }
     public Guid VendorId { get; private set; }
     public Guid VendorBranchId { get; private set; }

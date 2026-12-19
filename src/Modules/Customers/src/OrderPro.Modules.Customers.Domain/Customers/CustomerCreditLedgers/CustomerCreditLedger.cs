@@ -1,7 +1,9 @@
 
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedgers;
 
-public sealed class CustomerCreditLedger
+public sealed class CustomerCreditLedger : Entity<Guid>
 {
     private CustomerCreditLedger()
     {
@@ -19,8 +21,8 @@ public sealed class CustomerCreditLedger
         string description,
         Guid? createdByUserId,
         DateTime createdAtUtc)
+        : base(id)
     {
-        Id = id;
         CustomerId = customerId;
         ChangeType = changeType;
         Amount = amount;
@@ -33,7 +35,6 @@ public sealed class CustomerCreditLedger
         CreatedAtUtc = createdAtUtc;
     }
 
-    public Guid Id { get; private set; }
     public Guid CustomerId { get; private set; }
     public CreditChangeType ChangeType { get; private set; }
     public decimal Amount { get; private set; }

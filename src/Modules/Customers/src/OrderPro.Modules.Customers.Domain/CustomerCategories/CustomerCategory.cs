@@ -2,7 +2,7 @@ using OrderPro.Modules.Customers.Domain.Customers.CustomerCategoryMemberships;
 
 namespace OrderPro.Modules.Customers.Domain.CustomerCategories;
 
-public sealed class CustomerCategory : AggregateRoot
+public sealed class CustomerCategory : AggregateRoot<Guid>
 {
     private readonly List<CustomerCategoryMembership> _memberships = [];
 

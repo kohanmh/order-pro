@@ -6,7 +6,7 @@ using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreAccessGrants;
 namespace OrderPro.Modules.Customers.Domain.Customers;
 
-public sealed class Customer : AggregateRoot
+public sealed class Customer : AggregateRoot<Guid>
 {
     private readonly List<Store> _stores = [];
     private readonly List<CustomerCategoryMembership> _categoryMemberships = [];

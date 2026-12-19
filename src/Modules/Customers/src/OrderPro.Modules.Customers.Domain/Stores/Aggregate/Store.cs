@@ -7,7 +7,7 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Domain.Stores;
 
-public sealed class Store : AggregateRoot
+public sealed class Store : AggregateRoot<Guid>
 {
     private readonly List<StoreCategoryMembership> _categoryMemberships = [];
     private readonly List<StoreVendorBranch> _vendorBranches = [];

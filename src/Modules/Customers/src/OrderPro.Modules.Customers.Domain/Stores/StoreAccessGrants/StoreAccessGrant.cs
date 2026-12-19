@@ -4,23 +4,24 @@
 
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Stores;
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Customers.Domain.Stores.StoreAccessGrants;
 
-public sealed class StoreAccessGrant
+public sealed class StoreAccessGrant : Entity<Guid>
 {
     private StoreAccessGrant()
     {
     }
 
     private StoreAccessGrant(Guid id, Guid userId, Guid customerId, Guid storeId)
+        : base(id)
     {
-        Id = id;
         UserId = userId;
         CustomerId = customerId;
         StoreId = storeId;
     }
 
-    public Guid Id { get; private set; }
     public Guid UserId { get; private set; }
     public Guid CustomerId { get; private set; }
     public Guid StoreId { get; private set; }

@@ -1,6 +1,6 @@
 namespace OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
 
-public sealed class VendorBranchAccessRequest : AggregateRoot
+public sealed class VendorBranchAccessRequest : AggregateRoot<Guid>
 {
     private VendorBranchAccessRequest()
     {

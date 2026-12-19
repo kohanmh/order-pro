@@ -39,13 +39,8 @@ public class DomainTests : BaseTest
     [Fact]
     public void Entities_ShouldHave_PrivateParameterlessConstructor()
     {
-        IEnumerable<Type> entityTypes = Types.InAssembly(DomainAssembly)
-            .That()
-            .Inherit(typeof(Entity))
-            .GetTypes();
-
         var failingTypes = new List<Type>();
-        foreach (Type entityType in entityTypes)
+        foreach (Type entityType in GetEntityTypes())
         {
             ConstructorInfo[] constructors = entityType.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance);
 
@@ -61,13 +56,8 @@ public class DomainTests : BaseTest
     [Fact]
     public void Entities_ShouldOnlyHave_PrivateConstructors()
     {
-        IEnumerable<Type> entityTypes = Types.InAssembly(DomainAssembly)
-            .That()
-            .Inherit(typeof(Entity))
-            .GetTypes();
-
         var failingTypes = new List<Type>();
-        foreach (Type entityType in entityTypes)
+        foreach (Type entityType in GetEntityTypes())
         {
             ConstructorInfo[] constructors = entityType.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
 
@@ -79,4 +69,9 @@ public class DomainTests : BaseTest
 
         failingTypes.Should().BeEmpty();
     }
+
+    private static IEnumerable<Type> GetEntityTypes() =>
+        DomainAssembly.GetTypes().Where(type =>
+            !type.IsAbstract
+            && (typeof(Entity<Guid>).IsAssignableFrom(type) || typeof(Entity<int>).IsAssignableFrom(type)));
 }

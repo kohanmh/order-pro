@@ -3,7 +3,7 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Domain.StoreCategories;
 
-public sealed class StoreCategory : Entity
+public sealed class StoreCategory : AggregateRoot<Guid>
 {
     private readonly List<StoreCategoryMembership> _memberships = [];
 
