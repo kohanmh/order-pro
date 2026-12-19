@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.SearchProducts;
 
 public sealed record SearchProductsResponse(
@@ -11,4 +13,6 @@ public sealed record ProductResponse(
     string Sku = "",
     string Barcode = "",
     Guid? VendorId = null,
-    string VendorName = "");
+    string VendorName = "",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    string? ImagePath = null);
