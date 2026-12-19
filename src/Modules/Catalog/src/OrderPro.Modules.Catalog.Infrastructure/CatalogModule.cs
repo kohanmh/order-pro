@@ -102,7 +102,8 @@ public static class CatalogModule
         services.ConfigureOptions<ConfigureProcessInboxJob>();
 
         services.Configure<CatalogIdentityOptions>(configuration.GetSection(CatalogIdentityOptions.SectionName));
-        services.AddHttpClient<IUserProductAccess, IdentityProductAccessClient>(ConfigureIdentityClient);
+        services.AddHttpClient<IdentityProductAccessClient>(ConfigureIdentityClient);
+        services.AddScoped<IUserProductAccess, RequestCachedUserProductAccess>();
         services.AddHttpClient<IUserDirectoryClient, UserDirectoryClient>("Catalog.Identity.Users", ConfigureIdentityClient);
 
         services.Configure<CatalogEngagementOptions>(configuration.GetSection(CatalogEngagementOptions.SectionName));

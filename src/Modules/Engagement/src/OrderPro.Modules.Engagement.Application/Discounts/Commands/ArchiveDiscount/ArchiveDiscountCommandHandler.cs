@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
+using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.ArchiveDiscount;
@@ -59,9 +60,15 @@ internal sealed class ArchiveDiscountCommandHandler(
             return receipt;
         }
 
-        return await unitOfWork.SaveAsync(
+        Result saved = await unitOfWork.SaveAsync(
             DiscountErrors.ConcurrencyConflict,
             DiscountErrors.CodeAlreadyExists,
             cancellationToken);
+        if (saved.IsSuccess)
+        {
+            DiscountSchemeLoader.InvalidateAudienceCache();
+        }
+
+        return saved;
     }
 }

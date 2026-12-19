@@ -19,9 +19,9 @@ public sealed class PromotionStatusCartReuseTests
         var cartApi = new CountingPromotionCartApi(
             new PromotionCartSnapshot(cartId, "rv-1", [], [], [], PricingComplete: true));
         var customers = new StubCustomerApi(customerId, storeId);
-        var sender = new CapturingSender();
+        var evaluator = new CapturingEvaluator();
 
-        var handler = new GetMobilePromotionStatusesQueryHandler(sender, customers, cartApi);
+        var handler = new GetMobilePromotionStatusesQueryHandler(customers, cartApi, evaluator);
         Result<IReadOnlyList<MobilePromotionStatusBatchItem>> result = await handler.Handle(
             new GetMobilePromotionStatusesQuery(
                 userId,
@@ -35,8 +35,77 @@ public sealed class PromotionStatusCartReuseTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(1, cartApi.LatestCalls);
-        Assert.Equal(3, sender.StatusCalls);
-        Assert.All(sender.PreloadedCartFlags, flag => Assert.True(flag));
+        Assert.Equal(1, evaluator.EvaluateCalls);
+        Assert.Equal(3, evaluator.LastPromotionIds.Count);
+        Assert.NotNull(evaluator.LastCart);
+        Assert.Equal(3, result.Value.Count);
+        Assert.Equal(promotionIds, result.Value.Select(item => item.PromotionId).ToArray());
+    }
+
+    [Fact]
+    public void Batch_handler_does_not_dispatch_single_status_queries()
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        string? source = null;
+        while (dir is not null)
+        {
+            string candidate = Path.Combine(
+                dir.FullName,
+                "src",
+                "Modules",
+                "Engagement",
+                "src",
+                "OrderPro.Modules.Engagement.Application",
+                "Promotions",
+                "Queries",
+                "GetMobilePromotionStatuses",
+                "GetMobilePromotionStatusesQueryHandler.cs");
+            if (File.Exists(candidate))
+            {
+                source = File.ReadAllText(candidate);
+                break;
+            }
+
+            dir = dir.Parent;
+        }
+
+        Assert.NotNull(source);
+        Assert.DoesNotContain("GetMobilePromotionStatusQuery", source);
+        Assert.DoesNotContain("Task.WhenAll", source);
+        Assert.Contains("EvaluateManyAsync", source);
+    }
+
+    [Fact]
+    public void Shared_evaluator_does_not_reload_branch_products_per_promotion()
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        string? source = null;
+        while (dir is not null)
+        {
+            string candidate = Path.Combine(
+                dir.FullName,
+                "src",
+                "Modules",
+                "Engagement",
+                "src",
+                "OrderPro.Modules.Engagement.Application",
+                "Promotions",
+                "Queries",
+                "GetMobilePromotionStatus",
+                "PromotionStatusEvaluator.cs");
+            if (File.Exists(candidate))
+            {
+                source = File.ReadAllText(candidate);
+                break;
+            }
+
+            dir = dir.Parent;
+        }
+
+        Assert.NotNull(source);
+        Assert.Contains("vendorsByProduct", source);
+        Assert.Contains("EvaluateOne(", source);
+        Assert.DoesNotContain("Task.WhenAll", source);
     }
 
     private sealed class CountingPromotionCartApi(PromotionCartSnapshot snapshot) : IOrderingPromotionCartApi
@@ -67,6 +136,63 @@ public sealed class PromotionStatusCartReuseTests
         {
             LatestCalls++;
             return Task.FromResult(Result.Success(snapshot));
+        }
+    }
+
+    private sealed class CapturingEvaluator : IPromotionStatusEvaluator
+    {
+        public int EvaluateCalls { get; private set; }
+
+        public IReadOnlyList<Guid> LastPromotionIds { get; private set; } = [];
+
+        public PromotionCartSnapshot? LastCart { get; private set; }
+
+        public Task<IReadOnlyList<(Guid PromotionId, Result<MobilePromotionStatusResponse> Result)>> EvaluateManyAsync(
+            Guid userId,
+            Guid customerId,
+            Guid storeId,
+            IReadOnlyList<Guid> promotionIds,
+            CustomerStorefrontAudience storefront,
+            PromotionCartSnapshot? cart,
+            CancellationToken cancellationToken)
+        {
+            EvaluateCalls++;
+            LastPromotionIds = promotionIds;
+            LastCart = cart;
+            IReadOnlyList<(Guid, Result<MobilePromotionStatusResponse>)> rows =
+            [
+                .. promotionIds.Select(id =>
+                (
+                    id,
+                    Result.Success(new MobilePromotionStatusResponse(
+                        id,
+                        cart?.CartId,
+                        cart?.CartRowVersion,
+                        cart?.PricingComplete ?? true,
+                        "progress_incomplete",
+                        ConditionsMeasurable: false,
+                        PurchaseConditionMet: false,
+                        Applied: false,
+                        AppliedAmountMinorUnits: 0,
+                        Description: string.Empty,
+                        DiscountType: "percent",
+                        DiscountValue: 0m,
+                        RequiresCode: false,
+                        RequiredPaymentMethodId: null,
+                        IsExclusive: false,
+                        MinimumPurchaseAmount: 0m,
+                        MinimumQuantity: 0,
+                        StartsAtUtc: DateTime.UnixEpoch,
+                        EndsAtUtc: null,
+                        ProgressItems: [],
+                        Products: [],
+                        CategoryIds: [],
+                        Name: "name",
+                        Category: "volume",
+                        QuantityUnit: "piece"))
+                ))
+            ];
+            return Task.FromResult(rows);
         }
     }
 
@@ -136,69 +262,6 @@ public sealed class PromotionStatusCartReuseTests
 
         public Task<IReadOnlyDictionary<Guid, string>> GetStoreCategoryNamesAsync(
             IReadOnlyList<Guid> storeCategoryIds,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-    }
-
-    private sealed class CapturingSender : MediatR.ISender
-    {
-        public int StatusCalls { get; private set; }
-        public List<bool> PreloadedCartFlags { get; } = [];
-
-        public Task<TResponse> Send<TResponse>(
-            MediatR.IRequest<TResponse> request,
-            CancellationToken cancellationToken = default)
-        {
-            if (request is GetMobilePromotionStatusQuery status)
-            {
-                StatusCalls++;
-                PreloadedCartFlags.Add(status.PreloadedCart is not null);
-                var response = new MobilePromotionStatusResponse(
-                    status.PromotionId,
-                    status.CartId,
-                    status.PreloadedCart?.CartRowVersion,
-                    status.PreloadedCart?.PricingComplete ?? true,
-                    "progress_incomplete",
-                    ConditionsMeasurable: false,
-                    PurchaseConditionMet: false,
-                    Applied: false,
-                    AppliedAmountMinorUnits: 0,
-                    Description: string.Empty,
-                    DiscountType: "percent",
-                    DiscountValue: 0m,
-                    RequiresCode: false,
-                    RequiredPaymentMethodId: null,
-                    IsExclusive: false,
-                    MinimumPurchaseAmount: 0m,
-                    MinimumQuantity: 0,
-                    StartsAtUtc: DateTime.UnixEpoch,
-                    EndsAtUtc: null,
-                    ProgressItems: [],
-                    Products: [],
-                    CategoryIds: [],
-                    Name: "name",
-                    Category: "volume",
-                    QuantityUnit: "piece");
-                return Task.FromResult((TResponse)(object)Result.Success(response));
-            }
-
-            throw new NotSupportedException(request.GetType().FullName);
-        }
-
-        public Task Send<TRequest>(TRequest request, CancellationToken cancellationToken = default)
-            where TRequest : MediatR.IRequest =>
-            throw new NotSupportedException();
-
-        public Task<object?> Send(object request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public IAsyncEnumerable<TResponse> CreateStream<TResponse>(
-            MediatR.IStreamRequest<TResponse> request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public IAsyncEnumerable<object?> CreateStream(
-            object request,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }

@@ -135,15 +135,31 @@ internal sealed class PriceCartQueryHandler(
         quoteWatch.Stop();
         if (logger.IsEnabled(LogLevel.Information))
         {
+            DiscountSchemeLoadTelemetry? telemetry = DiscountSchemeLoadTelemetry.Current;
             logger.LogInformation(
-                "price-cart schemeLoads=1 schemes={Schemes} previewLines={PreviewLines} quoteLines={QuoteLines} connectMs={ConnectMs} loadMs={LoadMs} previewMs={PreviewMs} quoteMs={QuoteMs} status=success",
+                "price-cart schemeLoads=1 schemes={Schemes} previewLines={PreviewLines} quoteLines={QuoteLines} connectMs={ConnectMs} loadMs={LoadMs} previewMs={PreviewMs} quoteMs={QuoteMs} candidateMs={CandidateMs} audienceMs={AudienceMs} cacheWaitMs={CacheWaitMs} cacheHit={CacheHit} cacheMiss={CacheMiss} sqlCommands={SqlCommands} requestedProducts={RequestedProducts} distinctProducts={DistinctProducts} candidates={Candidates} audienceMatched={AudienceMatched} loadedDiscounts={LoadedDiscounts} loadedTiers={LoadedTiers} loadedTargets={LoadedTargets} targetMs={TargetMs} tierMs={TierMs} status=success",
                 loaded.Count,
                 items.Count,
                 request.Quote?.Lines?.Count ?? 0,
                 connect.ElapsedMilliseconds,
                 load.ElapsedMilliseconds,
                 previewWatch.ElapsedMilliseconds,
-                quoteWatch.ElapsedMilliseconds);
+                quoteWatch.ElapsedMilliseconds,
+                telemetry?.CandidateQueryMs ?? 0,
+                telemetry?.AudienceQueryMs ?? 0,
+                telemetry?.AudienceCacheWaitMs ?? 0,
+                telemetry?.AudienceCacheHit ?? false,
+                telemetry?.AudienceCacheMiss ?? false,
+                telemetry?.SqlCommandCount ?? 0,
+                telemetry?.RequestedProductCount ?? 0,
+                telemetry?.DistinctProductCount ?? 0,
+                telemetry?.CandidateDiscountCount ?? 0,
+                telemetry?.AudienceMatchedCount ?? 0,
+                telemetry?.LoadedDiscountCount ?? 0,
+                telemetry?.LoadedTierCount ?? 0,
+                telemetry?.LoadedTargetCount ?? 0,
+                telemetry?.TargetLoadMs ?? 0,
+                telemetry?.TierLoadMs ?? 0);
         }
 
         return new PriceCartResponse(previews, quote);

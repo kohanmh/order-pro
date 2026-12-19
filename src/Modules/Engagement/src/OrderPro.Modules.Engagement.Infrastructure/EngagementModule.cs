@@ -17,6 +17,7 @@ using OrderPro.Modules.Engagement.Infrastructure.Ordering;
 using OrderPro.Modules.Engagement.Application.Abstractions.Security;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotionStatus;
 using OrderPro.Modules.Engagement.Application.Abstractions.Media;
 using OrderPro.Modules.Engagement.Application.Abstractions.Notifications;
 using OrderPro.Modules.Engagement.Infrastructure.Notifications;
@@ -210,6 +211,7 @@ public static class EngagementModule
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<EngagementDbContext>());
         services.AddScoped<IEngagementApi, EngagementApi>();
+        services.AddScoped<IPromotionStatusEvaluator, PromotionStatusEvaluator>();
         services.AddScoped<DiscountRepository>();
         services.AddScoped<IDiscountRepository>(static sp => sp.GetRequiredService<DiscountRepository>());
         services.AddScoped<IDiscountAdminPersistence>(static sp => sp.GetRequiredService<DiscountRepository>());
