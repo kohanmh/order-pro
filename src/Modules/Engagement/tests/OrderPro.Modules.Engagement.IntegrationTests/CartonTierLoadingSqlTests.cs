@@ -128,6 +128,7 @@ public sealed class CartonTierLoadingSqlTests
                 ComboRulesJson nvarchar(max) NULL,
                 OutsourceId decimal(18,2) NULL,
                 OutsourceProductDiscountGroupId decimal(18,2) NULL,
+                ImagePath nvarchar(1000) NULL,
                 CreatedAtUtc datetime2 NOT NULL,
                 RowVersion rowversion NOT NULL);
             CREATE TABLE [engagement].DiscountTiers (

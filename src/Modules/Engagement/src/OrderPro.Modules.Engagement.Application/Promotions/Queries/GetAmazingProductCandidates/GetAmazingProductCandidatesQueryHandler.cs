@@ -194,9 +194,64 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
             .Select(ToComboResponse)
             .Where(candidate => candidate.Products.Count > 0)
             .ToArray();
-        AmazingCartonVolumeCandidateResponse[] cartonVolumeCandidates = candidates
+        AmazingCartonVolumeCandidateResponse[] cartonVolumeCandidates =
+            MapVolumeCandidates(candidates, DiscountQuantityUnit.Carton, eligibleProductIds);
+        AmazingCartonVolumeCandidateResponse[] pieceVolumeCandidates =
+            MapVolumeCandidates(candidates, DiscountQuantityUnit.Piece, eligibleProductIds);
+        AmazingCartonVolumeCandidateResponse[] rialVolumeCandidates =
+            MapVolumeCandidates(candidates, DiscountQuantityUnit.Rial, eligibleProductIds);
+        // Combo candidates are not paged: they describe multi-product targets
+        // whose products may span pages of the ranked product list.
+        return new AmazingProductCandidatesResponse(
+            ids,
+            comboCandidates,
+            cartonVolumeCandidates,
+            normalizedPage,
+            normalizedPageSize,
+            totalCount,
+            normalizedPage * normalizedPageSize < totalCount,
+            pieceVolumeCandidates,
+            rialVolumeCandidates);
+    }
+
+    /// <summary>
+    /// Maps customer catalog sort tokens to Catalog PublicApi sortBy/direction.
+    /// Empty / default keeps discount ranking (Catalog preserves input order).
+    /// </summary>
+    internal static (string? SortBy, string? SortDirection) MapCatalogSort(string? sort)
+    {
+        if (string.IsNullOrWhiteSpace(sort))
+        {
+            return (null, null);
+        }
+
+        if (string.Equals(sort, "priceAsc", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(sort, "price_asc", StringComparison.OrdinalIgnoreCase))
+        {
+            return ("price", "asc");
+        }
+
+        if (string.Equals(sort, "priceDesc", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(sort, "price_desc", StringComparison.OrdinalIgnoreCase))
+        {
+            return ("price", "desc");
+        }
+
+        if (string.Equals(sort, "price", StringComparison.OrdinalIgnoreCase))
+        {
+            return ("price", "asc");
+        }
+
+        return (null, null);
+    }
+
+    private static AmazingCartonVolumeCandidateResponse[] MapVolumeCandidates(
+        IReadOnlyList<AmazingDiscountCandidate> candidates,
+        DiscountQuantityUnit unit,
+        IReadOnlySet<Guid>? eligibleProductIds) =>
+        candidates
             .Where(candidate => candidate.Category == DiscountCategory.Volume
-                && candidate.QuantityUnit == DiscountQuantityUnit.Carton
+                && candidate.QuantityUnit == unit
                 && (candidate.ValueKind == PromotionValueKind.Percent
                     || candidate.ValueKind == PromotionValueKind.Fixed))
             .Select(candidate =>
@@ -241,48 +296,6 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
             })
             .OfType<AmazingCartonVolumeCandidateResponse>()
             .ToArray();
-        // Combo candidates are not paged: they describe multi-product targets
-        // whose products may span pages of the ranked product list.
-        return new AmazingProductCandidatesResponse(
-            ids,
-            comboCandidates,
-            cartonVolumeCandidates,
-            normalizedPage,
-            normalizedPageSize,
-            totalCount,
-            normalizedPage * normalizedPageSize < totalCount);
-    }
-
-    /// <summary>
-    /// Maps customer catalog sort tokens to Catalog PublicApi sortBy/direction.
-    /// Empty / default keeps discount ranking (Catalog preserves input order).
-    /// </summary>
-    internal static (string? SortBy, string? SortDirection) MapCatalogSort(string? sort)
-    {
-        if (string.IsNullOrWhiteSpace(sort))
-        {
-            return (null, null);
-        }
-
-        if (string.Equals(sort, "priceAsc", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(sort, "price_asc", StringComparison.OrdinalIgnoreCase))
-        {
-            return ("price", "asc");
-        }
-
-        if (string.Equals(sort, "priceDesc", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(sort, "price_desc", StringComparison.OrdinalIgnoreCase))
-        {
-            return ("price", "desc");
-        }
-
-        if (string.Equals(sort, "price", StringComparison.OrdinalIgnoreCase))
-        {
-            return ("price", "asc");
-        }
-
-        return (null, null);
-    }
 
     private static bool CanOfferCombo(AmazingDiscountCandidate candidate, IReadOnlySet<Guid>? offered) =>
         offered is null || (candidate.ComboRules?.CanBeOffered(offered)

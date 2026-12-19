@@ -186,20 +186,30 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
                     candidate.MaximumDistinctProducts))
             ],
             [
-                .. loaded.CartonVolumeCandidates.Select(candidate => new DiscountCartonVolumeCandidate(
-                    candidate.DiscountId,
-                    candidate.Name,
-                    candidate.ProductIds,
-                    [
-                        .. candidate.Tiers.Select(tier => new DiscountCartonVolumeTier(
-                            tier.MinQuantity,
-                            tier.MaxQuantity,
-                            tier.MinAmount,
-                            tier.Value))
-                    ],
-                    candidate.IsPercentReward))
+                .. loaded.CartonVolumeCandidates.Select(MapVolumeCandidate)
+            ],
+            [
+                .. (loaded.PieceVolumeCandidates ?? []).Select(MapVolumeCandidate)
+            ],
+            [
+                .. (loaded.RialVolumeCandidates ?? []).Select(MapVolumeCandidate)
             ]);
     }
+
+    private static DiscountCartonVolumeCandidate MapVolumeCandidate(
+        EngagementCartonVolumeCandidate candidate) =>
+        new(
+            candidate.DiscountId,
+            candidate.Name,
+            candidate.ProductIds,
+            [
+                .. candidate.Tiers.Select(tier => new DiscountCartonVolumeTier(
+                    tier.MinQuantity,
+                    tier.MaxQuantity,
+                    tier.MinAmount,
+                    tier.Value))
+            ],
+            candidate.IsPercentReward);
 
     public async Task<Result<CheckoutDiscountReservation>> ReserveAsync(
         Guid orderId,

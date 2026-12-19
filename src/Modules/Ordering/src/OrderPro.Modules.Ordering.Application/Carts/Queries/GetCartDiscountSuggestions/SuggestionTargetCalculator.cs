@@ -1,5 +1,6 @@
 using System.Numerics;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
+using OrderPro.Modules.Ordering.Domain.Carts;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
 
@@ -7,10 +8,14 @@ internal static class SuggestionTargetCalculator
 {
     internal static CandidateTargetPlan[] MergeTargetPlans(
         IReadOnlyList<CandidateTargetPlan> previewPlans,
-        IReadOnlyList<CandidateTargetPlan> cartonPlans)
+        IReadOnlyList<CandidateTargetPlan> cartonPlans,
+        IReadOnlyList<CandidateTargetPlan>? piecePlans = null,
+        IReadOnlyList<CandidateTargetPlan>? rialPlans = null)
     {
         return previewPlans
             .Concat(cartonPlans)
+            .Concat(piecePlans ?? [])
+            .Concat(rialPlans ?? [])
             .Where(plan => plan.TargetQuantity > plan.Candidate.CurrentQuantity)
             .GroupBy(plan => new
             {
@@ -69,6 +74,185 @@ internal static class SuggestionTargetCalculator
             .ThenBy(plan => plan.Candidate.ItemId)
             .ToArray();
     }
+
+    internal static CandidateTargetPlan[] BuildPieceVolumeTargetPlans(
+        IReadOnlyList<DiscountCartonVolumeCandidate> pieceCandidates,
+        IReadOnlyList<Candidate> candidates,
+        Guid? vendorBranchId,
+        IReadOnlySet<Guid>? allowedProductIds) =>
+        BuildScalarVolumeTargetPlans(
+            pieceCandidates,
+            candidates,
+            vendorBranchId,
+            allowedProductIds,
+            rial: false);
+
+    internal static CandidateTargetPlan[] BuildRialVolumeTargetPlans(
+        IReadOnlyList<DiscountCartonVolumeCandidate> rialCandidates,
+        IReadOnlyList<Candidate> candidates,
+        Guid? vendorBranchId,
+        IReadOnlySet<Guid>? allowedProductIds) =>
+        BuildScalarVolumeTargetPlans(
+            rialCandidates,
+            candidates,
+            vendorBranchId,
+            allowedProductIds,
+            rial: true);
+
+    private static CandidateTargetPlan[] BuildScalarVolumeTargetPlans(
+        IReadOnlyList<DiscountCartonVolumeCandidate> volumeCandidates,
+        IReadOnlyList<Candidate> candidates,
+        Guid? vendorBranchId,
+        IReadOnlySet<Guid>? allowedProductIds,
+        bool rial)
+    {
+        if (volumeCandidates.Count == 0)
+        {
+            return [];
+        }
+
+        var plans = new List<CandidateTargetPlan>();
+        IEnumerable<IGrouping<(Guid VendorId, Guid VendorBranchId), Candidate>> scopes = candidates
+            .Where(candidate => vendorBranchId is not Guid branch || candidate.Offer.VendorBranchId == branch)
+            .GroupBy(candidate => (candidate.Offer.VendorId, candidate.Offer.VendorBranchId));
+        foreach (IGrouping<(Guid VendorId, Guid VendorBranchId), Candidate> scope in scopes)
+        {
+            foreach (DiscountCartonVolumeCandidate scheme in volumeCandidates)
+            {
+                Candidate[] scoped =
+                [
+                    .. scope.Where(candidate => scheme.ProductIds.Count == 0
+                        || scheme.ProductIds.Contains(candidate.Offer.ProductId))
+                ];
+                if (scoped.Length == 0)
+                {
+                    continue;
+                }
+
+                Candidate[] existing = [.. scoped.Where(candidate => candidate.IsExisting)];
+                decimal currentShare = rial
+                    ? existing.Sum(item => (decimal)item.CurrentQuantity * NetUnitPrice(item))
+                    : existing.Sum(item => (decimal)item.CurrentQuantity);
+                DiscountCartonVolumeTier[] nextTiers = scheme.Tiers
+                    .Where(tier => TierThreshold(tier, rial) is decimal threshold && threshold > currentShare)
+                    .OrderBy(tier => TierThreshold(tier, rial))
+                    .ThenBy(tier => tier.MinAmount)
+                    .ToArray();
+                foreach (DiscountCartonVolumeTier nextTier in nextTiers)
+                {
+                    if (TierThreshold(nextTier, rial) is not decimal targetShare)
+                    {
+                        continue;
+                    }
+
+                    foreach (Candidate candidate in scoped)
+                    {
+                        if (allowedProductIds is not null
+                            && !allowedProductIds.Contains(candidate.Offer.ProductId))
+                        {
+                            continue;
+                        }
+
+                        decimal otherShare = rial
+                            ? existing.Where(item => item.ItemId != candidate.ItemId)
+                                .Sum(item => (decimal)item.CurrentQuantity * NetUnitPrice(item))
+                            : existing.Where(item => item.ItemId != candidate.ItemId)
+                                .Sum(item => (decimal)item.CurrentQuantity);
+                        int? needed = UnitsToReach(rial, candidate, otherShare, targetShare);
+                        if (needed is null || needed.Value <= candidate.CurrentQuantity)
+                        {
+                            continue;
+                        }
+
+                        int target = DiscountSuggestionTargetPolicy.Resolve(
+                            candidate.IsExisting,
+                            candidate.CurrentQuantity,
+                            candidate.Quantity,
+                            Math.Max(candidate.Quantity, needed.Value),
+                            candidate.Facts.PackSize,
+                            candidate.Facts.MaxOrderQuantity);
+                        if (target <= candidate.CurrentQuantity)
+                        {
+                            continue;
+                        }
+
+                        decimal reached = otherShare + (rial
+                            ? (decimal)target * NetUnitPrice(candidate)
+                            : target);
+                        decimal? maxShare = nextTier.MaxQuantity;
+                        if (reached < targetShare
+                            || maxShare is decimal max && reached > max)
+                        {
+                            continue;
+                        }
+
+                        decimal? tierPercent = scheme.IsPercentReward ? nextTier.Value : null;
+                        long? tierFixedAmount = scheme.IsPercentReward
+                            ? null
+                            : checked((long)decimal.Round(nextTier.Value, 0, MidpointRounding.AwayFromZero));
+                        plans.Add(new CandidateTargetPlan(
+                            candidate,
+                            target,
+                            scheme.DiscountId,
+                            scheme.Name,
+                            currentShare,
+                            targetShare,
+                            tierPercent,
+                            tierFixedAmount));
+                    }
+                }
+            }
+        }
+
+        return plans
+            .GroupBy(plan => new
+            {
+                plan.Candidate.ItemId,
+                plan.TargetQuantity,
+                plan.CartonDiscountId
+            })
+            .Select(group => group.First())
+            .OrderBy(plan => plan.TargetQuantity)
+            .ThenBy(plan => plan.Candidate.ItemId)
+            .ToArray();
+    }
+
+    private static decimal? TierThreshold(DiscountCartonVolumeTier tier, bool rial)
+    {
+        if (rial)
+        {
+            decimal threshold = tier.MinQuantity ?? tier.MinAmount;
+            return threshold > 0 ? threshold : null;
+        }
+
+        return tier.MinQuantity is > 0 ? tier.MinQuantity : null;
+    }
+
+    private static int? UnitsToReach(bool rial, Candidate candidate, decimal otherShare, decimal targetShare)
+    {
+        decimal remaining = targetShare - otherShare;
+        if (remaining <= 0)
+        {
+            return candidate.CurrentQuantity;
+        }
+
+        if (!rial)
+        {
+            return remaining > int.MaxValue ? null : (int)decimal.Ceiling(remaining);
+        }
+
+        long unit = NetUnitPrice(candidate);
+        if (unit <= 0)
+        {
+            return null;
+        }
+
+        decimal pieces = decimal.Ceiling(remaining / unit);
+        return pieces > int.MaxValue ? null : (int)pieces;
+    }
+
+    private static long NetUnitPrice(Candidate candidate) =>
+        TaxInclusivePricing.NetMinorUnits(candidate.UnitPriceMinorUnits, candidate.Facts.TaxPercent);
 
     private static void AddCartonVolumeTargetPlans(
         List<CandidateTargetPlan> plans,
@@ -178,6 +362,11 @@ internal static class SuggestionTargetCalculator
             {
                 if (!candidatesByProductId.TryGetValue(requirement.ProductId, out Candidate? candidate))
                 {
+                    if (!requirement.IsRequired)
+                    {
+                        continue;
+                    }
+
                     valid = false;
                     break;
                 }
@@ -216,7 +405,7 @@ internal static class SuggestionTargetCalculator
                 targets.Add(new CandidateTargetPlan(candidate, targetQuantity));
             }
 
-            if (valid && changed && targets.Count > 1)
+            if (valid && changed && targets.Count > 0)
             {
                 plans.Add(new ComboTargetPlan(combo.DiscountId, combo.Name, targets));
             }

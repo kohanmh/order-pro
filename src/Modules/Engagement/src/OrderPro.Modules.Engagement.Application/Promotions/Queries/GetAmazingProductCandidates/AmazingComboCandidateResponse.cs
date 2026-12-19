@@ -20,7 +20,9 @@ public sealed record AmazingProductCandidatesResponse(
     int Page = 1,
     int PageSize = 10,
     int TotalCount = 0,
-    bool HasNextPage = false);
+    bool HasNextPage = false,
+    IReadOnlyList<AmazingCartonVolumeCandidateResponse>? PieceVolumeCandidates = null,
+    IReadOnlyList<AmazingCartonVolumeCandidateResponse>? RialVolumeCandidates = null);
 
 public sealed record AmazingComboCandidateResponse(
     Guid DiscountId,

@@ -24,7 +24,8 @@ internal sealed record CandidateSaving(
     long CartPayableDeltaGrossMinorUnits = 0,
     long ExistingLinesIncrementalSavingsGrossMinorUnits = 0,
     long NewItemsDiscountGrossMinorUnits = 0,
-    bool AmountsIncludeTax = false)
+    bool AmountsIncludeTax = false,
+    CheckoutDiscountQuote? ProposedQuote = null)
 {
     internal static CandidateSaving FromPreview(
         CandidateTarget target,
@@ -145,7 +146,8 @@ internal sealed record CandidateSaving(
             ExistingLinesIncrementalSavingsGrossMinorUnits =
                 gross.ExistingLinesIncrementalSavingsGrossMinorUnits,
             NewItemsDiscountGrossMinorUnits = gross.NewItemsDiscountGrossMinorUnits,
-            AmountsIncludeTax = gross.AmountsIncludeTax
+            AmountsIncludeTax = gross.AmountsIncludeTax,
+            ProposedQuote = targetQuote
         };
     }
 

@@ -285,7 +285,9 @@ public sealed class DiscountCandidateParitySqlTests
     {
         await ExecuteAsync(
             connection,
-            $"INSERT INTO [engagement].[{table}] (Id, DiscountId, [{column}]) VALUES ('{Guid.NewGuid()}', '{discountId}', '{targetId}');");
+            table == "DiscountProducts"
+                ? $"INSERT INTO [engagement].[DiscountProducts] (Id, DiscountId, ProductId, Quantity) VALUES ('{Guid.NewGuid()}', '{discountId}', '{targetId}', 1);"
+                : $"INSERT INTO [engagement].[{table}] (Id, DiscountId, [{column}]) VALUES ('{Guid.NewGuid()}', '{discountId}', '{targetId}');");
     }
 
     private static async Task ExecuteAsync(SqlConnection connection, string sql)

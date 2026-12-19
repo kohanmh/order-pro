@@ -113,6 +113,7 @@ internal sealed class GetProductSchemesQueryHandler(
                     FilterAudienceCategories: customerId.HasValue),
                 cancellationToken: cancellationToken);
         load.Stop();
+        var telemetrySnapshot = DiscountSchemeLoadTelemetry.Snapshot();
 
         var audience = new DiscountAudience(
             customerId,
@@ -178,12 +179,12 @@ internal sealed class GetProductSchemesQueryHandler(
                 items.Length,
                 cart.ProductIds.Count,
                 load.ElapsedMilliseconds,
-                DiscountSchemeLoadTelemetry.Current?.CandidateQueryMs ?? 0,
-                DiscountSchemeLoadTelemetry.Current?.AudienceQueryMs ?? 0,
-                DiscountSchemeLoadTelemetry.Current?.AudienceCacheWaitMs ?? 0,
-                DiscountSchemeLoadTelemetry.Current?.AudienceCacheHit ?? false,
-                DiscountSchemeLoadTelemetry.Current?.SqlCommandCount ?? 0,
-                DiscountSchemeLoadTelemetry.Current?.CandidateDiscountCount ?? 0);
+                telemetrySnapshot.CandidateQueryMs,
+                telemetrySnapshot.AudienceQueryMs,
+                telemetrySnapshot.AudienceCacheWaitMs,
+                telemetrySnapshot.AudienceCacheHit,
+                telemetrySnapshot.SqlCommandCount,
+                telemetrySnapshot.CandidateDiscountCount);
         }
 
         return items;

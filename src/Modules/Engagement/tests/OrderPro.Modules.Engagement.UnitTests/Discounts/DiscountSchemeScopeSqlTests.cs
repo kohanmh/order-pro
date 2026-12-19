@@ -66,6 +66,8 @@ public sealed class DiscountSchemeScopeSqlTests
         Assert.DoesNotContain("AudienceScanGate", LoaderSource());
         Assert.Contains("SELECT DISTINCT dc.DiscountId", LoaderSource());
         Assert.Contains("WHERE dc.CustomerId = @CustomerId", LoaderSource());
+        Assert.Contains("AND dc.DiscountId IN @Ids", LoaderSource());
+        Assert.DoesNotContain("FROM [engagement].DiscountCustomers AS dc;", LoaderSource());
         Assert.DoesNotContain("IX_DiscountCustomers_", LoaderSource());
     }
 }

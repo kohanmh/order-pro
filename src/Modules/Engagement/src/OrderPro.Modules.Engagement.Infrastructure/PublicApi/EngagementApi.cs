@@ -484,18 +484,13 @@ internal sealed class EngagementApi(
                     candidate.MaximumDistinctProducts))
             ],
             [
-                .. (body.CartonVolumeCandidates ?? []).Select(candidate => new EngagementCartonVolumeCandidate(
-                    candidate.DiscountId,
-                    candidate.Name,
-                    candidate.ProductIds ?? [],
-                    [
-                        .. candidate.Tiers.Select(tier => new EngagementCartonVolumeTier(
-                            tier.MinQuantity,
-                            tier.MaxQuantity,
-                            tier.MinAmount,
-                            tier.Value))
-                    ],
-                    candidate.IsPercentReward))
+                .. (body.CartonVolumeCandidates ?? []).Select(MapVolumeCandidate)
+            ],
+            [
+                .. (body.PieceVolumeCandidates ?? []).Select(MapVolumeCandidate)
+            ],
+            [
+                .. (body.RialVolumeCandidates ?? []).Select(MapVolumeCandidate)
             ]);
     }
 
@@ -630,4 +625,18 @@ internal sealed class EngagementApi(
                             .ToArray(), reward.Name, reward.TierMinimum))
                 ]
             };
+    private static EngagementCartonVolumeCandidate MapVolumeCandidate(
+        AmazingCartonVolumeCandidateResponse candidate) =>
+        new(
+            candidate.DiscountId,
+            candidate.Name,
+            candidate.ProductIds ?? [],
+            [
+                .. candidate.Tiers.Select(tier => new EngagementCartonVolumeTier(
+                    tier.MinQuantity,
+                    tier.MaxQuantity,
+                    tier.MinAmount,
+                    tier.Value))
+            ],
+            candidate.IsPercentReward);
 }

@@ -313,9 +313,10 @@ internal static class DiscountSchemeLoader
             return new Dictionary<Guid, bool>();
         }
 
-        HashSet<Guid> restricted = await LoadRestrictedDiscountIdsAsync(connection, cancellationToken);
+        HashSet<Guid> restricted = await LoadRestrictedDiscountIdsAsync(
+            connection, candidates, cancellationToken);
         HashSet<Guid> matched = customerId is Guid id && id != Guid.Empty
-            ? await LoadCustomerMatchedDiscountIdsAsync(connection, id, cancellationToken)
+            ? await LoadCustomerMatchedDiscountIdsAsync(connection, id, candidates, cancellationToken)
             : [];
 
         var result = new Dictionary<Guid, bool>();
@@ -332,137 +333,79 @@ internal static class DiscountSchemeLoader
 
     private static async Task<HashSet<Guid>> LoadRestrictedDiscountIdsAsync(
         DbConnection connection,
+        IReadOnlyList<Guid> candidateDiscountIds,
         CancellationToken cancellationToken)
     {
-        if (DiscountAudienceCache.TryReadRestricted(out HashSet<Guid> cached))
-        {
-            if (DiscountSchemeLoadTelemetry.Current is { } hitTelemetry)
-            {
-                hitTelemetry.AudienceCacheHit = true;
-            }
-
-            return cached;
-        }
-
-        SemaphoreSlim gate = DiscountAudienceCache.RestrictedGate;
-        var wait = Stopwatch.StartNew();
-        await gate.WaitAsync(cancellationToken);
-        wait.Stop();
-        if (DiscountSchemeLoadTelemetry.Current is { } waitTelemetry)
-        {
-            waitTelemetry.AudienceCacheWaitMs += wait.ElapsedMilliseconds;
-        }
-
-        try
-        {
-            if (DiscountAudienceCache.TryReadRestricted(out cached))
-            {
-                if (DiscountSchemeLoadTelemetry.Current is { } nestedHit)
-                {
-                    nestedHit.AudienceCacheHit = true;
-                }
-
-                return cached;
-            }
-
-            if (DiscountSchemeLoadTelemetry.Current is { } missTelemetry)
-            {
-                missTelemetry.AudienceCacheMiss = true;
-            }
-
-            long version = DiscountAudienceCache.Version;
-            const string sql =
-                """
-                SELECT DISTINCT dc.DiscountId
-                FROM [engagement].DiscountCustomers AS dc;
-                """;
-            var queryWatch = Stopwatch.StartNew();
-            HashSet<Guid> loaded = [.. await connection.QueryAsync<Guid>(
-                new CommandDefinition(sql, cancellationToken: cancellationToken))];
-            queryWatch.Stop();
-            DiscountAudienceCache.StoreRestricted(version, loaded);
-            if (DiscountSchemeLoadTelemetry.Current is { } queryTelemetry)
-            {
-                queryTelemetry.SqlCommandCount++;
-                queryTelemetry.AudienceQueryMs += queryWatch.ElapsedMilliseconds;
-            }
-
-            return loaded;
-        }
-        finally
-        {
-            gate.Release();
-        }
+        const string sql =
+            """
+            SELECT DISTINCT dc.DiscountId
+            FROM [engagement].DiscountCustomers AS dc
+            WHERE dc.DiscountId IN @Ids;
+            """;
+        return await QueryCandidateDiscountIdsAsync(
+            connection, sql, candidateDiscountIds, customerId: null, cancellationToken);
     }
 
     private static async Task<HashSet<Guid>> LoadCustomerMatchedDiscountIdsAsync(
         DbConnection connection,
         Guid customerId,
+        IReadOnlyList<Guid> candidateDiscountIds,
         CancellationToken cancellationToken)
     {
-        if (DiscountAudienceCache.TryReadCustomer(customerId, out HashSet<Guid> cached))
+        const string sql =
+            """
+            SELECT DISTINCT dc.DiscountId
+            FROM [engagement].DiscountCustomers AS dc
+            WHERE dc.CustomerId = @CustomerId
+              AND dc.DiscountId IN @Ids;
+            """;
+        return await QueryCandidateDiscountIdsAsync(
+            connection, sql, candidateDiscountIds, customerId, cancellationToken);
+    }
+
+    private static async Task<HashSet<Guid>> QueryCandidateDiscountIdsAsync(
+        DbConnection connection,
+        string sql,
+        IReadOnlyList<Guid> candidateDiscountIds,
+        Guid? customerId,
+        CancellationToken cancellationToken)
+    {
+        var loaded = new HashSet<Guid>();
+        Guid[] ids = [.. candidateDiscountIds];
+        var queryWatch = Stopwatch.StartNew();
+        for (int offset = 0; offset < ids.Length; offset += InClauseBatchSize)
         {
-            if (DiscountSchemeLoadTelemetry.Current is { } hitTelemetry)
+            Guid[] batch = [.. ids.Skip(offset).Take(InClauseBatchSize)];
+            IEnumerable<Guid> rows = customerId is Guid id
+                ? await connection.QueryAsync<Guid>(
+                    new CommandDefinition(
+                        sql,
+                        new { CustomerId = id, Ids = batch },
+                        cancellationToken: cancellationToken))
+                : await connection.QueryAsync<Guid>(
+                    new CommandDefinition(
+                        sql,
+                        new { Ids = batch },
+                        cancellationToken: cancellationToken));
+            foreach (Guid discountId in rows)
             {
-                hitTelemetry.AudienceCacheHit = true;
+                loaded.Add(discountId);
             }
 
-            return cached;
-        }
-
-        SemaphoreSlim gate = DiscountAudienceCache.CustomerGate(customerId);
-        var wait = Stopwatch.StartNew();
-        await gate.WaitAsync(cancellationToken);
-        wait.Stop();
-        if (DiscountSchemeLoadTelemetry.Current is { } waitTelemetry)
-        {
-            waitTelemetry.AudienceCacheWaitMs += wait.ElapsedMilliseconds;
-        }
-
-        try
-        {
-            if (DiscountAudienceCache.TryReadCustomer(customerId, out cached))
-            {
-                if (DiscountSchemeLoadTelemetry.Current is { } nestedHit)
-                {
-                    nestedHit.AudienceCacheHit = true;
-                }
-
-                return cached;
-            }
-
-            if (DiscountSchemeLoadTelemetry.Current is { } missTelemetry)
-            {
-                missTelemetry.AudienceCacheMiss = true;
-            }
-
-            long version = DiscountAudienceCache.Version;
-            const string sql =
-                """
-                SELECT DISTINCT dc.DiscountId
-                FROM [engagement].DiscountCustomers AS dc
-                WHERE dc.CustomerId = @CustomerId;
-                """;
-            var queryWatch = Stopwatch.StartNew();
-            HashSet<Guid> loaded = [.. await connection.QueryAsync<Guid>(
-                new CommandDefinition(
-                    sql,
-                    new { CustomerId = customerId },
-                    cancellationToken: cancellationToken))];
-            queryWatch.Stop();
-            DiscountAudienceCache.StoreCustomer(customerId, version, loaded);
             if (DiscountSchemeLoadTelemetry.Current is { } queryTelemetry)
             {
                 queryTelemetry.SqlCommandCount++;
-                queryTelemetry.AudienceQueryMs += queryWatch.ElapsedMilliseconds;
             }
+        }
 
-            return loaded;
-        }
-        finally
+        queryWatch.Stop();
+        if (DiscountSchemeLoadTelemetry.Current is { } audienceTelemetry)
         {
-            gate.Release();
+            audienceTelemetry.AudienceQueryMs += queryWatch.ElapsedMilliseconds;
+            audienceTelemetry.AudienceCacheMiss = true;
         }
+
+        return loaded;
     }
 
     private static DbString JsonArray(Guid[] ids) =>

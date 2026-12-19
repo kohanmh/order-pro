@@ -96,7 +96,6 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
         await SyncProductsAsync(discount.Id, products, cancellationToken);
         await SyncCatalogCategoriesAsync(discount.Id, categoryIds, cancellationToken);
         await SyncCustomersAsync(discount.Id, customerIds, cancellationToken);
-        DiscountSchemeLoader.InvalidateAudienceCache();
         await SyncCustomerCategoriesAsync(discount.Id, customerCategoryIds, cancellationToken);
         await SyncStoreCategoriesAsync(discount.Id, storeCategoryIds, cancellationToken);
         await SyncVendorsAsync(discount.Id, vendorIds, cancellationToken);
@@ -216,10 +215,6 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
 
     private async Task SyncCustomersAsync(Guid discountId, Guid[] keepIds, CancellationToken cancellationToken)
     {
-        await context.DiscountCustomers
-            .Where(x => x.DiscountId == discountId && !keepIds.Contains(x.CustomerId))
-            .ExecuteDeleteAsync(cancellationToken);
-
         HashSet<Guid> existing = [.. await context.DiscountCustomers.AsNoTracking()
             .Where(x => x.DiscountId == discountId)
             .Select(x => x.CustomerId)
@@ -232,6 +227,20 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
                 context.DiscountCustomers.Add(DiscountCustomer.Rehydrate(Guid.NewGuid(), discountId, customerId));
             }
         }
+
+        // Insert first so a restricted scheme never becomes temporarily public
+        // while audience rows are being replaced.
+        if (keepIds.Length == 0)
+        {
+            await context.DiscountCustomers
+                .Where(x => x.DiscountId == discountId)
+                .ExecuteDeleteAsync(cancellationToken);
+            return;
+        }
+
+        await context.DiscountCustomers
+            .Where(x => x.DiscountId == discountId && !keepIds.Contains(x.CustomerId))
+            .ExecuteDeleteAsync(cancellationToken);
     }
 
     private async Task SyncCustomerCategoriesAsync(Guid discountId, Guid[] keepIds, CancellationToken cancellationToken)
