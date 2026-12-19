@@ -1,7 +1,7 @@
 using System.Reflection;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Create;
+using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Commands.Create;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;

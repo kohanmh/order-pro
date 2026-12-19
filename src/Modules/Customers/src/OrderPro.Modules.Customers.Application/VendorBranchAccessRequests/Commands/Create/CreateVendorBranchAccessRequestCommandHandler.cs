@@ -1,4 +1,4 @@
-﻿using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Domain.Customers;
@@ -6,7 +6,7 @@ using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
 using OrderPro.Modules.Pricing.PublicApi;
 
-namespace OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Create;
+namespace OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Commands.Create;
 
 internal sealed class CreateVendorBranchAccessRequestCommandHandler(
     IVendorBranchAccessRequestRepository repository,

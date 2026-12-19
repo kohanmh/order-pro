@@ -1,6 +1,6 @@
-﻿using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Messaging;
 
-namespace OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Create;
+namespace OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Commands.Create;
 
 public sealed record CreateVendorBranchAccessRequestCommand(
     Guid UserId,
