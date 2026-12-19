@@ -49,7 +49,8 @@ public sealed class DiscountSchemeScopeSqlTests
 
         // Each dimension must survive when the discount has no rows in it.
         Assert.Contains("NOT EXISTS (SELECT 1 FROM [engagement].DiscountProducts", source);
-        Assert.Contains("NOT EXISTS (SELECT 1 FROM [engagement].DiscountCustomers", source);
+        Assert.Contains("GROUP BY dc.DiscountId", source);
+        Assert.DoesNotContain("FROM [engagement].DiscountCustomers AS t", source);
         Assert.Contains("NOT EXISTS (SELECT 1 FROM [engagement].DiscountVendors", source);
     }
 }

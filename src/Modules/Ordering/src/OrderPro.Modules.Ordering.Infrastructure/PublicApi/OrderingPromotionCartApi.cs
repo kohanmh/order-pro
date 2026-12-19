@@ -1,5 +1,6 @@
 using MediatR;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartQuantitySnapshot;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetPromotionCart;
 using OrderPro.Modules.Ordering.PublicApi;
 
@@ -57,6 +58,16 @@ internal sealed class OrderingPromotionCartApi(ISender sender) : IOrderingPromot
         _latest[key] = load;
         return load;
     }
+
+    public Task<Result<PromotionCartQuantitySnapshot>> GetQuantitySnapshotAsync(
+        Guid actorUserId,
+        Guid customerId,
+        Guid storeId,
+        Guid? cartId,
+        CancellationToken cancellationToken = default) =>
+        sender.Send(
+            new GetCartQuantitySnapshotQuery(actorUserId, customerId, storeId, cartId),
+            cancellationToken);
 
     private static Guid PricingUser(Guid actorUserId, Guid pricingUserId, bool isVisitorSession) =>
         isVisitorSession || pricingUserId != Guid.Empty ? pricingUserId : actorUserId;

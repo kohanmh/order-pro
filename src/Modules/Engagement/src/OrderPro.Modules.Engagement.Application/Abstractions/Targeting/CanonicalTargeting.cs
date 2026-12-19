@@ -14,6 +14,10 @@ internal sealed record DiscountTargetSets(
     HashSet<Guid> VendorIds)
 {
     public Dictionary<Guid, int> ProductQuantities { get; init; } = [];
+
+    public bool HasCustomerRestrictions { get; set; }
+
+    public bool CustomerMatched { get; set; }
 }
 
 internal static class CanonicalTargeting
@@ -63,7 +67,9 @@ internal static class CanonicalTargeting
         };
 
     public static bool HasUniversalAudience(DiscountCandidate candidate) =>
-        candidate.CustomerIds.Count == 0
+        (candidate.AudienceEvaluated
+            ? !candidate.HasCustomerRestrictions
+            : candidate.CustomerIds.Count == 0)
         && candidate.CustomerCategoryIds.Count == 0
         && candidate.StoreCategoryIds.Count == 0;
 

@@ -67,7 +67,8 @@ internal sealed class QuoteDiscountAlternativesQueryHandler(
                     CustomerId: alternatives[0].Quote.CustomerId,
                     CustomerCategoryIds: alternatives[0].Quote.CustomerCategoryIds ?? [],
                     StoreCategoryIds: alternatives[0].Quote.StoreCategoryIds ?? [],
-                    VendorIds: [.. allLines.Select(line => line.VendorId ?? Guid.Empty)]),
+                    VendorIds: [.. allLines.Select(line => line.VendorId ?? Guid.Empty)],
+                    FilterAudienceCategories: true),
                 cancellationToken: cancellationToken);
         var responses = new List<DiscountQuoteAlternativeResponse>(alternatives.Count);
         foreach (DiscountQuoteAlternative alternative in alternatives)
@@ -117,7 +118,8 @@ internal static class DiscountQuoteEvaluator
                     CustomerId: quote.CustomerId,
                     CustomerCategoryIds: quote.CustomerCategoryIds ?? [],
                     StoreCategoryIds: quote.StoreCategoryIds ?? [],
-                    VendorIds: [.. lines.Select(line => line.VendorId ?? Guid.Empty)]),
+                    VendorIds: [.. lines.Select(line => line.VendorId ?? Guid.Empty)],
+                    FilterAudienceCategories: true),
                 cancellationToken: cancellationToken);
 
         return Evaluate(now, quote, candidates);

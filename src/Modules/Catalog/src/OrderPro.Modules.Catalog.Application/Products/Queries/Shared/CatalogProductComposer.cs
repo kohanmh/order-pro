@@ -50,6 +50,9 @@ public sealed record ProductCardResponse
     /// <summary>Realized margin % vs list price for this purchase (bottom card badge).</summary>
     [JsonPropertyName("currentMarginPercent")]
     public decimal CurrentMarginPercent { get; init; }
+    /// <summary>complete when discount preview succeeded; failed when calculation could not run.</summary>
+    [JsonPropertyName("discountCalculationStatus")]
+    public string DiscountCalculationStatus { get; init; } = "complete";
     public bool IsActive { get; init; }
     public bool IsFeatured { get; init; }
     public bool IsWishlisted { get; init; }

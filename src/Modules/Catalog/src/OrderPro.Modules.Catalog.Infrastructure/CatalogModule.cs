@@ -106,20 +106,7 @@ public static class CatalogModule
         services.AddHttpClient<IUserDirectoryClient, UserDirectoryClient>("Catalog.Identity.Users", ConfigureIdentityClient);
 
         services.Configure<CatalogEngagementOptions>(configuration.GetSection(CatalogEngagementOptions.SectionName));
-        services.AddHttpClient<IProductPricePreview, EngagementPricePreviewClient>((serviceProvider, client) =>
-        {
-            CatalogEngagementOptions options = serviceProvider.GetRequiredService<IOptions<CatalogEngagementOptions>>().Value;
-            if (Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseUrl))
-            {
-                client.BaseAddress = baseUrl;
-            }
-
-            client.Timeout = TimeSpan.FromSeconds(5);
-            if (!string.IsNullOrWhiteSpace(options.InternalApiKey))
-            {
-                client.DefaultRequestHeaders.Add("X-Internal-Key", options.InternalApiKey);
-            }
-        });
+        services.AddScoped<IProductPricePreview, InProcessEngagementPricePreview>();
 
         services.AddSingleton<ICatalogImageStore>(serviceProvider =>
         {

@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -26,9 +28,27 @@ internal sealed class GetProductSchemes : IEndpoint
             Guid[]? cartProductIds,
             int[]? cartProductQuantities,
             int[]? cartProductPiecesPerCarton,
+            Guid? storeId,
+            Guid? cartId,
+            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            Guid userId = Guid.Empty;
+            if (storeId is Guid scopedStore && scopedStore != Guid.Empty)
+            {
+                if (!CurrentUser.TryGetId(claims, out userId))
+                {
+                    return Results.Unauthorized();
+                }
+
+                if (VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession session)
+                    && (customerId != session.CustomerId || scopedStore != session.StoreId))
+                {
+                    return Results.Forbid();
+                }
+            }
+
             Result<IReadOnlyList<PromotionDiscoveryResponse>> result = await sender.Send(
                 new GetProductSchemesQuery(
                     productId,
@@ -41,7 +61,10 @@ internal sealed class GetProductSchemes : IEndpoint
                     Math.Max(0, cartSubtotalMinorUnits ?? 0),
                     cartProductIds ?? [],
                     cartProductQuantities ?? [],
-                    cartProductPiecesPerCarton ?? []),
+                    cartProductPiecesPerCarton ?? [],
+                    userId,
+                    storeId,
+                    cartId),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

@@ -1,17 +1,27 @@
-using OrderPro.Modules.Engagement.Domain.Discounts;
 using System.Data.Common;
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotions;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
+using OrderPro.Modules.Engagement.Domain.Discounts;
+using OrderPro.Modules.Ordering.PublicApi;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetProductSchemes;
 
 internal sealed class GetProductSchemesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IDateTimeProvider dateTimeProvider)
+    IDateTimeProvider dateTimeProvider,
+    ICustomerApi customerApi,
+    ICatalogApi catalogApi,
+    IOrderingPromotionCartApi orderingCartApi,
+    ILogger<GetProductSchemesQueryHandler> logger)
     : IQueryHandler<GetProductSchemesQuery, IReadOnlyList<PromotionDiscoveryResponse>>
 {
     public async Task<Result<IReadOnlyList<PromotionDiscoveryResponse>>> Handle(
@@ -23,36 +33,110 @@ internal sealed class GetProductSchemesQueryHandler(
             return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(DiscountErrors.InvalidPreview);
         }
 
+        Guid? customerId = request.CustomerId;
+        IReadOnlyList<Guid> customerCategoryIds = request.CustomerCategoryIds ?? [];
+        IReadOnlyList<Guid> storeCategoryIds = request.StoreCategoryIds ?? [];
+        IReadOnlyList<Guid> categoryIds = request.CategoryIds ?? [];
+        int piecesPerCarton = Math.Max(0, request.PiecesPerCarton);
+        Guid[] vendorIds = [];
+
+        if (request.StoreId is Guid storeId && storeId != Guid.Empty && customerId is Guid scopedCustomer)
+        {
+            if (request.UserId == Guid.Empty)
+            {
+                return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(DiscountErrors.StoreScopeRequired);
+            }
+
+            CustomerStorefrontAudienceLookup audienceLookup = await customerApi.GetStorefrontAudienceAsync(
+                request.UserId,
+                scopedCustomer,
+                storeId,
+                cancellationToken);
+            Result<CustomerStorefrontAudience> audienceResult =
+                GetMobilePromotionsQueryHandler.ResolveAudience(audienceLookup);
+            if (audienceResult.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(audienceResult.Error);
+            }
+
+            customerId = audienceResult.Value.CustomerId;
+            customerCategoryIds = audienceResult.Value.CustomerCategoryIds;
+            storeCategoryIds = audienceResult.Value.StoreCategoryIds;
+
+            Result<CatalogProductDiscountFacts> factsResult = await catalogApi.GetProductDiscountFactsAsync(
+                request.ProductId,
+                scopedCustomer,
+                storeId,
+                request.UserId,
+                cancellationToken);
+            if (factsResult.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(factsResult.Error);
+            }
+
+            if (factsResult.Value.CategoryIds.Count > 0)
+            {
+                categoryIds = factsResult.Value.CategoryIds;
+            }
+
+            if (factsResult.Value.PiecesPerCarton > 0)
+            {
+                piecesPerCarton = factsResult.Value.PiecesPerCarton;
+            }
+        }
+
+        CartProgressContext cart = await LoadCartProgressAsync(
+            request,
+            customerId,
+            piecesPerCarton,
+            cancellationToken);
+        if (cart.Error is not null)
+        {
+            return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(cart.Error);
+        }
+
         DateTime now = dateTimeProvider.UtcNow;
+        var load = Stopwatch.StartNew();
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true, cancellationToken: cancellationToken);
+            await DiscountSchemeLoader.LoadRunningAsync(
+                connection,
+                now,
+                excludeRequiresCode: true,
+                scope: new DiscountSchemeScope(
+                    [request.ProductId, .. cart.ProductIds],
+                    categoryIds,
+                    customerId,
+                    customerCategoryIds,
+                    storeCategoryIds,
+                    vendorIds,
+                    FilterAudienceCategories: customerId.HasValue),
+                cancellationToken: cancellationToken);
+        load.Stop();
+
         var audience = new DiscountAudience(
-            request.CustomerId,
-            (request.CustomerCategoryIds ?? []).ToHashSet(),
-            (request.StoreCategoryIds ?? []).ToHashSet(),
+            customerId,
+            customerCategoryIds.ToHashSet(),
+            storeCategoryIds.ToHashSet(),
             null,
             []);
+        HashSet<Guid> focusCategories = [.. categoryIds];
         PromotionDiscoveryResponse[] items = DiscountDiscoveryPolicy
-            .ProductSchemes(candidates, request.ProductId, (request.CategoryIds ?? []).ToHashSet(), now)
+            .ProductSchemes(candidates, request.ProductId, focusCategories, now)
             .Where(x => DiscountAudiencePolicy.Matches(x, audience))
             .Select(x =>
             {
-                HashSet<Guid> focusCategories = [.. request.CategoryIds ?? []];
-                IReadOnlyList<Guid> cartProductIds = request.CartProductIds ?? [];
-                IReadOnlyList<int> cartProductQuantities = request.CartProductQuantities ?? [];
-                IReadOnlyList<int> cartProductPiecesPerCarton = request.CartProductPiecesPerCarton ?? [];
                 LadderProgress? progress =
                     DiscountProgressPolicy.ProductSchemesCartonProgress(
                         x,
                         request.ProductId,
                         focusCategories,
                         Math.Max(0, request.Quantity),
-                        Math.Max(0, request.PiecesPerCarton),
-                        cartProductIds,
-                        cartProductQuantities,
-                        cartProductPiecesPerCarton,
-                        Math.Max(0, request.CartSubtotalMinorUnits))
+                        piecesPerCarton,
+                        cart.ProductIds,
+                        cart.Quantities,
+                        cart.PiecesPerCarton,
+                        cart.SubtotalMinorUnits)
                     ?? DiscountProgressPolicy.Calculate(
                         x,
                         DiscountProgressPolicy.ProductSchemesVolumeQuantity(
@@ -60,11 +144,11 @@ internal sealed class GetProductSchemesQueryHandler(
                             request.ProductId,
                             focusCategories,
                             Math.Max(0, request.Quantity),
-                            cartProductIds,
-                            cartProductQuantities),
-                        Math.Max(0, request.PiecesPerCarton),
-                        Math.Max(0, request.CartSubtotalMinorUnits),
-                        cartProductIds.ToHashSet());
+                            cart.ProductIds,
+                            cart.Quantities),
+                        piecesPerCarton,
+                        cart.SubtotalMinorUnits,
+                        cart.ProductIds.ToHashSet());
                 LadderProgressResponse? progressResponse = progress is null
                     ? null
                     : new LadderProgressResponse(
@@ -86,6 +170,123 @@ internal sealed class GetProductSchemesQueryHandler(
                     endingSoonOverride: false);
             })
             .ToArray();
+
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation(
+                "product-schemes product={ProductId} schemes={Schemes} cartLines={CartLines} loadMs={LoadMs} status=success",
+                request.ProductId,
+                items.Length,
+                cart.ProductIds.Count,
+                load.ElapsedMilliseconds);
+        }
+
         return items;
+    }
+
+    private async Task<CartProgressContext> LoadCartProgressAsync(
+        GetProductSchemesQuery request,
+        Guid? customerId,
+        int focusPiecesPerCarton,
+        CancellationToken cancellationToken)
+    {
+        if (request.StoreId is not Guid storeId
+            || storeId == Guid.Empty
+            || customerId is not Guid scopedCustomer
+            || request.UserId == Guid.Empty)
+        {
+            return CartProgressContext.FromRequest(request, focusPiecesPerCarton);
+        }
+
+        Result<PromotionCartQuantitySnapshot> snapshot = await orderingCartApi.GetQuantitySnapshotAsync(
+            request.UserId,
+            scopedCustomer,
+            storeId,
+            request.CartId,
+            cancellationToken);
+        if (snapshot.IsFailure)
+        {
+            return CartProgressContext.Failed(snapshot.Error);
+        }
+
+        Dictionary<Guid, int> quantities = [];
+        long subtotal = 0;
+        foreach (PromotionCartQuantityLine line in snapshot.Value.Lines)
+        {
+            if (line.ProductId == Guid.Empty || line.Quantity <= 0)
+            {
+                continue;
+            }
+
+            quantities[line.ProductId] = quantities.GetValueOrDefault(line.ProductId) + line.Quantity;
+            subtotal += Math.Max(0, line.UnitPriceMinorUnits) * line.Quantity;
+        }
+
+        Guid focusId = request.ProductId;
+        if (request.Quantity > 0)
+        {
+            quantities[focusId] = Math.Max(quantities.GetValueOrDefault(focusId), request.Quantity);
+        }
+
+        Guid[] productIds = [.. quantities.Keys];
+        Dictionary<Guid, int> pieces = productIds.ToDictionary(id => id, _ => 0);
+        pieces[focusId] = focusPiecesPerCarton;
+        if (productIds.Length > 0)
+        {
+            Result<IReadOnlyList<CatalogProductDiscountFacts>> facts =
+                await catalogApi.GetProductDiscountFactsManyAsync(
+                    productIds,
+                    scopedCustomer,
+                    storeId,
+                    request.UserId,
+                    cancellationToken);
+            if (facts.IsFailure)
+            {
+                return CartProgressContext.Failed(facts.Error);
+            }
+
+            foreach (CatalogProductDiscountFacts fact in facts.Value)
+            {
+                pieces[fact.ProductId] = Math.Max(0, fact.PiecesPerCarton);
+            }
+
+            pieces[focusId] = focusPiecesPerCarton > 0 ? focusPiecesPerCarton : pieces.GetValueOrDefault(focusId);
+        }
+
+        return new CartProgressContext(
+            productIds,
+            [.. productIds.Select(id => quantities[id])],
+            [.. productIds.Select(id => pieces.GetValueOrDefault(id))],
+            subtotal,
+            null);
+    }
+
+    private sealed record CartProgressContext(
+        IReadOnlyList<Guid> ProductIds,
+        IReadOnlyList<int> Quantities,
+        IReadOnlyList<int> PiecesPerCarton,
+        long SubtotalMinorUnits,
+        Error? Error)
+    {
+        public static CartProgressContext FromRequest(GetProductSchemesQuery request, int focusPiecesPerCarton)
+        {
+            IReadOnlyList<Guid> ids = request.CartProductIds ?? [];
+            IReadOnlyList<int> quantities = request.CartProductQuantities ?? [];
+            IReadOnlyList<int> pieces = request.CartProductPiecesPerCarton ?? [];
+            if (pieces.Count == 0 && ids.Count > 0)
+            {
+                pieces = [.. ids.Select(id => id == request.ProductId ? focusPiecesPerCarton : 0)];
+            }
+
+            return new CartProgressContext(
+                ids,
+                quantities,
+                pieces,
+                Math.Max(0, request.CartSubtotalMinorUnits),
+                null);
+        }
+
+        public static CartProgressContext Failed(Error error) =>
+            new([], [], [], 0, error);
     }
 }

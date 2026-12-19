@@ -63,7 +63,8 @@ internal sealed class PriceCartQueryHandler(
                     [
                         .. items.Select(item => item.VendorId ?? Guid.Empty),
                         .. (request.Quote?.Lines ?? []).Select(line => line.VendorId ?? Guid.Empty)
-                    ]),
+                    ],
+                    FilterAudienceCategories: true),
                 cancellationToken: cancellationToken);
         load.Stop();
         cancellationToken.ThrowIfCancellationRequested();

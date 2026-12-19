@@ -30,7 +30,19 @@ internal sealed class GetUpsellPitchesQueryHandler(
         DateTime now = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true, cancellationToken: cancellationToken);
+            await DiscountSchemeLoader.LoadRunningAsync(
+                connection,
+                now,
+                excludeRequiresCode: true,
+                scope: new DiscountSchemeScope(
+                    [.. lines.Select(line => line.ProductId)],
+                    [],
+                    null,
+                    [],
+                    [],
+                    [],
+                    FilterAudienceCategories: false),
+                cancellationToken: cancellationToken);
         UpsellScheme[] schemes = candidates
             // Upsell lines carry no pieces-per-carton, so a carton-unit scheme cannot be
             // pitched honestly here; cart suggestions cover that path instead.

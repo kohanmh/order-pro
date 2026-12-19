@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Text.Json;
 using Dapper;
+using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetAmazingProductCandidates;
@@ -37,6 +38,11 @@ internal static class AmazingProductCandidateLoader
         IReadOnlyCollection<string> couponCodes,
         CancellationToken cancellationToken)
     {
+        IReadOnlyDictionary<Guid, bool> audience =
+            await DiscountSchemeLoader.LoadCustomerAudienceAsync(connection, customerId, cancellationToken);
+        Guid[] restrictedDiscountIds = [.. audience.Keys];
+        Guid[] matchedDiscountIds = [.. audience.Where(pair => pair.Value).Select(pair => pair.Key)];
+
         const string sql =
             """
             CREATE TABLE #EligibleDiscounts
@@ -60,17 +66,8 @@ internal static class AmazingProductCandidateLoader
                     )
               )
               AND (
-                    NOT EXISTS (
-                        SELECT 1
-                        FROM [engagement].DiscountCustomers AS dc
-                        WHERE dc.DiscountId = d.Id
-                    )
-                    OR EXISTS (
-                        SELECT 1
-                        FROM [engagement].DiscountCustomers AS dc
-                        WHERE dc.DiscountId = d.Id
-                          AND dc.CustomerId = @CustomerId
-                    )
+                    d.Id NOT IN (SELECT Id FROM OPENJSON(@RestrictedDiscountIdsJson) WITH (Id uniqueidentifier '$'))
+                    OR d.Id IN (SELECT Id FROM OPENJSON(@MatchedDiscountIdsJson) WITH (Id uniqueidentifier '$'))
               )
               AND (
                     NOT EXISTS (
@@ -148,7 +145,8 @@ internal static class AmazingProductCandidateLoader
         var parameters = new
         {
             Now = now,
-            CustomerId = customerId,
+            RestrictedDiscountIdsJson = SerializeIds(restrictedDiscountIds),
+            MatchedDiscountIdsJson = SerializeIds(matchedDiscountIds),
             CustomerCategoryIdsJson = SerializeIds(customerCategoryIds),
             StoreCategoryIdsJson = SerializeIds(storeCategoryIds),
             CouponCodesJson = JsonSerializer.Serialize(couponCodes)

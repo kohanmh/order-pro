@@ -24,4 +24,13 @@ public interface IOrderingPromotionCartApi
         Guid pricingUserId = default,
         bool isVisitorSession = false,
         CancellationToken cancellationToken = default);
+
+    Task<Result<PromotionCartQuantitySnapshot>> GetQuantitySnapshotAsync(
+        Guid actorUserId,
+        Guid customerId,
+        Guid storeId,
+        Guid? cartId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<PromotionCartQuantitySnapshot>(
+            Error.Problem("Ordering.CartQuantityUnavailable", "Cart quantities are unavailable.")));
 }
