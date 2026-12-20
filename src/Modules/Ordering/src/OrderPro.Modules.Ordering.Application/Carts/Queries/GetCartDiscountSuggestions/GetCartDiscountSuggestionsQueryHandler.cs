@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.Http;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.PublicApi;
@@ -73,6 +74,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         CancellationToken cancellationToken)
     {
         var stopwatch = Stopwatch.StartNew();
+        CartSuggestionTelemetry.Begin();
         if (request.ActorUserId == Guid.Empty || request.CartId == Guid.Empty)
         {
             return Result.Failure<CartDiscountSuggestionsPageResponse>(
@@ -81,16 +83,12 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
 
         var cartTimer = Stopwatch.StartNew();
         (CartScope? scope, CurrentCartItem[] currentItems) = await LoadCartAsync(request, cancellationToken);
+        CartSuggestionTelemetry.Current?.AddSqlCommand();
         long cartMs = cartTimer.ElapsedMilliseconds;
         if (scope is null)
         {
             return Result.Failure<CartDiscountSuggestionsPageResponse>(
                 CartErrors.NotFound(request.CartId));
-        }
-
-        if (currentItems.Length == 0)
-        {
-            return CartDiscountSuggestionsPageResponse.Ok([]);
         }
 
         Result<CartDiscountSuggestionsPageResponse>? branchRouting = await TryCompleteBranchRoutingAsync(
@@ -101,6 +99,16 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         if (branchRouting is not null)
         {
             return branchRouting;
+        }
+
+        if (request.VendorBranchId is Guid scopedBranch)
+        {
+            currentItems = [.. currentItems.Where(item => item.VendorBranchId == scopedBranch)];
+        }
+
+        if (currentItems.Length == 0)
+        {
+            return CartDiscountSuggestionsPageResponse.Ok([]);
         }
 
         var buildContext = new SuggestionBuildContext(request, scope, currentItems, cartMs, stopwatch);
@@ -152,21 +160,23 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
 
         if (request.VendorBranchId is Guid requestedBranch)
         {
-            if (requestedBranch == Guid.Empty)
+            IReadOnlyList<Guid> assignedBranches = requestedBranch == Guid.Empty
+                ? []
+                : await customers.GetStoreVendorBranchIdsAsync(scope.StoreId, cancellationToken);
+            Guid[] cartBranches =
+            [
+                .. currentItems
+                    .Where(item => item.VendorBranchId is Guid branch && branch != Guid.Empty)
+                    .Select(item => item.VendorBranchId!.Value)
+                    .Distinct()
+            ];
+            Error? branchError = CartSuggestionBranchGuard.Validate(
+                requestedBranch,
+                assignedBranches as Guid[] ?? [.. assignedBranches],
+                cartBranches);
+            if (branchError is not null)
             {
-                return Result.Failure<CartDiscountSuggestionsPageResponse>(CartErrors.InvalidSuggestionBranch);
-            }
-
-            IReadOnlyList<Guid> assignedBranches = await customers.GetStoreVendorBranchIdsAsync(
-                scope.StoreId, cancellationToken);
-            if (!assignedBranches.Contains(requestedBranch))
-            {
-                return Result.Failure<CartDiscountSuggestionsPageResponse>(CartErrors.InvalidSuggestionBranch);
-            }
-
-            if (!currentItems.Any(item => item.VendorBranchId == requestedBranch))
-            {
-                return Result.Failure<CartDiscountSuggestionsPageResponse>(CartErrors.InvalidSuggestionBranch);
+                return Result.Failure<CartDiscountSuggestionsPageResponse>(branchError);
             }
         }
 
@@ -341,14 +351,12 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         var inventoryTimer = Stopwatch.StartNew();
         InventoryAvailabilityLookup stock = inventoryKeys.Length == 0
             ? InventoryAvailabilityLookup.Empty
-            : await inventory.LookupAvailableQuantitiesAsync(
+            : await LookupInventoryAsync(
                 scope.StoreId,
                 inventoryKeys,
                 cancellationToken);
         long inventoryMs = inventoryTimer.ElapsedMilliseconds;
-        int inventoryBatchCount = inventoryKeys
-            .GroupBy(key => key.VendorBranchId)
-            .Sum(group => (group.Select(key => key.ProductId).Distinct().Count() + 499) / 500);
+        int inventoryBatchCount = CartSuggestionTelemetry.Current?.InventoryBatchCount ?? 0;
 
         var eligibleItems = new List<CurrentCartItem>();
         foreach (CurrentCartItem item in permittedItems)
@@ -726,6 +734,14 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         ];
         (DiscountQuoteAlternative[] distinctAlternatives, IReadOnlyDictionary<Guid, Guid> quoteKeys) =
             DiscountSuggestionQuoteDeduplication.Deduplicate(alternatives);
+        if (CartSuggestionTelemetry.Current is { } quoteTelemetry)
+        {
+            quoteTelemetry.BaselineQuoteCount = 1;
+            quoteTelemetry.ProposedQuoteCount = Math.Max(0, distinctAlternatives.Length - 1);
+            quoteTelemetry.DuplicateQuoteSkippedCount =
+                Math.Max(0, alternatives.Length - distinctAlternatives.Length);
+        }
+
         var alternativeQuoteTimer = Stopwatch.StartNew();
         Result<IReadOnlyList<DiscountQuoteAlternativeResult>> quoteResult =
             await QuoteAlternativesAsync(
@@ -1018,15 +1034,16 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 candidates.Length,
                 targets.Length,
                 stock.Quantities.Count + stock.FailedKeys.Count,
-                priced.InventoryBatchCount,
-                giftKeys.Length == 0 ? 1 : 2,
+                CartSuggestionTelemetry.Current?.InventoryBatchCount ?? 0,
+                CartSuggestionTelemetry.Current?.InventoryRequestCount ?? 0,
                 stockRejectedCount,
                 stockLookupFailedCount,
-                ((candidates.Length + 99) / 100) + (targets.Length == 0 ? 0 : (targets.Length + 99) / 100),
+                CartSuggestionTelemetry.Current?.PricePreviewBatchCount ?? 0,
                 targets.Length,
-                1,
-                plan.DistinctAlternativeCount,
-                Math.Max(0, preliminary.Length + 1 - plan.DistinctAlternativeCount),
+                CartSuggestionTelemetry.Current?.BaselineQuoteCount ?? 1,
+                CartSuggestionTelemetry.Current?.ProposedQuoteCount ?? plan.DistinctAlternativeCount,
+                CartSuggestionTelemetry.Current?.DuplicateQuoteSkippedCount
+                    ?? Math.Max(0, preliminary.Length + 1 - plan.DistinctAlternativeCount),
                 stockRejectedCount,
                 Math.Max(0, preliminary.Length - quoted.Length),
                 confirmed.Length,
@@ -1037,7 +1054,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 priced.InventoryMs,
                 stockMs,
                 plan.CurrentPreviewMs + plan.TargetPreviewMs,
-                0,
+                plan.AlternativeQuoteMs,
                 plan.AlternativeQuoteMs,
                 rankingMs,
                 responseBuildMs,
@@ -1335,13 +1352,12 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
 
             SELECT i.Id, i.ProductId, i.VendorProductId, i.VendorBranchId, i.Quantity
             FROM [ordering].CartItems AS i
-            WHERE i.CartId = @CartId
-                AND (@VendorBranchId IS NULL OR i.VendorBranchId = @VendorBranchId);
+            WHERE i.CartId = @CartId;
             """;
         await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(
             new CommandDefinition(
                 sql,
-                new { request.CartId, request.ActorUserId, request.VendorBranchId },
+                new { request.CartId, request.ActorUserId },
                 cancellationToken: cancellationToken));
         CartScope? scope = await grid.ReadSingleOrDefaultAsync<CartScope>();
         CurrentCartItem[] items = scope is null ? [] : (await grid.ReadAsync<CurrentCartItem>()).ToArray();
@@ -1639,6 +1655,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             lines,
             async (batch, ct) =>
             {
+                CartSuggestionTelemetry.Current?.AddPricePreviewCall();
+                CartSuggestionTelemetry.Current?.AddPricePreviewBatch();
                 EngagementCartPricingResult priced = await engagement.PreviewCartPricesAsync(
                     customerId,
                     customerCategories,
@@ -1795,7 +1813,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
     private async Task<InventoryAvailabilityLookup> EnsureStockKeysAsync(
         Guid storeId,
         InventoryAvailabilityLookup current,
-        IReadOnlyCollection<InventoryAvailabilityKey> keys,
+        InventoryAvailabilityKey[] keys,
         CancellationToken cancellationToken)
     {
         InventoryAvailabilityKey[] missing =
@@ -1810,7 +1828,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             return current;
         }
 
-        InventoryAvailabilityLookup extra = await inventory.LookupAvailableQuantitiesAsync(
+        InventoryAvailabilityLookup extra = await LookupInventoryAsync(
             storeId,
             missing,
             cancellationToken);
@@ -1826,7 +1844,31 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             failed.Add(key);
         }
 
-        return new InventoryAvailabilityLookup(quantities, failed);
+        return new InventoryAvailabilityLookup(quantities, failed)
+        {
+            BatchCount = current.BatchCount + extra.BatchCount
+        };
+    }
+
+    private async Task<InventoryAvailabilityLookup> LookupInventoryAsync(
+        Guid storeId,
+        InventoryAvailabilityKey[] keys,
+        CancellationToken cancellationToken)
+    {
+        CartSuggestionTelemetry.Current?.AddInventoryLookup(keys.Length);
+        InventoryAvailabilityLookup lookup =
+            await inventory.LookupAvailableQuantitiesAsync(storeId, keys, cancellationToken);
+        for (int index = 0; index < lookup.BatchCount; index++)
+        {
+            CartSuggestionTelemetry.Current?.AddInventoryBatch();
+        }
+
+        if (lookup.FailedKeys.Count > 0)
+        {
+            CartSuggestionTelemetry.Current?.AddInventoryFailed(lookup.FailedKeys.Count);
+        }
+
+        return lookup;
     }
 
     private async Task<Result<IReadOnlyList<VerifiedQuote>>> ResolveVerifiedQuotesAsync(

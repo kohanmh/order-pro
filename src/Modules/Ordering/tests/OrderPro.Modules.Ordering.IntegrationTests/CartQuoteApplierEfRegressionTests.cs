@@ -753,6 +753,27 @@ public sealed class CartQuoteApplierEfRegressionTests
 
     private sealed class CustomerClient : ICustomerApi, ICustomerRuleClient
     {
+        public bool StoreActive { get; set; } = true;
+        public bool StoreStatusAvailable { get; set; } = true;
+
+        public Task<Result<T>> WithActiveStoreAsync<T>(
+            Guid customerId,
+            Guid storeId,
+            Func<CancellationToken, Task<Result<T>>> action,
+            CancellationToken cancellationToken = default)
+        {
+            if (!StoreStatusAvailable)
+            {
+                return Task.FromResult(Result.Failure<T>(
+                    Error.Conflict("Stores.CheckoutUnavailable", "Store status is unavailable.")));
+            }
+
+            return StoreActive
+                ? action(cancellationToken)
+                : Task.FromResult(Result.Failure<T>(
+                    Error.Conflict("Stores.Inactive", "The store is inactive.")));
+        }
+
         public Task<CustomerDiscountAudienceLookup> GetDiscountAudienceAsync(
             Guid userId,
             Guid customerId,

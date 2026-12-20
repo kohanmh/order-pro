@@ -87,12 +87,6 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
 
         context.ChangeTracker.Clear();
 
-        int updated = await UpdateEditableFieldsAsync(discount, cancellationToken);
-        if (updated == 0)
-        {
-            return Result.Failure(DiscountErrors.NotFound(discount.Id));
-        }
-
         await SyncProductsAsync(discount.Id, products, cancellationToken);
         await SyncCatalogCategoriesAsync(discount.Id, categoryIds, cancellationToken);
         await SyncCustomersAsync(discount.Id, customerIds, cancellationToken);
@@ -100,6 +94,12 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
         await SyncStoreCategoriesAsync(discount.Id, storeCategoryIds, cancellationToken);
         await SyncVendorsAsync(discount.Id, vendorIds, cancellationToken);
         await SyncTiersAsync(discount.Id, tiers, cancellationToken);
+
+        int updated = await UpdateEditableFieldsAsync(discount, cancellationToken);
+        if (updated == 0)
+        {
+            return Result.Failure(DiscountErrors.NotFound(discount.Id));
+        }
 
         foreach (CampaignMutationReceipt receipt in receipts)
         {
@@ -228,8 +228,13 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
             }
         }
 
-        // Insert first so a restricted scheme never becomes temporarily public
-        // while audience rows are being replaced.
+        // Persist inserts before deleting extras so a restricted scheme never
+        // becomes temporarily public while audience rows are being replaced.
+        if (context.ChangeTracker.HasChanges())
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
         if (keepIds.Length == 0)
         {
             await context.DiscountCustomers

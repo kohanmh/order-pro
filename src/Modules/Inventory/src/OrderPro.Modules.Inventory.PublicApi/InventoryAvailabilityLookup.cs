@@ -10,6 +10,9 @@ public sealed record InventoryAvailabilityLookup(
     IReadOnlyDictionary<InventoryAvailabilityKey, decimal> Quantities,
     IReadOnlySet<InventoryAvailabilityKey> FailedKeys)
 {
+    /// <summary>Actual inventory reads performed for this lookup.</summary>
+    public int BatchCount { get; init; }
+
     public static InventoryAvailabilityLookup Empty { get; } =
         new(new Dictionary<InventoryAvailabilityKey, decimal>(), new HashSet<InventoryAvailabilityKey>());
 }

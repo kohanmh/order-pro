@@ -36,7 +36,8 @@ internal static class ProductDiscountFactsReader
                 p.[MaxOrderQuantity],
                 p.[PackSize],
                 p.[PiecesPerCarton],
-                p.[TaxRateId]
+                p.[TaxRateId],
+                p.[VendorID]
             FROM [catalog].Products AS p
             WHERE p.Id IN @Ids AND p.IsActive = 1;
             """;
@@ -123,7 +124,8 @@ internal static class ProductDiscountFactsReader
                 taxPercent,
                 categoryIds,
                 Intersect(categoryIds, restrictions, "Payment"),
-                Intersect(categoryIds, restrictions, "Delivery")));
+                Intersect(categoryIds, restrictions, "Delivery"),
+                product.VendorId ?? Guid.Empty));
         }
 
         return responses;
@@ -220,7 +222,8 @@ internal static class ProductDiscountFactsReader
         int MaxOrderQuantity,
         int PackSize,
         int PiecesPerCarton,
-        Guid? TaxRateId);
+        Guid? TaxRateId,
+        Guid? VendorId);
 
     private sealed record CategoryLinkRow(Guid ProductId, Guid CategoryId);
 

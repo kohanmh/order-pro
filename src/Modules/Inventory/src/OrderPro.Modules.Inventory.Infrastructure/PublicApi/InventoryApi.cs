@@ -144,11 +144,13 @@ internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger)
         }
 
         const int batchSize = 500;
+        int batchCount = 0;
         foreach (IGrouping<Guid, InventoryAvailabilityKey> branchGroup in distinct.GroupBy(key => key.VendorBranchId))
         {
             Guid[] productIds = [.. branchGroup.Select(key => key.ProductId).Distinct()];
             foreach (Guid[] batch in productIds.Chunk(batchSize))
             {
+                batchCount++;
                 try
                 {
                     Result<IReadOnlyList<StoreProductAvailabilityResponse>> result = await sender.Send(
@@ -190,7 +192,7 @@ internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger)
             }
         }
 
-        return new InventoryAvailabilityLookup(quantities, failed);
+        return new InventoryAvailabilityLookup(quantities, failed) { BatchCount = batchCount };
     }
 
     private async Task<IReadOnlyDictionary<Guid, bool>> FetchChunkAsync(

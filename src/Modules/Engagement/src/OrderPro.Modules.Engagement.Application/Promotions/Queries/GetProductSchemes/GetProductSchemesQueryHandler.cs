@@ -39,6 +39,7 @@ internal sealed class GetProductSchemesQueryHandler(
         IReadOnlyList<Guid> categoryIds = request.CategoryIds ?? [];
         int piecesPerCarton = Math.Max(0, request.PiecesPerCarton);
         Guid[] vendorIds = [];
+        Guid productVendorId = Guid.Empty;
 
         if (request.StoreId is Guid storeId && storeId != Guid.Empty && customerId is Guid scopedCustomer)
         {
@@ -83,6 +84,20 @@ internal sealed class GetProductSchemesQueryHandler(
             {
                 piecesPerCarton = factsResult.Value.PiecesPerCarton;
             }
+
+            productVendorId = factsResult.Value.VendorId;
+            if (productVendorId == Guid.Empty)
+            {
+                return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(
+                    DiscountErrors.ProductVendorUnknown(request.ProductId, factsResult.Value.ProductName));
+            }
+
+            if (!await customerApi.IsVendorAssignedToStoreAsync(storeId, productVendorId, cancellationToken))
+            {
+                return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(DiscountErrors.StoreNotAllowed);
+            }
+
+            vendorIds = [productVendorId];
         }
 
         CartProgressContext cart = await LoadCartProgressAsync(
@@ -97,14 +112,17 @@ internal sealed class GetProductSchemesQueryHandler(
 
         DateTime now = dateTimeProvider.UtcNow;
         var load = Stopwatch.StartNew();
+        DiscountSchemeLoadTelemetry.Begin();
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(
+        IReadOnlyList<DiscountCandidate> candidates;
+        try
+        {
+            candidates = await DiscountSchemeLoader.LoadRunningAsync(
                 connection,
                 now,
                 excludeRequiresCode: true,
                 scope: new DiscountSchemeScope(
-                    [request.ProductId, .. cart.ProductIds],
+                    [request.ProductId],
                     categoryIds,
                     customerId,
                     customerCategoryIds,
@@ -112,8 +130,14 @@ internal sealed class GetProductSchemesQueryHandler(
                     vendorIds,
                     FilterAudienceCategories: customerId.HasValue),
                 cancellationToken: cancellationToken);
-        load.Stop();
+        }
+        finally
+        {
+            load.Stop();
+        }
+
         var telemetrySnapshot = DiscountSchemeLoadTelemetry.Snapshot();
+        DiscountSchemeLoadTelemetry.End();
 
         var audience = new DiscountAudience(
             customerId,
@@ -124,7 +148,10 @@ internal sealed class GetProductSchemesQueryHandler(
         HashSet<Guid> focusCategories = [.. categoryIds];
         PromotionDiscoveryResponse[] items = DiscountDiscoveryPolicy
             .ProductSchemes(candidates, request.ProductId, focusCategories, now)
-            .Where(x => DiscountAudiencePolicy.Matches(x, audience))
+            .Where(x => x.AudienceEvaluated && DiscountAudiencePolicy.Matches(x, audience))
+            .Where(x => productVendorId == Guid.Empty
+                || x.VendorIds.Count == 0
+                || x.VendorIds.Contains(productVendorId))
             .Select(x =>
             {
                 LadderProgress? progress =
@@ -174,17 +201,33 @@ internal sealed class GetProductSchemesQueryHandler(
 
         if (logger.IsEnabled(LogLevel.Information))
         {
-            logger.LogInformation(
-                "product-schemes schemes={Schemes} cartLines={CartLines} loadMs={LoadMs} candidateMs={CandidateMs} audienceMs={AudienceMs} cacheWaitMs={CacheWaitMs} cacheHit={CacheHit} sqlCommands={SqlCommands} candidates={Candidates} status=success",
-                items.Length,
-                cart.ProductIds.Count,
-                load.ElapsedMilliseconds,
-                telemetrySnapshot.CandidateQueryMs,
-                telemetrySnapshot.AudienceQueryMs,
-                telemetrySnapshot.AudienceCacheWaitMs,
-                telemetrySnapshot.AudienceCacheHit,
-                telemetrySnapshot.SqlCommandCount,
-                telemetrySnapshot.CandidateDiscountCount);
+            if (telemetrySnapshot.Available)
+            {
+                logger.LogInformation(
+                    "product-schemes schemes={Schemes} cartLines={CartLines} loadMs={LoadMs} candidateMs={CandidateMs} audienceMs={AudienceMs} cacheWaitMs={CacheWaitMs} cacheHit={CacheHit} cacheMiss={CacheMiss} cacheHits={CacheHits} cacheMisses={CacheMisses} sqlCommands={SqlCommands} candidates={Candidates} audienceRejected={AudienceRejected} loadedDiscounts={LoadedDiscounts} status=success telemetry=available",
+                    items.Length,
+                    cart.ProductIds.Count,
+                    load.ElapsedMilliseconds,
+                    telemetrySnapshot.CandidateQueryMs,
+                    telemetrySnapshot.AudienceQueryMs,
+                    telemetrySnapshot.AudienceCacheWaitMs,
+                    telemetrySnapshot.AudienceCacheHit,
+                    telemetrySnapshot.AudienceCacheMiss,
+                    telemetrySnapshot.CacheHitCount,
+                    telemetrySnapshot.CacheMissCount,
+                    telemetrySnapshot.SqlCommandCount,
+                    telemetrySnapshot.CandidateDiscountCount,
+                    telemetrySnapshot.AudienceRejectedCount,
+                    telemetrySnapshot.LoadedDiscountCount);
+            }
+            else
+            {
+                logger.LogInformation(
+                    "product-schemes schemes={Schemes} cartLines={CartLines} loadMs={LoadMs} status=success telemetry=unavailable",
+                    items.Length,
+                    cart.ProductIds.Count,
+                    load.ElapsedMilliseconds);
+            }
         }
 
         return items;

@@ -62,11 +62,13 @@ public sealed class DiscountSchemeScopeSqlTests
     {
         string sql = CandidateSqlSource();
         Assert.Contains("OPENJSON(@ProductIdsJson)", sql);
-        Assert.DoesNotContain("GROUP BY dc.DiscountId", LoaderSource());
+        Assert.DoesNotContain("DiscountCustomers", sql);
         Assert.DoesNotContain("AudienceScanGate", LoaderSource());
-        Assert.Contains("SELECT DISTINCT dc.DiscountId", LoaderSource());
-        Assert.Contains("WHERE dc.CustomerId = @CustomerId", LoaderSource());
-        Assert.Contains("AND dc.DiscountId IN @Ids", LoaderSource());
+        Assert.Contains("FROM [engagement].DiscountCustomers AS dc", LoaderSource());
+        Assert.Contains("WHERE dc.DiscountId IN @Ids", LoaderSource());
+        Assert.Contains("dc.CustomerId = @CustomerId", LoaderSource());
+        Assert.Contains("GROUP BY dc.DiscountId", LoaderSource());
+        Assert.DoesNotContain("SELECT dc.CustomerId", LoaderSource());
         Assert.DoesNotContain("FROM [engagement].DiscountCustomers AS dc;", LoaderSource());
         Assert.DoesNotContain("IX_DiscountCustomers_", LoaderSource());
     }
