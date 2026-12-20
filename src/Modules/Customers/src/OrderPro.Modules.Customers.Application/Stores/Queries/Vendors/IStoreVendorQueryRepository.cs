@@ -21,7 +21,7 @@ internal interface IStoreVendorQueryRepository : IQueryRepository
 
     Task<bool> StoreExistsAsync(Guid storeId, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<StoreVendorBranchSqlRow>> GetStoreVendorBranchesAsync(Guid storeId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<StoreVendorBranchRow>> GetStoreVendorBranchesAsync(Guid storeId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Guid>> GetActiveStoreVendorIdsAsync(Guid storeId, CancellationToken cancellationToken);
 
@@ -33,7 +33,7 @@ internal interface IStoreVendorQueryRepository : IQueryRepository
         int pageSize,
         CancellationToken cancellationToken);
 
-    Task<(int TotalCount, IReadOnlyList<StoreVendorBranchSqlRow> Items)> GetAdminStoreVendorBranchPageAsync(
+    Task<(int TotalCount, IReadOnlyList<StoreVendorBranchRow> Items)> GetAdminStoreVendorBranchPageAsync(
         Guid? storeId,
         Guid? vendorId,
         string? search,

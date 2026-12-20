@@ -1,10 +1,28 @@
 using NetArchTest.Rules;
 using OrderPro.Modules.Customers.ArchitectureTests.Abstractions;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Customers.ArchitectureTests.Layers;
 
 public class LayerTests : BaseTest
 {
+    [Fact]
+    public void CustomerApi_uses_application_ports_and_has_a_single_implementation()
+    {
+        Type facade = Assert.Single(ApplicationAssembly.GetTypes(), type => typeof(ICustomerApi).IsAssignableFrom(type));
+        Assert.Equal("OrderPro.Modules.Customers.Application.PublicApi", facade.Namespace);
+        Assert.DoesNotContain(InfrastructureAssembly.GetTypes(), type => typeof(ICustomerApi).IsAssignableFrom(type));
+
+        Types.InAssembly(ApplicationAssembly)
+            .That().HaveName("CustomerApi")
+            .Should().NotHaveDependencyOnAny(
+                "Microsoft.EntityFrameworkCore", "Dapper", "System.Data.Common", "Microsoft.Extensions.Configuration",
+                "OrderPro.Modules.Customers.Application.Customers.Queries.Access.IAccessQueryRepository",
+                "OrderPro.Modules.Customers.Domain.Aggregates")
+            .GetResult()
+            .ShouldBeSuccessful();
+    }
+
     [Fact]
     public void DomainLayer_ShouldNotHaveDependencyOn_ApplicationLayer()
     {

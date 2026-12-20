@@ -22,7 +22,7 @@ using OrderPro.Modules.Customers.Domain.Provinces;
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
-using OrderPro.Modules.Customers.Infrastructure;
+using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;

@@ -8,61 +8,40 @@ using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
 
-internal sealed class GetDiscountAudienceQueryHandler(IAccessQueryRepository repository)
+internal sealed class GetDiscountAudienceQueryHandler(IAccessQueryRepository repository, IStoreDelegationScope delegation)
     : IQueryHandler<GetDiscountAudienceQuery, DiscountAudienceResponse>
 {
     public async Task<Result<DiscountAudienceResponse>> Handle(
         GetDiscountAudienceQuery request,
         CancellationToken cancellationToken)
     {
-        DiscountAudienceResponse? value = await LoadAsync(
-            request.UserId, request.CustomerId, request.StoreId, request.Delegated, cancellationToken);
+        Result access = await StoreOrderableAccess.CanOrderAsync(
+            repository, delegation, request.UserId, request.CustomerId, request.StoreId, request.Delegated, cancellationToken);
+        if (access.IsFailure)
+        {
+            return Result.Failure<DiscountAudienceResponse>(
+                request.PreserveAccessError ? access.Error : CustomerErrors.NotFound(request.CustomerId));
+        }
+
+        DiscountAudienceResponse? value = await LoadAsync(request.CustomerId, request.StoreId, cancellationToken);
         return value is null
             ? Result.Failure<DiscountAudienceResponse>(CustomerErrors.NotFound(request.CustomerId))
             : value;
     }
 
     private async Task<DiscountAudienceResponse?> LoadAsync(
-        Guid userId,
-        Guid customerId,
-        Guid? storeId,
-        bool delegated,
-        CancellationToken cancellationToken)
+        Guid customerId, Guid? storeId, CancellationToken cancellationToken)
     {
-        if (userId == Guid.Empty || customerId == Guid.Empty)
-        {
-            return null;
-        }
-
         DiscountCustomerRow? customer = await repository.GetDiscountCustomerAsync(customerId, cancellationToken);
-        if (customer is null || customer.IsDeleted)
+        if (customer is null || customer.IsDeleted || !customer.IsActive)
         {
             return null;
         }
 
-        bool member = await repository.HasDiscountCustomerMembershipAsync(userId, customerId, cancellationToken);
-
-        DiscountStoreRow? store = null;
-        if (storeId.HasValue)
-        {
-
-            store = await repository.GetDiscountStoreAsync(storeId.Value, cancellationToken);
-
-            DiscountGrantRow grants = await repository.GetDiscountStoreGrantsAsync(userId, customerId, storeId.Value, cancellationToken);
-
-            if (!AssistantScopePolicy.CanAccess(
-                    true,
-                    customer.IsActive,
-                    member || delegated,
-                    store?.IsActive == true,
-                    store?.CustomerId == customerId,
-                    grants.Restricted,
-                    grants.Assigned))
-            {
-                return null;
-            }
-        }
-        else if (!customer.IsActive || !(member || delegated))
+        DiscountStoreRow? store = storeId.HasValue
+            ? await repository.GetDiscountStoreAsync(storeId.Value, cancellationToken)
+            : null;
+        if (storeId.HasValue && (store is null || !store.IsActive || store.CustomerId != customerId))
         {
             return null;
         }

@@ -21,7 +21,7 @@ internal sealed class GetAdminStoreVendorBranchesQueryHandler(
             request.PageSize,
             request.SearchTerm);
 
-        (int totalCount, IReadOnlyList<StoreVendorBranchSqlRow> rows) = await repository.GetAdminStoreVendorBranchPageAsync(request.StoreId, request.VendorId, term, page, pageSize, cancellationToken);
+        (int totalCount, IReadOnlyList<StoreVendorBranchRow> rows) = await repository.GetAdminStoreVendorBranchPageAsync(request.StoreId, request.VendorId, term, page, pageSize, cancellationToken);
 
         IReadOnlyDictionary<Guid, VendorBranchLookup> names = await StoreVendorBranchNameComposer.LoadAsync(
             pricingClient,

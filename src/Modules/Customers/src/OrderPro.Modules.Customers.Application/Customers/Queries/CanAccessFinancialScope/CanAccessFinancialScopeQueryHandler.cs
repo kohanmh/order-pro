@@ -9,6 +9,11 @@ internal sealed class CanAccessFinancialScopeQueryHandler(ICustomerAccessCommand
 {
     public async Task<Result<bool>> Handle(CanAccessFinancialScopeQuery request, CancellationToken cancellationToken)
     {
+        if (request.UserId == Guid.Empty || request.CustomerId == Guid.Empty)
+        {
+            return false;
+        }
+
         bool isMember = await accessRepository.IsMemberAsync(request.UserId, request.CustomerId, cancellationToken);
         return CustomerAccessPolicy.CanAccessFinancialScope(isMember);
     }

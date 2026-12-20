@@ -61,7 +61,7 @@ internal sealed class StoreVendorQueryRepository(IDapperQueryExecutor<CustomersQ
         return executor.ExecuteScalarAsync<bool>("Customers.StoreExists", sql, new { StoreId = storeId }, cancellationToken);
     }
 
-    public Task<IReadOnlyList<StoreVendorBranchSqlRow>> GetStoreVendorBranchesAsync(Guid storeId, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<StoreVendorBranchRow>> GetStoreVendorBranchesAsync(Guid storeId, CancellationToken cancellationToken)
     {
         const string sql =
             """
@@ -71,7 +71,7 @@ internal sealed class StoreVendorQueryRepository(IDapperQueryExecutor<CustomersQ
             ORDER BY VendorId;
             """;
 
-        return executor.QueryAsync<StoreVendorBranchSqlRow>("Customers.GetStoreVendorBranches", sql, new { StoreId = storeId }, cancellationToken);
+        return executor.QueryAsync<StoreVendorBranchRow>("Customers.GetStoreVendorBranches", sql, new { StoreId = storeId }, cancellationToken);
     }
 
     public Task<IReadOnlyList<Guid>> GetActiveStoreVendorIdsAsync(Guid storeId, CancellationToken cancellationToken)
@@ -121,7 +121,7 @@ internal sealed class StoreVendorQueryRepository(IDapperQueryExecutor<CustomersQ
         return executor.QueryPageAsync<StoreVendorListRow>("Customers.GetStoreVendorPage", sql, parameters, cancellationToken);
     }
 
-    public Task<(int TotalCount, IReadOnlyList<StoreVendorBranchSqlRow> Items)> GetAdminStoreVendorBranchPageAsync(Guid? storeId, Guid? vendorId, string? search, int page, int pageSize, CancellationToken cancellationToken)
+    public Task<(int TotalCount, IReadOnlyList<StoreVendorBranchRow> Items)> GetAdminStoreVendorBranchPageAsync(Guid? storeId, Guid? vendorId, string? search, int page, int pageSize, CancellationToken cancellationToken)
     {
         const string baseSql =
             """
@@ -156,6 +156,6 @@ internal sealed class StoreVendorQueryRepository(IDapperQueryExecutor<CustomersQ
 
         var parameters = new { StoreId = storeId, VendorId = vendorId, Search = search, Offset = (page - 1L) * pageSize, PageSize = pageSize };
         const string sql = $"SELECT COUNT(*) {baseSql};{dataSql}";
-        return executor.QueryPageAsync<StoreVendorBranchSqlRow>("Customers.GetAdminStoreVendorBranchPage", sql, parameters, cancellationToken);
+        return executor.QueryPageAsync<StoreVendorBranchRow>("Customers.GetAdminStoreVendorBranchPage", sql, parameters, cancellationToken);
     }
 }

@@ -8,7 +8,8 @@ using OrderPro.Modules.Customers.Domain.Customers;
 using System.Reflection;
 using NetArchTest.Rules;
 using OrderPro.ArchitectureTests.Abstractions;
-using OrderPro.Modules.Customers.Infrastructure;
+using OrderPro.Modules.Customers.Bootstrapper;
+using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Catalog.Infrastructure;
 using OrderPro.Modules.Identity.Infrastructure;
 using OrderPro.Modules.Ordering.Infrastructure;
@@ -103,6 +104,7 @@ public class ModuleTests : BaseTest
             typeof(Customer).Assembly,
             Modules.Customers.Application.AssemblyReference.Assembly,
             Modules.Customers.Presentation.AssemblyReference.Assembly,
+            typeof(CustomersDbContext).Assembly,
             typeof(CustomersModule).Assembly
         ];
 

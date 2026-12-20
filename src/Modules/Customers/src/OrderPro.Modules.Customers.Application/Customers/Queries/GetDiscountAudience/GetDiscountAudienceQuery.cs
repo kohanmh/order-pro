@@ -3,7 +3,10 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
 
 public sealed record GetDiscountAudienceQuery(Guid UserId, Guid CustomerId, Guid? StoreId, bool Delegated = false)
-    : IQuery<DiscountAudienceResponse>;
+    : IQuery<DiscountAudienceResponse>
+{
+    internal bool PreserveAccessError { get; init; }
+}
 
 public sealed record DiscountAudienceResponse(
     Guid CustomerId,

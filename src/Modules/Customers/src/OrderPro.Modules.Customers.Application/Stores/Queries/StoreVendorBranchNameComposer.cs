@@ -2,7 +2,7 @@ using OrderPro.Modules.Customers.Application.Integrations.Pricing;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries;
 
-internal sealed class StoreVendorBranchSqlRow
+internal sealed class StoreVendorBranchRow
 {
     public Guid Id { get; init; }
     public Guid StoreId { get; init; }

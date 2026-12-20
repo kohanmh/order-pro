@@ -48,7 +48,7 @@ using OrderPro.Modules.Customers.Domain.Customers.CustomerMemberships;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
-using OrderPro.Modules.Customers.Infrastructure;
+using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.Infrastructure.Inbox;
 using OrderPro.Modules.Customers.Infrastructure.Outbox;
@@ -61,7 +61,7 @@ using ProvincePageItem = OrderPro.Modules.Customers.Application.Geography.Provin
 
 namespace OrderPro.Modules.Customers.IntegrationTests;
 
-public sealed class CustomersCommandPersistenceSqlTests
+public sealed partial class CustomersCommandPersistenceSqlTests
 {
     [Fact]
     public async Task Store_detail_maps_all_grids_and_preserves_null_city_and_not_found()

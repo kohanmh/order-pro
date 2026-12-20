@@ -9,6 +9,7 @@ internal sealed class CanAccessStoreOrderHistoryQueryHandler(IAccessQueryReposit
 {
     public async Task<Result<bool>> Handle(CanAccessStoreOrderHistoryQuery request, CancellationToken cancellationToken)
     {
-        return await repository.CanAccessStoreOrderHistoryAsync(request.UserId, request.CustomerId, request.StoreId, cancellationToken);
+        return request.UserId != Guid.Empty
+            && await repository.CanAccessStoreOrderHistoryAsync(request.UserId, request.CustomerId, request.StoreId, cancellationToken);
     }
 }

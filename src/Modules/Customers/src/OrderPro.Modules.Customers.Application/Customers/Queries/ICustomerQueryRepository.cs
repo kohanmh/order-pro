@@ -13,7 +13,7 @@ using OrderPro.Modules.Customers.Application.Customers.Queries.SearchCustomers;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries;
 
-public interface ICustomerQueryRepository : IQueryRepository
+internal interface ICustomerQueryRepository : IQueryRepository
 {
     Task<CustomerResponse?> GetByIdAsync(Guid customerId, CancellationToken cancellationToken);
 
@@ -31,7 +31,7 @@ public interface ICustomerQueryRepository : IQueryRepository
 
     Task<IntelligenceCustomerResponse?> GetIntelligenceCustomerAsync(Guid customerId, CancellationToken cancellationToken);
 
-    Task<int> CustomerExistsAsync(Guid customerId, CancellationToken cancellationToken);
+    Task<bool> CustomerExistsAsync(Guid customerId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<CustomerCategoryResponse>> GetAssignedCustomerCategoriesAsync(Guid customerId, CancellationToken cancellationToken);
 

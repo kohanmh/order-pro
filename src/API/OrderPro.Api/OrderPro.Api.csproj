@@ -21,7 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Modules\Customers\src\OrderPro.Modules.Customers.Infrastructure\OrderPro.Modules.Customers.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Customers\src\OrderPro.Modules.Customers.Bootstrapper\OrderPro.Modules.Customers.Bootstrapper.csproj" />
     <ProjectReference Include="..\..\Modules\Catalog\src\OrderPro.Modules.Catalog.Infrastructure\OrderPro.Modules.Catalog.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Identity\src\OrderPro.Modules.Identity.Infrastructure\OrderPro.Modules.Identity.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Ordering\src\OrderPro.Modules.Ordering.Infrastructure\OrderPro.Modules.Ordering.Infrastructure.csproj" />

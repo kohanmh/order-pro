@@ -23,7 +23,7 @@ internal sealed class GetStoreVendorBranchesQueryHandler(
             return Result.Failure<IReadOnlyList<StoreVendorBranchResponse>>(StoreErrors.NotFound(request.StoreId));
         }
 
-        IReadOnlyList<StoreVendorBranchSqlRow> rows = await repository.GetStoreVendorBranchesAsync(request.StoreId, cancellationToken);
+        IReadOnlyList<StoreVendorBranchRow> rows = await repository.GetStoreVendorBranchesAsync(request.StoreId, cancellationToken);
 
         IReadOnlyDictionary<Guid, VendorBranchLookup> names = await StoreVendorBranchNameComposer.LoadAsync(
             pricingClient,

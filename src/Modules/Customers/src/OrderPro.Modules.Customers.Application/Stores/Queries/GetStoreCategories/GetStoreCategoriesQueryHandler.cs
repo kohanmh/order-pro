@@ -12,8 +12,8 @@ internal sealed class GetStoreCategoriesQueryHandler(IStoreQueryRepository repos
         CancellationToken cancellationToken)
     {
 
-        int exists = await repository.StoreExistsForCategoriesAsync(request.StoreId, cancellationToken);
-        if (exists == 0)
+        bool exists = await repository.StoreExistsForCategoriesAsync(request.StoreId, cancellationToken);
+        if (!exists)
         {
             return Result.Failure<IReadOnlyList<StoreCategoryResponse>>(StoreErrors.NotFound(request.StoreId));
         }

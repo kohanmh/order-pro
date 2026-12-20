@@ -303,16 +303,16 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
         return executor.QuerySingleOrDefaultAsync<IntelligenceCustomerResponse>("Customers.GetIntelligenceCustomer", sql, new { CustomerId = customerId }, cancellationToken);
     }
 
-    public Task<int> CustomerExistsAsync(Guid customerId, CancellationToken cancellationToken)
+    public Task<bool> CustomerExistsAsync(Guid customerId, CancellationToken cancellationToken)
     {
         const string sql =
             """
-            SELECT CASE WHEN EXISTS (
+            SELECT CAST(CASE WHEN EXISTS (
                 SELECT 1 FROM [customers].Customers WHERE Id = @CustomerId
-            ) THEN 1 ELSE 0 END;
+            ) THEN 1 ELSE 0 END AS bit);
             """;
 
-        return executor.ExecuteScalarAsync<int>("Customers.CustomerExists", sql, new { CustomerId = customerId }, cancellationToken);
+        return executor.ExecuteScalarAsync<bool>("Customers.CustomerExists", sql, new { CustomerId = customerId }, cancellationToken);
     }
 
     public Task<IReadOnlyList<CustomerCategoryResponse>> GetAssignedCustomerCategoriesAsync(Guid customerId, CancellationToken cancellationToken)

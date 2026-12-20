@@ -177,16 +177,16 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
         return executor.QueryAsync<CustomerStoreResponse>("Customers.GetCustomerStores", sql, new { CustomerId = customerId }, cancellationToken);
     }
 
-    public Task<int> StoreExistsForCategoriesAsync(Guid storeId, CancellationToken cancellationToken)
+    public Task<bool> StoreExistsForCategoriesAsync(Guid storeId, CancellationToken cancellationToken)
     {
         const string sql =
             """
-            SELECT CASE WHEN EXISTS (
+            SELECT CAST(CASE WHEN EXISTS (
                 SELECT 1 FROM [customers].Stores WHERE Id = @StoreId
-            ) THEN 1 ELSE 0 END;
+            ) THEN 1 ELSE 0 END AS bit);
             """;
 
-        return executor.ExecuteScalarAsync<int>("Customers.StoreExistsForCategories", sql, new { StoreId = storeId }, cancellationToken);
+        return executor.ExecuteScalarAsync<bool>("Customers.StoreExistsForCategories", sql, new { StoreId = storeId }, cancellationToken);
     }
 
     public Task<IReadOnlyList<StoreCategoryResponse>> GetAssignedStoreCategoriesAsync(Guid storeId, CancellationToken cancellationToken)

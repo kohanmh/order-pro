@@ -1,6 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.Modules.Customers.Application.Customers.Queries.CanAccessStoreOrderHistory;
-using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleStores;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetOrderableBranches;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetStoreAccessGrants;
@@ -15,21 +14,17 @@ internal interface IAccessQueryRepository : IQueryRepository
 {
     Task<bool> CanAccessStoreOrderHistoryAsync(Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<AccessibleStoreResponse>> GetAccessibleStoresAsync(
-        Guid userId,
-        Guid? customerId,
-        Guid? delegatedStoreId,
-        CancellationToken cancellationToken);
+    Task<CustomerAccessState?> GetCurrentCustomerAccessAsync(
+        Guid? userId, Guid customerId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<StoreAccessState>> GetCurrentStoresAsync(
+        Guid? userId, Guid customerId, Guid? storeId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<StoreAccessGrantRow>> GetStoreAccessGrantsAsync(Guid userId, CancellationToken cancellationToken);
 
     Task<DiscountCustomerRow?> GetDiscountCustomerAsync(Guid customerId, CancellationToken cancellationToken);
 
-    Task<bool> HasDiscountCustomerMembershipAsync(Guid userId, Guid customerId, CancellationToken cancellationToken);
-
     Task<DiscountStoreRow?> GetDiscountStoreAsync(Guid storeId, CancellationToken cancellationToken);
-
-    Task<DiscountGrantRow> GetDiscountStoreGrantsAsync(Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Guid>> GetDiscountCustomerCategoryIdsAsync(Guid customerId, CancellationToken cancellationToken);
 
@@ -42,9 +37,4 @@ internal interface IAccessQueryRepository : IQueryRepository
 
     Task<IReadOnlyList<OrderableBranchRow>> GetOrderableBranchLinksAsync(Guid storeId, CancellationToken cancellationToken);
 
-    Task<OrderableStoreAccessRow?> GetOrderableStoreAccessAsync(
-        Guid userId,
-        Guid customerId,
-        Guid storeId,
-        CancellationToken cancellationToken);
 }

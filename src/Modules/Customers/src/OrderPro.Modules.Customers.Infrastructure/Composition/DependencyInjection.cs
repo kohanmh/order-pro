@@ -1,55 +1,42 @@
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Import;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
-using OrderPro.Modules.Customers.Infrastructure.Database;
-using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
+using System.Reflection;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using OrderPro.BuildingBlocks.Presentation.Versioning;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
-using OrderPro.Modules.Customers.Application.Stores.Queries.SuggestStoreAddress;
-using OrderPro.Modules.Customers.Infrastructure.Geography;
-using OrderPro.Modules.Customers.Infrastructure.Stores;
-using Polly;
-using Polly.Hedging;
-using MassTransit;
-using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
-using OrderPro.Modules.Customers.Infrastructure.Inbox;
-using OrderPro.Modules.Identity.IntegrationEvents;
-using OrderPro.BuildingBlocks.Application.EventBus;
-using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Import;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 using OrderPro.Modules.Customers.Application.Integrations.Ordering;
 using OrderPro.Modules.Customers.Application.Integrations.Pricing;
-using OrderPro.Modules.Customers.Infrastructure.Http;
-using OrderPro.Modules.Customers.Infrastructure.Integrations.Ordering;
-using OrderPro.Modules.Customers.Infrastructure.Integrations.Pricing;
-using OrderPro.Modules.Customers.Infrastructure.PublicApi;
-using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Customers.Application.Stores.Checkout;
 using OrderPro.Modules.Customers.Application.Stores.Commands.InquireMyStorePostalCode;
 using OrderPro.Modules.Customers.Application.Stores.Commands.PostalInquiry;
+using OrderPro.Modules.Customers.Application.Stores.Queries.SuggestStoreAddress;
+using OrderPro.Modules.Customers.Infrastructure.Customers.Authorization;
+using OrderPro.Modules.Customers.Infrastructure.Database;
+using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
+using OrderPro.Modules.Customers.Infrastructure.Geography;
+using OrderPro.Modules.Customers.Infrastructure.Http;
+using OrderPro.Modules.Customers.Infrastructure.Inbox;
+using OrderPro.Modules.Customers.Infrastructure.Integrations.Ordering;
+using OrderPro.Modules.Customers.Infrastructure.Integrations.Pricing;
+using OrderPro.Modules.Customers.Infrastructure.Stores;
+using OrderPro.Modules.Identity.IntegrationEvents;
+using Polly;
+using Polly.Hedging;
 
 namespace OrderPro.Modules.Customers.Infrastructure;
 
-public static class CustomersModule
+public static class DependencyInjection
 {
-    public static IServiceCollection AddCustomersModule(
-        this IServiceCollection services,
-        IConfiguration configuration)
-    {
-        services.AddIntegrationEventHandlers();
-        services.AddEndpoints(Presentation.AssemblyReference.Assembly);
-        services.AddApiVersioningConfiguration();
-        services.AddInfrastructure(configuration);
-
-        return services;
-    }
-
-    public static void ConfigureConsumers(IRegistrationConfigurator registrationConfigurator, string instanceId)
+    public static void ConfigureCustomersConsumers(IRegistrationConfigurator registrationConfigurator, string instanceId)
     {
         registrationConfigurator.AddConsumer<IntegrationEventConsumer<UserRegisteredIntegrationEvent>>()
             .Endpoint(c => c.InstanceId = instanceId);
@@ -57,7 +44,7 @@ public static class CustomersModule
             .Endpoint(c => c.InstanceId = instanceId);
     }
 
-    private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddCustomersInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddHttpClient<IStoreAddressLookup, NeshanStoreAddressLookup>(
                 client => client.Timeout = TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Neshan:TimeoutSeconds", 5), 1, 60)))
@@ -81,12 +68,13 @@ public static class CustomersModule
         services.AddScoped<ICustomersBulkImportSession, CustomersBulkImportSession>();
 
         services.AddModuleReadPersistence<CustomersQueryModule>(
-            configuration, "Customers", Schemas.Customers, typeof(CustomersModule).Assembly,
+            configuration, "Customers", Schemas.Customers, typeof(CustomersDbContext).Assembly,
             scanRepositories: true,
             primaryConnectionName: "WriteDatabase",
             normalizedSearchParameters: [("Customers.GetVendorBranchAccessRequests", "StoreName")]);
         services.AddCustomersCommandRepositories();
-        services.AddScoped<ICustomerApi, CustomerApi>();
+        services.AddScoped<IStoreDelegationScope, VisitorStoreDelegationScope>();
+        services.AddScoped<IActiveStoreCheckoutLease>(_ => new CheckoutStoreLease(databaseConnectionString));
         services.AddSingleton<IMyStorePostalInquiryStore, CachedMyStorePostalInquiryStore>();
         services.Configure<MyStorePostalInquiryOptions>(configuration.GetSection(MyStorePostalInquiryOptions.SectionName));
         services.AddSingleton<IMyStorePostalInquirySettings, MyStorePostalInquirySettings>();
@@ -110,7 +98,10 @@ public static class CustomersModule
             client.BaseAddress = new Uri(configuration["Customers:Ordering:BaseUrl"]!);
             client.Timeout = TimeSpan.FromSeconds(10);
         }).AddHttpMessageHandler<AuthTokenHandler>();
+
+        return services;
     }
+
     private static void AddIdempotentRequestHedging(IHttpClientBuilder builder)
     {
         builder.AddStandardHedgingHandler().Configure(static options =>
@@ -132,17 +123,16 @@ public static class CustomersModule
         });
     }
 
-    private static void AddIntegrationEventHandlers(this IServiceCollection services)
+    public static void DecorateCustomersInboxHandlers(this IServiceCollection services, Assembly handlerAssembly)
     {
-        Type[] integrationEventHandlers = Presentation.AssemblyReference.Assembly
-            .GetTypes()
-            .Where(t => t.IsAssignableTo(typeof(IIntegrationEventHandler)))
+        Type[] integrationEventHandlers = services
+            .Select(descriptor => descriptor.ServiceType)
+            .Where(type => type.Assembly == handlerAssembly && type.IsAssignableTo(typeof(IIntegrationEventHandler)))
+            .Distinct()
             .ToArray();
 
         foreach (Type integrationEventHandler in integrationEventHandlers)
         {
-            services.TryAddScoped(integrationEventHandler);
-
             Type integrationEvent = integrationEventHandler
                 .GetInterfaces()
                 .Single(i => i.IsGenericType)

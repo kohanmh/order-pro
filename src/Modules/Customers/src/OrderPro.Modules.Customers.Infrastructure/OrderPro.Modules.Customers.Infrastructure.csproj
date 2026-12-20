@@ -1,9 +1,10 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.Customers.Application\OrderPro.Modules.Customers.Application.csproj" />
+    <ProjectReference Include="..\OrderPro.Modules.Customers.Domain\OrderPro.Modules.Customers.Domain.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.Customers.Presentation\OrderPro.Modules.Customers.Presentation.csproj" />
-    <ProjectReference Include="..\OrderPro.Modules.Customers.PublicApi\OrderPro.Modules.Customers.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\Identity\src\OrderPro.Modules.Identity.IntegrationEvents\OrderPro.Modules.Identity.IntegrationEvents.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Infrastructure\OrderPro.BuildingBlocks.Infrastructure.csproj" />
   </ItemGroup>
 

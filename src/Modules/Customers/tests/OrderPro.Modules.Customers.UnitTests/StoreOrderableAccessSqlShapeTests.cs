@@ -1,5 +1,5 @@
 using System.Reflection;
-using OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
+using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 
 namespace OrderPro.Modules.Customers.UnitTests;
 

@@ -16,8 +16,10 @@ using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleCust
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomers;
 using OrderPro.Modules.Customers.Application.Customers.Queries.SearchCustomers;
+using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Infrastructure;
 using OrderPro.Modules.Customers.Infrastructure.Customers;
+using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.Domain.Customers;
 
 namespace OrderPro.Modules.Customers.IntegrationTests;
@@ -43,21 +45,21 @@ public sealed class CustomerQueryPersistenceSqlTests
         using var configuration = new ConfigurationManager();
         var services = new ServiceCollection();
         services.AddModuleReadPersistence<CustomersQueryModule>(
-            configuration, "Customers", "customers", typeof(CustomersModule).Assembly);
+            configuration, "Customers", "customers", typeof(CustomersDbContext).Assembly);
 
         ServiceDescriptor repository = Assert.Single(services, s => s.ServiceType == typeof(ICustomerQueryRepository));
         Assert.Equal(ServiceLifetime.Scoped, repository.Lifetime);
         Assert.Throws<InvalidOperationException>(() => services.AddModuleReadPersistence<CustomersQueryModule>(
-            configuration, "Customers", "customers", typeof(CustomersModule).Assembly));
+            configuration, "Customers", "customers", typeof(CustomersDbContext).Assembly));
         Assert.Throws<InvalidOperationException>(() => services.AddModuleReadPersistence<CustomerQueryPersistenceSqlTests>(
-            configuration, "Customers", "customers", typeof(CustomersModule).Assembly));
+            configuration, "Customers", "customers", typeof(CustomersDbContext).Assembly));
 
         var explicitServices = new ServiceCollection();
         explicitServices.AddScoped<ICustomerQueryRepository>(_ => throw new InvalidOperationException());
         Assert.Throws<InvalidOperationException>(() => explicitServices.AddModuleReadPersistence<CustomersQueryModule>(
-            configuration, "Customers", "customers", typeof(CustomersModule).Assembly));
+            configuration, "Customers", "customers", typeof(CustomersDbContext).Assembly));
         explicitServices.AddModuleReadPersistence<CustomersQueryModule>(
-            configuration, "Customers", "customers", typeof(CustomersModule).Assembly, scanRepositories: false);
+            configuration, "Customers", "customers", typeof(CustomersDbContext).Assembly, scanRepositories: false);
         Assert.Single(explicitServices, s => s.ServiceType == typeof(ICustomerQueryRepository));
     }
 

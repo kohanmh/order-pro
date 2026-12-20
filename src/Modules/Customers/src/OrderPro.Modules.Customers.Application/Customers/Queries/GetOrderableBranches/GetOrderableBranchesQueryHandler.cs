@@ -1,29 +1,28 @@
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
 using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetOrderableBranches;
 
-internal sealed class GetOrderableBranchesQueryHandler(IAccessQueryRepository repository)
+internal sealed class GetOrderableBranchesQueryHandler(IAccessQueryRepository repository, IStoreDelegationScope delegation)
     : IQueryHandler<GetOrderableBranchesQuery, OrderableBranchesResponse>
 {
     public async Task<Result<OrderableBranchesResponse>> Handle(
         GetOrderableBranchesQuery request,
         CancellationToken cancellationToken)
     {
-
         // Access only — do not load discount categories, address, or method restrictions.
-        bool canOrder = await StoreOrderableAccess.CanOrderAsync(
+        Result access = await StoreOrderableAccess.CanOrderAsync(
             repository,
+            delegation,
             request.UserId,
             request.CustomerId,
             request.StoreId,
             request.Delegated,
             cancellationToken);
 
-        if (!canOrder)
+        if (access.IsFailure)
         {
             return Result.Failure<OrderableBranchesResponse>(CustomerErrors.NotFound(request.CustomerId));
         }
@@ -35,6 +34,13 @@ internal sealed class GetOrderableBranchesQueryHandler(IAccessQueryRepository re
                 .Where(row => row.VendorBranchId != Guid.Empty)
                 .Select(row => new OrderableBranchItem(row.VendorBranchId, row.VendorId))
         ];
+        if (request.RequireVendorMapping && (branches.Length == 0 || branches.Any(branch => branch.VendorId == Guid.Empty)))
+        {
+            return Result.Failure<OrderableBranchesResponse>(Error.Problem(
+                "Customers.OrderableBranchVendorMappingMissing",
+                "Orderable branches are missing vendor mapping."));
+        }
+
         return new OrderableBranchesResponse(
             request.CustomerId,
             request.StoreId,

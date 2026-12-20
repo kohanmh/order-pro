@@ -1,14 +1,11 @@
 using MediatR;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Customers.Commands.CreateRegisteredCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Commands.ImportCustomers;
 using OrderPro.Modules.Customers.Application.Stores.Commands.ImportStores;
 using OrderPro.Modules.Customers.Application.Stores.Commands.ImportStoreVendorBranches;
 using OrderPro.Modules.Customers.Application.Customers.Queries.CanAccessFinancialScope;
 using OrderPro.Modules.Customers.Application.Customers.Queries.CanAccessStoreOrderHistory;
-using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleStores;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCategories;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomersByIds;
@@ -21,15 +18,16 @@ using OrderPro.Modules.Customers.Application.Stores.Queries.GetAssignedVendorIds
 using OrderPro.Modules.Customers.Application.Stores.Queries.FindNearbyActiveStoreIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranchIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.IsVendorAssignedToStore;
-using OrderPro.Modules.Customers.Application.Stores.Queries.IsActiveStoreForCustomer;
 using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Queries.GetLatestVendorBranchAccessRequestStatus;
 using OrderPro.Modules.Customers.PublicApi;
-using OrderPro.Modules.Customers.Infrastructure.Stores;
+using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
+using OrderPro.Modules.Customers.Application.Stores.Checkout;
 using DomainAccessRequestStatus = OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests.VendorBranchAccessRequestStatus;
 
-namespace OrderPro.Modules.Customers.Infrastructure.PublicApi;
+namespace OrderPro.Modules.Customers.Application.PublicApi;
 
-internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, IConfiguration configuration) : ICustomerApi
+internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, IActiveStoreCheckoutLease checkoutLease)
+    : ICustomerApi, ICustomerDirectoryApi, ICustomerStoreAccessApi, ICustomersImportApi, ICustomerCheckoutApi
 {
     public Task<Result> EnsureRegisteredCustomerAsync(
         Guid userId,
@@ -51,8 +49,7 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
 
     public Task<Result<T>> WithActiveStoreAsync<T>(
         Guid customerId, Guid storeId, Func<CancellationToken, Task<Result<T>>> action, CancellationToken cancellationToken = default) =>
-        CheckoutStoreLease.ExecuteAsync(configuration.GetConnectionString("WriteDatabase")!,
-            customerId, storeId, action, cancellationToken);
+        checkoutLease.ExecuteAsync(customerId, storeId, action, cancellationToken);
 
     public async Task<bool> IsVendorAssignedToStoreAsync(
         Guid storeId,
@@ -70,20 +67,36 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
     }
 
     public async Task<VendorBranchAccessRequestStatus?> GetLatestVendorBranchAccessRequestStatusAsync(
-        Guid storeId,
-        Guid customerId,
-        Guid vendorId,
-        CancellationToken cancellationToken = default)
+        Guid storeId, Guid customerId, Guid vendorId, CancellationToken cancellationToken = default)
+    {
+        Result<VendorBranchAccessRequestStatus?> result = await LookupVendorBranchAccessRequestStatusAsync(
+            storeId, customerId, vendorId, cancellationToken);
+        return result.IsSuccess ? result.Value : throw new InvalidOperationException(result.Error.Code);
+    }
+
+    public async Task<Result<VendorBranchAccessRequestStatus?>> LookupVendorBranchAccessRequestStatusAsync(
+        Guid storeId, Guid customerId, Guid vendorId, CancellationToken cancellationToken = default)
     {
         Result<DomainAccessRequestStatus?> result = await sender.Send(
             new GetLatestVendorBranchAccessRequestStatusQuery(storeId, customerId, vendorId), cancellationToken);
         if (result.IsFailure)
         {
-            throw new InvalidOperationException(result.Error.Code);
+            return Result.Failure<VendorBranchAccessRequestStatus?>(result.Error);
         }
 
-        return (VendorBranchAccessRequestStatus?)result.Value;
+        return MapStatus(result.Value);
     }
+
+    internal static Result<VendorBranchAccessRequestStatus?> MapStatus(DomainAccessRequestStatus? status) => status switch
+    {
+        null => Result.Success<VendorBranchAccessRequestStatus?>(null),
+        DomainAccessRequestStatus.Pending => Result.Success<VendorBranchAccessRequestStatus?>(VendorBranchAccessRequestStatus.Pending),
+        DomainAccessRequestStatus.Approved => Result.Success<VendorBranchAccessRequestStatus?>(VendorBranchAccessRequestStatus.Approved),
+        DomainAccessRequestStatus.Rejected => Result.Success<VendorBranchAccessRequestStatus?>(VendorBranchAccessRequestStatus.Rejected),
+        DomainAccessRequestStatus.Cancelled => Result.Success<VendorBranchAccessRequestStatus?>(VendorBranchAccessRequestStatus.Cancelled),
+        _ => Result.Failure<VendorBranchAccessRequestStatus?>(
+            Error.Problem("Customers.UnknownVendorBranchAccessRequestStatus", "The request status is unavailable."))
+    };
 
     public async Task<IReadOnlyList<Guid>> FindNearbyActiveStoreIdsAsync(
         Guid originStoreId,
@@ -116,32 +129,15 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
     }
 
     public async Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
-        Guid storeId,
-        CancellationToken cancellationToken = default)
+        Guid storeId, CancellationToken cancellationToken = default)
     {
-        if (storeId == Guid.Empty)
-        {
-            return [];
-        }
-
-        Result<IReadOnlyList<Guid>> result =
-            await sender.Send(new GetStoreVendorBranchIdsQuery(storeId), cancellationToken);
-
-        if (result.IsFailure)
-        {
-            if (logger.IsEnabled(LogLevel.Error))
-            {
-                logger.LogError(
-                    "CustomerApi GetStoreVendorBranchIdsAsync failed: {ErrorCode} - {ErrorMessage}",
-                    result.Error.Code,
-                    result.Error.Description);
-            }
-
-            return [];
-        }
-
-        return result.Value;
+        Result<IReadOnlyList<Guid>> result = await LookupStoreVendorBranchIdsAsync(storeId, cancellationToken);
+        return result.IsSuccess ? result.Value : [];
     }
+
+    public Task<Result<IReadOnlyList<Guid>>> LookupStoreVendorBranchIdsAsync(
+        Guid storeId, CancellationToken cancellationToken = default) =>
+        sender.Send(new GetStoreVendorBranchIdsQuery(storeId), cancellationToken);
 
     public async Task<Result<IReadOnlyList<Guid>>> GetOrderableVendorBranchIdsAsync(
         Guid userId,
@@ -227,46 +223,12 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
     }
 
     public async Task<Result> EnsurePricingScopeAsync(
-        Guid? customerId,
-        Guid? storeId,
-        Guid userId = default,
-        CancellationToken cancellationToken = default)
+        Guid? customerId, Guid? storeId, Guid userId = default, CancellationToken cancellationToken = default)
     {
-        if (customerId is null)
-        {
-            return storeId is null
-                ? Result.Success()
-                : Result.Failure(Error.Problem("Customers.InvalidPricingScope", "Store requires a customer."));
-        }
-
-        if (customerId.Value == Guid.Empty)
-        {
-            return Result.Failure(Error.Problem("Customers.InvalidPricingScope", "Customer is required."));
-        }
-
-        if (storeId is null)
-        {
-            IReadOnlyDictionary<Guid, string> names =
-                await GetCustomerNamesAsync([customerId.Value], cancellationToken);
-            return names.ContainsKey(customerId.Value)
-                ? Result.Success()
-                : Result.Failure(Error.Problem("Customers.InvalidPricingScope", "Customer was not found."));
-        }
-
-        if (storeId.Value == Guid.Empty)
-        {
-            return Result.Failure(Error.Problem("Customers.InvalidPricingScope", "Store is required."));
-        }
-
-        bool accessible = await IsStoreAccessibleAsync(
-            userId,
-            customerId.Value,
-            storeId.Value,
-            cancellationToken);
-
-        return accessible
+        Result<bool> result = await sender.Send(new EnsureCurrentPricingScopeQuery(userId, customerId, storeId), cancellationToken);
+        return result.IsSuccess
             ? Result.Success()
-            : Result.Failure(Error.Problem("Customers.InvalidPricingScope", "Store is not accessible."));
+            : Result.Failure(Error.Problem("Customers.InvalidPricingScope", "The requested customer or store scope is unavailable."));
     }
 
     public async Task<IReadOnlyList<Guid>> GetAssignedVendorIdsForStoreAsync(
@@ -297,140 +259,46 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
     }
 
     public async Task<bool> IsStoreAccessibleAsync(
-        Guid userId,
-        Guid customerId,
-        Guid storeId,
-        CancellationToken cancellationToken = default)
+        Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken = default)
     {
-        if (customerId == Guid.Empty || storeId == Guid.Empty)
-        {
-            return false;
-        }
-
-        if (userId == Guid.Empty)
-        {
-            Result<bool> ownership = await sender.Send(
-                new IsActiveStoreForCustomerQuery(customerId, storeId),
-                cancellationToken);
-            if (ownership.IsFailure)
-            {
-                if (logger.IsEnabled(LogLevel.Error))
-                {
-                    logger.LogError(
-                        "CustomerApi IsStoreAccessibleAsync failed: {ErrorCode} - {ErrorMessage}",
-                        ownership.Error.Code,
-                        ownership.Error.Description);
-                }
-
-                return false;
-            }
-
-            return ownership.Value;
-        }
-
-        Result<IReadOnlyList<AccessibleStoreResponse>> accessible = await sender.Send(
-            new GetAccessibleStoresQuery(userId, customerId),
-            cancellationToken);
-        if (accessible.IsFailure)
-        {
-            if (logger.IsEnabled(LogLevel.Error))
-            {
-                logger.LogError(
-                    "CustomerApi IsStoreAccessibleAsync failed: {ErrorCode} - {ErrorMessage}",
-                    accessible.Error.Code,
-                    accessible.Error.Description);
-            }
-
-            return false;
-        }
-
-        return accessible.Value.Any(store => store.Id == storeId);
+        Result<bool> result = await CheckStoreAccessAsync(userId, customerId, storeId, cancellationToken);
+        return result.IsSuccess && result.Value;
     }
+
+    public Task<Result<bool>> CheckStoreAccessAsync(
+        Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken = default) =>
+        sender.Send(new CheckStoreAccessQuery(userId, customerId, storeId), cancellationToken);
+
+    public Task<Result<bool>> ValidateActiveResourceScopeAsync(
+        Guid customerId, Guid? storeId, CancellationToken cancellationToken = default) =>
+        sender.Send(new ValidateActiveResourceScopeQuery(customerId, storeId), cancellationToken);
 
     public async Task<CustomerStorefrontAudienceLookup> GetStorefrontAudienceAsync(
-        Guid userId,
-        Guid customerId,
-        Guid storeId,
-        CancellationToken cancellationToken = default)
+        Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken = default)
     {
-        if (customerId == Guid.Empty || storeId == Guid.Empty)
+        Result<CustomerStorefrontAudience> result = await GetStorefrontAudienceForUserAsync(
+            userId, customerId, storeId, cancellationToken);
+        if (result.IsSuccess)
         {
-            return new CustomerStorefrontAudienceLookup(
-                CustomerStorefrontAudienceStatus.StoreNotAllowed,
-                null);
+            return new CustomerStorefrontAudienceLookup(CustomerStorefrontAudienceStatus.Accessible, result.Value);
         }
 
-        if (userId == Guid.Empty)
+        CustomerStorefrontAudienceStatus status = result.Error.Code switch
         {
-            Result<bool> ownership = await sender.Send(
-                new IsActiveStoreForCustomerQuery(customerId, storeId),
-                cancellationToken);
-            if (ownership.IsFailure)
-            {
-                LogStorefrontFailure(ownership.Error);
-                return new CustomerStorefrontAudienceLookup(
-                    CustomerStorefrontAudienceStatus.Unavailable,
-                    null);
-            }
-
-            if (!ownership.Value)
-            {
-                return new CustomerStorefrontAudienceLookup(
-                    CustomerStorefrontAudienceStatus.StoreNotAllowed,
-                    null);
-            }
-        }
-        else
-        {
-            Result<IReadOnlyList<AccessibleStoreResponse>> accessible = await sender.Send(
-                new GetAccessibleStoresQuery(userId, customerId),
-                cancellationToken);
-            if (accessible.IsFailure)
-            {
-                LogStorefrontFailure(accessible.Error);
-                CustomerStorefrontAudienceStatus status = accessible.Error.Code == "Customers.NotFound"
-                    ? CustomerStorefrontAudienceStatus.CustomerNotFound
-                    : CustomerStorefrontAudienceStatus.Unavailable;
-                return new CustomerStorefrontAudienceLookup(status, null);
-            }
-
-            if (!accessible.Value.Any(store => store.Id == storeId))
-            {
-                return new CustomerStorefrontAudienceLookup(
-                    CustomerStorefrontAudienceStatus.StoreNotAllowed,
-                    null);
-            }
-        }
-
-        Task<Result<IReadOnlyList<CustomerCategoryResponse>>> customerCategoriesTask = sender.Send(
-            new GetCustomerCategoriesQuery(customerId),
-            cancellationToken);
-        Task<Result<IReadOnlyList<StoreCategoryResponse>>> storeCategoriesTask = sender.Send(
-            new GetStoreCategoriesQuery(storeId),
-            cancellationToken);
-
-        await Task.WhenAll(customerCategoriesTask, storeCategoriesTask);
-
-        Result<IReadOnlyList<CustomerCategoryResponse>> customerCategories = await customerCategoriesTask;
-        Result<IReadOnlyList<StoreCategoryResponse>> storeCategories = await storeCategoriesTask;
-        if (customerCategories.IsFailure || storeCategories.IsFailure)
-        {
-            LogStorefrontFailure(customerCategories.IsFailure
-                ? customerCategories.Error
-                : storeCategories.Error);
-            return new CustomerStorefrontAudienceLookup(
-                CustomerStorefrontAudienceStatus.Unavailable,
-                null);
-        }
-
-        return new CustomerStorefrontAudienceLookup(
-            CustomerStorefrontAudienceStatus.Accessible,
-            new CustomerStorefrontAudience(
-                customerId,
-                storeId,
-                [.. customerCategories.Value.Select(item => item.Id).Where(id => id != Guid.Empty).Distinct()],
-                [.. storeCategories.Value.Select(item => item.Id).Where(id => id != Guid.Empty).Distinct()]));
+            "Customers.NotFound" => CustomerStorefrontAudienceStatus.CustomerNotFound,
+            "Customers.StoreAccessDenied" or "Stores.NotFound" => CustomerStorefrontAudienceStatus.StoreNotAllowed,
+            _ => CustomerStorefrontAudienceStatus.Unavailable
+        };
+        return new CustomerStorefrontAudienceLookup(status, null);
     }
+
+    public Task<Result<CustomerStorefrontAudience>> GetStorefrontAudienceForUserAsync(
+        Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken = default) =>
+        sender.Send(new GetCurrentStorefrontQuery(userId, customerId, storeId), cancellationToken);
+
+    public Task<Result<CustomerDiscountCategories>> GetDiscountCategoriesAsync(
+        Guid userId, Guid customerId, Guid? storeId, CancellationToken cancellationToken = default) =>
+        sender.Send(new GetDiscountCategoriesQuery(userId, customerId, storeId), cancellationToken);
 
     public async Task<IReadOnlyList<Guid>> GetAssignedCustomerCategoryIdsAsync(
         Guid customerId,
@@ -506,41 +374,35 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
     }
 
     public async Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
-        IReadOnlyList<Guid> customerIds,
-        CancellationToken cancellationToken = default)
+        IReadOnlyList<Guid> customerIds, CancellationToken cancellationToken = default)
     {
-        Guid[] ids = NormalizeIds(customerIds);
-        if (ids.Length == 0)
-        {
-            return new Dictionary<Guid, string>();
-        }
+        Result<IReadOnlyDictionary<Guid, string>> result = await LookupCustomerNamesAsync(customerIds, cancellationToken);
+        return result.IsSuccess ? result.Value : LogLookupFailure(nameof(GetCustomerNamesAsync), result.Error);
+    }
 
-        Result<IReadOnlyList<CustomerNameResponse>> result = await sender.Send(
-            new GetCustomersByIdsQuery(ids),
-            cancellationToken);
-
+    public async Task<Result<IReadOnlyDictionary<Guid, string>>> LookupCustomerNamesAsync(
+        IReadOnlyList<Guid> customerIds, CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<CustomerNameResponse>> result = await sender.Send(new GetCustomersByIdsQuery(customerIds), cancellationToken);
         return result.IsSuccess
-            ? result.Value.ToDictionary(item => item.Id, item => item.Name)
-            : LogLookupFailure("GetCustomerNamesAsync", result.Error);
+            ? Result.Success<IReadOnlyDictionary<Guid, string>>(result.Value.ToDictionary(item => item.Id, item => item.Name))
+            : Result.Failure<IReadOnlyDictionary<Guid, string>>(result.Error);
     }
 
     public async Task<IReadOnlyDictionary<Guid, string>> GetStoreNamesAsync(
-        IReadOnlyList<Guid> storeIds,
-        CancellationToken cancellationToken = default)
+        IReadOnlyList<Guid> storeIds, CancellationToken cancellationToken = default)
     {
-        Guid[] ids = NormalizeIds(storeIds);
-        if (ids.Length == 0)
-        {
-            return new Dictionary<Guid, string>();
-        }
+        Result<IReadOnlyDictionary<Guid, string>> result = await LookupStoreNamesAsync(storeIds, cancellationToken);
+        return result.IsSuccess ? result.Value : LogLookupFailure(nameof(GetStoreNamesAsync), result.Error);
+    }
 
-        Result<IReadOnlyList<StoreNameResponse>> result = await sender.Send(
-            new GetStoresByIdsQuery(ids),
-            cancellationToken);
-
+    public async Task<Result<IReadOnlyDictionary<Guid, string>>> LookupStoreNamesAsync(
+        IReadOnlyList<Guid> storeIds, CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<StoreNameResponse>> result = await sender.Send(new GetStoresByIdsQuery(storeIds), cancellationToken);
         return result.IsSuccess
-            ? result.Value.ToDictionary(item => item.Id, item => item.Name)
-            : LogLookupFailure("GetStoreNamesAsync", result.Error);
+            ? Result.Success<IReadOnlyDictionary<Guid, string>>(result.Value.ToDictionary(item => item.Id, item => item.Name))
+            : Result.Failure<IReadOnlyDictionary<Guid, string>>(result.Error);
     }
 
     public async Task<IReadOnlyDictionary<Guid, string>> GetCustomerCategoryNamesAsync(
@@ -598,20 +460,16 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
         return new Dictionary<Guid, string>();
     }
 
-    private void LogStorefrontFailure(Error error)
+    public async Task<ImportCustomersResponse> ImportCustomersAsync(
+        ImportCustomersRequest request, CancellationToken cancellationToken = default)
     {
-        if (logger.IsEnabled(LogLevel.Error))
-        {
-            logger.LogError(
-                "CustomerApi GetStorefrontAudienceAsync failed: {ErrorCode} - {ErrorMessage}",
-                error.Code,
-                error.Description);
-        }
+        Result<ImportCustomersResponse> result = await ApplyCustomersImportAsync(request, cancellationToken);
+        return result.IsSuccess ? result.Value : new ImportCustomersResponse(
+            [.. request.Items.Select(item => new ImportCustomersCustomerItemResult(item.Id, false, result.Error.Code))]);
     }
 
-    public async Task<ImportCustomersResponse> ImportCustomersAsync(
-        ImportCustomersRequest request,
-        CancellationToken cancellationToken = default)
+    public async Task<Result<ImportCustomersResponse>> ApplyCustomersImportAsync(
+        ImportCustomersRequest request, CancellationToken cancellationToken = default)
     {
         if (request.Items.Count == 0)
         {
@@ -621,7 +479,13 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
         var command = new ImportCustomersCommand(
             [.. request.Items.Select(item => new ImportCustomerItem(
                 Id: item.Id,
-                Action: item.Action,
+                Action: item.Action switch
+                {
+                    CustomerImportActions.Upsert => ImportCustomerActions.Upsert,
+                    CustomerImportActions.Update => ImportCustomerActions.Update,
+                    CustomerImportActions.Archive => ImportCustomerActions.Archive,
+                    _ => int.MinValue
+                },
                 IdempotencyKey: item.IdempotencyKey,
                 Code: item.Code,
                 Name: item.Name,
@@ -643,34 +507,25 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
                 OutSourceCompanyID: item.OutSourceCompanyID))]);
 
         Result<ImportCustomersResult> result = await sender.Send(command, cancellationToken);
-
         if (result.IsFailure)
         {
-            if (logger.IsEnabled(LogLevel.Error))
-            {
-                logger.LogError(
-                    "CustomerApi ImportCustomersAsync failed: {ErrorCode} - {ErrorMessage}",
-                    result.Error.Code,
-                    result.Error.Description);
-            }
-
-            return new ImportCustomersResponse(
-                [.. request.Items.Select(item => new ImportCustomersCustomerItemResult(
-                    item.Id,
-                    false,
-                    result.Error.Code))]);
+            return Result.Failure<ImportCustomersResponse>(result.Error);
         }
 
         return new ImportCustomersResponse(
-            [.. result.Value.Results.Select(item => new ImportCustomersCustomerItemResult(
-                item.Id,
-                item.Succeeded,
-                item.ErrorCode))]);
+            [.. result.Value.Results.Select(item => new ImportCustomersCustomerItemResult(item.Id, item.Succeeded, item.ErrorCode))]);
     }
 
     public async Task<ImportStoresResponse> ImportStoresAsync(
-        ImportStoresRequest request,
-        CancellationToken cancellationToken = default)
+        ImportStoresRequest request, CancellationToken cancellationToken = default)
+    {
+        Result<ImportStoresResponse> result = await ApplyStoresImportAsync(request, cancellationToken);
+        return result.IsSuccess ? result.Value : new ImportStoresResponse(
+            [.. request.Items.Select(item => new ImportCustomersStoreItemResult(item.Id, false, result.Error.Code))]);
+    }
+
+    public async Task<Result<ImportStoresResponse>> ApplyStoresImportAsync(
+        ImportStoresRequest request, CancellationToken cancellationToken = default)
     {
         if (request.Items.Count == 0)
         {
@@ -680,7 +535,13 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
         var command = new ImportStoresCommand(
             [.. request.Items.Select(item => new ImportStoreItem(
                 Id: item.Id,
-                Action: item.Action,
+                Action: item.Action switch
+                {
+                    StoreImportActions.Upsert => ImportStoreActions.Upsert,
+                    StoreImportActions.Update => ImportStoreActions.Update,
+                    StoreImportActions.Archive => ImportStoreActions.Archive,
+                    _ => int.MinValue
+                },
                 IdempotencyKey: item.IdempotencyKey,
                 CustomerId: item.CustomerId,
                 Name: item.Name,
@@ -700,34 +561,25 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
                 IsActive: item.IsActive))]);
 
         Result<ImportStoresResult> result = await sender.Send(command, cancellationToken);
-
         if (result.IsFailure)
         {
-            if (logger.IsEnabled(LogLevel.Error))
-            {
-                logger.LogError(
-                    "CustomerApi ImportStoresAsync failed: {ErrorCode} - {ErrorMessage}",
-                    result.Error.Code,
-                    result.Error.Description);
-            }
-
-            return new ImportStoresResponse(
-                [.. request.Items.Select(item => new ImportCustomersStoreItemResult(
-                    item.Id,
-                    false,
-                    result.Error.Code))]);
+            return Result.Failure<ImportStoresResponse>(result.Error);
         }
 
         return new ImportStoresResponse(
-            [.. result.Value.Results.Select(item => new ImportCustomersStoreItemResult(
-                item.Id,
-                item.Succeeded,
-                item.ErrorCode))]);
+            [.. result.Value.Results.Select(item => new ImportCustomersStoreItemResult(item.Id, item.Succeeded, item.ErrorCode))]);
     }
 
     public async Task<ImportStoreVendorBranchesResponse> ImportStoreVendorBranchesAsync(
-        ImportStoreVendorBranchesRequest request,
-        CancellationToken cancellationToken = default)
+        ImportStoreVendorBranchesRequest request, CancellationToken cancellationToken = default)
+    {
+        Result<ImportStoreVendorBranchesResponse> result = await ApplyStoreVendorBranchesImportAsync(request, cancellationToken);
+        return result.IsSuccess ? result.Value : new ImportStoreVendorBranchesResponse(
+            [.. request.Items.Select(item => new ImportCustomersStoreVendorBranchItemResult(item.Id, false, result.Error.Code))]);
+    }
+
+    public async Task<Result<ImportStoreVendorBranchesResponse>> ApplyStoreVendorBranchesImportAsync(
+        ImportStoreVendorBranchesRequest request, CancellationToken cancellationToken = default)
     {
         if (request.Items.Count == 0)
         {
@@ -737,36 +589,44 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
         var command = new ImportStoreVendorBranchesCommand(
             [.. request.Items.Select(item => new ImportStoreVendorBranchItem(
                 Id: item.Id,
-                Action: item.Action,
+                Action: item.Action switch
+                {
+                    StoreVendorBranchImportActions.Upsert => ImportStoreVendorBranchActions.Upsert,
+                    StoreVendorBranchImportActions.Update => ImportStoreVendorBranchActions.Update,
+                    StoreVendorBranchImportActions.Archive => ImportStoreVendorBranchActions.Archive,
+                    _ => int.MinValue
+                },
                 IdempotencyKey: item.IdempotencyKey,
                 StoreId: item.StoreId,
                 VendorId: item.VendorId,
                 VendorBranchId: item.VendorBranchId))]);
 
         Result<ImportStoreVendorBranchesResult> result = await sender.Send(command, cancellationToken);
-
         if (result.IsFailure)
         {
-            if (logger.IsEnabled(LogLevel.Error))
-            {
-                logger.LogError(
-                    "CustomerApi ImportStoreVendorBranchesAsync failed: {ErrorCode} - {ErrorMessage}",
-                    result.Error.Code,
-                    result.Error.Description);
-            }
-
-            return new ImportStoreVendorBranchesResponse(
-                [.. request.Items.Select(item => new ImportCustomersStoreVendorBranchItemResult(
-                    item.Id,
-                    false,
-                    result.Error.Code))]);
+            return Result.Failure<ImportStoreVendorBranchesResponse>(result.Error);
         }
 
         return new ImportStoreVendorBranchesResponse(
-            [.. result.Value.Results.Select(item => new ImportCustomersStoreVendorBranchItemResult(
-                item.Id,
-                item.Succeeded,
-                item.ErrorCode))]);
+            [.. result.Value.Results.Select(item => new ImportCustomersStoreVendorBranchItemResult(item.Id, item.Succeeded, item.ErrorCode))]);
+    }
+
+    public async Task<Result<CustomerCheckoutSnapshot>> GetCheckoutSnapshotAsync(
+        Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken = default)
+    {
+        Result<DiscountAudienceResponse> result = await sender.Send(
+            new GetDiscountAudienceQuery(userId, customerId, storeId) { PreserveAccessError = true }, cancellationToken);
+        if (result.IsFailure)
+        {
+            return Result.Failure<CustomerCheckoutSnapshot>(result.Error);
+        }
+
+        DiscountAudienceResponse audience = result.Value;
+        return new CustomerCheckoutSnapshot(
+            audience.CustomerId, storeId, audience.AllowedPaymentMethodIds, audience.AllowedDeliveryMethodIds,
+            audience.DeliveryAddressSnapshot, audience.RecipientName, audience.RecipientPhone, audience.CustomerName,
+            audience.StoreName, audience.CustomerNationalCode, audience.CustomerEconomicCode,
+            audience.CustomerAddress, audience.CustomerPostalCode, audience.StoreAddress);
     }
 
     public async Task<CustomerDiscountAudienceLookup> GetDiscountAudienceAsync(

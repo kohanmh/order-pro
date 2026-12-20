@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Stores;
-using OrderPro.Modules.Customers.Infrastructure;
+using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.PublicApi;
 
@@ -13,8 +13,10 @@ namespace OrderPro.Modules.Customers.IntegrationTests;
 
 public sealed class CheckoutStoreLeaseSqlTests
 {
-    [Fact]
-    public async Task Store_update_waits_for_checkout_and_later_checkout_is_rejected()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Store_update_waits_for_checkout_and_later_checkout_is_rejected(bool useTypedContract)
     {
         string? database = Environment.GetEnvironmentVariable("ORDERPRO_COVERAGE_QA_SQL");
         Assert.SkipWhen(string.IsNullOrEmpty(database), "Requires a migrated SQL Server test database.");
@@ -30,7 +32,10 @@ public sealed class CheckoutStoreLeaseSqlTests
             .AddCustomersModule(configuration)
             .BuildServiceProvider();
         await using AsyncServiceScope scope = services.CreateAsyncScope();
-        ICustomerApi api = scope.ServiceProvider.GetRequiredService<ICustomerApi>();
+        Task<Result<int>> WithLease(Guid customerId, Guid storeId, Func<CancellationToken, Task<Result<int>>> action) =>
+            useTypedContract
+                ? scope.ServiceProvider.GetRequiredService<ICustomerCheckoutApi>().WithActiveStoreAsync(customerId, storeId, action, ct)
+                : scope.ServiceProvider.GetRequiredService<ICustomerApi>().WithActiveStoreAsync(customerId, storeId, action, ct);
 
         DbContextOptions<CustomersDbContext> options = new DbContextOptionsBuilder<CustomersDbContext>()
             .UseSqlServer(database).Options;
@@ -47,12 +52,12 @@ public sealed class CheckoutStoreLeaseSqlTests
         var proceed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
-            Task<Result<int>> checkout = api.WithActiveStoreAsync(customer.Id, store.Id, async token =>
+            Task<Result<int>> checkout = WithLease(customer.Id, store.Id, async token =>
             {
                 entered.SetResult();
                 await proceed.Task.WaitAsync(token);
                 return Result.Success(1);
-            }, ct);
+            });
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
 
             Task<int> deactivate = writer.Set<Store>().Where(row => row.Id == store.Id)
@@ -70,8 +75,8 @@ public sealed class CheckoutStoreLeaseSqlTests
             Assert.Equal(1, (await checkout).Value);
             Assert.Equal(1, await deactivate);
 
-            Result<int> after = await api.WithActiveStoreAsync<int>(customer.Id, store.Id,
-                _ => throw new InvalidOperationException("The order continuation must not run."), ct);
+            Result<int> after = await WithLease(customer.Id, store.Id,
+                _ => throw new InvalidOperationException("The order continuation must not run."));
             Assert.Equal("Stores.Inactive", after.Error.Code);
         }
         finally

@@ -12,8 +12,8 @@ internal sealed class GetCustomerCategoriesQueryHandler(ICustomerQueryRepository
         CancellationToken cancellationToken)
     {
 
-        int exists = await repository.CustomerExistsAsync(request.CustomerId, cancellationToken);
-        if (exists == 0)
+        bool exists = await repository.CustomerExistsAsync(request.CustomerId, cancellationToken);
+        if (!exists)
         {
             return Result.Failure<IReadOnlyList<CustomerCategoryResponse>>(CustomerErrors.NotFound(request.CustomerId));
         }

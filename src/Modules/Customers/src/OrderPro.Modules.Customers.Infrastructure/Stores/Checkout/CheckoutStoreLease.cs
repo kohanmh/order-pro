@@ -1,13 +1,19 @@
 using System.Data;
 using Dapper;
+using OrderPro.Modules.Customers.Application.Stores.Checkout;
 using Microsoft.Data.SqlClient;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Stores;
 
-internal static class CheckoutStoreLease
+internal sealed class CheckoutStoreLease(string connectionString) : IActiveStoreCheckoutLease
 {
-    public static async Task<Result<T>> ExecuteAsync<T>(
+    public Task<Result<T>> ExecuteAsync<T>(
+        Guid customerId, Guid storeId, Func<CancellationToken, Task<Result<T>>> action,
+        CancellationToken cancellationToken) =>
+        ExecuteAsync(connectionString, customerId, storeId, action, cancellationToken);
+
+    internal static async Task<Result<T>> ExecuteAsync<T>(
         string connectionString, Guid customerId, Guid storeId,
         Func<CancellationToken, Task<Result<T>>> action, CancellationToken cancellationToken)
     {
