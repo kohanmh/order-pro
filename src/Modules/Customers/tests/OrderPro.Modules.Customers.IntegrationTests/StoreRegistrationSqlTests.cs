@@ -56,11 +56,14 @@ public sealed class StoreRegistrationSqlTests
 
         string code = Guid.NewGuid().ToString("N");
         Customer customer = Customer.Create("Store QA", code, "", "", "", "", "", "", "", "", 0, "", "", null, DateTime.UtcNow).Value;
+        Customer otherCustomer = Customer.Create("Other store QA", Guid.NewGuid().ToString("N"),
+            "", "", "", "", "", "", "", "", 0, "", "", null, DateTime.UtcNow).Value;
         var user = Guid.NewGuid();
         var operation = Guid.NewGuid();
         var rejectedOperation = Guid.NewGuid();
         var country = Country.Create("Coverage QA", code[..3]);
-        context.AddRange(customer, CustomerMembership.Create(user, customer.Id), country);
+        context.AddRange(customer, CustomerMembership.Create(user, customer.Id),
+            otherCustomer, CustomerMembership.Create(user, otherCustomer.Id), country);
         await context.SaveChangesAsync(ct);
         var province = Province.Create(country.Id, "Province QA", code[..3]);
         context.Add(province);
@@ -101,8 +104,26 @@ public sealed class StoreRegistrationSqlTests
 
             ((PricingStub)pricing).DuplicateMatchForVendor = true;
             Result<CreateMyStoreResponse> replay = await sender.Send(command, ct);
+            Assert.True(replay.IsSuccess, replay.Error.Code);
             Assert.Equal(operation, replay.Value.StoreId);
             Assert.Equal(branchId, Assert.Single(replay.Value.Coverage, item => item.CandidateCount == 1).BranchId);
+            Assert.Equal(created.Value.Coverage.ToArray(), replay.Value.Coverage.ToArray());
+            Assert.Equal(1, inquiryStore.ReadCount);
+            Assert.Equal(1, ((PricingStub)pricing).CoverageCalls);
+
+            Result<CreateMyStoreResponse> changed = await sender.Send(command with { Name = "Different store" }, ct);
+            Assert.Equal(CustomerErrors.IdempotencyConflict, changed.Error);
+            var otherMember = Guid.NewGuid();
+            context.Add(CustomerMembership.Create(otherMember, customer.Id));
+            await context.SaveChangesAsync(ct);
+            Result<CreateMyStoreResponse> wrongActor = await sender.Send(command with { UserId = otherMember }, ct);
+            Assert.Equal(CustomerErrors.IdempotencyConflict, wrongActor.Error);
+            Result<CreateMyStoreResponse> wrongCustomer = await sender.Send(command with { CustomerId = otherCustomer.Id }, ct);
+            Assert.Equal(CustomerErrors.IdempotencyConflict, wrongCustomer.Error);
+            Result<CreateMyStoreResponse> nonMember = await sender.Send(command with { UserId = Guid.NewGuid() }, ct);
+            Assert.Equal(StoreErrors.CustomerNotFound, nonMember.Error);
+            Assert.Equal(1, inquiryStore.ReadCount);
+            Assert.Equal(1, ((PricingStub)pricing).CoverageCalls);
             StoreVendorBranch mapping = Assert.Single(await context.Set<StoreVendorBranch>()
                 .Where(row => row.StoreId == operation).ToListAsync(ct));
             Assert.Equal(branchId, mapping.VendorBranchId);
@@ -137,8 +158,9 @@ public sealed class StoreRegistrationSqlTests
         {
             await context.Set<StoreVendorBranch>().Where(row => row.StoreId == operation || row.StoreId == rejectedOperation).ExecuteDeleteAsync(ct);
             await context.Set<Store>().Where(row => row.Id == operation || row.Id == rejectedOperation).ExecuteDeleteAsync(ct);
-            await context.Set<CustomerMembership>().Where(row => row.CustomerId == customer.Id).ExecuteDeleteAsync(ct);
-            await context.Set<Customer>().Where(row => row.Id == customer.Id).ExecuteDeleteAsync(ct);
+            await context.Set<CustomerMembership>().Where(row => row.CustomerId == customer.Id || row.CustomerId == otherCustomer.Id)
+                .ExecuteDeleteAsync(ct);
+            await context.Set<Customer>().Where(row => row.Id == customer.Id || row.Id == otherCustomer.Id).ExecuteDeleteAsync(ct);
             await context.Set<City>().Where(row => row.Id == city.Id).ExecuteDeleteAsync(ct);
             await context.Set<Province>().Where(row => row.Id == province.Id).ExecuteDeleteAsync(ct);
             await context.Set<Country>().Where(row => row.Id == country.Id).ExecuteDeleteAsync(ct);
@@ -148,11 +170,15 @@ public sealed class StoreRegistrationSqlTests
     private sealed class TestMyStorePostalInquiryStore : IMyStorePostalInquiryStore
     {
         private MyStorePostalInquiryRecord? _record;
+        public int ReadCount { get; private set; }
 
         public void Set(MyStorePostalInquiryRecord record) => _record = record;
 
-        public Task<MyStorePostalInquiryRecord?> GetAsync(Guid verificationId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(_record is not null && _record.VerificationId == verificationId ? _record : null);
+        public Task<MyStorePostalInquiryRecord?> GetAsync(Guid verificationId, CancellationToken cancellationToken = default)
+        {
+            ReadCount++;
+            return Task.FromResult(_record is not null && _record.VerificationId == verificationId ? _record : null);
+        }
 
         public Task RemoveAsync(Guid verificationId, CancellationToken cancellationToken = default)
         {
@@ -182,8 +208,10 @@ public sealed class StoreRegistrationSqlTests
     {
         private readonly PricingVendorBranchLookup _branch =
             new(Guid.NewGuid(), "Branch", "B01", Guid.NewGuid(), "Vendor", true);
+        private int coverageCalls;
 
         public bool DuplicateMatchForVendor { get; set; }
+        public int CoverageCalls => Volatile.Read(ref coverageCalls);
 
         protected override object Invoke(MethodInfo? targetMethod, object?[]? args) =>
             targetMethod?.Name switch
@@ -195,6 +223,7 @@ public sealed class StoreRegistrationSqlTests
 
         private IReadOnlyList<PricingCoverageMatch> Matches()
         {
+            Interlocked.Increment(ref coverageCalls);
             PricingCoverageMatch selected = new(_branch.VendorId, _branch.VendorName, 1, _branch.Id, _branch.Name);
             return DuplicateMatchForVendor
                 ? [selected, selected with { BranchId = Guid.NewGuid() }]

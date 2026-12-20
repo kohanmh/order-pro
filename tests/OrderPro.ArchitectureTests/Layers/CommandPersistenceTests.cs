@@ -10,10 +10,10 @@ public sealed class CommandPersistenceTests
     [Theory]
     [InlineData(typeof(ICommandRepository<,>))]
     [InlineData(typeof(GenericRepository<,,>))]
-    public void Repository_public_surface_is_limited_to_aggregate_operations(Type repository)
+    public void Repository_public_surface_is_limited_to_entity_operations(Type repository)
     {
-        Type rootConstraint = Assert.Single(repository.GetGenericArguments()[0].GetGenericParameterConstraints());
-        Assert.Equal(typeof(AggregateRoot<>), rootConstraint.GetGenericTypeDefinition());
+        Type entityConstraint = Assert.Single(repository.GetGenericArguments()[0].GetGenericParameterConstraints());
+        Assert.Equal(typeof(Entity<>), entityConstraint.GetGenericTypeDefinition());
         Assert.Equal(
             ["Add", "Delete", "ExistsAsync", "GetByIdAsync"],
             PublicMethods(repository));

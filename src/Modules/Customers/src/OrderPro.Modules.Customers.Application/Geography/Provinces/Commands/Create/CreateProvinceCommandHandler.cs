@@ -7,7 +7,7 @@ namespace OrderPro.Modules.Customers.Application.Geography.Provinces.Commands.Cr
 
 internal sealed class CreateProvinceCommandHandler(
     IProvinceRepository provinceRepository,
-    IUnitOfWork uow) : ICommandHandler<CreateProvinceCommand, int>
+    ICustomersUnitOfWork uow) : ICommandHandler<CreateProvinceCommand, int>
 {
     public async Task<Result<int>> Handle(CreateProvinceCommand request, CancellationToken cancellationToken)
     {
@@ -23,7 +23,7 @@ internal sealed class CreateProvinceCommandHandler(
         }
         var province = Province.Create(request.CountryId, request.Name, request.Code);
 
-        provinceRepository.Insert(province);
+        provinceRepository.Add(province);
 
         await uow.SaveChangesAsync(cancellationToken);
 

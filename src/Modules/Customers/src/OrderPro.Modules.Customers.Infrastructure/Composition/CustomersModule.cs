@@ -1,45 +1,32 @@
-using OrderPro.Modules.Customers.Domain.Countries;
-using OrderPro.Modules.Customers.Domain.CustomerCategories;
-using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
-using OrderPro.Modules.Customers.Domain.Provinces;
-using OrderPro.Modules.Customers.Domain.Provinces.Cities;
-using OrderPro.Modules.Customers.Domain.StoreCategories;
-using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Infrastructure.Database;
-using OrderPro.Modules.Customers.Infrastructure.Customers;
-using OrderPro.Modules.Customers.Infrastructure.Geography.Cities;
-using OrderPro.Modules.Customers.Infrastructure.Geography.Countries;
-using OrderPro.Modules.Customers.Infrastructure.Geography.Provinces;
+using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using OrderPro.Modules.Customers.Infrastructure.CustomerCategories;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
-using OrderPro.Modules.Customers.Infrastructure.StoreCategories;
-using OrderPro.Modules.Customers.Infrastructure.Stores;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using OrderPro.Modules.Customers.Application.Abstractions.Geography;
 using OrderPro.Modules.Customers.Infrastructure.Geography;
+using OrderPro.Modules.Customers.Infrastructure.Stores;
 using Polly;
 using Polly.Hedging;
 using MassTransit;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Infrastructure.Inbox;
 using OrderPro.Modules.Identity.IntegrationEvents;
 using OrderPro.BuildingBlocks.Application.EventBus;
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.Modules.Customers.Application.Abstractions.Ordering;
 using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
 using OrderPro.Modules.Customers.Infrastructure.Http;
 using OrderPro.Modules.Customers.Infrastructure.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
-using OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
-using OrderPro.Modules.Customers.Infrastructure.VendorBranchAccessRequests;
 using OrderPro.Modules.Customers.Application.Abstractions.Stores;
 
 namespace OrderPro.Modules.Customers.Infrastructure;
@@ -84,21 +71,15 @@ public static class CustomersModule
                         .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Customers))
                         .AddInterceptors(sp.GetRequiredService<InsertOutboxMessagesInterceptor>()));
 
-        services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<CustomersDbContext>());
+        services.AddModuleCommandPersistence<CustomersDbContext, ICustomersUnitOfWork, CustomersUnitOfWork>();
+        services.AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersWriteModule),
+            (_, _) => new DbConnectionFactory(databaseConnectionString));
+        services.AddScoped<ICustomersBulkImportSession, CustomersBulkImportSession>();
 
-        services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddModuleReadPersistence<CustomersReadModule>(
             configuration, "Customers", Schemas.Customers, typeof(CustomersModule).Assembly);
-        services.AddScoped<ICityRepository, CityRepository>();
-        services.AddScoped<IProvinceRepository, ProvinceRepository>();
-        services.AddScoped<ICountryRepository, CountryRepository>();
-        services.AddScoped<ICustomerCategoryRepository, CustomerCategoryRepository>();
-        services.AddScoped<IStoreRepository, StoreRepository>();
-        services.AddScoped<IStoreCategoryRepository, StoreCategoryRepository>();
-        services.AddScoped<ICustomerMutationReceiptRepository, CustomerMutationReceiptRepository>();
-        services.AddScoped<ICustomerAccessRepository, CustomerAccessRepository>();
+        services.AddCustomersCommandRepositories();
         services.AddScoped<ICustomerApi, CustomerApi>();
-        services.AddScoped<IVendorBranchAccessRequestRepository, VendorBranchAccessRequestRepository>();
         services.AddSingleton<IMyStorePostalInquiryStore, CachedMyStorePostalInquiryStore>();
         services.Configure<MyStorePostalInquiryOptions>(configuration.GetSection(MyStorePostalInquiryOptions.SectionName));
         services.AddSingleton<IMyStorePostalInquirySettings, MyStorePostalInquirySettings>();

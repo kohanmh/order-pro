@@ -20,7 +20,7 @@ internal sealed class UpdateStoreCommandHandler(
     IOrderingMethodsClient orderingMethodsClient,
     ICustomerMutationReceiptRepository receiptRepository,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<UpdateStoreCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<UpdateStoreCommand>
 {
     public async Task<Result> Handle(UpdateStoreCommand request, CancellationToken cancellationToken)
     {
@@ -68,12 +68,12 @@ internal sealed class UpdateStoreCommandHandler(
         }
 
         if (request.CustomerId is Guid customerId &&
-            !await customerRepository.ExistsAsync(customerId, cancellationToken))
+            !await customerRepository.ExistsUndeletedAsync(customerId, cancellationToken))
         {
             return Result.Failure(StoreErrors.CustomerNotFound);
         }
 
-        if (request.CityId is not null && !await cityRepository.ExistsAsync(request.CityId.Value, cancellationToken))
+        if (request.CityId is not null && !await cityRepository.ExistsAsync(entity => entity.Id == request.CityId.Value, cancellationToken))
         {
             return Result.Failure(StoreErrors.CityNotFound);
         }
@@ -172,9 +172,8 @@ internal sealed class UpdateStoreCommandHandler(
             store.Id,
             dateTimeProvider.UtcNow));
 
-        return await unitOfWork.SaveAsync(
+        return await unitOfWork.SaveWithConcurrencyAsync(
             StoreErrors.ConcurrencyConflict,
-            StoreErrors.CodeAlreadyExists,
-            cancellationToken);
+            cancellationToken: cancellationToken);
     }
 }

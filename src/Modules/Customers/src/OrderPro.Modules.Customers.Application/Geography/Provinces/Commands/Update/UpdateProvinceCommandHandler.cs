@@ -7,11 +7,11 @@ namespace OrderPro.Modules.Customers.Application.Geography.Provinces.Commands.Up
 
 internal sealed class UpdateProvinceCommandHandler(
     IProvinceRepository provinceRepository,
-    IUnitOfWork uow) : ICommandHandler<UpdateProvinceCommand>
+    ICustomersUnitOfWork uow) : ICommandHandler<UpdateProvinceCommand>
 {
     public async Task<Result> Handle(UpdateProvinceCommand request, CancellationToken cancellationToken)
     {
-        Province province = await provinceRepository.GetAsync(request.ProvinceId, cancellationToken);
+        Province province = await provinceRepository.GetByIdAsync(request.ProvinceId, cancellationToken);
 
         if (province is null)
         {

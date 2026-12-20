@@ -7,11 +7,11 @@ namespace OrderPro.Modules.Customers.Application.Geography.Countries.Commands.Up
 
 internal sealed class UpdateCountryCommandHandler(
     ICountryRepository countryRepository,
-    IUnitOfWork uow) : ICommandHandler<UpdateCountryCommand>
+    ICustomersUnitOfWork uow) : ICommandHandler<UpdateCountryCommand>
 {
     public async Task<Result> Handle(UpdateCountryCommand request, CancellationToken cancellationToken)
     {
-        Country country = await countryRepository.GetAsync(request.CountryId, cancellationToken);
+        Country country = await countryRepository.GetByIdAsync(request.CountryId, cancellationToken);
 
         if (country is null)
         {

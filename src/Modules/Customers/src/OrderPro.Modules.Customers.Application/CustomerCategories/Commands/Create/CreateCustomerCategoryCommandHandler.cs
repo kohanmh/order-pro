@@ -9,7 +9,7 @@ namespace OrderPro.Modules.Customers.Application.CustomerCategories.Commands.Cre
 internal sealed class CreateCustomerCategoryCommandHandler(
     ICustomerCategoryRepository categoryRepository,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<CreateCustomerCategoryCommand, Guid>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<CreateCustomerCategoryCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateCustomerCategoryCommand request, CancellationToken cancellationToken)
     {
@@ -26,7 +26,7 @@ internal sealed class CreateCustomerCategoryCommandHandler(
             request.SortOrder,
             dateTimeProvider.UtcNow);
 
-        categoryRepository.Insert(category);
+        categoryRepository.Add(category);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 

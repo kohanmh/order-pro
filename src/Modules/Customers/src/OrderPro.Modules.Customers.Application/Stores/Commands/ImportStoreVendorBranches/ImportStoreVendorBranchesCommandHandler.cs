@@ -10,7 +10,7 @@ namespace OrderPro.Modules.Customers.Application.Stores.Commands.ImportStoreVend
 internal sealed class ImportStoreVendorBranchesCommandHandler(
     IStoreRepository storeRepository,
     IPricingClient pricingClient,
-    IUnitOfWork unitOfWork) : ICommandHandler<ImportStoreVendorBranchesCommand, ImportStoreVendorBranchesResult>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<ImportStoreVendorBranchesCommand, ImportStoreVendorBranchesResult>
 {
     public async Task<Result<ImportStoreVendorBranchesResult>> Handle(
         ImportStoreVendorBranchesCommand request,
@@ -87,8 +87,9 @@ internal sealed class ImportStoreVendorBranchesCommandHandler(
             return new ImportStoreVendorBranchesResult(results);
         }
 
-        Result saveResult = await unitOfWork.SaveAsync(
+        Result saveResult = await unitOfWork.SaveWithConcurrencyAsync(
             StoreErrors.ConcurrencyConflict,
+            CustomerWriteErrors.StoreVendorBranch,
             StoreErrors.VendorAlreadyHasBranch,
             cancellationToken);
 

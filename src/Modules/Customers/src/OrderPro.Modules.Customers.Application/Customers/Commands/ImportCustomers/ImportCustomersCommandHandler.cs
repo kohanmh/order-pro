@@ -9,7 +9,8 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.ImportCustom
 internal sealed class ImportCustomersCommandHandler(
     ICustomerRepository customerRepository,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<ImportCustomersCommand, ImportCustomersResult>
+    ICustomersUnitOfWork unitOfWork,
+    ICustomersBulkImportSession importSession) : ICommandHandler<ImportCustomersCommand, ImportCustomersResult>
 {
     /// <summary>
     /// Caps how many tracked writes share one SaveAsync so a single concurrency/unique
@@ -49,6 +50,8 @@ internal sealed class ImportCustomersCommandHandler(
         DateTime now,
         CancellationToken cancellationToken)
     {
+        using IDisposable chunkSession = importSession.BeginChunk();
+
         List<ImportCustomerItem> chunk = [];
         List<int> chunkIndexes = [];
         for (int i = 0; i < length; i++)
@@ -122,14 +125,12 @@ internal sealed class ImportCustomersCommandHandler(
             return;
         }
 
-        Result saveResult = await unitOfWork.SaveAsync(
+        Result saveResult = await unitOfWork.SaveWithConcurrencyAsync(
             CustomerErrors.ConcurrencyConflict,
-            CustomerErrors.CodeAlreadyExists(string.Empty),
-            cancellationToken);
+            cancellationToken: cancellationToken);
 
         if (saveResult.IsSuccess)
         {
-            unitOfWork.ClearChanges();
             return;
         }
 
@@ -145,8 +146,6 @@ internal sealed class ImportCustomersCommandHandler(
                 false,
                 saveResult.Error.Code);
         }
-
-        unitOfWork.ClearChanges();
     }
 
     private Result<bool> ApplyArchive(
@@ -281,7 +280,7 @@ internal sealed class ImportCustomersCommandHandler(
             return Result.Failure<bool>(configured.Error);
         }
 
-        customerRepository.Insert(customer);
+        customerRepository.Add(customer);
         byId[customer.Id] = customer;
         byCode[code] = customer;
         codeOwners[code] = customer.Id;

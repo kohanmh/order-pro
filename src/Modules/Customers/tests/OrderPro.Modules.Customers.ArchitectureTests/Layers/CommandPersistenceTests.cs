@@ -1,0 +1,228 @@
+using Microsoft.EntityFrameworkCore;
+using System.Reflection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Mono.Cecil;
+using NetArchTest.Rules;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.ArchitectureTests.Abstractions;
+using OrderPro.Modules.Customers.Domain.Countries;
+using OrderPro.Modules.Customers.Domain.CustomerCategories;
+using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Provinces;
+using OrderPro.Modules.Customers.Domain.Provinces.Cities;
+using OrderPro.Modules.Customers.Domain.StoreCategories;
+using OrderPro.Modules.Customers.Domain.Stores;
+using OrderPro.Modules.Customers.Infrastructure;
+using OrderPro.Modules.Customers.Infrastructure.Database;
+
+namespace OrderPro.Modules.Customers.ArchitectureTests.Layers;
+
+public sealed class CommandPersistenceTests : BaseTest
+{
+    [Theory]
+    [InlineData(typeof(ICustomerRepository), typeof(Customer), typeof(Guid))]
+    [InlineData(typeof(IStoreRepository), typeof(Store), typeof(Guid))]
+    [InlineData(typeof(ICustomerCategoryRepository), typeof(CustomerCategory), typeof(Guid))]
+    [InlineData(typeof(IStoreCategoryRepository), typeof(StoreCategory), typeof(Guid))]
+    [InlineData(typeof(ICountryRepository), typeof(Country), typeof(int))]
+    [InlineData(typeof(IProvinceRepository), typeof(Province), typeof(int))]
+    [InlineData(typeof(ICityRepository), typeof(City), typeof(int))]
+    public void Aggregate_ports_and_adapters_share_the_command_repository(Type contract, Type aggregate, Type id)
+    {
+        Type standard = typeof(ICommandRepository<,>).MakeGenericType(aggregate, id);
+        Assert.True(standard.IsAssignableFrom(contract));
+        Type implementation = Assert.Single(InfrastructureAssembly.GetTypes(), type =>
+            !type.IsAbstract && contract.IsAssignableFrom(type));
+        Type genericRepository = typeof(GenericRepository<,,>).MakeGenericType(aggregate, id, typeof(CustomersDbContext));
+        Assert.Equal(genericRepository, implementation.BaseType);
+
+        using var configuration = new ConfigurationManager();
+        ServiceDescriptor registration = Assert.Single(new ServiceCollection().AddCustomersModule(configuration),
+            service => service.ServiceType == contract);
+        Assert.Equal(ServiceLifetime.Scoped, registration.Lifetime);
+        Assert.Equal(implementation, registration.ImplementationType);
+
+        string[] sharedMethods = [.. standard.GetMethods().Select(method => method.Name)];
+        Assert.DoesNotContain(contract.GetMethods(), method => sharedMethods.Contains(method.Name));
+    }
+
+    [Fact]
+    public void Composition_rejects_duplicate_command_repository_registration()
+    {
+        using var configuration = new ConfigurationManager();
+        IServiceCollection services = new ServiceCollection()
+            .AddScoped<ICountryRepository>(_ => throw new InvalidOperationException("Unexpected resolution."));
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => services.AddCustomersModule(configuration));
+        Assert.Contains(nameof(ICountryRepository), error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Every_command_repository_uses_the_generic_repository_with_the_customers_context()
+    {
+        Type[] contracts = [.. DomainAssembly.GetTypes().Concat(ApplicationAssembly.GetTypes())
+            .Where(type => type.IsInterface && type.Name.EndsWith("Repository", StringComparison.Ordinal)
+                && !typeof(IReadRepository).IsAssignableFrom(type))];
+        Assert.NotEmpty(contracts);
+        string[] sharedMethods = [.. typeof(ICommandRepository<,>).GetMethods().Select(method => method.Name)];
+        foreach (Type contract in contracts)
+        {
+            Type implementation = Assert.Single(InfrastructureAssembly.GetTypes(),
+                type => !type.IsAbstract && contract.IsAssignableFrom(type));
+            Assert.True(implementation.BaseType is { IsGenericType: true } parent
+                && parent.GetGenericTypeDefinition() == typeof(GenericRepository<,,>)
+                && parent.GetGenericArguments()[2] == typeof(CustomersDbContext), implementation.FullName);
+            Assert.False(typeof(ICommandUnitOfWork).IsAssignableFrom(implementation), implementation.FullName);
+            Assert.DoesNotContain(implementation.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly),
+                method => sharedMethods.Contains(method.Name));
+            Assert.DoesNotContain(implementation.GetConstructors().SelectMany(ctor => ctor.GetParameters()),
+                parameter => typeof(ICommandUnitOfWork).IsAssignableFrom(parameter.ParameterType)
+                    || (parameter.ParameterType.IsGenericType
+                        && parameter.ParameterType.GetGenericTypeDefinition() == typeof(ITransactionExecutor<>)));
+        }
+    }
+
+    [Fact]
+    public void Only_the_customers_adapter_implements_the_module_unit_of_work()
+    {
+        Assert.False(typeof(ICommandUnitOfWork).IsAssignableFrom(typeof(CustomersDbContext)));
+        Type adapter = Assert.Single(InfrastructureAssembly.GetTypes(), type =>
+            !type.IsAbstract && typeof(ICustomersUnitOfWork).IsAssignableFrom(type));
+        Assert.Equal(typeof(EfUnitOfWork<CustomersDbContext>), adapter.BaseType);
+        Assert.Equal(typeof(CustomersDbContext), Assert.Single(adapter.GetConstructors()).GetParameters()[0].ParameterType);
+        Assert.Empty(adapter.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly));
+        Assert.Empty(typeof(ICustomersUnitOfWork).GetMethods());
+    }
+
+    [Fact]
+    public void Customers_application_has_no_ef_or_sql_client_dependency()
+    {
+        Types.InAssembly(ApplicationAssembly).Should()
+            .NotHaveDependencyOnAny("Microsoft.EntityFrameworkCore", "Microsoft.Data.SqlClient")
+            .GetResult().ShouldBeSuccessful();
+    }
+
+    [Fact]
+    public void Repositories_cannot_save_flush_the_tracker_or_manage_transactions()
+    {
+        using var assembly = AssemblyDefinition.ReadAssembly(InfrastructureAssembly.Location);
+        TypeDefinition[] repositories = [.. assembly.MainModule.Types
+            .Where(type => type.Name.EndsWith("Repository", StringComparison.Ordinal))];
+        Assert.NotEmpty(repositories);
+        using var shared = AssemblyDefinition.ReadAssembly(typeof(GenericRepository<,,>).Assembly.Location);
+        TypeDefinition generic = shared.MainModule.GetType(typeof(GenericRepository<,,>).FullName!);
+        Assert.DoesNotContain(repositories.SelectMany(GetCalls), method =>
+            method.Name is "get_Database" or "get_ChangeTracker"
+            || IsPersistenceOperation(method));
+        Assert.DoesNotContain(GetCalls(generic), IsPersistenceOperation);
+        Type closedRepository = typeof(GenericRepository<Customer, Guid, CustomersDbContext>);
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        Assert.DoesNotContain(closedRepository.GetFields(members),
+            field => !field.IsPrivate && typeof(DbContext).IsAssignableFrom(field.FieldType));
+        Assert.DoesNotContain(closedRepository.GetMethods(members),
+            method => !method.IsPrivate && typeof(DbContext).IsAssignableFrom(method.ReturnType));
+    }
+
+    [Fact]
+    public void Transaction_executor_delegates_the_only_save_to_the_unit_of_work()
+    {
+        Type executor = typeof(EfTransactionExecutor<,>);
+        using var shared = AssemblyDefinition.ReadAssembly(executor.Assembly.Location);
+        MethodReference save = Assert.Single(GetCalls(shared.MainModule.GetType(executor.FullName!)),
+            call => call.Name is "SaveChanges" or "SaveChangesAsync");
+        Assert.Equal(typeof(ICommandUnitOfWork).FullName, save.DeclaringType.FullName);
+    }
+
+    [Fact]
+    public void Persistent_handlers_save_through_the_customers_unit_of_work()
+    {
+        using var assembly = AssemblyDefinition.ReadAssembly(ApplicationAssembly.Location);
+        Type[] handlers = [.. ApplicationAssembly.GetTypes().Where(type => !type.IsAbstract && type.GetInterfaces()
+            .Any(i => i.IsGenericType && (i.GetGenericTypeDefinition() == typeof(ICommandHandler<>)
+                || i.GetGenericTypeDefinition() == typeof(ICommandHandler<,>))))];
+        Assert.NotEmpty(handlers);
+        foreach (Type handler in handlers)
+        {
+            MethodReference[] calls = [.. GetCalls(assembly.MainModule.GetType(handler.FullName!))];
+            Assert.DoesNotContain(calls, call => (call.Name is "SaveChanges" or "SaveChangesAsync")
+                && call.DeclaringType.FullName != typeof(ICommandUnitOfWork).FullName);
+            if (handler.FullName == "OrderPro.Modules.Customers.Application.Stores.Commands.InquireMyStorePostalCode.InquireMyStorePostalCodeCommandHandler")
+            {
+                continue; // Only the expiring postal inquiry cache is updated.
+            }
+
+            Assert.Contains(handler.GetConstructors().Single().GetParameters(),
+                parameter => parameter.ParameterType == typeof(ICustomersUnitOfWork));
+            bool savesThroughUnitOfWork = calls.Any(call =>
+                (call.DeclaringType.FullName == typeof(ICommandUnitOfWork).FullName && call.Name == "SaveChangesAsync")
+                || (call.Name == "SaveWithConcurrencyAsync" && call.Parameters[0].ParameterType.FullName == typeof(ICustomersUnitOfWork).FullName));
+            bool savesThroughTransaction = calls.Any(call =>
+                call.Name == "ExecuteAsync" && call.DeclaringType is GenericInstanceType executor
+                    && executor.ElementType.FullName == typeof(ITransactionExecutor<>).FullName
+                    && executor.GenericArguments.Single().FullName == typeof(ICustomersUnitOfWork).FullName);
+            Assert.True(savesThroughUnitOfWork ^ savesThroughTransaction, handler.FullName);
+        }
+    }
+
+    [Fact]
+    public async Task All_write_adapters_share_the_context_of_their_scope()
+    {
+        using var configuration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true" };
+        IServiceCollection services = new ServiceCollection().AddSingleton<InsertOutboxMessagesInterceptor>().AddCustomersModule(configuration);
+        using ServiceProvider provider = services.BuildServiceProvider(validateScopes: true);
+        using IServiceScope first = provider.CreateScope();
+        using IServiceScope second = provider.CreateScope();
+        CustomersDbContext context = first.ServiceProvider.GetRequiredService<CustomersDbContext>();
+        Assert.NotSame(context, second.ServiceProvider.GetRequiredService<CustomersDbContext>());
+        Type[] adapters = [.. InfrastructureAssembly.GetTypes().Where(t => !t.IsAbstract
+            && ((t.Name.EndsWith("Repository", StringComparison.Ordinal) && !typeof(IReadRepository).IsAssignableFrom(t))
+                || typeof(ICustomersUnitOfWork).IsAssignableFrom(t)))];
+        Assert.NotEmpty(adapters);
+        foreach (Type type in adapters)
+        {
+            ServiceDescriptor service = Assert.Single(services, d => !d.IsKeyedService && d.ImplementationType == type);
+            Assert.Equal(ServiceLifetime.Scoped, service.Lifetime);
+            object adapter = first.ServiceProvider.GetRequiredService(service.ServiceType);
+            Assert.NotSame(adapter, second.ServiceProvider.GetRequiredService(service.ServiceType));
+            var contexts = new List<object?>();
+            for (Type? current = type; current is not null; current = current.BaseType)
+            {
+                contexts.AddRange(current.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                    .Where(field => typeof(DbContext).IsAssignableFrom(field.FieldType)).Select(field => field.GetValue(adapter)));
+            }
+
+            Assert.Same(context, Assert.Single(contexts));
+        }
+
+        ITransactionExecutor<ICustomersUnitOfWork> executor = first.ServiceProvider.GetRequiredService<ITransactionExecutor<ICustomersUnitOfWork>>();
+        Assert.Same(executor, first.ServiceProvider.GetRequiredService<ITransactionExecutor<ICustomersUnitOfWork>>());
+        Assert.NotSame(executor, second.ServiceProvider.GetRequiredService<ITransactionExecutor<ICustomersUnitOfWork>>());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => executor.ExecuteAsync(
+            second.ServiceProvider.GetRequiredService<ICustomersUnitOfWork>(), _ => throw new Xunit.Sdk.XunitException("Unexpected callback."),
+            TransactionIsolation.Serializable, TestContext.Current.CancellationToken));
+    }
+
+    private static bool IsPersistenceOperation(MethodReference method) =>
+        method.Name is "SaveChanges" or "SaveChangesAsync" or "SaveAsync" or "ClearChanges"
+            or "BeginTransaction" or "BeginTransactionAsync" or "UseTransaction" or "UseTransactionAsync"
+            or "Commit" or "CommitAsync" or "CommitTransaction" or "CommitTransactionAsync"
+            or "Rollback" or "RollbackAsync" or "RollbackTransaction" or "RollbackTransactionAsync"
+            or "ExecuteUpdate" or "ExecuteUpdateAsync" or "ExecuteDelete" or "ExecuteDeleteAsync"
+            or "ExecuteNonQuery" or "ExecuteNonQueryAsync"
+        || method.Name.StartsWith("ExecuteSql", StringComparison.Ordinal)
+        || (method.DeclaringType.FullName == "Dapper.SqlMapper" && method.Name is "Execute" or "ExecuteAsync")
+        || (method.DeclaringType is GenericInstanceType executor
+            && executor.ElementType.FullName == typeof(ITransactionExecutor<>).FullName);
+
+    private static IEnumerable<MethodReference> GetCalls(TypeDefinition type) =>
+        GetMethods(type).Where(method => method.HasBody).SelectMany(method => method.Body.Instructions)
+            .Select(instruction => instruction.Operand).OfType<MethodReference>();
+
+    private static IEnumerable<MethodDefinition> GetMethods(TypeDefinition type) =>
+        type.Methods.Concat(type.NestedTypes.SelectMany(GetMethods));
+}

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Customers.Domain.StoreCategories;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreMethodRestrictions;
@@ -6,28 +7,20 @@ using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.StoreCategories;
 
-internal sealed class StoreCategoryRepository(CustomersDbContext dbContext) : IStoreCategoryRepository
+internal sealed class StoreCategoryRepository(CustomersDbContext dbContext) : GenericRepository<StoreCategory, Guid, CustomersDbContext>(dbContext), IStoreCategoryRepository
 {
-    public void Insert(StoreCategory category) =>
-        dbContext.StoreCategories.Add(category);
-
-    public async Task<StoreCategory?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
-        await dbContext.StoreCategories.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
     public async Task<bool> IsNameUniqueAsync(string name, Guid excludeId, CancellationToken cancellationToken)
     {
-        return !await dbContext.StoreCategories
+        return !await Entities
             .AnyAsync(c => (excludeId == Guid.Empty || c.Id != excludeId) && c.Name == name, cancellationToken);
     }
 
     public async Task<bool> HasDefaultCategoryAsync(Guid excludeId, CancellationToken cancellationToken)
     {
-        return await dbContext.StoreCategories
+        return await Entities
             .AnyAsync(c => c.IsDefault && c.Id != excludeId, cancellationToken);
     }
-
-    public void Delete(StoreCategory storeCategory) =>
-        dbContext.StoreCategories.Remove(storeCategory);
 
     public async Task<bool> ExistAllAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
@@ -36,7 +29,7 @@ internal sealed class StoreCategoryRepository(CustomersDbContext dbContext) : IS
             return true;
         }
 
-        int count = await dbContext.StoreCategories.CountAsync(x => ids.Contains(x.Id), cancellationToken);
+        int count = await Entities.CountAsync(x => ids.Contains(x.Id), cancellationToken);
         return count == ids.Count;
     }
 
@@ -46,7 +39,7 @@ internal sealed class StoreCategoryRepository(CustomersDbContext dbContext) : IS
         IReadOnlyList<Guid> deliveryMethodIds,
         CancellationToken cancellationToken)
     {
-        List<StoreMethodRestriction> current = await dbContext.StoreMethodRestrictions
+        List<StoreMethodRestriction> current = await Set<StoreMethodRestriction>()
             .Where(x => x.Scope == StoreMethodScope.StoreCategory && x.ScopeId == categoryId)
             .ToListAsync(cancellationToken);
 
@@ -61,7 +54,7 @@ internal sealed class StoreCategoryRepository(CustomersDbContext dbContext) : IS
             desired.Add((StoreMethodKind.Delivery, id));
         }
 
-        dbContext.StoreMethodRestrictions.RemoveRange(
+        Set<StoreMethodRestriction>().RemoveRange(
             current.Where(x => !desired.Contains((x.Kind, x.MethodId))));
 
         var existing = current.Select(x => (x.Kind, x.MethodId)).ToHashSet();
@@ -69,7 +62,7 @@ internal sealed class StoreCategoryRepository(CustomersDbContext dbContext) : IS
         {
             if (existing.Add((kind, methodId)))
             {
-                dbContext.StoreMethodRestrictions.Add(
+                Set<StoreMethodRestriction>().Add(
                     StoreMethodRestriction.Create(StoreMethodScope.StoreCategory, categoryId, kind, methodId));
             }
         }

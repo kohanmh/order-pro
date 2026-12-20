@@ -7,7 +7,7 @@ namespace OrderPro.Modules.Customers.Application.Geography.Countries.Commands.Cr
 
 internal sealed class CreateCountryCommandHandler(
     ICountryRepository countryRepository,
-    IUnitOfWork uow) : ICommandHandler<CreateCountryCommand, int>
+    ICustomersUnitOfWork uow) : ICommandHandler<CreateCountryCommand, int>
 {
     public async Task<Result<int>> Handle(CreateCountryCommand request, CancellationToken cancellationToken)
     {
@@ -23,7 +23,7 @@ internal sealed class CreateCountryCommandHandler(
         }
         var country = Country.Create(request.Name, request.Code);
 
-        countryRepository.Insert(country);
+        countryRepository.Add(country);
 
         await uow.SaveChangesAsync(cancellationToken);
 

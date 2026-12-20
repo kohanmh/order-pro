@@ -7,7 +7,7 @@ namespace OrderPro.Modules.Customers.Application.StoreCategories.Commands.Delete
 
 internal sealed class DeleteStoreCategoryCommandHandler(
     IStoreCategoryRepository categoryRepository,
-    IUnitOfWork unitOfWork) : ICommandHandler<DeleteStoreCategoryCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<DeleteStoreCategoryCommand>
 {
     public async Task<Result> Handle(DeleteStoreCategoryCommand request, CancellationToken cancellationToken)
     {

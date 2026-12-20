@@ -1,6 +1,8 @@
 ﻿using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 
@@ -8,7 +10,7 @@ namespace OrderPro.Modules.Customers.Infrastructure.Inbox;
 
 internal sealed class IdempotentIntegrationEventHandler<TIntegrationEvent>(
     IIntegrationEventHandler<TIntegrationEvent> decorated,
-    IDbConnectionFactory dbConnectionFactory)
+    [FromKeyedServices(typeof(CustomersWriteModule))] IDbConnectionFactory dbConnectionFactory)
     : IntegrationEventHandler<TIntegrationEvent>
     where TIntegrationEvent : IIntegrationEvent
 {

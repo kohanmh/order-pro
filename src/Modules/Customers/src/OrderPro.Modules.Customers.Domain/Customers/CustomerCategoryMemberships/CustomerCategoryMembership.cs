@@ -1,7 +1,5 @@
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
 
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Customers.Domain.Customers.CustomerCategoryMemberships;
 
 public sealed class CustomerCategoryMembership : Entity<Guid>
@@ -10,8 +8,7 @@ public sealed class CustomerCategoryMembership : Entity<Guid>
     {
     }
 
-    private CustomerCategoryMembership(Guid id, Guid customerId, Guid categoryId)
-        : base(id)
+    private CustomerCategoryMembership(Guid id, Guid customerId, Guid categoryId) : base(id)
     {
         CustomerId = customerId;
         CategoryId = categoryId;

@@ -1,6 +1,8 @@
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
@@ -9,7 +11,7 @@ namespace OrderPro.Modules.Customers.Infrastructure.Outbox;
 
 internal sealed class IdempotentDomainEventHandler<TDomainEvent>(
     IDomainEventHandler<TDomainEvent> decorated,
-    IDbConnectionFactory dbConnectionFactory)
+    [FromKeyedServices(typeof(CustomersWriteModule))] IDbConnectionFactory dbConnectionFactory)
     : DomainEventHandler<TDomainEvent>
     where TDomainEvent : IDomainEvent
 {

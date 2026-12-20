@@ -11,7 +11,7 @@ namespace OrderPro.Modules.Customers.Application.StoreCategories.Commands.Create
 internal sealed class CreateStoreCategoryCommandHandler(
     IStoreCategoryRepository categoryRepository,
     IOrderingMethodsClient orderingMethodsClient,
-    IUnitOfWork unitOfWork) : ICommandHandler<CreateStoreCategoryCommand, Guid>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<CreateStoreCategoryCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateStoreCategoryCommand request, CancellationToken cancellationToken)
     {
@@ -56,7 +56,7 @@ internal sealed class CreateStoreCategoryCommandHandler(
             request.IsDefault,
             request.SortOrder);
 
-        categoryRepository.Insert(storeCategory);
+        categoryRepository.Add(storeCategory);
         await categoryRepository.ReplaceMethodRestrictionsAsync(
             storeCategory.Id,
             payments,

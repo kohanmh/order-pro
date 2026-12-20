@@ -20,7 +20,7 @@ internal sealed class CreateStoreCommandHandler(
     IOrderingMethodsClient orderingMethodsClient,
     ICustomerMutationReceiptRepository receiptRepository,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<CreateStoreCommand, Guid>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<CreateStoreCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateStoreCommand request, CancellationToken cancellationToken)
     {
@@ -65,12 +65,12 @@ internal sealed class CreateStoreCommandHandler(
             return replay.ResourceId;
         }
 
-        if (!await customerRepository.ExistsAsync(request.CustomerId, cancellationToken))
+        if (!await customerRepository.ExistsUndeletedAsync(request.CustomerId, cancellationToken))
         {
             return Result.Failure<Guid>(StoreErrors.CustomerNotFound);
         }
 
-        if (request.CityId is not null && !await cityRepository.ExistsAsync(request.CityId.Value, cancellationToken))
+        if (request.CityId is not null && !await cityRepository.ExistsAsync(entity => entity.Id == request.CityId.Value, cancellationToken))
         {
             return Result.Failure<Guid>(StoreErrors.CityNotFound);
         }
@@ -124,7 +124,7 @@ internal sealed class CreateStoreCommandHandler(
 
         Store store = createResult.Value;
         store.ReplaceCategories(categories);
-        storeRepository.Insert(store);
+        storeRepository.Add(store);
         await storeRepository.ReplaceMethodRestrictionsAsync(store.Id, payments, deliveries, cancellationToken);
 
         receiptRepository.Insert(CustomerMutationReceipt.Create(
@@ -133,10 +133,9 @@ internal sealed class CreateStoreCommandHandler(
             store.Id,
             dateTimeProvider.UtcNow));
 
-        Result saveResult = await unitOfWork.SaveAsync(
+        Result saveResult = await unitOfWork.SaveWithConcurrencyAsync(
             StoreErrors.ConcurrencyConflict,
-            StoreErrors.CodeAlreadyExists,
-            cancellationToken);
+            cancellationToken: cancellationToken);
 
         return saveResult.IsFailure ? Result.Failure<Guid>(saveResult.Error) : store.Id;
     }

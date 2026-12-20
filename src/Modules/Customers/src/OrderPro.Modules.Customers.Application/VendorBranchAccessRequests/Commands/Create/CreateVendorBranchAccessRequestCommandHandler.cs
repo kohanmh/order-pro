@@ -1,6 +1,8 @@
 using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
@@ -13,6 +15,8 @@ internal sealed class CreateVendorBranchAccessRequestCommandHandler(
     IStoreRepository storeRepository,
     IPricingApi pricingApi,
     ICustomerRepository customerRepository,
+    ICustomersUnitOfWork unitOfWork,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<CreateVendorBranchAccessRequestCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(
@@ -25,11 +29,11 @@ internal sealed class CreateVendorBranchAccessRequestCommandHandler(
             return Result.Failure<Guid>(StoreErrors.VendorNotFound);
         }
 
-        if (!await customerRepository.ExistsAsync(command.CustomerId, cancellationToken))
+        if (!await customerRepository.ExistsUndeletedAsync(command.CustomerId, cancellationToken))
         {
             return Result.Failure<Guid>(StoreErrors.CustomerNotFound);
         }
-        if (!await storeRepository.ExistsAsync(command.StoreId,cancellationToken))
+        if (!await storeRepository.ExistsAsync(entity => entity.Id == command.StoreId, cancellationToken))
         {
             return Result.Failure<Guid>(StoreErrors.NotFound(command.StoreId));
         }
@@ -48,8 +52,16 @@ internal sealed class CreateVendorBranchAccessRequestCommandHandler(
             command.VendorId,
             dateTimeProvider.UtcNow);
 
-        return request.IsFailure
-            ? Result.Failure<Guid>(request.Error)
-            : await repository.CreateIfEligibleAsync(request.Value, cancellationToken);
+        if (request.IsFailure)
+        {
+            return Result.Failure<Guid>(request.Error);
+        }
+
+        Result saved = await CustomerWriteErrors.MapAsync(
+            ct => transactions.ExecuteAsync(unitOfWork,
+                token => repository.StageIfEligibleAsync(request.Value, token), TransactionIsolation.Serializable, ct),
+            VendorBranchAccessRequestErrors.ConcurrencyConflict,
+            cancellationToken: cancellationToken);
+        return saved.IsSuccess ? Result.Success(request.Value.Id) : Result.Failure<Guid>(saved.Error);
     }
 }

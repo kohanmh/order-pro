@@ -15,7 +15,7 @@ internal sealed class MapStoreVendorBranchCommandHandler(
     ICustomerMutationReceiptRepository receiptRepository,
     IPricingClient pricingClient,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<MapStoreVendorBranchCommand, Guid>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<MapStoreVendorBranchCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(MapStoreVendorBranchCommand request, CancellationToken cancellationToken)
     {
@@ -41,7 +41,7 @@ internal sealed class MapStoreVendorBranchCommandHandler(
             return replay.ResourceId;
         }
 
-        if (!await storeRepository.ExistsAsync(request.StoreId, cancellationToken))
+        if (!await storeRepository.ExistsAsync(entity => entity.Id == request.StoreId, cancellationToken))
         {
             return Result.Failure<Guid>(StoreErrors.NotFound(request.StoreId));
         }
@@ -84,8 +84,9 @@ internal sealed class MapStoreVendorBranchCommandHandler(
             createResult.Value.Id,
             dateTimeProvider.UtcNow));
 
-        Result saveResult = await unitOfWork.SaveAsync(
+        Result saveResult = await unitOfWork.SaveWithConcurrencyAsync(
             StoreErrors.ConcurrencyConflict,
+            CustomerWriteErrors.StoreVendorBranch,
             StoreErrors.VendorAlreadyHasBranch,
             cancellationToken);
 

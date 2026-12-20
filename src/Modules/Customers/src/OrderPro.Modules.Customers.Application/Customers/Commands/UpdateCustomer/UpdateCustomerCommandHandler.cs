@@ -12,7 +12,7 @@ internal sealed class UpdateCustomerCommandHandler(
     ICustomerRepository customerRepository,
     ICustomerMutationReceiptRepository receiptRepository,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<UpdateCustomerCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<UpdateCustomerCommand>
 {
     public async Task<Result> Handle(UpdateCustomerCommand request, CancellationToken cancellationToken)
     {
@@ -60,7 +60,7 @@ internal sealed class UpdateCustomerCommandHandler(
             return Result.Failure(CustomerErrors.InvalidRowVersion);
         }
 
-        Customer? customer = await customerRepository.GetForUpdateAsync(request.Id, cancellationToken);
+        Customer? customer = await customerRepository.GetByIdAsync(request.Id, cancellationToken);
         if (customer is null)
         {
             return Result.Failure(CustomerErrors.NotFound(request.Id));
@@ -99,9 +99,8 @@ internal sealed class UpdateCustomerCommandHandler(
             customer.Id,
             dateTimeProvider.UtcNow));
 
-        return await unitOfWork.SaveAsync(
+        return await unitOfWork.SaveWithConcurrencyAsync(
             CustomerErrors.ConcurrencyConflict,
-            CustomerErrors.CodeAlreadyExists(customer.Code),
-            cancellationToken);
+            cancellationToken: cancellationToken);
     }
 }

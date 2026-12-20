@@ -1,10 +1,10 @@
-using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleCustomers;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomers;
 using OrderPro.Modules.Customers.Application.Customers.Queries.SearchCustomers;
+using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Customers;
 

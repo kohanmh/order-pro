@@ -8,11 +8,11 @@ namespace OrderPro.Modules.Customers.Application.Stores.Commands.RemoveStoreVend
 
 internal sealed class RemoveStoreVendorBranchCommandHandler(
     IStoreRepository storeRepository,
-    IUnitOfWork unitOfWork) : ICommandHandler<RemoveStoreVendorBranchCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<RemoveStoreVendorBranchCommand>
 {
     public async Task<Result> Handle(RemoveStoreVendorBranchCommand request, CancellationToken cancellationToken)
     {
-        if (!await storeRepository.ExistsAsync(request.StoreId, cancellationToken))
+        if (!await storeRepository.ExistsAsync(entity => entity.Id == request.StoreId, cancellationToken))
         {
             return Result.Failure(StoreErrors.NotFound(request.StoreId));
         }

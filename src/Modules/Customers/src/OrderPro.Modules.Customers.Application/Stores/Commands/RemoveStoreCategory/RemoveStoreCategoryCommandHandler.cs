@@ -8,11 +8,11 @@ namespace OrderPro.Modules.Customers.Application.Stores.Commands.RemoveStoreCate
 
 internal sealed class RemoveStoreCategoryCommandHandler(
     IStoreRepository storeRepository,
-    IUnitOfWork unitOfWork) : ICommandHandler<RemoveStoreCategoryCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<RemoveStoreCategoryCommand>
 {
     public async Task<Result> Handle(RemoveStoreCategoryCommand request, CancellationToken cancellationToken)
     {
-        if (!await storeRepository.ExistsAsync(request.StoreId, cancellationToken))
+        if (!await storeRepository.ExistsAsync(entity => entity.Id == request.StoreId, cancellationToken))
         {
             return Result.Failure(StoreErrors.NotFound(request.StoreId));
         }

@@ -4,7 +4,7 @@ namespace OrderPro.BuildingBlocks.Domain;
 
 /// <summary>Common persistence operations for command repositories.</summary>
 public interface ICommandRepository<TEntity, TId>
-    where TEntity : AggregateRoot<TId>
+    where TEntity : Entity<TId>
     where TId : notnull
 {
     Task<TEntity?> GetByIdAsync(TId id, CancellationToken cancellationToken = default);

@@ -7,7 +7,7 @@ namespace OrderPro.Modules.Customers.Application.Geography.Cities.Commands.Creat
 
 internal sealed class CreateCityCommandHandler(
     ICityRepository cityRepository,
-    IUnitOfWork uow) : ICommandHandler<CreateCityCommand, int>
+    ICustomersUnitOfWork uow) : ICommandHandler<CreateCityCommand, int>
 {
     public async Task<Result<int>> Handle(CreateCityCommand request, CancellationToken cancellationToken)
     {
@@ -19,7 +19,7 @@ internal sealed class CreateCityCommandHandler(
 
         var city = City.Create(request.ProvinceId, request.Name);
 
-        cityRepository.Insert(city);
+        cityRepository.Add(city);
 
         await uow.SaveChangesAsync(cancellationToken);
 

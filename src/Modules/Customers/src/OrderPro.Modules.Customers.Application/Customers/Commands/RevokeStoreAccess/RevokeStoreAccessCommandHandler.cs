@@ -7,7 +7,7 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.RevokeStoreA
 
 internal sealed class RevokeStoreAccessCommandHandler(
     ICustomerAccessRepository accessRepository,
-    IUnitOfWork unitOfWork) : ICommandHandler<RevokeStoreAccessCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<RevokeStoreAccessCommand>
 {
     public async Task<Result> Handle(RevokeStoreAccessCommand request, CancellationToken cancellationToken)
     {

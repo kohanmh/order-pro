@@ -11,7 +11,7 @@ namespace OrderPro.Modules.Customers.Application.StoreCategories.Commands.Update
 internal sealed class UpdateStoreCategoryCommandHandler(
     IStoreCategoryRepository categoryRepository,
     IOrderingMethodsClient orderingMethodsClient,
-    IUnitOfWork unitOfWork) : ICommandHandler<UpdateStoreCategoryCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<UpdateStoreCategoryCommand>
 {
     public async Task<Result> Handle(UpdateStoreCategoryCommand request, CancellationToken cancellationToken)
     {

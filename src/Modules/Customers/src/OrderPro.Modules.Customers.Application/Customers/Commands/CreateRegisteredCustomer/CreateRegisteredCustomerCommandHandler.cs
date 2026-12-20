@@ -1,6 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Domain.Customers;
 
@@ -9,19 +6,29 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.CreateRegist
 internal sealed class CreateRegisteredCustomerCommandHandler(
     ICustomerRepository customers,
     ICustomerAccessRepository access,
-    IUnitOfWork unitOfWork,
+    ICustomersUnitOfWork unitOfWork,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions,
     IDateTimeProvider clock) : ICommandHandler<CreateRegisteredCustomerCommand>
 {
     private static readonly Error RequiresReview = Error.Conflict(
         "Customers.RegistrationRequiresReview", "پرونده مشتری نیاز به بررسی دارد.");
 
     public Task<Result> Handle(CreateRegisteredCustomerCommand request, CancellationToken cancellationToken) =>
-        unitOfWork.ExecuteRegistrationAsync(
-            ct => CreateAsync(request, ct), CustomerErrors.ConcurrencyConflict, cancellationToken);
+        CustomerWriteErrors.MapAsync(
+            ct => transactions.ExecuteAsync(
+                unitOfWork,
+                token => CreateAsync(request, token),
+                TransactionIsolation.Serializable,
+                retryOnDeadlock: true,
+                cancellationToken: ct),
+            CustomerErrors.ConcurrencyConflict,
+            CustomerWriteErrors.RegistrationCustomerId,
+            CustomerErrors.ConcurrencyConflict,
+            cancellationToken);
 
     private async Task<Result> CreateAsync(CreateRegisteredCustomerCommand request, CancellationToken cancellationToken)
     {
-        if (await customers.ExistsAsync(request.UserId, cancellationToken))
+        if (await customers.ExistsUndeletedAsync(request.UserId, cancellationToken))
         {
             return await access.IsMemberAsync(request.UserId, request.UserId, cancellationToken)
                 ? Result.Success()
@@ -76,7 +83,7 @@ internal sealed class CreateRegisteredCustomerCommandHandler(
         }
 
         created.Value.GrantMembership(request.UserId);
-        customers.Insert(created.Value);
+        customers.Add(created.Value);
         return Result.Success();
     }
 }

@@ -1,3 +1,7 @@
+using Microsoft.EntityFrameworkCore;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Infrastructure.Inbox;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Customers.Domain.Countries;
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
 using OrderPro.Modules.Customers.Domain.Customers;
@@ -13,16 +17,11 @@ using OrderPro.Modules.Customers.Domain.Stores.StoreAccessGrants;
 using OrderPro.Modules.Customers.Domain.Stores.StoreCategoryMemberships;
 using OrderPro.Modules.Customers.Domain.Stores.StoreMethodRestrictions;
 using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
-using Microsoft.EntityFrameworkCore;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Infrastructure.Outbox;
-using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Database;
 
-public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> options) : DbContext(options), IUnitOfWork
+public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> options) : DbContext(options)
 {
     internal DbSet<Customer> Customers { get; set; }
     internal DbSet<CustomerCategory> CustomerCategories { get; set; }
@@ -40,56 +39,6 @@ public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> opti
     internal DbSet<StoreMethodRestriction> StoreMethodRestrictions { get; set; }
     internal DbSet<StoreAccessGrant> StoreAccessGrants { get; set; }
     internal DbSet<VendorBranchAccessRequest> VendorBranchAccessRequest { get; set; }
-
-    public async Task<Result> SaveAsync(
-        Error concurrencyError,
-        Error conflictError,
-        CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            await SaveChangesAsync(cancellationToken);
-            return Result.Success();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return Result.Failure(concurrencyError);
-        }
-        catch (DbUpdateException)
-        {
-            return Result.Failure(conflictError);
-        }
-    }
-
-    public void ClearChanges() => ChangeTracker.Clear();
-
-    public async Task<Result> ExecuteRegistrationAsync(
-        Func<CancellationToken, Task<Result>> action, Error conflict, CancellationToken cancellationToken)
-    {
-        await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction =
-            await Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
-
-        try
-        {
-            Result result = await action(cancellationToken);
-            if (result.IsFailure)
-            {
-                return result;
-            }
-
-            Result saved = await SaveAsync(conflict, conflict, cancellationToken);
-            if (saved.IsSuccess)
-            {
-                await transaction.CommitAsync(cancellationToken);
-            }
-
-            return saved;
-        }
-        catch (System.Data.Common.DbException)
-        {
-            return Result.Failure(conflict);
-        }
-    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

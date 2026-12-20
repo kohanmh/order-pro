@@ -9,11 +9,11 @@ namespace OrderPro.Modules.Customers.Application.Geography.Countries.Commands.De
 internal sealed class DeleteCountryCommandHandler(
     ICountryRepository countryRepository,
     IProvinceRepository provinceRepository,
-    IUnitOfWork uow) : ICommandHandler<DeleteCountryCommand>
+    ICustomersUnitOfWork uow) : ICommandHandler<DeleteCountryCommand>
 {
     public async Task<Result> Handle(DeleteCountryCommand request, CancellationToken cancellationToken)
     {
-        Country country = await countryRepository.GetAsync(request.CountryId, cancellationToken);
+        Country country = await countryRepository.GetByIdAsync(request.CountryId, cancellationToken);
 
         if (country is null)
         {

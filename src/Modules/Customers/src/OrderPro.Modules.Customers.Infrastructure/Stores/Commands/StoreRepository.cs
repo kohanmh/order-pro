@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreCategoryMemberships;
 using OrderPro.Modules.Customers.Domain.Stores.StoreMethodRestrictions;
@@ -7,13 +8,11 @@ using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Stores;
 
-internal sealed class StoreRepository(CustomersDbContext context) : IStoreRepository
+internal sealed class StoreRepository(CustomersDbContext context) : GenericRepository<Store, Guid, CustomersDbContext>(context), IStoreRepository
 {
-    public async Task<Store?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await context.Stores.FindAsync([id], cancellationToken);
 
     public async Task<Store?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await context.Stores
+        await Entities
             .Include(x => x.CategoryMemberships)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
@@ -26,7 +25,7 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
             return [];
         }
 
-        return await context.Stores
+        return await Entities
             .Where(x => ids.Contains(x.Id))
             .ToListAsync(cancellationToken);
     }
@@ -43,7 +42,7 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
         Guid[] customerIds = [.. pairs.Select(pair => pair.CustomerId).Distinct()];
         string[] codes = [.. pairs.Select(pair => pair.Code).Distinct(StringComparer.Ordinal)];
 
-        List<Store> candidates = await context.Stores
+        List<Store> candidates = await Entities
             .Where(x => customerIds.Contains(x.CustomerId) && codes.Contains(x.Code))
             .ToListAsync(cancellationToken);
 
@@ -63,7 +62,7 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
         Guid[] customerIds = [.. pairs.Select(pair => pair.CustomerId).Distinct()];
         string[] codes = [.. pairs.Select(pair => pair.Code).Distinct(StringComparer.Ordinal)];
 
-        var rows = await context.Stores
+        var rows = await Entities
             .AsNoTracking()
             .Where(x => customerIds.Contains(x.CustomerId) && codes.Contains(x.Code))
             .Select(x => new { x.CustomerId, x.Code, x.Id })
@@ -76,15 +75,12 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
             .ToDictionary(g => g.Key, g => g.First().Id);
     }
 
-    public void Insert(Store store) =>
-        context.Stores.Add(store);
-
     public void SetOriginalRowVersion(Store store, byte[] rowVersion) =>
-        context.Entry(store).Property(x => x.RowVersion).OriginalValue = rowVersion;
+        SetOriginalValue(store, x => x.RowVersion, rowVersion);
 
     #region StoreVendorBranches
     public void InsertVendorBranch(StoreVendorBranch branch) =>
-        context.StoreVendorBranches.Add(branch);
+        Set<StoreVendorBranch>().Add(branch);
 
     public async Task<IReadOnlyList<StoreVendorBranch>> GetVendorBranchesByIdsAsync(
         IReadOnlyCollection<Guid> ids,
@@ -95,7 +91,7 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
             return [];
         }
 
-        return await context.StoreVendorBranches
+        return await Set<StoreVendorBranch>()
             .Where(x => ids.Contains(x.Id))
             .ToListAsync(cancellationToken);
     }
@@ -112,7 +108,7 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
         Guid[] storeIds = [.. pairs.Select(pair => pair.StoreId).Distinct()];
         Guid[] vendorBranchIds = [.. pairs.Select(pair => pair.VendorBranchId).Distinct()];
 
-        List<StoreVendorBranch> candidates = await context.StoreVendorBranches
+        List<StoreVendorBranch> candidates = await Set<StoreVendorBranch>()
             .Where(x => storeIds.Contains(x.StoreId) && vendorBranchIds.Contains(x.VendorBranchId))
             .ToListAsync(cancellationToken);
 
@@ -129,7 +125,7 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
             return new HashSet<Guid>();
         }
 
-        List<Guid> existing = await context.Stores
+        List<Guid> existing = await Entities
             .AsNoTracking()
             .Where(x => ids.Contains(x.Id))
             .Select(x => x.Id)
@@ -142,30 +138,28 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
         Guid storeId,
         Guid id,
         CancellationToken cancellationToken = default) =>
-        context.StoreVendorBranches.SingleOrDefaultAsync(
+        Set<StoreVendorBranch>().SingleOrDefaultAsync(
             x => x.Id == id && x.StoreId == storeId,
             cancellationToken);
 
     public async Task<IReadOnlyList<StoreVendorBranch>> ListVendorBranchesAsync(
         Guid storeId,
         CancellationToken cancellationToken = default) =>
-        await context.StoreVendorBranches
+        await Set<StoreVendorBranch>()
             .AsNoTracking()
             .Where(x => x.StoreId == storeId)
             .ToListAsync(cancellationToken);
 
     public void RemoveVendorBranch(StoreVendorBranch branch) =>
-        context.StoreVendorBranches.Remove(branch);
+        Set<StoreVendorBranch>().Remove(branch);
 
     public Task<bool> ExistsStoreVendorBranchAsync(Guid storeId,Guid vendorId,CancellationToken cancellationToken = default) =>
-       context.StoreVendorBranches.AnyAsync(x => x.StoreId == storeId && x.VendorId == vendorId , cancellationToken);
+       Set<StoreVendorBranch>().AnyAsync(x => x.StoreId == storeId && x.VendorId == vendorId , cancellationToken);
     #endregion
 
-    public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
-        context.Stores.AnyAsync(x => x.Id == id, cancellationToken);
 
     public Task<bool> ExistsForCustomerAsync(Guid storeId, Guid customerId, CancellationToken cancellationToken = default) =>
-        context.Stores.AnyAsync(x => x.Id == storeId && x.CustomerId == customerId, cancellationToken);
+        Entities.AnyAsync(x => x.Id == storeId && x.CustomerId == customerId, cancellationToken);
 
     public async Task ReplaceMethodRestrictionsAsync(
         Guid storeId,
@@ -173,7 +167,7 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
         IReadOnlyList<Guid> deliveryMethodIds,
         CancellationToken cancellationToken = default)
     {
-        List<StoreMethodRestriction> current = await context.StoreMethodRestrictions
+        List<StoreMethodRestriction> current = await Set<StoreMethodRestriction>()
         .Where(x => x.Scope == StoreMethodScope.Store && x.ScopeId == storeId)
         .ToListAsync(cancellationToken);
 
@@ -189,7 +183,7 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
         var toRemove = current
             .Where(x => !desired.Contains((x.Kind, x.MethodId)))
             .ToList();
-        context.StoreMethodRestrictions.RemoveRange(toRemove);
+        Set<StoreMethodRestriction>().RemoveRange(toRemove);
 
         var existing = current
             .Select(x => (x.Kind, x.MethodId))
@@ -199,7 +193,7 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
         {
             if (existing.Add((kind, methodId)))
             {
-                context.StoreMethodRestrictions.Add(
+                Set<StoreMethodRestriction>().Add(
                     StoreMethodRestriction.Create(StoreMethodScope.Store, storeId, kind, methodId));
             }
         }
@@ -209,23 +203,23 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
         Guid storeId,
         Guid categoryId,
         CancellationToken cancellationToken = default) =>
-        context.StoreCategoryMemberships.FirstOrDefaultAsync(
+        Set<StoreCategoryMembership>().FirstOrDefaultAsync(
             x => x.StoreId == storeId && x.CategoryId == categoryId,
             cancellationToken);
 
     public async Task<IReadOnlyList<Guid>> GetAssignedCategoryIdsAsync(
         Guid storeId,
         CancellationToken cancellationToken = default) =>
-        await context.StoreCategoryMemberships
+        await Set<StoreCategoryMembership>()
             .Where(x => x.StoreId == storeId)
             .Select(x => x.CategoryId)
             .ToListAsync(cancellationToken);
 
     public void AddCategoryMembership(StoreCategoryMembership membership) =>
-        context.StoreCategoryMemberships.Add(membership);
+        Set<StoreCategoryMembership>().Add(membership);
 
     public void RemoveCategoryMembership(StoreCategoryMembership membership) =>
-        context.StoreCategoryMemberships.Remove(membership);
+        Set<StoreCategoryMembership>().Remove(membership);
 
     public void ReplaceCategories(Store store, IReadOnlyList<Guid> categoryIds)
     {
@@ -238,16 +232,16 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
             .Where(x => !desired.Contains(x.CategoryId))
             .ToList())
         {
-            context.StoreCategoryMemberships.Remove(item);
+            Set<StoreCategoryMembership>().Remove(item);
         }
 
         store.ReplaceCategories(categoryIds);
 
         foreach (StoreCategoryMembership item in store.CategoryMemberships)
         {
-            if (context.Entry(item).State == EntityState.Detached)
+            if (!IsTracked(item))
             {
-                context.StoreCategoryMemberships.Add(item);
+                Set<StoreCategoryMembership>().Add(item);
             }
         }
     }

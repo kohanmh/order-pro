@@ -1,8 +1,8 @@
-﻿namespace OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
+namespace OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
 
 public interface IVendorBranchAccessRequestRepository
 {
-    Task<Result<Guid>> CreateIfEligibleAsync(
+    Task<Result> StageIfEligibleAsync(
         VendorBranchAccessRequest request,
         CancellationToken cancellationToken);
 }

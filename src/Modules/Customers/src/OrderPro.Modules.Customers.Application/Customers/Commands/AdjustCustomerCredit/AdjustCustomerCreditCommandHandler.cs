@@ -10,7 +10,7 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.AdjustCustom
 internal sealed class AdjustCustomerCreditCommandHandler(
     ICustomerRepository customerRepository,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<AdjustCustomerCreditCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<AdjustCustomerCreditCommand>
 {
     public async Task<Result> Handle(AdjustCustomerCreditCommand request, CancellationToken cancellationToken)
     {
@@ -43,9 +43,8 @@ internal sealed class AdjustCustomerCreditCommandHandler(
             return Result.Failure(mutation.Error);
         }
 
-        return await unitOfWork.SaveAsync(
+        return await unitOfWork.SaveWithConcurrencyAsync(
             CustomerErrors.ConcurrencyConflict,
-            CustomerErrors.CreditIdempotencyConflict,
-            cancellationToken);
+            cancellationToken: cancellationToken);
     }
 }

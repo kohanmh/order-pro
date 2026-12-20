@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Domain;
 
 
 
@@ -5,9 +6,8 @@ using OrderPro.Modules.Customers.Domain.Stores.StoreCategoryMemberships;
 using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 namespace OrderPro.Modules.Customers.Domain.Stores;
 
-public interface IStoreRepository
+public interface IStoreRepository : ICommandRepository<Store, Guid>
 {
-    Task<Store?> GetAsync(Guid id, CancellationToken cancellationToken = default);
     Task<Store?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Store>> GetByIdsForUpdateAsync(
@@ -22,7 +22,6 @@ public interface IStoreRepository
         IReadOnlyCollection<(Guid CustomerId, string Code)> pairs,
         CancellationToken cancellationToken = default);
 
-    void Insert(Store store);
     void SetOriginalRowVersion(Store store, byte[] rowVersion);
     void InsertVendorBranch(StoreVendorBranch branch);
 
@@ -49,7 +48,6 @@ public interface IStoreRepository
         Guid storeId,
         CancellationToken cancellationToken = default);
     void RemoveVendorBranch(StoreVendorBranch branch);
-    Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<bool> ExistsForCustomerAsync(Guid storeId, Guid customerId, CancellationToken cancellationToken = default);
     Task ReplaceMethodRestrictionsAsync(
         Guid storeId,

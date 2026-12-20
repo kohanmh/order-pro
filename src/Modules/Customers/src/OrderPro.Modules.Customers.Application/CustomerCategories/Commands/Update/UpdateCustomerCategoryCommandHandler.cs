@@ -7,11 +7,11 @@ namespace OrderPro.Modules.Customers.Application.CustomerCategories.Commands.Upd
 
 internal sealed class UpdateCustomerCategoryCommandHandler(
     ICustomerCategoryRepository categoryRepository,
-    IUnitOfWork unitOfWork) : ICommandHandler<UpdateCustomerCategoryCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<UpdateCustomerCategoryCommand>
 {
     public async Task<Result> Handle(UpdateCustomerCategoryCommand request, CancellationToken cancellationToken)
     {
-        CustomerCategory? category = await categoryRepository.GetAsync(request.Id, cancellationToken);
+        CustomerCategory? category = await categoryRepository.GetByIdAsync(request.Id, cancellationToken);
 
         if (category is null)
         {
@@ -49,9 +49,8 @@ internal sealed class UpdateCustomerCategoryCommandHandler(
             request.SortOrder);
         category.SetActive(request.IsActive);
 
-        return await unitOfWork.SaveAsync(
+        return await unitOfWork.SaveWithConcurrencyAsync(
             CustomerCategoryErrors.ConcurrencyConflict,
-            CustomerCategoryErrors.SlugAlreadyExists(request.Slug),
-            cancellationToken);
+            cancellationToken: cancellationToken);
     }
 }

@@ -1,11 +1,11 @@
-using OrderPro.Modules.Customers.Domain.CustomerCategories;
-using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Customers.Domain.CustomerCategories;
+using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.CreateCustomer;
 
@@ -14,7 +14,7 @@ internal sealed class CreateCustomerCommandHandler(
     ICustomerCategoryRepository customerCategoryRepository,
     ICustomerMutationReceiptRepository receiptRepository,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork)
+    ICustomersUnitOfWork unitOfWork)
     : ICommandHandler<CreateCustomerCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateCustomerCommand request, CancellationToken cancellationToken)
@@ -103,7 +103,7 @@ internal sealed class CreateCustomerCommandHandler(
             return Result.Failure<Guid>(CustomerErrors.CodeAlreadyExists(customer.Code));
         }
 
-        customerRepository.Insert(customer);
+        customerRepository.Add(customer);
         receiptRepository.Insert(CustomerMutationReceipt.Create(
             request.IdempotencyKey.Trim(),
             fingerprint,
@@ -113,10 +113,9 @@ internal sealed class CreateCustomerCommandHandler(
         {
             return Guid.Empty;
         }
-        Result saveResult = await unitOfWork.SaveAsync(
+        Result saveResult = await unitOfWork.SaveWithConcurrencyAsync(
             CustomerErrors.ConcurrencyConflict,
-            CustomerErrors.CodeAlreadyExists(customer.Code),
-            cancellationToken);
+            cancellationToken: cancellationToken);
 
         return saveResult.IsFailure ? Result.Failure<Guid>(saveResult.Error) : customer.Id;
     }

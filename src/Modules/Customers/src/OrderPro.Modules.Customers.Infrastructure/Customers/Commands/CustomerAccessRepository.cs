@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerMemberships;
 using OrderPro.Modules.Customers.Domain.Stores.StoreAccessGrants;
@@ -6,19 +7,19 @@ using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Customers;
 
-internal sealed class CustomerAccessRepository(CustomersDbContext context) : ICustomerAccessRepository
+internal sealed class CustomerAccessRepository(CustomersDbContext context) : GenericRepository<CustomerMembership, Guid, CustomersDbContext>(context), ICustomerAccessRepository
 {
     public Task<bool> IsMemberAsync(Guid userId, Guid customerId, CancellationToken cancellationToken = default) =>
-        context.CustomerMemberships.AnyAsync(x => x.UserId == userId && x.CustomerId == customerId, cancellationToken);
+        Entities.AnyAsync(x => x.UserId == userId && x.CustomerId == customerId, cancellationToken);
 
     public async Task GrantMembershipAsync(Guid userId, Guid customerId, CancellationToken cancellationToken = default)
     {
-        bool exists = await context.CustomerMemberships
+        bool exists = await Entities
             .AnyAsync(x => x.UserId == userId && x.CustomerId == customerId, cancellationToken);
 
         if (!exists)
         {
-            context.CustomerMemberships.Add(CustomerMembership.Create(userId, customerId));
+            Add(CustomerMembership.Create(userId, customerId));
         }
     }
 
@@ -28,18 +29,18 @@ internal sealed class CustomerAccessRepository(CustomersDbContext context) : ICu
         Guid storeId,
         CancellationToken cancellationToken = default)
     {
-        bool exists = await context.StoreAccessGrants
+        bool exists = await Set<StoreAccessGrant>()
             .AnyAsync(x => x.UserId == userId && x.StoreId == storeId, cancellationToken);
 
         if (!exists)
         {
-            context.StoreAccessGrants.Add(StoreAccessGrant.Create(userId, customerId, storeId));
+            Set<StoreAccessGrant>().Add(StoreAccessGrant.Create(userId, customerId, storeId));
         }
     }
 
     public async Task<bool> RevokeMembershipAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        CustomerMembership? membership = await context.CustomerMemberships
+        CustomerMembership? membership = await Entities
             .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
 
         if (membership is null)
@@ -47,13 +48,13 @@ internal sealed class CustomerAccessRepository(CustomersDbContext context) : ICu
             return false;
         }
 
-        context.CustomerMemberships.Remove(membership);
+        Delete(membership);
         return true;
     }
 
     public async Task<bool> RevokeStoreAccessAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        StoreAccessGrant? grant = await context.StoreAccessGrants
+        StoreAccessGrant? grant = await Set<StoreAccessGrant>()
             .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
 
         if (grant is null)
@@ -61,7 +62,7 @@ internal sealed class CustomerAccessRepository(CustomersDbContext context) : ICu
             return false;
         }
 
-        context.StoreAccessGrants.Remove(grant);
+        Set<StoreAccessGrant>().Remove(grant);
         return true;
     }
 
@@ -69,7 +70,7 @@ internal sealed class CustomerAccessRepository(CustomersDbContext context) : ICu
         Guid userId,
         Guid customerId,
         CancellationToken cancellationToken = default) =>
-        await context.StoreAccessGrants
+        await Set<StoreAccessGrant>()
             .AsNoTracking()
             .Where(x => x.UserId == userId && x.CustomerId == customerId)
             .Select(x => x.StoreId)

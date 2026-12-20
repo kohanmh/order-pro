@@ -9,11 +9,11 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.RestoreCusto
 internal sealed class RestoreCustomerCommandHandler(
     ICustomerRepository customerRepository,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<RestoreCustomerCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<RestoreCustomerCommand>
 {
     public async Task<Result> Handle(RestoreCustomerCommand request, CancellationToken cancellationToken)
     {
-        Customer? customer = await customerRepository.GetAsync(request.Id, cancellationToken);
+        Customer? customer = await customerRepository.GetByIdAsync(request.Id, cancellationToken);
         if (customer is null)
         {
             return Result.Failure(CustomerErrors.NotFound(request.Id));

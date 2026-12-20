@@ -9,12 +9,12 @@ namespace OrderPro.Modules.Customers.Application.Stores.Commands.Activation;
 internal sealed class StoreActivationCommandHandler(
     IStoreRepository storeRepository,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork)
+    ICustomersUnitOfWork unitOfWork)
     : ICommandHandler<StoreActivationCommand>
 {
     public async Task<Result> Handle(StoreActivationCommand request, CancellationToken cancellationToken)
     {
-        Store? store = await storeRepository.GetForUpdateAsync(request.StoreId, cancellationToken);
+        Store? store = await storeRepository.GetByIdAsync(request.StoreId, cancellationToken);
 
         if (store is null)
         {

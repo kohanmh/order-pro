@@ -7,11 +7,11 @@ namespace OrderPro.Modules.Customers.Application.Geography.Cities.Commands.Delet
 
 internal sealed class DeleteCityCommandHandler(
     ICityRepository cityRepository,
-    IUnitOfWork uow) : ICommandHandler<DeleteCityCommand>
+    ICustomersUnitOfWork uow) : ICommandHandler<DeleteCityCommand>
 {
     public async Task<Result> Handle(DeleteCityCommand request, CancellationToken cancellationToken)
     {
-        City city = await cityRepository.GetAsync(request.CityId, cancellationToken);
+        City city = await cityRepository.GetByIdAsync(request.CityId, cancellationToken);
 
         if (city is null)
         {

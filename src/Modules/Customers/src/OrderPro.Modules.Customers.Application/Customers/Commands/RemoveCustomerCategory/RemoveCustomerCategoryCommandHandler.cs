@@ -8,11 +8,11 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.RemoveCustom
 
 internal sealed class RemoveCustomerCategoryCommandHandler(
     ICustomerRepository customerRepository,
-    IUnitOfWork unitOfWork) : ICommandHandler<RemoveCustomerCategoryCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<RemoveCustomerCategoryCommand>
 {
     public async Task<Result> Handle(RemoveCustomerCategoryCommand request, CancellationToken cancellationToken)
     {
-        if (!await customerRepository.ExistsAsync(request.CustomerId, cancellationToken))
+        if (!await customerRepository.ExistsUndeletedAsync(request.CustomerId, cancellationToken))
         {
             return Result.Failure(CustomerErrors.NotFound(request.CustomerId));
         }

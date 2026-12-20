@@ -11,7 +11,7 @@ namespace OrderPro.Modules.Customers.Application.Stores.Commands.AssignStoreCate
 internal sealed class AssignStoreCategoriesCommandHandler(
     IStoreRepository storeRepository,
     IStoreCategoryRepository storeCategoryRepository,
-    IUnitOfWork unitOfWork) : ICommandHandler<AssignStoreCategoriesCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<AssignStoreCategoriesCommand>
 {
     public async Task<Result> Handle(AssignStoreCategoriesCommand request, CancellationToken cancellationToken)
     {
@@ -21,7 +21,7 @@ internal sealed class AssignStoreCategoriesCommandHandler(
             return Result.Failure(StoreErrors.InvalidCategories);
         }
 
-        if (!await storeRepository.ExistsAsync(request.StoreId, cancellationToken))
+        if (!await storeRepository.ExistsAsync(entity => entity.Id == request.StoreId, cancellationToken))
         {
             return Result.Failure(StoreErrors.NotFound(request.StoreId));
         }

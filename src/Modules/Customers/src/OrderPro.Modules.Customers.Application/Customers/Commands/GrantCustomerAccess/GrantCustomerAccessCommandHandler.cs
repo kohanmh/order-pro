@@ -10,13 +10,13 @@ internal sealed class GrantCustomerAccessCommandHandler(
     ICustomerRepository customerRepository,
     IStoreRepository storeRepository,
     ICustomerAccessRepository accessRepository,
-    IUnitOfWork unitOfWork) : ICommandHandler<GrantCustomerAccessCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<GrantCustomerAccessCommand>
 {
     public async Task<Result> Handle(GrantCustomerAccessCommand request, CancellationToken cancellationToken)
     {
         foreach (GrantCustomerAccessAssignment assignment in request.Assignments)
         {
-            if (!await customerRepository.ExistsAsync(assignment.CustomerId, cancellationToken))
+            if (!await customerRepository.ExistsUndeletedAsync(assignment.CustomerId, cancellationToken))
             {
                 return Result.Failure(CustomerErrors.NotFound(assignment.CustomerId));
             }

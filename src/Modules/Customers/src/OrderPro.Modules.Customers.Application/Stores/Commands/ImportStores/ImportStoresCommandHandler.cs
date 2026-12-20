@@ -12,7 +12,8 @@ internal sealed class ImportStoresCommandHandler(
     IStoreRepository storeRepository,
     ICustomerRepository customerRepository,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<ImportStoresCommand, ImportStoresResult>
+    ICustomersUnitOfWork unitOfWork,
+    ICustomersBulkImportSession importSession) : ICommandHandler<ImportStoresCommand, ImportStoresResult>
 {
     private const int SaveChunkSize = 200;
 
@@ -61,6 +62,8 @@ internal sealed class ImportStoresCommandHandler(
         DateTime now,
         CancellationToken cancellationToken)
     {
+        using IDisposable chunkSession = importSession.BeginChunk();
+
         List<ImportStoreItem> chunk = [];
         List<int> chunkIndexes = [];
         for (int i = 0; i < length; i++)
@@ -140,14 +143,12 @@ internal sealed class ImportStoresCommandHandler(
             return;
         }
 
-        Result saveResult = await unitOfWork.SaveAsync(
+        Result saveResult = await unitOfWork.SaveWithConcurrencyAsync(
             StoreErrors.ConcurrencyConflict,
-            StoreErrors.CodeAlreadyExists,
-            cancellationToken);
+            cancellationToken: cancellationToken);
 
         if (saveResult.IsSuccess)
         {
-            unitOfWork.ClearChanges();
             return;
         }
 
@@ -163,8 +164,6 @@ internal sealed class ImportStoresCommandHandler(
                 false,
                 saveResult.Error.Code);
         }
-
-        unitOfWork.ClearChanges();
     }
 
     private Result<bool> ApplyArchive(
@@ -284,7 +283,7 @@ internal sealed class ImportStoresCommandHandler(
         }
 
         Store store = createResult.Value;
-        storeRepository.Insert(store);
+        storeRepository.Add(store);
         byId[store.Id] = store;
         byPair[pair] = store;
         codeOwners[pair] = store.Id;

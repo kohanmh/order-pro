@@ -7,6 +7,17 @@ namespace OrderPro.BuildingBlocks.Infrastructure.Data;
 public abstract class EfUnitOfWork<TDbContext>(TDbContext context) : ICommandUnitOfWork
     where TDbContext : DbContext
 {
-    public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
-        context.SaveChangesAsync(cancellationToken);
+    protected internal TDbContext Context { get; } = context;
+
+    public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await Context.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception exception) when (PersistenceExceptionClassifier.IdentifyCommandWriteFailure(exception) is { } failure)
+        {
+            throw failure;
+        }
+    }
 }

@@ -1,10 +1,9 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Customers.Domain.CustomerCategories;
 
-public interface ICustomerCategoryRepository
+public interface ICustomerCategoryRepository : ICommandRepository<CustomerCategory, Guid>
 {
-    Task<CustomerCategory?> GetAsync(Guid id, CancellationToken cancellationToken = default);
-    void Insert(CustomerCategory customerCategory);
-    void Delete(CustomerCategory customerCategory);
     Task<bool> IsSlugUniqueAsync(Guid id, string slug, CancellationToken cancellationToken);
     Task<bool> AreAllActiveAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
     void SetOriginalRowVersion(CustomerCategory category, byte[] rowVersion);

@@ -1,6 +1,10 @@
+using System.Data;
+using System.Data.Common;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
@@ -21,16 +25,7 @@ public sealed class SharedPersistenceSqlTests
             new DbContextOptionsBuilder<TestContextDb>().UseSqlServer(connection)
                 .AddInterceptors(new InsertOutboxMessagesInterceptor()).Options;
         await using var context = new TestContextDb(options);
-        await context.Database.ExecuteSqlRawAsync(
-            """
-            CREATE TABLE #test_aggregate (Id int PRIMARY KEY, Value int NOT NULL, Version rowversion NOT NULL);
-            CREATE TABLE #test_outbox (
-                Id uniqueidentifier PRIMARY KEY, Type nvarchar(500) NOT NULL, Content nvarchar(max) NOT NULL,
-                OccurredOnUtc datetime2 NOT NULL, ProcessedOnUtc datetime2 NULL, Error nvarchar(max) NULL,
-                AttemptCount int NOT NULL DEFAULT 0, LastAttemptAtUtc datetime2 NULL, NextAttemptAtUtc datetime2 NULL,
-                DeadLetteredAtUtc datetime2 NULL);
-            """,
-            ct);
+        await CreateTablesAsync(context, ct);
 
         var firstRepository = new TestRepository(context);
         var secondRepository = new TestRepository(context);
@@ -51,8 +46,9 @@ public sealed class SharedPersistenceSqlTests
         await unitOfWork.SaveChangesAsync(ct);
         stale.ChangeValue(30);
         var staleUnitOfWork = new TestUnitOfWork(staleContext);
-        DbUpdateConcurrencyException conflict = await Assert.ThrowsAsync<DbUpdateConcurrencyException>(
+        CommandWriteException conflict = await Assert.ThrowsAsync<CommandWriteException>(
             () => staleUnitOfWork.SaveChangesAsync(ct));
+        Assert.IsType<DbUpdateConcurrencyException>(conflict.InnerException);
         Assert.Equal(PersistenceFailure.Concurrency, PersistenceExceptionClassifier.Classify(conflict).Kind);
         Assert.Equal(1, await context.Set<OutboxMessage>().CountAsync(ct));
         context.ChangeTracker.Clear();
@@ -75,6 +71,133 @@ public sealed class SharedPersistenceSqlTests
         Assert.Equal(10, aggregate.Value);
         Assert.True(await secondRepository.ExistsAsync(entity => entity.Id == 2, ct));
         Assert.Equal(1, await context.Set<OutboxMessage>().CountAsync(ct));
+    }
+
+    [Theory]
+    [InlineData("success", 1, 1)]
+    [InlineData("result", 0, 0)]
+    [InlineData("exception", 0, 0)]
+    [InlineData("cancellation", 0, 0)]
+    [InlineData("early-save", 0, 0)]
+    [InlineData("nested", 0, 0)]
+    [InlineData("save", 1, 0)]
+    [InlineData("commit", 1, 0)]
+    public async Task Transaction_owns_save_and_preserves_outbox_atomicity(string outcome, int saves, int committed)
+    {
+        string? database = Environment.GetEnvironmentVariable("ORDERPRO_PERSISTENCE_TEST_SQL");
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(database), "Requires a disposable SQL Server test connection.");
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using var canceled = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        await using var connection = new SqlConnection(database);
+        await connection.OpenAsync(ct);
+        DbContextOptions<TestContextDb> options = new DbContextOptionsBuilder<TestContextDb>()
+            .UseSqlServer(connection)
+            .AddInterceptors(new InsertOutboxMessagesInterceptor(), new FailingCommit(outcome == "commit"))
+            .Options;
+        await using var context = new TestContextDb(options);
+        await CreateTablesAsync(context, ct);
+        var executor = new EfTransactionExecutor<TestUnitOfWork, TestContextDb>(context);
+        int saveCalls = 0;
+        context.SavedChanges += (_, _) => saveCalls++;
+        context.SaveChangesFailed += (_, _) => saveCalls++;
+        int actionCalls = 0;
+
+        Task<Result> RunAsync() => executor.ExecuteAsync(new TestUnitOfWork(context), async token =>
+        {
+            actionCalls++;
+            Assert.Equal(IsolationLevel.Serializable, context.Database.CurrentTransaction!.GetDbTransaction().IsolationLevel);
+            var aggregate = new TestAggregate(1);
+            aggregate.ChangeValue(outcome == "save" ? -1 : 10);
+            context.Add(aggregate);
+            switch (outcome)
+            {
+                case "result":
+                    return Result.Failure(Error.Conflict("Test.Failure", "Test failure."));
+                case "exception":
+                    throw new InvalidOperationException("test failure");
+                case "cancellation":
+                    await canceled.CancelAsync();
+                    token.ThrowIfCancellationRequested();
+                    break;
+                case "early-save":
+                    await context.SaveChangesAsync(token);
+                    break;
+                case "nested":
+                    return await executor.ExecuteAsync(new TestUnitOfWork(context), _ => Task.FromResult(Result.Success()), TransactionIsolation.Serializable, token);
+            }
+
+            return Result.Success();
+        }, TransactionIsolation.Serializable, canceled.Token);
+
+        switch (outcome)
+        {
+            case "success":
+                Assert.True((await RunAsync()).IsSuccess);
+                break;
+            case "result":
+                Assert.Equal("Test.Failure", (await RunAsync()).Error.Code);
+                break;
+            case "cancellation":
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(RunAsync);
+                break;
+            case "save":
+                DbUpdateException failure = await Assert.ThrowsAsync<DbUpdateException>(RunAsync);
+                Assert.Equal(PersistenceFailure.Constraint, PersistenceExceptionClassifier.Classify(failure).Kind);
+                break;
+            default:
+                await Assert.ThrowsAsync<InvalidOperationException>(RunAsync);
+                break;
+        }
+
+        Assert.Equal(saves, saveCalls);
+        Assert.Equal(1, actionCalls);
+        Assert.Null(context.Database.CurrentTransaction);
+        Assert.False(context.ChangeTracker.HasChanges());
+        Assert.Equal(committed, await context.Set<TestAggregate>().CountAsync(ct));
+        Assert.Equal(committed, await context.Set<OutboxMessage>().CountAsync(ct));
+    }
+
+    [Fact]
+    public async Task Transaction_refuses_replay_and_preserves_preexisting_changes()
+    {
+        string? database = Environment.GetEnvironmentVariable("ORDERPRO_PERSISTENCE_TEST_SQL");
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(database), "Requires SQL Server configuration.");
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using var context = new TestContextDb(new DbContextOptionsBuilder<TestContextDb>()
+            .UseSqlServer(database).Options);
+        context.Add(new TestAggregate(1));
+        var executor = new EfTransactionExecutor<TestUnitOfWork, TestContextDb>(context);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => executor.ExecuteAsync(new TestUnitOfWork(context),
+            _ => throw new Xunit.Sdk.XunitException("Callback must not run."), TransactionIsolation.Serializable, ct));
+        Assert.True(context.ChangeTracker.HasChanges());
+
+        await using var retrying = new TestContextDb(new DbContextOptionsBuilder<TestContextDb>()
+            .UseSqlServer(database, sql => sql.EnableRetryOnFailure()).Options);
+        var retryingExecutor = new EfTransactionExecutor<TestUnitOfWork, TestContextDb>(retrying);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => retryingExecutor.ExecuteAsync(new TestUnitOfWork(retrying),
+            _ => throw new Xunit.Sdk.XunitException("Callback must not run."), TransactionIsolation.Serializable, ct));
+    }
+
+    private static Task<int> CreateTablesAsync(TestContextDb context, CancellationToken cancellationToken) =>
+        context.Database.ExecuteSqlRawAsync(
+            """
+            CREATE TABLE #test_aggregate (Id int PRIMARY KEY, Value int NOT NULL CHECK (Value >= 0), Version rowversion NOT NULL);
+            CREATE TABLE #test_outbox (
+                Id uniqueidentifier PRIMARY KEY, Type nvarchar(500) NOT NULL, Content nvarchar(max) NOT NULL,
+                OccurredOnUtc datetime2 NOT NULL, ProcessedOnUtc datetime2 NULL, Error nvarchar(max) NULL,
+                AttemptCount int NOT NULL DEFAULT 0, LastAttemptAtUtc datetime2 NULL, NextAttemptAtUtc datetime2 NULL,
+                DeadLetteredAtUtc datetime2 NULL);
+            """,
+            cancellationToken);
+
+    private sealed class FailingCommit(bool enabled) : DbTransactionInterceptor
+    {
+        public override ValueTask<InterceptionResult> TransactionCommittingAsync(
+            DbTransaction transaction,
+            TransactionEventData eventData,
+            InterceptionResult result,
+            CancellationToken cancellationToken = default) =>
+            enabled ? throw new InvalidOperationException("Test failure before commit.") : ValueTask.FromResult(result);
     }
 
     private sealed class TestRepository(TestContextDb context)

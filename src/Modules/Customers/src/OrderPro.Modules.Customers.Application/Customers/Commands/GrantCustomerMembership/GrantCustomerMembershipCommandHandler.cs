@@ -8,11 +8,11 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.GrantCustome
 internal sealed class GrantCustomerMembershipCommandHandler(
     ICustomerRepository customerRepository,
     ICustomerAccessRepository accessRepository,
-    IUnitOfWork unitOfWork) : ICommandHandler<GrantCustomerMembershipCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<GrantCustomerMembershipCommand>
 {
     public async Task<Result> Handle(GrantCustomerMembershipCommand request, CancellationToken cancellationToken)
     {
-        if (!await customerRepository.ExistsAsync(request.CustomerId, cancellationToken))
+        if (!await customerRepository.ExistsUndeletedAsync(request.CustomerId, cancellationToken))
         {
             return Result.Failure(CustomerErrors.NotFound(request.CustomerId));
         }

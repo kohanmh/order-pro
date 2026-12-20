@@ -1,5 +1,6 @@
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
@@ -21,7 +22,8 @@ internal sealed class CreateMyStoreCommandHandler(
     ICityRepository cities,
     IMyStorePostalInquiryStore inquiryStore,
     IPricingApi pricing,
-    IUnitOfWork unitOfWork,
+    ICustomersUnitOfWork unitOfWork,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions,
     IDateTimeProvider clock) : ICommandHandler<CreateMyStoreCommand, CreateMyStoreResponse>
 {
     public async Task<Result<CreateMyStoreResponse>> Handle(CreateMyStoreCommand request, CancellationToken cancellationToken)
@@ -35,41 +37,14 @@ internal sealed class CreateMyStoreCommandHandler(
                 Error.Problem("Stores.InvalidRegistration", "مشخصات و موقعیت فروشگاه را کامل وارد کنید."));
         }
 
-        Customer? customer = await customers.GetAsync(request.CustomerId, cancellationToken);
-        if (customer is not { IsActive: true, IsDeleted: false }
-            || !await access.IsMemberAsync(request.UserId, request.CustomerId, cancellationToken))
+        if (!await CanRegisterAsync(request, cancellationToken))
         {
             return Result.Failure<CreateMyStoreResponse>(StoreErrors.CustomerNotFound);
         }
 
-        MyStorePostalInquiryRecord? verification =
-            await inquiryStore.GetAsync(request.VerificationId, cancellationToken);
-        if (verification is null)
-        {
-            return Result.Failure<CreateMyStoreResponse>(StoreErrors.InvalidVerificationId);
-        }
-
-        if (verification.ExpiresAtUtc <= clock.UtcNow)
-        {
-            return Result.Failure<CreateMyStoreResponse>(StoreErrors.VerificationExpired);
-        }
-
-        if (verification.CustomerId != request.CustomerId
-            || verification.UserId != request.UserId
-            || !string.Equals(verification.PostalCode, postalCode, StringComparison.Ordinal))
-        {
-            return Result.Failure<CreateMyStoreResponse>(StoreErrors.VerificationMismatch);
-        }
-
-        decimal longitude = verification.Longitude;
-        decimal latitude = verification.Latitude;
-        string address = verification.Address;
-        int? cityId = verification.CityId;
-
         string phone = StoreRegistrationInput.NormalizePhone(request.Phone);
         string? fax = StoreRegistrationInput.NormalizeFax(request.Fax);
         string? roleCode = StoreRegistrationInput.NormalizeRoleCode(request.RoleCode);
-
         string fingerprint = IdempotencyFingerprint.Compute(JsonSerializer.Serialize(request with
         {
             Name = request.Name.Trim(),
@@ -79,13 +54,50 @@ internal sealed class CreateMyStoreCommandHandler(
             Fax = fax
         }));
 
-        Store? previous = await stores.GetAsync(request.OperationId, cancellationToken);
+        Store? previous = await stores.GetByIdAsync(request.OperationId, cancellationToken);
         if (previous is not null)
         {
             return Replay(previous, request.CustomerId, fingerprint);
         }
 
-        if (cityId is > 0 && !await cities.ExistsAsync(cityId.Value, cancellationToken))
+        async Task<Result<CreateMyStoreResponse>> ReplayAfterFailureAsync(Error error)
+        {
+            Store? concurrent = await stores.GetByIdAsync(request.OperationId, cancellationToken);
+            if (concurrent is null)
+            {
+                return Result.Failure<CreateMyStoreResponse>(error);
+            }
+
+            return await CanRegisterAsync(request, cancellationToken)
+                ? Replay(concurrent, request.CustomerId, fingerprint)
+                : Result.Failure<CreateMyStoreResponse>(StoreErrors.CustomerNotFound);
+        }
+
+        MyStorePostalInquiryRecord? verification =
+            await inquiryStore.GetAsync(request.VerificationId, cancellationToken);
+        if (verification is null)
+        {
+            return await ReplayAfterFailureAsync(StoreErrors.InvalidVerificationId);
+        }
+
+        if (verification.ExpiresAtUtc <= clock.UtcNow)
+        {
+            return await ReplayAfterFailureAsync(StoreErrors.VerificationExpired);
+        }
+
+        if (verification.CustomerId != request.CustomerId
+            || verification.UserId != request.UserId
+            || !string.Equals(verification.PostalCode, postalCode, StringComparison.Ordinal))
+        {
+            return await ReplayAfterFailureAsync(StoreErrors.VerificationMismatch);
+        }
+
+        decimal longitude = verification.Longitude;
+        decimal latitude = verification.Latitude;
+        string address = verification.Address;
+        int? cityId = verification.CityId;
+
+        if (cityId is > 0 && !await cities.ExistsAsync(entity => entity.Id == cityId.Value, cancellationToken))
         {
             return Result.Failure<CreateMyStoreResponse>(StoreErrors.CityNotFound);
         }
@@ -94,60 +106,65 @@ internal sealed class CreateMyStoreCommandHandler(
             await pricing.MatchCoverageAsync(longitude, latitude, cancellationToken);
         if (covered.IsFailure)
         {
-            return Result.Failure<CreateMyStoreResponse>(covered.Error);
+            return await ReplayAfterFailureAsync(covered.Error);
         }
 
-        Result<Store> created = Store.Create(
-            request.OperationId,
-            request.CustomerId,
-            request.Name,
-            $"SELF-{request.OperationId:N}",
-            clock.UtcNow,
-            phone: phone,
-            fax: fax,
-            address: address,
-            postalCode: postalCode,
-            cityId: cityId,
-            latitude: latitude,
-            longitude: longitude,
-            roleCode: roleCode);
-        if (created.IsFailure)
+        async Task<Result> StageStoreAsync(CancellationToken ct)
         {
-            return Result.Failure<CreateMyStoreResponse>(created.Error);
-        }
-
-        Store store = created.Value;
-        store.RecordRegistration(fingerprint, JsonSerializer.Serialize(covered.Value));
-        List<StoreVendorBranch> mappings = [];
-        foreach (PricingCoverageMatch vendor in covered.Value)
-        {
-            if (!StoreCoverage.TrySelectBranch(vendor, out Guid branchId))
-            {
-                continue;
-            }
-
-            Result<StoreVendorBranch> mapping = StoreVendorBranch.Create(store.Id, vendor.VendorId, branchId, vendor.VendorId);
-            if (mapping.IsFailure)
-            {
-                return Result.Failure<CreateMyStoreResponse>(mapping.Error);
-            }
-
-            mappings.Add(mapping.Value);
-        }
-
-        Result saved = await unitOfWork.ExecuteRegistrationAsync(async ct =>
-        {
-            if (!await access.IsMemberAsync(request.UserId, request.CustomerId, ct))
+            Customer? customer = await customers.GetByIdAsync(request.CustomerId, ct);
+            if (customer is not { IsActive: true, IsDeleted: false }
+                || !await access.IsMemberAsync(request.UserId, request.CustomerId, ct))
             {
                 return Result.Failure(StoreErrors.CustomerNotFound);
             }
 
-            customer.ApplyRegisteredStoreLocation(address, postalCode, clock.UtcNow);
-            stores.Insert(store);
-            foreach (StoreVendorBranch mapping in mappings)
+            Store? concurrent = await stores.GetByIdAsync(request.OperationId, ct);
+            if (concurrent is not null)
             {
-                stores.InsertVendorBranch(mapping);
+                return Replay(concurrent, request.CustomerId, fingerprint);
             }
+
+            DateTime now = clock.UtcNow;
+            Result<Store> created = Store.Create(
+                request.OperationId,
+                request.CustomerId,
+                request.Name,
+                $"SELF-{request.OperationId:N}",
+                now,
+                phone: phone,
+                fax: fax,
+                address: address,
+                postalCode: postalCode,
+                cityId: cityId,
+                latitude: latitude,
+                longitude: longitude,
+                roleCode: roleCode);
+            if (created.IsFailure)
+            {
+                return Result.Failure(created.Error);
+            }
+
+            Store store = created.Value;
+            store.RecordRegistration(fingerprint, JsonSerializer.Serialize(covered.Value));
+            foreach (PricingCoverageMatch vendor in covered.Value)
+            {
+                if (!StoreCoverage.TrySelectBranch(vendor, out Guid branchId))
+                {
+                    continue;
+                }
+
+                Result<StoreVendorBranch> mapping =
+                    StoreVendorBranch.Create(store.Id, vendor.VendorId, branchId, vendor.VendorId);
+                if (mapping.IsFailure)
+                {
+                    return Result.Failure(mapping.Error);
+                }
+
+                stores.InsertVendorBranch(mapping.Value);
+            }
+
+            customer.ApplyRegisteredStoreLocation(address, postalCode, now);
+            stores.Add(store);
 
             IReadOnlyList<Guid> grants = await access.GetStoreGrantIdsAsync(request.UserId, request.CustomerId, ct);
             if (grants.Count > 0)
@@ -156,16 +173,24 @@ internal sealed class CreateMyStoreCommandHandler(
             }
 
             return Result.Success();
-        }, StoreErrors.ConcurrencyConflict, cancellationToken);
+        }
+
+        Result saved = await CustomerWriteErrors.MapAsync(
+            ct => transactions.ExecuteAsync(
+                unitOfWork, StageStoreAsync, TransactionIsolation.Serializable, retryOnDeadlock: true, cancellationToken: ct),
+            StoreErrors.ConcurrencyConflict,
+            CustomerWriteErrors.RegistrationStoreId,
+            StoreErrors.ConcurrencyConflict,
+            cancellationToken);
+
+        if (saved is Result<CreateMyStoreResponse> replay)
+        {
+            return replay;
+        }
 
         if (saved.Error == StoreErrors.ConcurrencyConflict)
         {
-            unitOfWork.ClearChanges();
-            Store? concurrent = await stores.GetAsync(request.OperationId, cancellationToken);
-            if (concurrent is not null)
-            {
-                return Replay(concurrent, request.CustomerId, fingerprint);
-            }
+            return await ReplayAfterFailureAsync(saved.Error);
         }
 
         if (saved.IsFailure)
@@ -174,8 +199,13 @@ internal sealed class CreateMyStoreCommandHandler(
         }
 
         await inquiryStore.RemoveAsync(request.VerificationId, cancellationToken);
-        return Result.Success(new CreateMyStoreResponse(store.Id, covered.Value));
+        return Result.Success(new CreateMyStoreResponse(request.OperationId, covered.Value));
     }
+
+    private async Task<bool> CanRegisterAsync(CreateMyStoreCommand request, CancellationToken cancellationToken) =>
+        await customers.ExistsAsync(
+            customer => customer.Id == request.CustomerId && customer.IsActive && !customer.IsDeleted, cancellationToken)
+        && await access.IsMemberAsync(request.UserId, request.CustomerId, cancellationToken);
 
     private static Result<CreateMyStoreResponse> Replay(Store store, Guid customerId, string fingerprint) =>
         store.CustomerId == customerId && store.RegistrationFingerprint == fingerprint

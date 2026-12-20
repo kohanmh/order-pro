@@ -1,68 +1,52 @@
-﻿using System.Data;
-using Microsoft.Data.SqlClient;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 using OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.VendorBranchAccessRequests;
 
 internal sealed class VendorBranchAccessRequestRepository(CustomersDbContext context)
-    : IVendorBranchAccessRequestRepository
+    : GenericRepository<VendorBranchAccessRequest, Guid, CustomersDbContext>(context), IVendorBranchAccessRequestRepository
 {
-    public async Task<Result<Guid>> CreateIfEligibleAsync(
+    public async Task<Result> StageIfEligibleAsync(
         VendorBranchAccessRequest request,
         CancellationToken cancellationToken)
     {
-        try
+        if (!HasCurrentTransaction)
         {
-            await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(
-                IsolationLevel.Serializable, cancellationToken);
-
-            bool vendorIsMapped = await context.StoreVendorBranches.AnyAsync(
-                mapping => mapping.StoreId == request.StoreId && mapping.VendorId == request.VendorId,
-                cancellationToken);
-
-            if (vendorIsMapped)
-            {
-                return Result.Failure<Guid>(VendorBranchAccessRequestErrors.VendorAlreadyActive);
-            }
-
-            VendorBranchAccessRequestStatus? existingStatus = await context.VendorBranchAccessRequest
-                .Where(existing => existing.StoreId == request.StoreId
-                    && existing.VendorId == request.VendorId
-                    && existing.Status != VendorBranchAccessRequestStatus.Cancelled)
-                .OrderBy(existing => existing.Status)
-                .Select(existing => (VendorBranchAccessRequestStatus?)existing.Status)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (existingStatus is VendorBranchAccessRequestStatus.Pending)
-            {
-                return Result.Failure<Guid>(VendorBranchAccessRequestErrors.PendingRequestAlreadyExists);
-            }
-
-            if (existingStatus is not null)
-            {
-                return Result.Failure<Guid>(VendorBranchAccessRequestErrors.RequestAlreadyReviewed);
-            }
-
-            context.VendorBranchAccessRequest.Add(request);
-            await context.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return request.Id;
+            throw new InvalidOperationException("Staging a vendor access request requires the caller's transaction.");
         }
-        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
+
+        bool vendorIsMapped = await Set<StoreVendorBranch>().AnyAsync(
+            mapping => mapping.StoreId == request.StoreId && mapping.VendorId == request.VendorId,
+            cancellationToken);
+
+        if (vendorIsMapped)
         {
-            context.Entry(request).State = EntityState.Detached;
-            return Result.Failure<Guid>(VendorBranchAccessRequestErrors.PendingRequestAlreadyExists);
+            return Result.Failure(VendorBranchAccessRequestErrors.VendorAlreadyActive);
         }
-        catch (Exception exception) when (exception is SqlException { Number: 1205 }
-            or DbUpdateException { InnerException: SqlException { Number: 1205 } })
+
+        VendorBranchAccessRequestStatus? existingStatus = await Entities
+            .Where(existing => existing.StoreId == request.StoreId
+                && existing.VendorId == request.VendorId
+                && existing.Status != VendorBranchAccessRequestStatus.Cancelled)
+            .OrderBy(existing => existing.Status)
+            .Select(existing => (VendorBranchAccessRequestStatus?)existing.Status)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (existingStatus is VendorBranchAccessRequestStatus.Pending)
         {
-            context.Entry(request).State = EntityState.Detached;
-            return Result.Failure<Guid>(VendorBranchAccessRequestErrors.ConcurrencyConflict);
+            return Result.Failure(VendorBranchAccessRequestErrors.PendingRequestAlreadyExists);
         }
+
+        if (existingStatus is not null)
+        {
+            return Result.Failure(VendorBranchAccessRequestErrors.RequestAlreadyReviewed);
+        }
+
+        Add(request);
+        return Result.Success();
     }
-
 }

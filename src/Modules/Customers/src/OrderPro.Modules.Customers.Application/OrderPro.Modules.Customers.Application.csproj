@@ -8,6 +8,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OrderPro.Modules.Customers.UnitTests" />
+    <InternalsVisibleTo Include="OrderPro.Modules.Customers.IntegrationTests" />
     <InternalsVisibleTo Include="OrderPro.Modules.Customers.Infrastructure" />
   </ItemGroup>
 </Project>

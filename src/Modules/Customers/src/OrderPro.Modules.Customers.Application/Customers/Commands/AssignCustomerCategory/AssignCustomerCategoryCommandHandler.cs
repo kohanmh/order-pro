@@ -11,7 +11,7 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.AssignCustom
 internal sealed class AssignCustomerCategoryCommandHandler(
     ICustomerRepository customerRepository,
     ICustomerCategoryRepository customerCategoryRepository,
-    IUnitOfWork unitOfWork) : ICommandHandler<AssignCustomerCategoryCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<AssignCustomerCategoryCommand>
 {
     public async Task<Result> Handle(AssignCustomerCategoryCommand request, CancellationToken cancellationToken)
     {
@@ -21,7 +21,7 @@ internal sealed class AssignCustomerCategoryCommandHandler(
             return Result.Failure(CustomerErrors.InvalidCategories);
         }
 
-        if (!await customerRepository.ExistsAsync(request.CustomerId, cancellationToken))
+        if (!await customerRepository.ExistsUndeletedAsync(request.CustomerId, cancellationToken))
         {
             return Result.Failure(CustomerErrors.NotFound(request.CustomerId));
         }

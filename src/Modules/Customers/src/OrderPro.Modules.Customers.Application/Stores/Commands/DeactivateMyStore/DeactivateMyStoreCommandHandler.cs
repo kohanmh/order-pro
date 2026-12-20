@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
@@ -8,25 +9,34 @@ using OrderPro.Modules.Customers.Domain.Stores;
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.DeactivateMyStore;
 
 internal sealed class DeactivateMyStoreCommandHandler(
-    IStoreRepository stores, ICustomerAccessRepository access, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+    IStoreRepository stores,
+    ICustomerAccessRepository access,
+    ICustomersUnitOfWork unitOfWork,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions,
+    IDateTimeProvider clock)
     : ICommandHandler<DeactivateMyStoreCommand>
 {
     public Task<Result> Handle(DeactivateMyStoreCommand request, CancellationToken cancellationToken) =>
-        unitOfWork.ExecuteRegistrationAsync(async ct =>
+        CustomerWriteErrors.MapAsync(
+            ct => transactions.ExecuteAsync(unitOfWork, token => DeactivateAsync(request, token), TransactionIsolation.Serializable, ct),
+            StoreErrors.ConcurrencyConflict,
+            cancellationToken: cancellationToken);
+
+    private async Task<Result> DeactivateAsync(DeactivateMyStoreCommand request, CancellationToken cancellationToken)
+    {
+        Store? store = await stores.GetByIdAsync(request.StoreId, cancellationToken);
+        if (store is null || store.CustomerId != request.CustomerId
+            || !await access.IsMemberAsync(request.UserId, request.CustomerId, cancellationToken))
         {
-            Store? store = await stores.GetAsync(request.StoreId, ct);
-            if (store is null || store.CustomerId != request.CustomerId
-                || !await access.IsMemberAsync(request.UserId, request.CustomerId, ct))
-            {
-                return Result.Failure(StoreErrors.NotFound(request.StoreId));
-            }
+            return Result.Failure(StoreErrors.NotFound(request.StoreId));
+        }
 
-            IReadOnlyList<Guid> grants = await access.GetStoreGrantIdsAsync(request.UserId, request.CustomerId, ct);
-            if (grants.Count > 0 && !grants.Contains(store.Id))
-            {
-                return Result.Failure(StoreErrors.NotFound(request.StoreId));
-            }
+        IReadOnlyList<Guid> grants = await access.GetStoreGrantIdsAsync(request.UserId, request.CustomerId, cancellationToken);
+        if (grants.Count > 0 && !grants.Contains(store.Id))
+        {
+            return Result.Failure(StoreErrors.NotFound(request.StoreId));
+        }
 
-            return store.SetActive(false, clock.UtcNow);
-        }, StoreErrors.ConcurrencyConflict, cancellationToken);
+        return store.SetActive(false, clock.UtcNow);
+    }
 }

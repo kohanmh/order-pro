@@ -9,7 +9,7 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.DeleteCustom
 internal sealed class DeleteCustomerCommandHandler(
     ICustomerRepository customerRepository,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<DeleteCustomerCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<DeleteCustomerCommand>
 {
     public async Task<Result> Handle(DeleteCustomerCommand request, CancellationToken cancellationToken)
     {

@@ -12,7 +12,7 @@ internal sealed class SetCustomerCreditLimitCommandHandler(
     ICustomerRepository customerRepository,
     ICustomerMutationReceiptRepository receiptRepository,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<SetCustomerCreditLimitCommand>
+    ICustomersUnitOfWork unitOfWork) : ICommandHandler<SetCustomerCreditLimitCommand>
 {
     public async Task<Result> Handle(SetCustomerCreditLimitCommand request, CancellationToken cancellationToken)
     {
@@ -43,7 +43,7 @@ internal sealed class SetCustomerCreditLimitCommandHandler(
             return Result.Failure(CustomerErrors.InvalidRowVersion);
         }
 
-        Customer? customer = await customerRepository.GetAsync(request.CustomerId, cancellationToken);
+        Customer? customer = await customerRepository.GetByIdAsync(request.CustomerId, cancellationToken);
         if (customer is null)
         {
             return Result.Failure(CustomerErrors.NotFound(request.CustomerId));
@@ -62,9 +62,8 @@ internal sealed class SetCustomerCreditLimitCommandHandler(
             customer.Id,
             dateTimeProvider.UtcNow));
 
-        return await unitOfWork.SaveAsync(
+        return await unitOfWork.SaveWithConcurrencyAsync(
             CustomerErrors.ConcurrencyConflict,
-            CustomerErrors.ConcurrencyConflict,
-            cancellationToken);
+            cancellationToken: cancellationToken);
     }
 }

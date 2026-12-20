@@ -1,6 +1,8 @@
 ﻿using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Serialization;
@@ -9,7 +11,8 @@ using Newtonsoft.Json;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Inbox;
 
-internal sealed class IntegrationEventConsumer<TIntegrationEvent>(IDbConnectionFactory dbConnectionFactory)
+internal sealed class IntegrationEventConsumer<TIntegrationEvent>(
+    [FromKeyedServices(typeof(CustomersWriteModule))] IDbConnectionFactory dbConnectionFactory)
     : IConsumer<TIntegrationEvent>
     where TIntegrationEvent : IntegrationEvent
 {

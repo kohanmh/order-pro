@@ -1,5 +1,8 @@
+using System.Linq.Expressions;
 using System.Reflection;
 using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Commands.Create;
 using OrderPro.Modules.Customers.Domain.Customers;
@@ -112,7 +115,7 @@ public sealed class CreateVendorBranchAccessRequestTests
         });
         ICustomerRepository customers = Stub<ICustomerRepository>.Create((method, arguments) =>
         {
-            Assert.Equal(nameof(ICustomerRepository.ExistsAsync), method);
+            Assert.Equal(nameof(ICustomerRepository.ExistsUndeletedAsync), method);
             Assert.Equal(new object[] { _command.CustomerId, token }, arguments);
             return Task.FromResult(customerExists);
         });
@@ -120,7 +123,9 @@ public sealed class CreateVendorBranchAccessRequestTests
         {
             if (method == nameof(IStoreRepository.ExistsAsync))
             {
-                Assert.Equal(new object[] { _command.StoreId, token }, arguments);
+                Expression<Func<Store, bool>> predicate = Assert.IsAssignableFrom<Expression<Func<Store, bool>>>(arguments[0]);
+                Assert.True(predicate.Compile()(Store.Create(_command.StoreId, _command.CustomerId, "Test store", "STORE", RequestedAt).Value));
+                Assert.Equal(token, Assert.IsType<CancellationToken>(arguments[1]));
                 return Task.FromResult(storeExists);
             }
 
@@ -128,7 +133,15 @@ public sealed class CreateVendorBranchAccessRequestTests
             Assert.Equal(new object[] { _command.StoreId, _command.VendorId, token }, arguments);
             return Task.FromResult(vendorMapped);
         });
-        return new CreateVendorBranchAccessRequestCommandHandler(repository, stores, pricing, customers, new FixedClock());
+        ICustomersUnitOfWork unitOfWork = Stub<ICustomersUnitOfWork>.Create((_, _) => Task.CompletedTask);
+        ITransactionExecutor<ICustomersUnitOfWork> transactions = Stub<ITransactionExecutor<ICustomersUnitOfWork>>.Create((method, arguments) =>
+        {
+            Assert.Equal(nameof(ITransactionExecutor<ICustomersUnitOfWork>.ExecuteAsync), method);
+            Assert.Same(unitOfWork, arguments[0]);
+            Assert.Equal(TransactionIsolation.Serializable, arguments[2]);
+            return Assert.IsType<Func<CancellationToken, Task<Result>>>(arguments[1])(token);
+        });
+        return new CreateVendorBranchAccessRequestCommandHandler(repository, stores, pricing, customers, unitOfWork, transactions, new FixedClock());
     }
 
     private sealed class FixedClock : IDateTimeProvider
@@ -141,12 +154,12 @@ public sealed class CreateVendorBranchAccessRequestTests
     {
         public List<VendorBranchAccessRequest> Requests { get; } = [];
 
-        public Task<Result<Guid>> CreateIfEligibleAsync(
+        public Task<Result> StageIfEligibleAsync(
             VendorBranchAccessRequest request, CancellationToken cancellationToken)
         {
             Assert.Equal(TestContext.Current.CancellationToken, cancellationToken);
             Requests.Add(request);
-            return Task.FromResult(error is null ? Result.Success(request.Id) : Result.Failure<Guid>(error));
+            return Task.FromResult(error is null ? Result.Success() : Result.Failure(error));
         }
     }
 

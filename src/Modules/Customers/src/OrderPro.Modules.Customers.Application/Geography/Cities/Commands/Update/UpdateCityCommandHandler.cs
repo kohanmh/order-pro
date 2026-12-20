@@ -7,11 +7,11 @@ namespace OrderPro.Modules.Customers.Application.Geography.Cities.Commands.Updat
 
 internal sealed class UpdateCityCommandHandler(
     ICityRepository cityRepository,
-    IUnitOfWork uow) : ICommandHandler<UpdateCityCommand>
+    ICustomersUnitOfWork uow) : ICommandHandler<UpdateCityCommand>
 {
     public async Task<Result> Handle(UpdateCityCommand request, CancellationToken cancellationToken)
     {
-        City city = await cityRepository.GetAsync(request.CityId, cancellationToken);
+        City city = await cityRepository.GetByIdAsync(request.CityId, cancellationToken);
 
         if (city is null)
         {
