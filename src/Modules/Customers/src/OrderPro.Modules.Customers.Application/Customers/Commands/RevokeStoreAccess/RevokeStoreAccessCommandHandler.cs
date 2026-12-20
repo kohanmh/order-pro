@@ -1,12 +1,12 @@
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.RevokeStoreAccess;
 
 internal sealed class RevokeStoreAccessCommandHandler(
-    ICustomerAccessRepository accessRepository,
+    ICustomerAccessCommandRepository accessRepository,
     ICustomersUnitOfWork unitOfWork) : ICommandHandler<RevokeStoreAccessCommand>
 {
     public async Task<Result> Handle(RevokeStoreAccessCommand request, CancellationToken cancellationToken)

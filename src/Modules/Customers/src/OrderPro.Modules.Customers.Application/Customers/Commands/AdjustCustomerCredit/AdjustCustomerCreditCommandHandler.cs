@@ -3,12 +3,12 @@ using OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedgers;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.AdjustCustomerCredit;
 
 internal sealed class AdjustCustomerCreditCommandHandler(
-    ICustomerRepository customerRepository,
+    ICustomerCommandRepository customerRepository,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork) : ICommandHandler<AdjustCustomerCreditCommand>
 {

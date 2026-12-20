@@ -1,5 +1,6 @@
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Import;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
-using OrderPro.Modules.Customers.Application.Abstractions.Geography;
+using OrderPro.Modules.Customers.Application.Stores.Queries.SuggestStoreAddress;
 using OrderPro.Modules.Customers.Infrastructure.Geography;
 using OrderPro.Modules.Customers.Infrastructure.Stores;
 using Polly;
@@ -22,12 +23,15 @@ using OrderPro.Modules.Customers.Infrastructure.Inbox;
 using OrderPro.Modules.Identity.IntegrationEvents;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.Modules.Customers.Application.Abstractions.Ordering;
-using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
+using OrderPro.Modules.Customers.Application.Integrations.Ordering;
+using OrderPro.Modules.Customers.Application.Integrations.Pricing;
 using OrderPro.Modules.Customers.Infrastructure.Http;
+using OrderPro.Modules.Customers.Infrastructure.Integrations.Ordering;
+using OrderPro.Modules.Customers.Infrastructure.Integrations.Pricing;
 using OrderPro.Modules.Customers.Infrastructure.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
-using OrderPro.Modules.Customers.Application.Abstractions.Stores;
+using OrderPro.Modules.Customers.Application.Stores.Commands.InquireMyStorePostalCode;
+using OrderPro.Modules.Customers.Application.Stores.Commands.PostalInquiry;
 
 namespace OrderPro.Modules.Customers.Infrastructure;
 
@@ -76,8 +80,11 @@ public static class CustomersModule
             (_, _) => new DbConnectionFactory(databaseConnectionString));
         services.AddScoped<ICustomersBulkImportSession, CustomersBulkImportSession>();
 
-        services.AddModuleReadPersistence<CustomersReadModule>(
-            configuration, "Customers", Schemas.Customers, typeof(CustomersModule).Assembly);
+        services.AddModuleReadPersistence<CustomersQueryModule>(
+            configuration, "Customers", Schemas.Customers, typeof(CustomersModule).Assembly,
+            scanRepositories: true,
+            primaryConnectionName: "WriteDatabase",
+            normalizedSearchParameters: [("Customers.GetVendorBranchAccessRequests", "StoreName")]);
         services.AddCustomersCommandRepositories();
         services.AddScoped<ICustomerApi, CustomerApi>();
         services.AddSingleton<IMyStorePostalInquiryStore, CachedMyStorePostalInquiryStore>();

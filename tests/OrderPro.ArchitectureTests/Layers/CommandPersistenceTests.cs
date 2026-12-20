@@ -8,8 +8,8 @@ namespace OrderPro.ArchitectureTests.Layers;
 public sealed class CommandPersistenceTests
 {
     [Theory]
-    [InlineData(typeof(ICommandRepository<,>))]
-    [InlineData(typeof(GenericRepository<,,>))]
+    [InlineData(typeof(IGenericCommandRepository<,>))]
+    [InlineData(typeof(GenericCommandRepository<,,>))]
     public void Repository_public_surface_is_limited_to_entity_operations(Type repository)
     {
         Type entityConstraint = Assert.Single(repository.GetGenericArguments()[0].GetGenericParameterConstraints());

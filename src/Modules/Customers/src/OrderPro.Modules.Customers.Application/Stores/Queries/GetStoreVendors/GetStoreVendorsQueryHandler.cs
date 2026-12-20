@@ -1,15 +1,13 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
+using OrderPro.Modules.Customers.Application.Integrations.Pricing;
+using OrderPro.Modules.Customers.Application.Stores.Queries.Vendors;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendors;
 
 internal sealed class GetStoreVendorsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IStoreVendorQueryRepository repository,
     IPricingClient pricingClient)
     : IQueryHandler<GetStoreVendorsQuery, PaginatedResult<StoreVendorResponse>>
 {
@@ -22,59 +20,7 @@ internal sealed class GetStoreVendorsQueryHandler(
             request.PageSize,
             request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        const string baseSql =
-            """
-            FROM [customers].[StoreVendorBranches] AS svb
-            INNER JOIN [customers].[Stores] AS s
-                ON s.[Id] = svb.[StoreId]
-            WHERE (@StoreId IS NULL OR svb.[StoreId] = @StoreId)
-              AND (@VendorId IS NULL OR svb.[VendorId] = @VendorId)
-              AND (
-                    @Search IS NULL
-                    OR @Search = N''
-                    OR LOWER(s.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
-                  )
-            """;
-
-        var filter = new
-        {
-            request.StoreId,
-            request.VendorId,
-            Search = term
-        };
-
-        string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition(countSql, filter, cancellationToken: cancellationToken));
-
-        string dataSql =
-            $"""
-            SELECT
-                svb.[Id]             AS Id,
-                svb.[StoreId]        AS StoreId,
-                s.[Name]             AS StoreName,
-                svb.[VendorId]       AS VendorId,
-                svb.[VendorBranchId] AS VendorBranchId
-            {baseSql}
-            ORDER BY svb.[Id] ASC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
-        var parameters = new
-        {
-            request.StoreId,
-            request.VendorId,
-            Search = term,
-            Offset = (page - 1) * pageSize,
-            PageSize = pageSize
-        };
-
-        List<StoreVendorRaw> rows = (await connection.QueryAsync<StoreVendorRaw>(
-            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken)))
-            .AsList();
+        (int totalCount, IReadOnlyList<StoreVendorListRow> rows) = await repository.GetStoreVendorPageAsync(request.StoreId, request.VendorId, term, page, pageSize, cancellationToken);
 
         if (rows.Count == 0)
         {
@@ -123,11 +69,4 @@ internal sealed class GetStoreVendorsQueryHandler(
         }
         return "Unknown";
     }
-
-    private sealed record StoreVendorRaw(
-        Guid Id,
-        Guid StoreId,
-        string StoreName,
-        Guid VendorId,
-        Guid VendorBranchId);
 }

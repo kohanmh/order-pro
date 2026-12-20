@@ -1,13 +1,11 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Customers.Application.Customers.Identifiers;
+using OrderPro.Modules.Customers.Application.CustomerCategories.Queries;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.ValidateCampaignCategories;
 
-internal sealed class ValidateCampaignCategoriesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class ValidateCampaignCategoriesQueryHandler(ICategoryQueryRepository repository)
     : IQueryHandler<ValidateCampaignCategoriesQuery, CampaignCategoryValidationResponse>
 {
     public async Task<Result<CampaignCategoryValidationResponse>> Handle(
@@ -17,19 +15,13 @@ internal sealed class ValidateCampaignCategoriesQueryHandler(IDbConnectionFactor
         Guid[] customerIds = IdentifierNormalizer.Normalize(request.CustomerCategoryIds);
         Guid[] storeIds = IdentifierNormalizer.Normalize(request.StoreCategoryIds);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
         Guid[] activeCustomers = customerIds.Length == 0
             ? []
-            : (await connection.QueryAsync<Guid>(new CommandDefinition(
-                "SELECT Id FROM [customers].CustomerCategories WHERE IsActive = 1 AND Id IN @Ids;",
-                new { Ids = customerIds }, cancellationToken: cancellationToken))).ToArray();
+            : (await repository.GetActiveCustomerCampaignCategoryIdsAsync(customerIds, cancellationToken)).ToArray();
 
         Guid[] existingStores = storeIds.Length == 0
             ? []
-            : (await connection.QueryAsync<Guid>(new CommandDefinition(
-                "SELECT Id FROM [customers].StoreCategories WHERE Id IN @Ids;",
-                new { Ids = storeIds }, cancellationToken: cancellationToken))).ToArray();
+            : (await repository.GetExistingStoreCampaignCategoryIdsAsync(storeIds, cancellationToken)).ToArray();
 
         Guid[] invalidCustomers = customerIds.Except(activeCustomers).ToArray();
         Guid[] invalidStores = storeIds.Except(existingStores).ToArray();

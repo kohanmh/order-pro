@@ -1,7 +1,7 @@
 using System.Text.Json;
 using OrderPro.Modules.Pricing.PublicApi;
 
-namespace OrderPro.Modules.Customers.Application.Stores;
+namespace OrderPro.Modules.Customers.Application.Stores.Coverage;
 
 internal static class StoreCoverage
 {

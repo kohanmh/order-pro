@@ -2,7 +2,7 @@
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using Microsoft.Extensions.DependencyInjection;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 

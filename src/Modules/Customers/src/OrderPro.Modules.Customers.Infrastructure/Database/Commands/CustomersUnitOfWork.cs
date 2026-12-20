@@ -1,5 +1,5 @@
 using OrderPro.BuildingBlocks.Infrastructure.Data;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 

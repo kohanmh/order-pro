@@ -27,11 +27,9 @@
     <Project Path="src/Modules/Customers/src/OrderPro.Modules.Customers.Application/OrderPro.Modules.Customers.Application.csproj" />
     <Project Path="src/Modules/Customers/src/OrderPro.Modules.Customers.Domain/OrderPro.Modules.Customers.Domain.csproj" />
     <Project Path="src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/OrderPro.Modules.Customers.Infrastructure.csproj" />
+    <Project Path="src/Modules/Customers/src/OrderPro.Modules.Customers.IntegrationEvents/OrderPro.Modules.Customers.IntegrationEvents.csproj" />
     <Project Path="src/Modules/Customers/src/OrderPro.Modules.Customers.Presentation/OrderPro.Modules.Customers.Presentation.csproj" />
     <Project Path="src/Modules/Customers/src/OrderPro.Modules.Customers.PublicApi/OrderPro.Modules.Customers.PublicApi.csproj" />
-  </Folder>
-  <Folder Name="/src/Modules/Customers/src/orderpro.modules.customers.Integrationevents/">
-    <Project Path="src/Modules/Customers/src/orderpro.modules.customers.Integrationevents/OrderPro.Modules.Customers.IntegrationEvents.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Customers/tests/">
     <Project Path="src/Modules/Customers/tests/OrderPro.Modules.Customers.ArchitectureTests/OrderPro.Modules.Customers.ArchitectureTests.csproj" />

@@ -1,11 +1,8 @@
 using System.ComponentModel;
-using System.Data.Common;
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
@@ -16,13 +13,10 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Queries.GetVendorBranchAccessRequests;
 
 internal sealed class GetVendorBranchAccessRequestsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IVendorBranchAccessRequestsQueryRepository repository,
     IPricingApi pricingApi)
     : IQueryHandler<GetVendorBranchAccessRequestsQuery, PaginatedResult<VendorBranchAccessRequestItem>>
 {
-    private static readonly (string Source, string Target) SearchCharacterTranslations =
-        PersianSearchText.GetCharacterTranslations();
-
     private static readonly Dictionary<VendorBranchAccessRequestStatus, string> StatusDescriptions =
         Enum.GetValues<VendorBranchAccessRequestStatus>().ToDictionary(
             status => status,
@@ -65,63 +59,10 @@ internal sealed class GetVendorBranchAccessRequestsQueryHandler(
             vendorIds = JsonSerializer.Serialize(matches);
         }
 
-        const string fromSql =
-            """
-            FROM [customers].[VendorBranchAccessRequests] AS r
-            INNER JOIN [customers].[Stores] AS s ON s.Id = r.StoreId
-            INNER JOIN [customers].[Customers] AS c ON c.Id = r.CustomerId
-            CROSS APPLY (VALUES (
-                LOWER(REPLACE(TRANSLATE(s.Name, @SearchSource, @SearchTarget), N' ', N'')),
-                LOWER(REPLACE(TRANSLATE(s.TagCode, @SearchSource, @SearchTarget), N' ', N''))
-            )) AS search (StoreName, TagCode)
-            WHERE (@Status IS NULL OR r.Status = @Status)
-              AND (@TagCode = N'' OR search.TagCode = @TagCode)
-              AND (@StoreName = N''
-                  OR search.StoreName LIKE @StoreName + N'%'
-                  OR (@UseContains = 1 AND search.StoreName LIKE N'%' + @StoreName + N'%'))
-              AND (@VendorIds IS NULL OR r.VendorId IN (
-                  SELECT Id FROM OPENJSON(@VendorIds) WITH (Id uniqueidentifier '$')
-              ))
-            """;
-
-        var parameters = new
-        {
-            Status = (int?)request.Status,
-            TagCode = PersianSearchText.NormalizeCollapsed(request.TagCode),
-            StoreName = normalizedStoreName,
-            VendorIds = vendorIds,
-            UseContains = normalizedStoreName.Length >= 4 ? 1 : 0,
-            SearchSource = SearchCharacterTranslations.Source,
-            SearchTarget = SearchCharacterTranslations.Target,
-            Offset = (page - 1L) * pageSize,
-            PageSize = pageSize
-        };
-
-        const string dataSql =
-            $"""
-            SELECT r.Id, s.Name AS StoreName, c.Name AS CustomerName,
-                   r.VendorId, s.TagCode, r.Status, r.RequestedAtUtc
-            {fromSql}
-            ORDER BY r.RequestedAtUtc DESC, r.Id DESC
-            """;
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        int totalCount;
-        List<VendorBranchAccessRequestRow> rows;
-        if (request.Page.HasValue)
-        {
-            const string sql = $"SELECT COUNT(*) {fromSql};{dataSql} OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;";
-            using SqlMapper.GridReader results = await connection.QueryMultipleAsync(
-                new CommandDefinition(sql, parameters, cancellationToken: cancellationToken));
-            totalCount = await results.ReadSingleAsync<int>();
-            rows = (await results.ReadAsync<VendorBranchAccessRequestRow>()).AsList();
-        }
-        else
-        {
-            rows = (await connection.QueryAsync<VendorBranchAccessRequestRow>(
-                new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
-            totalCount = rows.Count;
-        }
+        (int totalCount, IReadOnlyList<VendorBranchAccessRequestRow> rows) =
+            await repository.GetVendorBranchAccessRequestsAsync(
+                (int?)request.Status, request.TagCode, storeName, vendorIds, normalizedStoreName.Length >= 4,
+                request.Page.HasValue, page, pageSize, cancellationToken);
 
         var items = new List<VendorBranchAccessRequestItem>(rows.Count);
         foreach (VendorBranchAccessRequestRow row in rows)
@@ -136,5 +77,4 @@ internal sealed class GetVendorBranchAccessRequestsQueryHandler(
         return new PaginatedResult<VendorBranchAccessRequestItem>(
             items, page, request.Page.HasValue ? pageSize : totalCount, totalCount);
     }
-
 }

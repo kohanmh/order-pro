@@ -1,12 +1,11 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Customers.Domain.Customers;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.SearchCustomers;
 
-internal sealed class SearchCustomersQueryHandler(ICustomerReadRepository repository)
+internal sealed class SearchCustomersQueryHandler(ICustomerQueryRepository repository)
     : IQueryHandler<SearchCustomersQuery, SearchCustomersResponse>
 {
     private const int DefaultLimit = 20;

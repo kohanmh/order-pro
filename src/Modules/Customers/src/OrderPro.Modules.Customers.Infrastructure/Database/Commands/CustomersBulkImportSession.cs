@@ -1,5 +1,5 @@
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Import;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 

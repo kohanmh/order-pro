@@ -4,7 +4,7 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.CanAccessFinancialScope;
 
-internal sealed class CanAccessFinancialScopeQueryHandler(ICustomerAccessRepository accessRepository)
+internal sealed class CanAccessFinancialScopeQueryHandler(ICustomerAccessCommandRepository accessRepository)
     : IQueryHandler<CanAccessFinancialScopeQuery, bool>
 {
     public async Task<Result<bool>> Handle(CanAccessFinancialScopeQuery request, CancellationToken cancellationToken)

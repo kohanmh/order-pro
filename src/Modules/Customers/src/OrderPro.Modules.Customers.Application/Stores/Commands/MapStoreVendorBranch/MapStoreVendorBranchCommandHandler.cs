@@ -4,15 +4,15 @@ using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
-using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Idempotency;
+using OrderPro.Modules.Customers.Application.Integrations.Pricing;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.MapStoreVendorBranch;
 
 internal sealed class MapStoreVendorBranchCommandHandler(
-    IStoreRepository storeRepository,
-    ICustomerMutationReceiptRepository receiptRepository,
+    IStoreCommandRepository storeRepository,
+    ICustomerMutationReceiptCommandRepository receiptRepository,
     IPricingClient pricingClient,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork) : ICommandHandler<MapStoreVendorBranchCommand, Guid>

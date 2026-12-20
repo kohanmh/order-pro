@@ -2,13 +2,13 @@ using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
-using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Integrations.Pricing;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.ImportStoreVendorBranches;
 
 internal sealed class ImportStoreVendorBranchesCommandHandler(
-    IStoreRepository storeRepository,
+    IStoreCommandRepository storeRepository,
     IPricingClient pricingClient,
     ICustomersUnitOfWork unitOfWork) : ICommandHandler<ImportStoreVendorBranchesCommand, ImportStoreVendorBranchesResult>
 {

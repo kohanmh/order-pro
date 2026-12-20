@@ -3,10 +3,11 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
-using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Customers.Application.Abstractions.Stores;
-using OrderPro.Modules.Customers.Application.Stores;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Idempotency;
+using OrderPro.Modules.Customers.Application.Stores.Commands.PostalInquiry;
+using OrderPro.Modules.Customers.Application.Stores.Commands.Registration;
+using OrderPro.Modules.Customers.Application.Stores.Coverage;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.Modules.Customers.Domain.Stores;
@@ -16,10 +17,10 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.CreateMyStore;
 
 internal sealed class CreateMyStoreCommandHandler(
-    ICustomerRepository customers,
-    ICustomerAccessRepository access,
-    IStoreRepository stores,
-    ICityRepository cities,
+    ICustomerCommandRepository customers,
+    ICustomerAccessCommandRepository access,
+    IStoreCommandRepository stores,
+    ICityCommandRepository cities,
     IMyStorePostalInquiryStore inquiryStore,
     IPricingApi pricing,
     ICustomersUnitOfWork unitOfWork,

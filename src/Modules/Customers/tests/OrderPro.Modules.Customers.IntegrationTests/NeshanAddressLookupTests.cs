@@ -2,7 +2,7 @@ using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Geography;
+using OrderPro.Modules.Customers.Application.Stores.Queries.SuggestStoreAddress;
 using OrderPro.Modules.Customers.Infrastructure;
 
 namespace OrderPro.Modules.Customers.IntegrationTests;

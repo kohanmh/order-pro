@@ -1,4 +1,4 @@
-namespace OrderPro.Modules.Customers.Application.Stores;
+namespace OrderPro.Modules.Customers.Application.Stores.Coverage;
 
 public sealed record StoreCoverageOutcome(
     Guid VendorId,

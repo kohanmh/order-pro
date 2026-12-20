@@ -1,5 +1,5 @@
 using System.Text.Json;
-using OrderPro.Modules.Customers.Application.Stores;
+using OrderPro.Modules.Customers.Application.Stores.Coverage;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Pricing.PublicApi;
 

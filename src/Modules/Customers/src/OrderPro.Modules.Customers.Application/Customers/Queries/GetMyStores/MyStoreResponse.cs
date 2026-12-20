@@ -1,4 +1,4 @@
-using OrderPro.Modules.Customers.Application.Stores;
+using OrderPro.Modules.Customers.Application.Stores.Coverage;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetMyStores;
 

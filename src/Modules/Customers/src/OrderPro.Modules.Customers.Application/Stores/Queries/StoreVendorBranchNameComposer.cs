@@ -1,4 +1,4 @@
-using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
+using OrderPro.Modules.Customers.Application.Integrations.Pricing;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries;
 

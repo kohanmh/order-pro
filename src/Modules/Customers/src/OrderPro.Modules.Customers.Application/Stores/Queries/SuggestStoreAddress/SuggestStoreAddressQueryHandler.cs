@@ -1,6 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Geography;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.SuggestStoreAddress;
 

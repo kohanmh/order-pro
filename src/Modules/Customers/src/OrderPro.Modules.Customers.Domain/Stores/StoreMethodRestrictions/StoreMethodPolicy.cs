@@ -1,6 +1,3 @@
-
-
-
 using OrderPro.Modules.Customers.Domain.StoreCategories;
 using OrderPro.Modules.Customers.Domain.Stores.StoreMethodRestrictions;
 namespace OrderPro.Modules.Customers.Domain.Stores;

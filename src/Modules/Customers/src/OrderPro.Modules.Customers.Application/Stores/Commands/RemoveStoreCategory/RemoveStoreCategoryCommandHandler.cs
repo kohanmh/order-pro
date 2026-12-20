@@ -2,12 +2,12 @@ using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreCategoryMemberships;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.RemoveStoreCategory;
 
 internal sealed class RemoveStoreCategoryCommandHandler(
-    IStoreRepository storeRepository,
+    IStoreCommandRepository storeRepository,
     ICustomersUnitOfWork unitOfWork) : ICommandHandler<RemoveStoreCategoryCommand>
 {
     public async Task<Result> Handle(RemoveStoreCategoryCommand request, CancellationToken cancellationToken)

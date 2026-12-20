@@ -1,12 +1,12 @@
 using OrderPro.Modules.Customers.Domain.Provinces;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.Geography.Provinces.Commands.Create;
 
 internal sealed class CreateProvinceCommandHandler(
-    IProvinceRepository provinceRepository,
+    IProvinceCommandRepository provinceRepository,
     ICustomersUnitOfWork uow) : ICommandHandler<CreateProvinceCommand, int>
 {
     public async Task<Result<int>> Handle(CreateProvinceCommand request, CancellationToken cancellationToken)

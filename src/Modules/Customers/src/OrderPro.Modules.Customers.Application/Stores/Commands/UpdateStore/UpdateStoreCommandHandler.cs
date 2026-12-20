@@ -6,19 +6,20 @@ using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
-using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Customers.Application.Abstractions.Ordering;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Idempotency;
+using OrderPro.Modules.Customers.Application.Customers.Identifiers;
+using OrderPro.Modules.Customers.Application.Integrations.Ordering;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.UpdateStore;
 
 internal sealed class UpdateStoreCommandHandler(
-    IStoreRepository storeRepository,
-    ICustomerRepository customerRepository,
-    ICityRepository cityRepository,
-    IStoreCategoryRepository storeCategoryRepository,
+    IStoreCommandRepository storeRepository,
+    ICustomerCommandRepository customerRepository,
+    ICityCommandRepository cityRepository,
+    IStoreCategoryCommandRepository storeCategoryRepository,
     IOrderingMethodsClient orderingMethodsClient,
-    ICustomerMutationReceiptRepository receiptRepository,
+    ICustomerMutationReceiptCommandRepository receiptRepository,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork) : ICommandHandler<UpdateStoreCommand>
 {

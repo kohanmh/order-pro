@@ -1,7 +1,3 @@
-
-
-
-
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerMemberships;
 using OrderPro.Modules.Customers.Domain.Stores;

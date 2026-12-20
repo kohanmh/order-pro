@@ -1,14 +1,11 @@
 using OrderPro.Modules.Customers.Domain.Stores;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.SearchStores;
 
-internal sealed class SearchStoresQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class SearchStoresQueryHandler(IStoreQueryRepository repository)
     : IQueryHandler<SearchStoresQuery, SearchStoresResponse>
 {
     private const int DefaultLimit = 20;
@@ -29,47 +26,8 @@ internal sealed class SearchStoresQueryHandler(IDbConnectionFactory dbConnection
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
         Guid? customerId = request.CustomerId is Guid id && id != Guid.Empty ? id : null;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                s.[Id],
-                s.[Name],
-                s.[CreatedAt]
-            FROM [customers].Stores AS s
-            INNER JOIN [customers].Customers AS c ON c.[Id] = s.[CustomerId]
-            WHERE s.[IsActive] = 1
-              AND c.[IsDeleted] = 0
-              AND (@CustomerId IS NULL OR s.[CustomerId] = @CustomerId)
-              AND (@Search IS NULL OR LOWER(s.[Name]) LIKE N'%' + LOWER(@Search) + N'%')
-              AND (
-                    @CreatedAt IS NULL
-                    OR s.[CreatedAt] < @CreatedAt
-                    OR (
-                        s.[CreatedAt] = @CreatedAt
-                        AND s.[Id] < @Id
-                    )
-                  )
-            ORDER BY
-                s.[CreatedAt] DESC,
-                s.[Id] DESC
-            OFFSET 0 ROWS
-            FETCH NEXT @Take ROWS ONLY;
-            """;
-
-        List<StoreRow> items = (await connection.QueryAsync<StoreRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    CustomerId = customerId,
-                    Search = search,
-                    CreatedAt = request.All ? null : cursor?.CreatedAt,
-                    Id = request.All ? null : cursor?.Id,
-                    Take = request.All ? MaxLimit : limit + 1
-                },
-                cancellationToken: cancellationToken)))
-            .AsList();
+        var items = (await repository.SearchStoresAsync(customerId, search, request.All ? null : cursor?.CreatedAt, request.All ? null : cursor?.Id, request.All ? MaxLimit : limit + 1, cancellationToken))
+            .ToList();
 
         if (request.All)
         {
@@ -82,7 +40,7 @@ internal sealed class SearchStoresQueryHandler(IDbConnectionFactory dbConnection
             items.RemoveAt(items.Count - 1);
         }
 
-        StoreRow? last = items.LastOrDefault();
+        StoreSearchRow? last = items.LastOrDefault();
         string? nextCursor = hasNextPage && last is not null
             ? new StoreSearchCursor(last.CreatedAt, last.Id).Encode()
             : null;
@@ -90,7 +48,5 @@ internal sealed class SearchStoresQueryHandler(IDbConnectionFactory dbConnection
         return new SearchStoresResponse(items.Select(Map).ToList(), nextCursor, hasNextPage);
     }
 
-    private static SearchStoreResponse Map(StoreRow row) => new(row.Id, row.Name);
-
-    private sealed record StoreRow(Guid Id, string Name, DateTime CreatedAt);
+    private static SearchStoreResponse Map(StoreSearchRow row) => new(row.Id, row.Name);
 }

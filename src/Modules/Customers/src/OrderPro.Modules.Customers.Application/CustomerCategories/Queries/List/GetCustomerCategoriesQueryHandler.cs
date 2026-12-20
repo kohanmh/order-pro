@@ -1,13 +1,10 @@
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
-using System.Data.Common;
 
 namespace OrderPro.Modules.Customers.Application.CustomerCategories.Queries.List;
 
-internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetCustomerCategoriesQueryHandler(ICategoryQueryRepository repository)
     : IQueryHandler<GetCustomerCategoriesQuery, PaginatedResult<CustomerCategoryItemResponse>>
 {
     public async Task<Result<PaginatedResult<CustomerCategoryItemResponse>>> Handle(
@@ -16,46 +13,7 @@ internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbC
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        const string baseSql =
-            """
-            FROM customers.CustomerCategories AS cc
-            WHERE
-                (@Search IS NULL OR @Search = '')
-                OR LOWER(cc.Name) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(cc.Slug) LIKE '%' + LOWER(@Search) + '%'
-            """;
-
-        string countSql = $"SELECT COUNT(*) {baseSql};";
-
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition(countSql, new { Search = request.SearchTerm }, cancellationToken: cancellationToken));
-
-        string dataSql =
-            $"""
-             SELECT
-                cc.Id AS {nameof(CategoryRow.Id)},
-                cc.Name AS {nameof(CategoryRow.Name)},
-                cc.Slug AS {nameof(CategoryRow.Slug)},
-                cc.Color AS {nameof(CategoryRow.Color)},
-                cc.IsActive AS {nameof(CategoryRow.IsActive)}
-             
-             {baseSql}
-             ORDER BY cc.[Name] ASC
-             OFFSET @Offset ROWS
-             FETCH NEXT @PageSize ROWS ONLY;
-             """;
-
-        var parameters = new
-        {
-            Search = request.SearchTerm,
-            Offset = (page - 1) * pageSize,
-            PageSize = pageSize
-        };
-
-        List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(
-            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+        (int totalCount, IReadOnlyList<CustomerCategoryListRow> rows) = await repository.GetCustomerCategoryPageAsync(request.SearchTerm, page, pageSize, cancellationToken);
 
         List<CustomerCategoryItemResponse> items =
         [
@@ -66,11 +24,4 @@ internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbC
 
         return pagedData;
     }
-
-    private sealed record CategoryRow(
-        Guid Id,
-        string Name,
-         string Slug,
-        string Color,
-         bool IsActive);
 }

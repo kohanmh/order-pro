@@ -1,14 +1,12 @@
 using OrderPro.Modules.Customers.Domain.StoreCategories;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.Modules.Customers.Application.CustomerCategories.Queries;
 
 namespace OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetAll;
 
-internal sealed class GetAllStoreCategoriesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAllStoreCategoriesQueryHandler(ICategoryQueryRepository repository)
     : IQueryHandler<GetAllStoreCategoriesQuery, StoreCategorySearchResponse>
 {
     private const int DefaultLimit = 20;
@@ -28,42 +26,8 @@ internal sealed class GetAllStoreCategoriesQueryHandler(IDbConnectionFactory dbC
 
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                sc.[Id],
-                sc.[Name],
-                sc.[CreatedAt]
-            FROM [customers].StoreCategories AS sc
-            WHERE (@Search IS NULL OR LOWER(sc.[Name]) LIKE N'%' + LOWER(@Search) + N'%')
-              AND (
-                    @CreatedAt IS NULL
-                    OR sc.[CreatedAt] < @CreatedAt
-                    OR (
-                        sc.[CreatedAt] = @CreatedAt
-                        AND sc.[Id] < @Id
-                    )
-                  )
-            ORDER BY
-                sc.[CreatedAt] DESC,
-                sc.[Id] DESC
-            OFFSET 0 ROWS
-            FETCH NEXT @Take ROWS ONLY;
-            """;
-
-        List<StoreCategoryRow> items = (await connection.QueryAsync<StoreCategoryRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    Search = search,
-                    CreatedAt = request.All ? null : cursor?.CreatedAt,
-                    Id = request.All ? null : cursor?.Id,
-                    Take = request.All ? MaxLimit : limit + 1
-                },
-                cancellationToken: cancellationToken)))
-            .AsList();
+        var items = (await repository.SearchStoreCategoriesAsync(search, request.All ? null : cursor?.CreatedAt, request.All ? null : cursor?.Id, request.All ? MaxLimit : limit + 1, cancellationToken))
+            .ToList();
 
         if (request.All)
         {
@@ -76,7 +40,7 @@ internal sealed class GetAllStoreCategoriesQueryHandler(IDbConnectionFactory dbC
             items.RemoveAt(items.Count - 1);
         }
 
-        StoreCategoryRow? last = items.LastOrDefault();
+        StoreCategorySearchRow? last = items.LastOrDefault();
         string? nextCursor = hasNextPage && last is not null
             ? new StoreCategorySearchCursor(last.CreatedAt, last.Id).Encode()
             : null;
@@ -84,7 +48,5 @@ internal sealed class GetAllStoreCategoriesQueryHandler(IDbConnectionFactory dbC
         return new StoreCategorySearchResponse(items.Select(Map).ToList(), nextCursor, hasNextPage);
     }
 
-    private static StoreCategoryLookupResponse Map(StoreCategoryRow row) => new(row.Id, row.Name);
-
-    private sealed record StoreCategoryRow(Guid Id, string Name, DateTime CreatedAt);
+    private static StoreCategoryLookupResponse Map(StoreCategorySearchRow row) => new(row.Id, row.Name);
 }

@@ -1,12 +1,11 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Customers.Domain.Customers;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomers;
 
-internal sealed class GetCustomersQueryHandler(ICustomerReadRepository repository)
+internal sealed class GetCustomersQueryHandler(ICustomerQueryRepository repository)
     : IQueryHandler<GetCustomersQuery, PaginatedResult<CustomerItemResponse>>
 {
     public async Task<Result<PaginatedResult<CustomerItemResponse>>> Handle(

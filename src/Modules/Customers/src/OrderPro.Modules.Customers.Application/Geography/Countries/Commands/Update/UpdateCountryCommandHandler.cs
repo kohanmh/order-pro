@@ -1,12 +1,12 @@
 using OrderPro.Modules.Customers.Domain.Countries;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.Geography.Countries.Commands.Update;
 
 internal sealed class UpdateCountryCommandHandler(
-    ICountryRepository countryRepository,
+    ICountryCommandRepository countryRepository,
     ICustomersUnitOfWork uow) : ICommandHandler<UpdateCountryCommand>
 {
     public async Task<Result> Handle(UpdateCountryCommand request, CancellationToken cancellationToken)

@@ -1,3 +1,22 @@
+using OrderPro.Modules.Customers.Application.Integrations.Pricing;
+using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.List;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCreditLedger;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetOrderableBranches;
+using OrderPro.Modules.Customers.Application.Geography.Cities.Queries.GetCities;
+using OrderPro.Modules.Customers.Application.Geography.Countries.Queries.GetCountries;
+using OrderPro.Modules.Customers.Application.Geography.Provinces.Queries.GetProvinces;
+using OrderPro.Modules.Customers.Application.StoreCategories.Queries.List;
+using OrderPro.Modules.Customers.Application.Stores.Queries.GetAdminStoreVendorBranches;
+using OrderPro.Modules.Customers.Application.Stores.Queries.GetStore;
+using OrderPro.Modules.Customers.Application.Stores.Queries.GetStores;
+using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendors;
+using OrderPro.Modules.Customers.Domain.Provinces;
+using OrderPro.Modules.Customers.Domain.Provinces.Cities;
+using OrderPro.Modules.Customers.Domain.StoreCategories;
+using OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
+using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Queries.GetLatestVendorBranchAccessRequestStatus;
+using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Queries.GetVendorBranchAccessRequests;
+using OrderPro.Modules.Customers.Domain.Stores.StoreMethodRestrictions;
 using System.Data.Common;
 using System.Reflection;
 using MassTransit;
@@ -9,12 +28,15 @@ using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Application;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
-using OrderPro.Modules.Customers.Application.Abstractions.Stores;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Import;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Queries;
+using OrderPro.Modules.Customers.Application.Stores.Commands.PostalInquiry;
 using OrderPro.Modules.Customers.Application.Customers.Commands.CreateRegisteredCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Commands.DeleteCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Commands.ImportCustomers;
@@ -35,10 +57,136 @@ using OrderPro.Modules.Identity.IntegrationEvents;
 using OrderPro.Modules.Pricing.PublicApi;
 using Quartz;
 
+using ProvincePageItem = OrderPro.Modules.Customers.Application.Geography.Provinces.Queries.GetProvinces.ProvinceResponse;
+
 namespace OrderPro.Modules.Customers.IntegrationTests;
 
 public sealed class CustomersCommandPersistenceSqlTests
 {
+    [Fact]
+    public async Task Store_detail_maps_all_grids_and_preserves_null_city_and_not_found()
+    {
+        await WithDatabaseAsync(async (provider, ct) =>
+        {
+            await using AsyncServiceScope scope = provider.CreateAsyncScope();
+            CustomersDbContext context = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
+            ISender sender = scope.ServiceProvider.GetRequiredService<ISender>();
+            var country = Country.Create("Iran", "IRN");
+            context.Add(country);
+            await context.SaveChangesAsync(ct);
+            var province = Province.Create(country.Id, "Tehran", "THR");
+            context.Add(province);
+            await context.SaveChangesAsync(ct);
+            var city = City.Create(province.Id, "Tehran");
+            Customer customer = NewCustomer(Guid.NewGuid());
+            context.AddRange(city, customer);
+            await context.SaveChangesAsync(ct);
+            var category = StoreCategory.Create("Retail", 0m, false);
+            Store assigned = Store.Create(customer.Id, "With city", "1", DateTime.UtcNow, cityId: city.Id).Value;
+            Store unassigned = Store.Create(customer.Id, "Without city", "2", DateTime.UtcNow).Value;
+            assigned.ReplaceCategories([category.Id]);
+            var paymentMethod = Guid.NewGuid();
+            context.AddRange(category, assigned, unassigned,
+                StoreMethodRestriction.Create(StoreMethodScope.Store, assigned.Id, StoreMethodKind.Payment, paymentMethod));
+            await context.SaveChangesAsync(ct);
+
+            StoreResponse response = (await sender.Send(new GetStoreQuery(assigned.Id), ct)).Value;
+            Assert.Equal(new StoreCityResponse(city.Id, city.Name), response.City);
+            Assert.Equal(customer.Id, response.Customer.Id);
+            Assert.Equal(category.Id, Assert.Single(response.Categories).Id);
+            Assert.Equal(paymentMethod, Assert.Single(response.AllowedPaymentMethodIds));
+            Assert.Equal(8, Convert.FromBase64String(response.RowVersion).Length);
+            Assert.Null((await sender.Send(new GetStoreQuery(unassigned.Id), ct)).Value.City);
+            var missingId = Guid.NewGuid();
+            Assert.Equal(StoreErrors.NotFound(missingId), (await sender.Send(new GetStoreQuery(missingId), ct)).Error);
+
+            PaginatedResult<CityResponse> cities = (await sender.Send(new GetCitiesQuery(1, 25, country.Id, province.Id), ct)).Value;
+            Assert.Equal(province.Id, Assert.Single(cities.Items).Province?.Id);
+            PaginatedResult<ProvincePageItem> provinces = (await sender.Send(new GetProvincesQuery(1, 25, country.Id), ct)).Value;
+            Assert.Equal(country.Id, Assert.Single(provinces.Items).Country?.Id);
+
+            var user = Guid.NewGuid();
+            Assert.Equal(CustomerErrors.NotFound(customer.Id),
+                (await sender.Send(new GetOrderableBranchesQuery(user, customer.Id, assigned.Id), ct)).Error);
+            context.Add(CustomerMembership.Create(user, customer.Id));
+            await context.SaveChangesAsync(ct);
+            Assert.True((await sender.Send(new GetOrderableBranchesQuery(user, customer.Id, assigned.Id), ct)).IsSuccess);
+        }, useReadDatabase: true);
+    }
+
+    [Fact]
+    public async Task Nine_sql_pages_support_offsets_larger_than_int32()
+    {
+        await WithDatabaseAsync(async (provider, ct) =>
+        {
+            await using AsyncServiceScope scope = provider.CreateAsyncScope();
+            ISender sender = scope.ServiceProvider.GetRequiredService<ISender>();
+            const int page = int.MaxValue;
+            const int size = 25;
+            Assert.Empty((await sender.Send(new GetCustomerCategoriesQuery(page, size), ct)).Value.Items);
+            Assert.Empty((await sender.Send(new GetCustomerCreditLedgerQuery(null, page, size), ct)).Value.Items);
+            Assert.Empty((await sender.Send(new GetCitiesQuery(page, size, null, null), ct)).Value.Items);
+            Assert.Empty((await sender.Send(new GetCountriesQuery(page, size), ct)).Value.Items);
+            Assert.Empty((await sender.Send(new GetProvincesQuery(page, size, null), ct)).Value.Items);
+            Assert.Empty((await sender.Send(new GetStoreCategoriesQuery(page, size), ct)).Value.Items);
+            Assert.Empty((await sender.Send(new GetStoresQuery(page, size, null), ct)).Value.Items);
+            Assert.Empty((await sender.Send(new GetStoreVendorsQuery(page, size), ct)).Value.Items);
+            Assert.Empty((await sender.Send(new GetAdminStoreVendorBranchesQuery(page, size), ct)).Value.Items);
+        }, services => services.AddSingleton<IPricingClient, EmptyPricingClient>(), useReadDatabase: true);
+    }
+
+    [Fact]
+    public async Task Vendor_request_search_returns_the_same_rows_for_persian_and_arabic_input()
+    {
+        await WithDatabaseAsync(async (provider, ct) =>
+        {
+            await using AsyncServiceScope scope = provider.CreateAsyncScope();
+            CustomersDbContext context = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
+            var customerId = Guid.NewGuid();
+            var vendorId = Guid.NewGuid();
+            DateTime now = DateTime.UtcNow;
+            Store matching = Store.Create(customerId, "نمایندگی کیان 123", "MATCH", now).Value;
+            Store different = Store.Create(customerId, "نمایندگی دیگر", "OTHER", now).Value;
+            VendorBranchAccessRequest expected = VendorBranchAccessRequest.Create(
+                Guid.NewGuid(), customerId, matching.Id, vendorId, now).Value;
+            context.AddRange(NewCustomer(customerId), matching, different, expected, VendorBranchAccessRequest.Create(
+                Guid.NewGuid(), customerId, different.Id, vendorId, now).Value);
+            await context.SaveChangesAsync(ct);
+
+            IVendorBranchAccessRequestsQueryRepository repository =
+                scope.ServiceProvider.GetRequiredService<IVendorBranchAccessRequestsQueryRepository>();
+            (int persianCount, IReadOnlyList<VendorBranchAccessRequestRow> persian) = await repository.GetVendorBranchAccessRequestsAsync(
+                null, null, "کیان123", null, true, true, 1, 25, ct);
+            (int arabicCount, IReadOnlyList<VendorBranchAccessRequestRow> arabic) = await repository.GetVendorBranchAccessRequestsAsync(
+                null, null, " كِي‌ان ۱۲٣ ", null, true, false, 1, 25, ct);
+            Assert.Equal(1, persianCount);
+            Assert.Equal(1, arabicCount);
+            Assert.Equal(expected.Id, Assert.Single(persian).Id);
+            Assert.Equal(expected.Id, Assert.Single(arabic).Id);
+
+            ISender sender = scope.ServiceProvider.GetRequiredService<ISender>();
+            Result<VendorBranchAccessRequestStatus?> latest = await sender.Send(new GetLatestVendorBranchAccessRequestStatusQuery(matching.Id, customerId, vendorId), ct);
+            Assert.Equal(VendorBranchAccessRequestStatus.Pending, latest.Value);
+        }, useReadDatabase: true);
+    }
+
+    private sealed class EmptyPricingClient : IPricingClient
+    {
+        public Task<IReadOnlyList<VendorResponse>> GetVendorsAsync(
+            IReadOnlyCollection<Guid> vendorIds, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<VendorBranchLookup>> GetVendorBranchesAsync(
+            IReadOnlyCollection<Guid> vendorBranchIds, CancellationToken cancellationToken = default)
+        {
+            Assert.Empty(vendorBranchIds);
+            return Task.FromResult<IReadOnlyList<VendorBranchLookup>>([]);
+        }
+
+        public Task<IReadOnlyList<ActiveVendorCatalogItem>> ListActiveVendorsAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
     [Fact]
     public async Task Store_lease_propagates_database_failure_without_running_checkout()
     {
@@ -198,8 +346,8 @@ public sealed class CustomersCommandPersistenceSqlTests
             await using AsyncServiceScope scope = provider.CreateAsyncScope();
             IServiceProvider services = scope.ServiceProvider;
             CustomersDbContext context = services.GetRequiredService<CustomersDbContext>();
-            ICustomerRepository customers = services.GetRequiredService<ICustomerRepository>();
-            ICustomerMutationReceiptRepository receipts = services.GetRequiredService<ICustomerMutationReceiptRepository>();
+            ICustomerCommandRepository customers = services.GetRequiredService<ICustomerCommandRepository>();
+            ICustomerMutationReceiptCommandRepository receipts = services.GetRequiredService<ICustomerMutationReceiptCommandRepository>();
             ICustomersUnitOfWork unitOfWork = services.GetRequiredService<ICustomersUnitOfWork>();
             ITransactionExecutor<ICustomersUnitOfWork> executor =
                 services.GetRequiredService<ITransactionExecutor<ICustomersUnitOfWork>>();
@@ -254,21 +402,21 @@ public sealed class CustomersCommandPersistenceSqlTests
             IServiceProvider services = scope.ServiceProvider;
             CustomersDbContext context = services.GetRequiredService<CustomersDbContext>();
             ICustomersUnitOfWork unitOfWork = services.GetRequiredService<ICustomersUnitOfWork>();
-            ICountryRepository countries = services.GetRequiredService<ICountryRepository>();
-            ICustomerRepository customers = services.GetRequiredService<ICustomerRepository>();
+            ICountryCommandRepository countries = services.GetRequiredService<ICountryCommandRepository>();
+            ICustomerCommandRepository customers = services.GetRequiredService<ICustomerCommandRepository>();
             Customer customer = NewCustomer(Guid.NewGuid());
             Store store = Store.Create(customer.Id, "Test store", "STORE", DateTime.UtcNow).Value;
             var country = Country.Create("Test country", "TST");
 
             countries.Add(country);
             customers.Add(customer);
-            services.GetRequiredService<IStoreRepository>().Add(store);
+            services.GetRequiredService<IStoreCommandRepository>().Add(store);
             await unitOfWork.SaveChangesAsync(ct);
             int countryId = country.Id;
             context.ChangeTracker.Clear();
 
             await using AsyncServiceScope staleScope = provider.CreateAsyncScope();
-            ICountryRepository staleCountries = staleScope.ServiceProvider.GetRequiredService<ICountryRepository>();
+            ICountryCommandRepository staleCountries = staleScope.ServiceProvider.GetRequiredService<ICountryCommandRepository>();
             Country stale = Assert.IsType<Country>(await staleCountries.GetByIdAsync(countryId, ct));
             Country loaded = Assert.IsType<Country>(await countries.GetByIdAsync(countryId, ct));
             loaded.Update("Renamed country", "TST");
@@ -310,16 +458,16 @@ public sealed class CustomersCommandPersistenceSqlTests
             await using AsyncServiceScope scope = provider.CreateAsyncScope();
             IServiceProvider services = scope.ServiceProvider;
             CustomersDbContext context = services.GetRequiredService<CustomersDbContext>();
-            ICustomerRepository repository = services.GetRequiredService<ICustomerRepository>();
+            ICustomerCommandRepository repository = services.GetRequiredService<ICustomerCommandRepository>();
             ICustomersUnitOfWork unitOfWork = services.GetRequiredService<ICustomersUnitOfWork>();
             ICustomersBulkImportSession importSession = services.GetRequiredService<ICustomersBulkImportSession>();
 
             Assert.Same(unitOfWork, services.GetRequiredService<ICustomersUnitOfWork>());
             Assert.Same(context, services.GetRequiredService<CustomersDbContext>());
-            Assert.Same(repository, services.GetRequiredService<ICustomerRepository>());
+            Assert.Same(repository, services.GetRequiredService<ICustomerCommandRepository>());
             await using AsyncServiceScope other = provider.CreateAsyncScope();
             Assert.NotSame(context, other.ServiceProvider.GetRequiredService<CustomersDbContext>());
-            Assert.NotSame(repository, other.ServiceProvider.GetRequiredService<ICustomerRepository>());
+            Assert.NotSame(repository, other.ServiceProvider.GetRequiredService<ICustomerCommandRepository>());
 
             var first = Guid.NewGuid();
             using (importSession.BeginChunk())
@@ -450,7 +598,9 @@ public sealed class CustomersCommandPersistenceSqlTests
             "", "", null, DateTime.UtcNow).Value;
 
     private static async Task WithDatabaseAsync(
-        Func<ServiceProvider, CancellationToken, Task> test, Action<IServiceCollection>? configure = null)
+        Func<ServiceProvider, CancellationToken, Task> test,
+        Action<IServiceCollection>? configure = null,
+        bool useReadDatabase = false)
     {
         string? database = Environment.GetEnvironmentVariable("ORDERPRO_READ_TEST_SQL");
         Assert.SkipWhen(string.IsNullOrWhiteSpace(database), "Requires SQL Server with permission to create a disposable database.");
@@ -465,6 +615,11 @@ public sealed class CustomersCommandPersistenceSqlTests
             ["ConnectionStrings:WriteDatabase"] = settings.ConnectionString,
             ["Customers:Inbox:BatchSize"] = "1"
         };
+        if (useReadDatabase)
+        {
+            configuration["ConnectionStrings:CustomersReadDatabase"] = settings.ConnectionString;
+        }
+
         IServiceCollection services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IDbConnectionFactory, FailingReadConnectionFactory>()

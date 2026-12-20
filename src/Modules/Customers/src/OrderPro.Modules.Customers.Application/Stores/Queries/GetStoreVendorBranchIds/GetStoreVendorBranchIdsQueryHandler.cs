@@ -1,12 +1,10 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Stores.Queries.Vendors;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranchIds;
 
-internal sealed class GetStoreVendorBranchIdsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetStoreVendorBranchIdsQueryHandler(IStoreVendorQueryRepository repository)
     : IQueryHandler<GetStoreVendorBranchIdsQuery, IReadOnlyList<Guid>>
 {
     public async Task<Result<IReadOnlyList<Guid>>> Handle(
@@ -18,21 +16,8 @@ internal sealed class GetStoreVendorBranchIdsQueryHandler(IDbConnectionFactory d
             return Array.Empty<Guid>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT DISTINCT svb.[VendorBranchId]
-            FROM [customers].[StoreVendorBranches] AS svb
-            WHERE svb.[StoreId] = @StoreId
-              AND svb.[VendorBranchId] <> @EmptyId;
-            """;
+        IReadOnlyList<Guid> branchIds = await repository.GetStoreVendorBranchIdsAsync(request.StoreId, cancellationToken);
 
-        List<Guid> branchIds = (await connection.QueryAsync<Guid>(
-            new CommandDefinition(
-                sql,
-                new { request.StoreId, EmptyId = Guid.Empty },
-                cancellationToken: cancellationToken))).AsList();
-
-        return branchIds;
+        return Result.Success(branchIds);
     }
 }

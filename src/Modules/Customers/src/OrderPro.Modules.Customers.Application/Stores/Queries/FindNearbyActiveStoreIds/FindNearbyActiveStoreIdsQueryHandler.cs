@@ -1,10 +1,6 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.FindNearbyActiveStoreIds;
 
-internal sealed class FindNearbyActiveStoreIdsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class FindNearbyActiveStoreIdsQueryHandler(IStoreQueryRepository repository)
     : IQueryHandler<FindNearbyActiveStoreIdsQuery, IReadOnlyList<Guid>>
 {
     private const double EarthRadiusKm = 6371.0;
@@ -23,22 +19,7 @@ internal sealed class FindNearbyActiveStoreIdsQueryHandler(IDbConnectionFactory 
         int maxCandidates = Math.Clamp(request.MaxCandidates, 1, 500);
         double radiusKm = Math.Clamp(request.RadiusKilometers, 0.1, 50);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string originSql =
-            """
-            SELECT TOP (1) s.Latitude, s.Longitude
-            FROM [customers].Stores AS s
-            WHERE s.Id = @OriginStoreId
-              AND s.IsActive = 1
-              AND s.Latitude IS NOT NULL
-              AND s.Longitude IS NOT NULL;
-            """;
-
-        OriginRow? origin = await connection.QuerySingleOrDefaultAsync<OriginRow>(
-            new CommandDefinition(
-                originSql,
-                new { request.OriginStoreId },
-                cancellationToken: cancellationToken));
+        StoreOriginCoordinates? origin = await repository.GetStoreCoordinatesAsync(request.OriginStoreId, cancellationToken);
         if (origin is null)
         {
             return Array.Empty<Guid>();
@@ -53,34 +34,7 @@ internal sealed class FindNearbyActiveStoreIdsQueryHandler(IDbConnectionFactory 
         double minLon = (double)origin.Longitude - lonDelta;
         double maxLon = (double)origin.Longitude + lonDelta;
 
-        const string nearbySql =
-            """
-            SELECT TOP (@MaxCandidates)
-                s.Id,
-                s.Latitude,
-                s.Longitude
-            FROM [customers].Stores AS s
-            WHERE s.IsActive = 1
-              AND s.Id <> @OriginStoreId
-              AND s.Latitude IS NOT NULL
-              AND s.Longitude IS NOT NULL
-              AND s.Latitude BETWEEN @MinLat AND @MaxLat
-              AND s.Longitude BETWEEN @MinLon AND @MaxLon;
-            """;
-
-        List<CandidateRow> candidates = (await connection.QueryAsync<CandidateRow>(
-            new CommandDefinition(
-                nearbySql,
-                new
-                {
-                    MaxCandidates = maxCandidates,
-                    request.OriginStoreId,
-                    MinLat = minLat,
-                    MaxLat = maxLat,
-                    MinLon = minLon,
-                    MaxLon = maxLon
-                },
-                cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<NearbyStoreCandidate> candidates = await repository.FindNearbyStoreCandidatesAsync(request.OriginStoreId, maxCandidates, minLat, maxLat, minLon, maxLon, cancellationToken);
 
         double originLat = (double)origin.Latitude;
         double originLon = (double)origin.Longitude;
@@ -108,8 +62,4 @@ internal sealed class FindNearbyActiveStoreIdsQueryHandler(IDbConnectionFactory 
     }
 
     private static double DegreesToRadians(double degrees) => degrees * Math.PI / 180.0;
-
-    private sealed record OriginRow(decimal Latitude, decimal Longitude);
-
-    private sealed record CandidateRow(Guid Id, decimal Latitude, decimal Longitude);
 }

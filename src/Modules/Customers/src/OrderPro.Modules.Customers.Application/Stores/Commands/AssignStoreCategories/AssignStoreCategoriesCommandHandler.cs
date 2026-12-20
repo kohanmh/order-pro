@@ -3,14 +3,14 @@ using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreCategoryMemberships;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
-using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Customers.Identifiers;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.AssignStoreCategories;
 
 internal sealed class AssignStoreCategoriesCommandHandler(
-    IStoreRepository storeRepository,
-    IStoreCategoryRepository storeCategoryRepository,
+    IStoreCommandRepository storeRepository,
+    IStoreCategoryCommandRepository storeCategoryRepository,
     ICustomersUnitOfWork unitOfWork) : ICommandHandler<AssignStoreCategoriesCommand>
 {
     public async Task<Result> Handle(AssignStoreCategoriesCommand request, CancellationToken cancellationToken)

@@ -2,12 +2,12 @@ using OrderPro.Modules.Customers.Domain.CustomerCategories;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.CustomerCategories.Commands.Create;
 
 internal sealed class CreateCustomerCategoryCommandHandler(
-    ICustomerCategoryRepository categoryRepository,
+    ICustomerCategoryCommandRepository categoryRepository,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork) : ICommandHandler<CreateCustomerCategoryCommand, Guid>
 {

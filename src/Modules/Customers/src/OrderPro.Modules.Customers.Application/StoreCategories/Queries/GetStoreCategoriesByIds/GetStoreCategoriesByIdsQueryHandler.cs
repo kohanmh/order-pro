@@ -1,13 +1,11 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.GetCustomerCategoriesByIds;
+using OrderPro.Modules.Customers.Application.CustomerCategories.Queries;
 
 namespace OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetStoreCategoriesByIds;
 
-internal sealed class GetStoreCategoriesByIdsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetStoreCategoriesByIdsQueryHandler(ICategoryQueryRepository repository)
     : IQueryHandler<GetStoreCategoriesByIdsQuery, IReadOnlyList<CategoryNameResponse>>
 {
     public async Task<Result<IReadOnlyList<CategoryNameResponse>>> Handle(
@@ -20,17 +18,7 @@ internal sealed class GetStoreCategoriesByIdsQueryHandler(IDbConnectionFactory d
             return Array.Empty<CategoryNameResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT sc.Id, sc.Name
-            FROM [customers].StoreCategories AS sc
-            WHERE sc.Id IN @Ids;
-            """;
-
-        List<CategoryNameResponse> rows = (await connection.QueryAsync<CategoryNameResponse>(
-            new CommandDefinition(sql, new { Ids = ids }, cancellationToken: cancellationToken)))
-            .AsList();
-        return rows;
+        IReadOnlyList<CategoryNameResponse> rows = await repository.GetStoreCategoriesByIdsAsync(ids, cancellationToken);
+        return Result.Success(rows);
     }
 }

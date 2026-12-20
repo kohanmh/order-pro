@@ -1,13 +1,10 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetStores;
 
-internal sealed class GetStoresQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetStoresQueryHandler(IStoreQueryRepository repository)
     : IQueryHandler<GetStoresQuery, PaginatedResult<StoreItemResponse>>
 {
     public async Task<Result<PaginatedResult<StoreItemResponse>>> Handle(
@@ -16,60 +13,8 @@ internal sealed class GetStoresQueryHandler(IDbConnectionFactory dbConnectionFac
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        (int totalCount, IReadOnlyList<StoreItemResponse> items) = await repository.GetStorePageAsync(request.CustomerId, request.SearchTerm, page, pageSize, cancellationToken);
 
-        const string baseSql =
-            """
-            FROM [customers].Stores AS s
-            INNER JOIN [customers].Customers AS c ON s.CustomerId = c.Id
-            WHERE c.IsDeleted = 0
-                AND (@CustomerId IS NULL OR s.CustomerId = @CustomerId)
-                AND (
-                    @Search IS NULL
-                    OR @Search = N''
-                    OR s.Name  LIKE N'%' + @Search + N'%'
-                    OR s.Code  LIKE N'%' + @Search + N'%'
-                    OR s.Phone LIKE N'%' + @Search + N'%'
-                    OR c.Name  LIKE N'%' + @Search + N'%'
-                )
-            """;
-        var parameters = new StoreQueryParameters(
-            CustomerId: request.CustomerId,
-            Search: request.SearchTerm,
-            Offset: (page - 1) * pageSize,
-            PageSize: pageSize);
-
-        string countSql = $"SELECT COUNT(*) {baseSql};";
-
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, parameters, cancellationToken: cancellationToken));
-
-        string dataSql =
-            $"""
-            SELECT
-                s.Id AS Id,
-                s.CustomerId AS CustomerId,
-                c.Name AS CustomerName,
-                s.Name AS Name,
-                s.Code AS Code,
-                s.Phone AS Phone,
-                s.IsActive AS IsActive
-            {baseSql}
-            ORDER BY s.Name ASC, s.Id ASC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
-
-
-        List<StoreItemResponse> items =
-            (await connection.QueryAsync<StoreItemResponse>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
-
-        return new PaginatedResult<StoreItemResponse>(items, page, pageSize, totalCount);
+        return new PaginatedResult<StoreItemResponse>([.. items], page, pageSize, totalCount);
     }
 }
-
-internal sealed record StoreQueryParameters(
-    Guid? CustomerId,
-    string Search,
-    int Offset,
-    int PageSize);

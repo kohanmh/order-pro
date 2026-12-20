@@ -1,12 +1,9 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.CustomerCategories.Queries.GetCustomerCategoriesByIds;
 
-internal sealed class GetCustomerCategoriesByIdsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetCustomerCategoriesByIdsQueryHandler(ICategoryQueryRepository repository)
     : IQueryHandler<GetCustomerCategoriesByIdsQuery, IReadOnlyList<CategoryNameResponse>>
 {
     public async Task<Result<IReadOnlyList<CategoryNameResponse>>> Handle(
@@ -19,17 +16,7 @@ internal sealed class GetCustomerCategoriesByIdsQueryHandler(IDbConnectionFactor
             return Array.Empty<CategoryNameResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT cc.Id, cc.Name
-            FROM [customers].CustomerCategories AS cc
-            WHERE cc.Id IN @Ids;
-            """;
-
-        List<CategoryNameResponse> rows = (await connection.QueryAsync<CategoryNameResponse>(
-            new CommandDefinition(sql, new { Ids = ids }, cancellationToken: cancellationToken)))
-            .AsList();
-        return rows;
+        IReadOnlyList<CategoryNameResponse> rows = await repository.GetCustomerCategoriesByIdsAsync(ids, cancellationToken);
+        return Result.Success(rows);
     }
 }

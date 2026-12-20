@@ -9,7 +9,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 using OrderPro.Modules.Customers.ArchitectureTests.Abstractions;
 using OrderPro.Modules.Customers.Domain.Countries;
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
@@ -26,20 +26,20 @@ namespace OrderPro.Modules.Customers.ArchitectureTests.Layers;
 public sealed class CommandPersistenceTests : BaseTest
 {
     [Theory]
-    [InlineData(typeof(ICustomerRepository), typeof(Customer), typeof(Guid))]
-    [InlineData(typeof(IStoreRepository), typeof(Store), typeof(Guid))]
-    [InlineData(typeof(ICustomerCategoryRepository), typeof(CustomerCategory), typeof(Guid))]
-    [InlineData(typeof(IStoreCategoryRepository), typeof(StoreCategory), typeof(Guid))]
-    [InlineData(typeof(ICountryRepository), typeof(Country), typeof(int))]
-    [InlineData(typeof(IProvinceRepository), typeof(Province), typeof(int))]
-    [InlineData(typeof(ICityRepository), typeof(City), typeof(int))]
+    [InlineData(typeof(ICustomerCommandRepository), typeof(Customer), typeof(Guid))]
+    [InlineData(typeof(IStoreCommandRepository), typeof(Store), typeof(Guid))]
+    [InlineData(typeof(ICustomerCategoryCommandRepository), typeof(CustomerCategory), typeof(Guid))]
+    [InlineData(typeof(IStoreCategoryCommandRepository), typeof(StoreCategory), typeof(Guid))]
+    [InlineData(typeof(ICountryCommandRepository), typeof(Country), typeof(int))]
+    [InlineData(typeof(IProvinceCommandRepository), typeof(Province), typeof(int))]
+    [InlineData(typeof(ICityCommandRepository), typeof(City), typeof(int))]
     public void Aggregate_ports_and_adapters_share_the_command_repository(Type contract, Type aggregate, Type id)
     {
-        Type standard = typeof(ICommandRepository<,>).MakeGenericType(aggregate, id);
+        Type standard = typeof(IGenericCommandRepository<,>).MakeGenericType(aggregate, id);
         Assert.True(standard.IsAssignableFrom(contract));
         Type implementation = Assert.Single(InfrastructureAssembly.GetTypes(), type =>
             !type.IsAbstract && contract.IsAssignableFrom(type));
-        Type genericRepository = typeof(GenericRepository<,,>).MakeGenericType(aggregate, id, typeof(CustomersDbContext));
+        Type genericRepository = typeof(GenericCommandRepository<,,>).MakeGenericType(aggregate, id, typeof(CustomersDbContext));
         Assert.Equal(genericRepository, implementation.BaseType);
 
         using var configuration = new ConfigurationManager();
@@ -57,9 +57,9 @@ public sealed class CommandPersistenceTests : BaseTest
     {
         using var configuration = new ConfigurationManager();
         IServiceCollection services = new ServiceCollection()
-            .AddScoped<ICountryRepository>(_ => throw new InvalidOperationException("Unexpected resolution."));
+            .AddScoped<ICountryCommandRepository>(_ => throw new InvalidOperationException("Unexpected resolution."));
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => services.AddCustomersModule(configuration));
-        Assert.Contains(nameof(ICountryRepository), error.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(ICountryCommandRepository), error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -67,15 +67,15 @@ public sealed class CommandPersistenceTests : BaseTest
     {
         Type[] contracts = [.. DomainAssembly.GetTypes().Concat(ApplicationAssembly.GetTypes())
             .Where(type => type.IsInterface && type.Name.EndsWith("Repository", StringComparison.Ordinal)
-                && !typeof(IReadRepository).IsAssignableFrom(type))];
+                && !typeof(IQueryRepository).IsAssignableFrom(type))];
         Assert.NotEmpty(contracts);
-        string[] sharedMethods = [.. typeof(ICommandRepository<,>).GetMethods().Select(method => method.Name)];
+        string[] sharedMethods = [.. typeof(IGenericCommandRepository<,>).GetMethods().Select(method => method.Name)];
         foreach (Type contract in contracts)
         {
             Type implementation = Assert.Single(InfrastructureAssembly.GetTypes(),
                 type => !type.IsAbstract && contract.IsAssignableFrom(type));
             Assert.True(implementation.BaseType is { IsGenericType: true } parent
-                && parent.GetGenericTypeDefinition() == typeof(GenericRepository<,,>)
+                && parent.GetGenericTypeDefinition() == typeof(GenericCommandRepository<,,>)
                 && parent.GetGenericArguments()[2] == typeof(CustomersDbContext), implementation.FullName);
             Assert.False(typeof(ICommandUnitOfWork).IsAssignableFrom(implementation), implementation.FullName);
             Assert.DoesNotContain(implementation.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly),
@@ -114,13 +114,13 @@ public sealed class CommandPersistenceTests : BaseTest
         TypeDefinition[] repositories = [.. assembly.MainModule.Types
             .Where(type => type.Name.EndsWith("Repository", StringComparison.Ordinal))];
         Assert.NotEmpty(repositories);
-        using var shared = AssemblyDefinition.ReadAssembly(typeof(GenericRepository<,,>).Assembly.Location);
-        TypeDefinition generic = shared.MainModule.GetType(typeof(GenericRepository<,,>).FullName!);
+        using var shared = AssemblyDefinition.ReadAssembly(typeof(GenericCommandRepository<,,>).Assembly.Location);
+        TypeDefinition generic = shared.MainModule.GetType(typeof(GenericCommandRepository<,,>).FullName!);
         Assert.DoesNotContain(repositories.SelectMany(GetCalls), method =>
             method.Name is "get_Database" or "get_ChangeTracker"
             || IsPersistenceOperation(method));
         Assert.DoesNotContain(GetCalls(generic), IsPersistenceOperation);
-        Type closedRepository = typeof(GenericRepository<Customer, Guid, CustomersDbContext>);
+        Type closedRepository = typeof(GenericCommandRepository<Customer, Guid, CustomersDbContext>);
         const BindingFlags members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         Assert.DoesNotContain(closedRepository.GetFields(members),
             field => !field.IsPrivate && typeof(DbContext).IsAssignableFrom(field.FieldType));
@@ -180,7 +180,7 @@ public sealed class CommandPersistenceTests : BaseTest
         CustomersDbContext context = first.ServiceProvider.GetRequiredService<CustomersDbContext>();
         Assert.NotSame(context, second.ServiceProvider.GetRequiredService<CustomersDbContext>());
         Type[] adapters = [.. InfrastructureAssembly.GetTypes().Where(t => !t.IsAbstract
-            && ((t.Name.EndsWith("Repository", StringComparison.Ordinal) && !typeof(IReadRepository).IsAssignableFrom(t))
+            && ((t.Name.EndsWith("Repository", StringComparison.Ordinal) && !typeof(IQueryRepository).IsAssignableFrom(t))
                 || typeof(ICustomersUnitOfWork).IsAssignableFrom(t)))];
         Assert.NotEmpty(adapters);
         foreach (Type type in adapters)

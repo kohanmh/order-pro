@@ -2,15 +2,15 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Stores;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.DeactivateMyStore;
 
 internal sealed class DeactivateMyStoreCommandHandler(
-    IStoreRepository stores,
-    ICustomerAccessRepository access,
+    IStoreCommandRepository stores,
+    ICustomerAccessCommandRepository access,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions,
     IDateTimeProvider clock)

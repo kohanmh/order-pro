@@ -1,12 +1,12 @@
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.Geography.Cities.Commands.Delete;
 
 internal sealed class DeleteCityCommandHandler(
-    ICityRepository cityRepository,
+    ICityCommandRepository cityRepository,
     ICustomersUnitOfWork uow) : ICommandHandler<DeleteCityCommand>
 {
     public async Task<Result> Handle(DeleteCityCommand request, CancellationToken cancellationToken)

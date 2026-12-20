@@ -1,13 +1,11 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Geography.Queries;
 
 namespace OrderPro.Modules.Customers.Application.Geography.Countries.Queries.GetCountries;
 
-internal sealed class GetCountriesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetCountriesQueryHandler(IGeographyQueryRepository repository)
     : IQueryHandler<GetCountriesQuery, PaginatedResult<CountryResponse>>
 {
     public async Task<Result<PaginatedResult<CountryResponse>>> Handle(
@@ -16,39 +14,8 @@ internal sealed class GetCountriesQueryHandler(IDbConnectionFactory dbConnection
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string baseSql =
-            """
-            FROM [customers].Countries AS c
-            WHERE (
-                @Search IS NULL
-                OR @Search = N''
-                OR LOWER(c.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
-                OR LOWER(c.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
-            )
-            """;
+        (int totalCount, IReadOnlyList<CountryResponse> items) = await repository.GetCountryPageAsync(term, page, pageSize, cancellationToken);
 
-        string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition(countSql, new { Search = term }, cancellationToken: cancellationToken));
-
-        string dataSql =
-            $"""
-            SELECT
-                c.[Id],
-                c.[Name],
-                c.[Code],
-                c.[IsActive]
-            {baseSql}
-            ORDER BY c.[Name] ASC, c.[Id] ASC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
-        var parameters = new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize };
-        List<CountryResponse> items = (await connection.QueryAsync<CountryResponse>(
-            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
-
-        return new PaginatedResult<CountryResponse>(items, page, pageSize, totalCount);
+        return new PaginatedResult<CountryResponse>([.. items], page, pageSize, totalCount);
     }
 }

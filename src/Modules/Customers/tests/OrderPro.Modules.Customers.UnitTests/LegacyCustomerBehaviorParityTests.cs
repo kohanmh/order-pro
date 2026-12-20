@@ -1,7 +1,3 @@
-
-
-
-
 using OrderPro.Modules.Customers.Domain.Customers;
 namespace OrderPro.Modules.Customers.UnitTests;
 

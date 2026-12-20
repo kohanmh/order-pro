@@ -1,12 +1,12 @@
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Stores;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.GrantStoreAccess;
 
 internal sealed class GrantStoreAccessCommandHandler(
-    IStoreRepository storeRepository,
-    ICustomerAccessRepository accessRepository,
+    IStoreCommandRepository storeRepository,
+    ICustomerAccessCommandRepository accessRepository,
     ICustomersUnitOfWork unitOfWork) : ICommandHandler<GrantStoreAccessCommand>
 {
     public async Task<Result> Handle(GrantStoreAccessCommand request, CancellationToken cancellationToken)

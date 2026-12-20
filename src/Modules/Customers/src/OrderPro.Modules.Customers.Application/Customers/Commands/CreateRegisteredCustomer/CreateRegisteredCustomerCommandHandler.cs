@@ -1,11 +1,11 @@
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 using OrderPro.Modules.Customers.Domain.Customers;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.CreateRegisteredCustomer;
 
 internal sealed class CreateRegisteredCustomerCommandHandler(
-    ICustomerRepository customers,
-    ICustomerAccessRepository access,
+    ICustomerCommandRepository customers,
+    ICustomerAccessCommandRepository access,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions,
     IDateTimeProvider clock) : ICommandHandler<CreateRegisteredCustomerCommand>

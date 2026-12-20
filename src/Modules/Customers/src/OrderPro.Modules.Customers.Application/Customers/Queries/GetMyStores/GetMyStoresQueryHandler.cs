@@ -1,56 +1,28 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Stores;
+using OrderPro.Modules.Customers.Application.Stores.Coverage;
 using OrderPro.Modules.Pricing.PublicApi;
+using OrderPro.Modules.Customers.Application.Stores.Queries;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetMyStores;
 
-internal sealed class GetMyStoresQueryHandler(IDbConnectionFactory dbConnectionFactory, IPricingApi pricing)
+internal sealed class GetMyStoresQueryHandler(IStoreQueryRepository repository, IPricingApi pricing)
     : IQueryHandler<GetMyStoresQuery, IReadOnlyList<MyStoreResponse>>
 {
     public async Task<Result<IReadOnlyList<MyStoreResponse>>> Handle(
         GetMyStoresQuery request,
         CancellationToken cancellationToken)
     {
-        const string sql = """
-            SELECT s.Id, s.Name, s.Address, s.PostalCode, s.IsActive, s.Latitude, s.Longitude, s.InitialCoverage
-            FROM [customers].Stores AS s
-            WHERE s.CustomerId = @CustomerId
-              AND EXISTS (
-                  SELECT 1
-                  FROM [customers].CustomerMemberships AS m
-                  INNER JOIN [customers].Customers AS c ON c.Id = m.CustomerId
-                  WHERE m.CustomerId = s.CustomerId AND m.UserId = @UserId
-                    AND c.IsActive = 1 AND c.IsDeleted = 0)
-              AND (
-                  NOT EXISTS (SELECT 1 FROM [customers].StoreAccessGrants AS g
-                              WHERE g.CustomerId = s.CustomerId AND g.UserId = @UserId)
-                  OR EXISTS (SELECT 1 FROM [customers].StoreAccessGrants AS g
-                             WHERE g.CustomerId = s.CustomerId AND g.StoreId = s.Id AND g.UserId = @UserId))
-            ORDER BY s.IsActive DESC, s.Name, s.Id;
-            """;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        List<StoreListRow> stores = (await connection.QueryAsync<StoreListRow>(
-            new CommandDefinition(sql, new { request.UserId, request.CustomerId }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<MyStoreRow> stores = await repository.GetMyStoresAsync(request.UserId, request.CustomerId, cancellationToken);
 
         if (stores.Count == 0)
         {
             return Array.Empty<MyStoreResponse>();
         }
 
-        const string linkSql = """
-            SELECT m.StoreId, m.VendorId, m.VendorBranchId
-            FROM [customers].StoreVendorBranches AS m
-            INNER JOIN [customers].Stores AS s ON s.Id = m.StoreId
-            WHERE s.CustomerId = @CustomerId;
-            """;
-        List<StoreBranchRow> links = (await connection.QueryAsync<StoreBranchRow>(new CommandDefinition(
-            linkSql, new { request.CustomerId }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<MyStoreBranchLinkRow> links = await repository.GetMyStoreBranchLinksAsync(request.CustomerId, cancellationToken);
         HashSet<Guid> visibleStores = [.. stores.Select(store => store.Id)];
-        ILookup<Guid, StoreBranchRow> visibleLinks = links
+        ILookup<Guid, MyStoreBranchLinkRow> visibleLinks = links
             .Where(link => visibleStores.Contains(link.StoreId))
             .ToLookup(link => link.StoreId);
         var directory = new Dictionary<Guid, PricingVendorBranchLookup>();
@@ -62,7 +34,7 @@ internal sealed class GetMyStoresQueryHandler(IDbConnectionFactory dbConnectionF
             }
         }
 
-        return stores.ConvertAll(store => new MyStoreResponse(
+        return stores.Select(store => new MyStoreResponse(
             store.Id, store.Name, store.Address, store.PostalCode, store.IsActive, store.Latitude, store.Longitude)
         {
             CurrentBranches = [.. visibleLinks[store.Id]
@@ -72,12 +44,6 @@ internal sealed class GetMyStoresQueryHandler(IDbConnectionFactory dbConnectionF
                 .OrderBy(link => link.VendorName)
                 .Select(link => new MyStoreBranch(link.Id, link.Name, link.VendorName, link.IsActive))],
             Coverage = StoreCoverage.Read(store.InitialCoverage)
-        });
+        }).ToList();
     }
-
-    private sealed record StoreListRow(
-        Guid Id, string Name, string Address, string PostalCode, bool IsActive,
-        decimal? Latitude, decimal? Longitude, string? InitialCoverage);
-
-    private sealed record StoreBranchRow(Guid StoreId, Guid VendorId, Guid VendorBranchId);
 }

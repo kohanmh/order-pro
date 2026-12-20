@@ -2,14 +2,14 @@ using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.StoreCategories;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
-using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Customers.Application.Abstractions.Ordering;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Customers.Identifiers;
+using OrderPro.Modules.Customers.Application.Integrations.Ordering;
 
 namespace OrderPro.Modules.Customers.Application.StoreCategories.Commands.Create;
 
 internal sealed class CreateStoreCategoryCommandHandler(
-    IStoreCategoryRepository categoryRepository,
+    IStoreCategoryCommandRepository categoryRepository,
     IOrderingMethodsClient orderingMethodsClient,
     ICustomersUnitOfWork unitOfWork) : ICommandHandler<CreateStoreCategoryCommand, Guid>
 {

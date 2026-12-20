@@ -1,4 +1,4 @@
-using OrderPro.Modules.Customers.Application.Stores;
+using OrderPro.Modules.Customers.Application.Stores.Commands.InquireMyStorePostalCode;
 
 namespace OrderPro.Modules.Customers.UnitTests;
 

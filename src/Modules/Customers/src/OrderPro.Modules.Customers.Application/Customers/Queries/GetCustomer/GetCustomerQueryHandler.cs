@@ -1,11 +1,10 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Domain.Customers;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomer;
 
-internal sealed class GetCustomerQueryHandler(ICustomerReadRepository repository)
+internal sealed class GetCustomerQueryHandler(ICustomerQueryRepository repository)
     : IQueryHandler<GetCustomerQuery, CustomerResponse>
 {
     public async Task<Result<CustomerResponse>> Handle(GetCustomerQuery request, CancellationToken cancellationToken)

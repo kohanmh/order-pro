@@ -2,8 +2,8 @@ using System.Globalization;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Stores;
-using OrderPro.Modules.Customers.Application.Stores;
+using OrderPro.Modules.Customers.Application.Stores.Commands.PostalInquiry;
+using OrderPro.Modules.Customers.Application.Stores.Commands.Registration;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Identity.PublicApi;
@@ -11,7 +11,7 @@ using OrderPro.Modules.Identity.PublicApi;
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.InquireMyStorePostalCode;
 
 internal sealed class InquireMyStorePostalCodeCommandHandler(
-    ICustomerAccessRepository access,
+    ICustomerAccessCommandRepository access,
     IIdentityApi identityApi,
     IStorePostalGeographyReader geographyReader,
     IMyStorePostalInquiryStore inquiryStore,

@@ -1,16 +1,14 @@
 using OrderPro.Modules.Customers.Domain.Stores;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
+using OrderPro.Modules.Customers.Application.Integrations.Pricing;
 using OrderPro.Modules.Customers.Application.Stores.Queries;
+using OrderPro.Modules.Customers.Application.Stores.Queries.Vendors;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranches;
 
 internal sealed class GetStoreVendorBranchesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IStoreVendorQueryRepository repository,
     IPricingClient pricingClient)
     : IQueryHandler<GetStoreVendorBranchesQuery, IReadOnlyList<StoreVendorBranchResponse>>
 {
@@ -18,25 +16,14 @@ internal sealed class GetStoreVendorBranchesQueryHandler(
         GetStoreVendorBranchesQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
-        const string existsSql = "SELECT CASE WHEN EXISTS (SELECT 1 FROM [customers].Stores WHERE Id = @StoreId) THEN 1 ELSE 0 END;";
-        bool exists = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(existsSql, new { request.StoreId }, cancellationToken: cancellationToken));
+        bool exists = await repository.StoreExistsAsync(request.StoreId, cancellationToken);
         if (!exists)
         {
             return Result.Failure<IReadOnlyList<StoreVendorBranchResponse>>(StoreErrors.NotFound(request.StoreId));
         }
 
-        const string sql =
-            """
-            SELECT Id, StoreId, VendorId, VendorBranchId
-            FROM [customers].StoreVendorBranches
-            WHERE StoreId = @StoreId
-            ORDER BY VendorId;
-            """;
-
-        List<StoreVendorBranchSqlRow> rows =
-            (await connection.QueryAsync<StoreVendorBranchSqlRow>(new CommandDefinition(sql, new { request.StoreId }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<StoreVendorBranchSqlRow> rows = await repository.GetStoreVendorBranchesAsync(request.StoreId, cancellationToken);
 
         IReadOnlyDictionary<Guid, VendorBranchLookup> names = await StoreVendorBranchNameComposer.LoadAsync(
             pricingClient,

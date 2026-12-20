@@ -1,12 +1,12 @@
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.Geography.Cities.Commands.Create;
 
 internal sealed class CreateCityCommandHandler(
-    ICityRepository cityRepository,
+    ICityCommandRepository cityRepository,
     ICustomersUnitOfWork uow) : ICommandHandler<CreateCityCommand, int>
 {
     public async Task<Result<int>> Handle(CreateCityCommand request, CancellationToken cancellationToken)

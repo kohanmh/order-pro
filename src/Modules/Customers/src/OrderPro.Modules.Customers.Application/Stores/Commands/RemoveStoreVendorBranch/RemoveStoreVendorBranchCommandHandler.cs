@@ -2,12 +2,12 @@ using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.RemoveStoreVendorBranch;
 
 internal sealed class RemoveStoreVendorBranchCommandHandler(
-    IStoreRepository storeRepository,
+    IStoreCommandRepository storeRepository,
     ICustomersUnitOfWork unitOfWork) : ICommandHandler<RemoveStoreVendorBranchCommand>
 {
     public async Task<Result> Handle(RemoveStoreVendorBranchCommand request, CancellationToken cancellationToken)

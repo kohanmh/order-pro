@@ -201,7 +201,7 @@ public sealed class SharedPersistenceSqlTests
     }
 
     private sealed class TestRepository(TestContextDb context)
-        : GenericRepository<TestAggregate, int, TestContextDb>(context);
+        : GenericCommandRepository<TestAggregate, int, TestContextDb>(context);
 
     private sealed class TestUnitOfWork(TestContextDb context) : EfUnitOfWork<TestContextDb>(context);
 

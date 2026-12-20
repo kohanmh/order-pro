@@ -2,14 +2,14 @@ using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.GrantCustomerAccess;
 
 internal sealed class GrantCustomerAccessCommandHandler(
-    ICustomerRepository customerRepository,
-    IStoreRepository storeRepository,
-    ICustomerAccessRepository accessRepository,
+    ICustomerCommandRepository customerRepository,
+    IStoreCommandRepository storeRepository,
+    ICustomerAccessCommandRepository accessRepository,
     ICustomersUnitOfWork unitOfWork) : ICommandHandler<GrantCustomerAccessCommand>
 {
     public async Task<Result> Handle(GrantCustomerAccessCommand request, CancellationToken cancellationToken)

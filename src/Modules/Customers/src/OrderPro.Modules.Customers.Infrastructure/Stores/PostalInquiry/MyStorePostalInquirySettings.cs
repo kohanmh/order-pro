@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Options;
-using OrderPro.Modules.Customers.Application.Abstractions.Stores;
+using OrderPro.Modules.Customers.Application.Stores.Commands.PostalInquiry;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Stores;
 

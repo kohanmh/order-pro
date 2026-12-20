@@ -2,7 +2,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Commands.Create;
 using OrderPro.Modules.Customers.Domain.Customers;
@@ -113,15 +113,15 @@ public sealed class CreateVendorBranchAccessRequestTests
             return Task.FromResult<IReadOnlyList<VendorLookup>>(
                 vendorExists ? [new VendorLookup(_command.VendorId, "001", "Vendor", true)] : []);
         });
-        ICustomerRepository customers = Stub<ICustomerRepository>.Create((method, arguments) =>
+        ICustomerCommandRepository customers = Stub<ICustomerCommandRepository>.Create((method, arguments) =>
         {
-            Assert.Equal(nameof(ICustomerRepository.ExistsUndeletedAsync), method);
+            Assert.Equal(nameof(ICustomerCommandRepository.ExistsUndeletedAsync), method);
             Assert.Equal(new object[] { _command.CustomerId, token }, arguments);
             return Task.FromResult(customerExists);
         });
-        IStoreRepository stores = Stub<IStoreRepository>.Create((method, arguments) =>
+        IStoreCommandRepository stores = Stub<IStoreCommandRepository>.Create((method, arguments) =>
         {
-            if (method == nameof(IStoreRepository.ExistsAsync))
+            if (method == nameof(IStoreCommandRepository.ExistsAsync))
             {
                 Expression<Func<Store, bool>> predicate = Assert.IsAssignableFrom<Expression<Func<Store, bool>>>(arguments[0]);
                 Assert.True(predicate.Compile()(Store.Create(_command.StoreId, _command.CustomerId, "Test store", "STORE", RequestedAt).Value));
@@ -129,7 +129,7 @@ public sealed class CreateVendorBranchAccessRequestTests
                 return Task.FromResult(storeExists);
             }
 
-            Assert.Equal(nameof(IStoreRepository.ExistsStoreVendorBranchAsync), method);
+            Assert.Equal(nameof(IStoreCommandRepository.ExistsStoreVendorBranchAsync), method);
             Assert.Equal(new object[] { _command.StoreId, _command.VendorId, token }, arguments);
             return Task.FromResult(vendorMapped);
         });
@@ -150,7 +150,7 @@ public sealed class CreateVendorBranchAccessRequestTests
         public DateTime Now => UtcNow;
     }
 
-    private sealed class RequestRepository(Error? error = null) : IVendorBranchAccessRequestRepository
+    private sealed class RequestRepository(Error? error = null) : IVendorBranchAccessRequestCommandRepository
     {
         public List<VendorBranchAccessRequest> Requests { get; } = [];
 

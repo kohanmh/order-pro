@@ -1,12 +1,9 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.IsActiveStoreForCustomer;
 
-internal sealed class IsActiveStoreForCustomerQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class IsActiveStoreForCustomerQueryHandler(IStoreQueryRepository repository)
     : IQueryHandler<IsActiveStoreForCustomerQuery, bool>
 {
     public async Task<Result<bool>> Handle(
@@ -18,22 +15,6 @@ internal sealed class IsActiveStoreForCustomerQueryHandler(IDbConnectionFactory 
             return false;
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT CASE WHEN EXISTS (
-                SELECT 1
-                FROM [customers].Stores
-                WHERE Id = @StoreId
-                  AND CustomerId = @CustomerId
-                  AND IsActive = 1
-            ) THEN 1 ELSE 0 END;
-            """;
-
-        return await connection.ExecuteScalarAsync<bool>(
-            new CommandDefinition(
-                sql,
-                new { request.CustomerId, request.StoreId },
-                cancellationToken: cancellationToken));
+        return await repository.IsActiveStoreForCustomerAsync(request.CustomerId, request.StoreId, cancellationToken);
     }
 }

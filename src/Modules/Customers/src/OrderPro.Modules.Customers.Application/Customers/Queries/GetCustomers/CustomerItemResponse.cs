@@ -19,11 +19,8 @@ public sealed record CustomerItemResponse(
     //decimal CurrentCredit,
     //decimal RemainingCredit,
     //IReadOnlyList<Guid> CategoryIds,
-    //IReadOnlyList<CustomerListCategoryResponse> Categories,
     //int StoreCount,
     //bool IsActive,
     //DateTime CreatedAt,
     //string RowVersion
     );
-
-public sealed record CustomerListCategoryResponse(Guid Id, string Name, string Color);

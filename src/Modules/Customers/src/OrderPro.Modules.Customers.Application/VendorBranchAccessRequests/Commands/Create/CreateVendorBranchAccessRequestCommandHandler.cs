@@ -2,7 +2,7 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
@@ -11,10 +11,10 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Commands.Create;
 
 internal sealed class CreateVendorBranchAccessRequestCommandHandler(
-    IVendorBranchAccessRequestRepository repository,
-    IStoreRepository storeRepository,
+    IVendorBranchAccessRequestCommandRepository repository,
+    IStoreCommandRepository storeRepository,
     IPricingApi pricingApi,
-    ICustomerRepository customerRepository,
+    ICustomerCommandRepository customerRepository,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<CreateVendorBranchAccessRequestCommand, Guid>

@@ -1,3 +1,5 @@
+using System.Data;
+using System.Data.Common;
 using System.Reflection;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +12,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetMyStores;
-using OrderPro.Modules.Customers.Application.Abstractions.Stores;
+using OrderPro.Modules.Customers.Application.Stores.Commands.PostalInquiry;
 using OrderPro.Modules.Customers.Application.Stores.Commands.CreateMyStore;
 using OrderPro.Modules.Customers.Application.Stores.Commands.DeactivateMyStore;
 using OrderPro.Modules.Customers.Domain.Countries;
@@ -37,6 +39,12 @@ public sealed class StoreRegistrationSqlTests
         CancellationToken ct = TestContext.Current.CancellationToken;
         using var configuration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = database };
         IPricingApi pricing = DispatchProxy.Create<IPricingApi, PricingStub>();
+        var readConnections = new RecordingReadConnectionFactory(database);
+        ((PricingStub)pricing).OnBranchLookup = () =>
+        {
+            Assert.NotEmpty(readConnections.Opened);
+            Assert.All(readConnections.Opened, connection => Assert.Equal(ConnectionState.Closed, connection.State));
+        };
         var verificationId = Guid.NewGuid();
         var inquiryStore = new TestMyStorePostalInquiryStore();
         await using ServiceProvider services = new ServiceCollection()
@@ -45,7 +53,7 @@ public sealed class StoreRegistrationSqlTests
             .AddSingleton(pricing)
             .AddSingleton<InsertOutboxMessagesInterceptor>()
             .AddSingleton<IDateTimeProvider, TestClock>()
-            .AddSingleton<IDbConnectionFactory>(new DbConnectionFactory(database))
+            .AddSingleton<IDbConnectionFactory>(readConnections)
             .AddApplication([Application.AssemblyReference.Assembly])
             .AddCustomersModule(configuration)
             .AddSingleton<IMyStorePostalInquiryStore>(inquiryStore)
@@ -167,6 +175,18 @@ public sealed class StoreRegistrationSqlTests
         }
     }
 
+    private sealed class RecordingReadConnectionFactory(string connectionString) : IDbConnectionFactory
+    {
+        public List<DbConnection> Opened { get; } = [];
+
+        public async ValueTask<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default)
+        {
+            DbConnection connection = await new DbConnectionFactory(connectionString).OpenConnectionAsync(cancellationToken);
+            Opened.Add(connection);
+            return connection;
+        }
+    }
+
     private sealed class TestMyStorePostalInquiryStore : IMyStorePostalInquiryStore
     {
         private MyStorePostalInquiryRecord? _record;
@@ -210,16 +230,23 @@ public sealed class StoreRegistrationSqlTests
             new(Guid.NewGuid(), "Branch", "B01", Guid.NewGuid(), "Vendor", true);
         private int coverageCalls;
 
+        public Action? OnBranchLookup { get; set; }
         public bool DuplicateMatchForVendor { get; set; }
         public int CoverageCalls => Volatile.Read(ref coverageCalls);
 
         protected override object Invoke(MethodInfo? targetMethod, object?[]? args) =>
             targetMethod?.Name switch
             {
-                nameof(IPricingApi.LookupVendorBranchesAsync) => Task.FromResult<IReadOnlyList<PricingVendorBranchLookup>>([_branch]),
+                nameof(IPricingApi.LookupVendorBranchesAsync) => LookupBranches(),
                 nameof(IPricingApi.MatchCoverageAsync) => Task.FromResult(Result.Success(Matches())),
                 _ => throw new NotSupportedException(targetMethod?.Name)
             };
+
+        private Task<IReadOnlyList<PricingVendorBranchLookup>> LookupBranches()
+        {
+            OnBranchLookup?.Invoke();
+            return Task.FromResult<IReadOnlyList<PricingVendorBranchLookup>>([_branch]);
+        }
 
         private IReadOnlyList<PricingCoverageMatch> Matches()
         {

@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.Customers.Application.Abstractions.Stores;
-using OrderPro.Modules.Customers.Application.Stores;
+using OrderPro.Modules.Customers.Application.Stores.Commands.InquireMyStorePostalCode;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Stores;

@@ -1,12 +1,9 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetStoresByIds;
 
-internal sealed class GetStoresByIdsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetStoresByIdsQueryHandler(IStoreQueryRepository repository)
     : IQueryHandler<GetStoresByIdsQuery, IReadOnlyList<StoreNameResponse>>
 {
     public async Task<Result<IReadOnlyList<StoreNameResponse>>> Handle(
@@ -19,17 +16,7 @@ internal sealed class GetStoresByIdsQueryHandler(IDbConnectionFactory dbConnecti
             return Array.Empty<StoreNameResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT s.Id, s.Name
-            FROM [customers].Stores AS s
-            WHERE s.Id IN @Ids;
-            """;
-
-        List<StoreNameResponse> rows = (await connection.QueryAsync<StoreNameResponse>(
-            new CommandDefinition(sql, new { Ids = ids }, cancellationToken: cancellationToken)))
-            .AsList();
-        return rows;
+        IReadOnlyList<StoreNameResponse> rows = await repository.GetStoresByIdsAsync(ids, cancellationToken);
+        return Result.Success(rows);
     }
 }

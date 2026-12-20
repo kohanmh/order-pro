@@ -15,7 +15,7 @@ internal static class CustomersCommandRepositoryRegistration
                      type.IsClass && !type.IsAbstract && !type.ContainsGenericParameters))
         {
             bool isGeneric = implementation.BaseType is { IsGenericType: true } parent
-                && parent.GetGenericTypeDefinition() == typeof(GenericRepository<,,>);
+                && parent.GetGenericTypeDefinition() == typeof(GenericCommandRepository<,,>);
             Type[] contracts = [.. implementation.GetInterfaces().Where(IsCommandRepositoryContract)];
             if (contracts.Length == 0 && !isGeneric)
             {
@@ -52,6 +52,6 @@ internal static class CustomersCommandRepositoryRegistration
         static bool IsCommandRepositoryContract(Type type) =>
             (type.Assembly == typeof(Customer).Assembly || type.Assembly == Application.AssemblyReference.Assembly)
             && type.Name.EndsWith("Repository", StringComparison.Ordinal)
-            && !typeof(IReadRepository).IsAssignableFrom(type);
+            && !typeof(IQueryRepository).IsAssignableFrom(type);
     }
 }

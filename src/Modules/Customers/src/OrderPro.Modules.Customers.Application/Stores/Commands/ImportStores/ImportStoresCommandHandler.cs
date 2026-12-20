@@ -4,13 +4,14 @@ using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Import;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.ImportStores;
 
 internal sealed class ImportStoresCommandHandler(
-    IStoreRepository storeRepository,
-    ICustomerRepository customerRepository,
+    IStoreCommandRepository storeRepository,
+    ICustomerCommandRepository customerRepository,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork,
     ICustomersBulkImportSession importSession) : ICommandHandler<ImportStoresCommand, ImportStoresResult>

@@ -2,12 +2,12 @@ using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.RestoreCustomer;
 
 internal sealed class RestoreCustomerCommandHandler(
-    ICustomerRepository customerRepository,
+    ICustomerCommandRepository customerRepository,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork) : ICommandHandler<RestoreCustomerCommand>
 {

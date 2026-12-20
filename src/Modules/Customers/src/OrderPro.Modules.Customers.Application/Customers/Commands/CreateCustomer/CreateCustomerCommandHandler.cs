@@ -1,8 +1,9 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
-using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Idempotency;
+using OrderPro.Modules.Customers.Application.Customers.Identifiers;
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
@@ -10,9 +11,9 @@ using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.CreateCustomer;
 
 internal sealed class CreateCustomerCommandHandler(
-    ICustomerRepository customerRepository,
-    ICustomerCategoryRepository customerCategoryRepository,
-    ICustomerMutationReceiptRepository receiptRepository,
+    ICustomerCommandRepository customerRepository,
+    ICustomerCategoryCommandRepository customerCategoryRepository,
+    ICustomerMutationReceiptCommandRepository receiptRepository,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork)
     : ICommandHandler<CreateCustomerCommand, Guid>

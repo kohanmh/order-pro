@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Configuration;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Geography;
+using OrderPro.Modules.Customers.Application.Stores.Queries.SuggestStoreAddress;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Geography;
 

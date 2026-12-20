@@ -1,12 +1,12 @@
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.DeleteCustomerMembership;
 
 internal sealed class DeleteCustomerMembershipCommandHandler(
-    ICustomerAccessRepository accessRepository,
+    ICustomerAccessCommandRepository accessRepository,
     ICustomersUnitOfWork unitOfWork) : ICommandHandler<DeleteCustomerMembershipCommand>
 {
     public async Task<Result> Handle(DeleteCustomerMembershipCommand request, CancellationToken cancellationToken)

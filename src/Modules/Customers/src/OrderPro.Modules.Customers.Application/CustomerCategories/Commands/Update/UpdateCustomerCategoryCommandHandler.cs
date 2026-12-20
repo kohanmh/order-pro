@@ -1,12 +1,12 @@
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.CustomerCategories.Commands.Update;
 
 internal sealed class UpdateCustomerCategoryCommandHandler(
-    ICustomerCategoryRepository categoryRepository,
+    ICustomerCategoryCommandRepository categoryRepository,
     ICustomersUnitOfWork unitOfWork) : ICommandHandler<UpdateCustomerCategoryCommand>
 {
     public async Task<Result> Handle(UpdateCustomerCategoryCommand request, CancellationToken cancellationToken)
