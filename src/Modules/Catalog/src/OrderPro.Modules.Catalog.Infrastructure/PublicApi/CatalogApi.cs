@@ -100,7 +100,8 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
             value.TaxPercent,
             value.CategoryIds,
             value.AllowedPaymentMethodIds,
-            value.AllowedDeliveryMethodIds);
+            value.AllowedDeliveryMethodIds,
+            value.VendorId);
 
     public async Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(
         IReadOnlyCollection<Guid> productIds,

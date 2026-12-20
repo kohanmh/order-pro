@@ -49,12 +49,15 @@ public sealed class CheckoutDuplicatePreventionSqlTests
             await using (var setup = new SqlConnection(testBuilder.ConnectionString))
             {
                 await setup.OpenAsync(ct);
+                await setup.ExecuteAsync("CREATE SCHEMA [ordering]");
                 await setup.ExecuteAsync(
                     """
-                    CREATE SCHEMA [ordering];
                     CREATE TABLE [ordering].[Orders] (
                         Id uniqueidentifier NOT NULL PRIMARY KEY
                     );
+                    """);
+                await setup.ExecuteAsync(
+                    """
                     CREATE TABLE [ordering].[RoutingOperations] (
                         Id uniqueidentifier NOT NULL PRIMARY KEY,
                         Operation nvarchar(50) NOT NULL,
@@ -63,8 +66,9 @@ public sealed class CheckoutDuplicatePreventionSqlTests
                         ResourceId uniqueidentifier NOT NULL,
                         CreatedAtUtc datetime2 NOT NULL
                     );
-                    INSERT INTO [ordering].[Orders] (Id) VALUES (@OrderId);
-                    """,
+                    """);
+                await setup.ExecuteAsync(
+                    "INSERT INTO [ordering].[Orders] (Id) VALUES (@OrderId);",
                     new { OrderId = orderId });
             }
 

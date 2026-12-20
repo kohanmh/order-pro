@@ -34,4 +34,29 @@ public sealed class DiscountSchemeLoadTelemetryTests
         Assert.Equal(3, DiscountSchemeLoadTelemetry.Current?.SqlCommandCount);
         DiscountSchemeLoadTelemetry.End();
     }
+
+    [Fact]
+    public async Task Caller_scope_survives_awaited_loader_updates()
+    {
+        DiscountSchemeLoadTelemetry.End();
+        DiscountSchemeLoadTelemetry.Begin();
+        await Task.Yield();
+        DiscountSchemeLoadTelemetry.Current!.AddSqlCommands(2);
+        DiscountSchemeLoadTelemetry.Current.AddAudienceQueryMs(15);
+
+        var snapshot = DiscountSchemeLoadTelemetry.Snapshot();
+        DiscountSchemeLoadTelemetry.End();
+
+        Assert.True(snapshot.Available);
+        Assert.Equal(2, snapshot.SqlCommandCount);
+        Assert.Equal(15, snapshot.AudienceQueryMs);
+    }
+
+    [Fact]
+    public void Missing_scope_is_reported_as_unavailable_instead_of_fake_zeros()
+    {
+        DiscountSchemeLoadTelemetry.End();
+        var snapshot = DiscountSchemeLoadTelemetry.Snapshot();
+        Assert.False(snapshot.Available);
+    }
 }

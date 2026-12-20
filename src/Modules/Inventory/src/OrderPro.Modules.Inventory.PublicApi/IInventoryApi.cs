@@ -42,6 +42,7 @@ public interface IInventoryApi
     {
         var quantities = new Dictionary<InventoryAvailabilityKey, decimal>();
         var failed = new HashSet<InventoryAvailabilityKey>();
+        int batchCount = 0;
         foreach (InventoryAvailabilityKey key in keys.Distinct())
         {
             if (key.ProductId == Guid.Empty || key.VendorBranchId == Guid.Empty)
@@ -50,6 +51,7 @@ public interface IInventoryApi
                 continue;
             }
 
+            batchCount++;
             Result<decimal> result = await GetAvailableQuantityAsync(
                 key.ProductId,
                 storeId,
@@ -65,6 +67,6 @@ public interface IInventoryApi
             }
         }
 
-        return new InventoryAvailabilityLookup(quantities, failed);
+        return new InventoryAvailabilityLookup(quantities, failed) { BatchCount = batchCount };
     }
 }

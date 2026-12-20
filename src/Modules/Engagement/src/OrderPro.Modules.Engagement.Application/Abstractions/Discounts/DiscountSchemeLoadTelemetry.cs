@@ -1,14 +1,28 @@
+using System.Threading;
+
 namespace OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 
 /// <summary>
 /// Request-flow timings for discount loading. Parent totals must not add child
-/// SQL times a second time.
+/// SQL times a second time. Counters are thread-safe for parallel child work.
 /// </summary>
 internal sealed class DiscountSchemeLoadTelemetry
 {
     private static readonly AsyncLocal<DiscountSchemeLoadTelemetry?> CurrentValue = new();
 
+    private int sqlCommandCount;
+    private int cacheHitCount;
+    private int cacheMissCount;
+    private int audienceRejectedCount;
+    private long candidateQueryMs;
+    private long audienceQueryMs;
+    private long audienceCacheWaitMs;
+    private long targetLoadMs;
+    private long tierLoadMs;
+
     public static DiscountSchemeLoadTelemetry? Current => CurrentValue.Value;
+
+    public bool Available { get; private set; } = true;
 
     public int RequestedProductCount { get; set; }
 
@@ -24,21 +38,87 @@ internal sealed class DiscountSchemeLoadTelemetry
 
     public int LoadedTargetCount { get; set; }
 
-    public int SqlCommandCount { get; set; }
+    public int SqlCommandCount
+    {
+        get => Volatile.Read(ref sqlCommandCount);
+        set => Volatile.Write(ref sqlCommandCount, value);
+    }
 
-    public long CandidateQueryMs { get; set; }
+    public int CacheHitCount
+    {
+        get => Volatile.Read(ref cacheHitCount);
+        set => Volatile.Write(ref cacheHitCount, value);
+    }
 
-    public long AudienceQueryMs { get; set; }
+    public int CacheMissCount
+    {
+        get => Volatile.Read(ref cacheMissCount);
+        set => Volatile.Write(ref cacheMissCount, value);
+    }
 
-    public long AudienceCacheWaitMs { get; set; }
+    public int AudienceRejectedCount
+    {
+        get => Volatile.Read(ref audienceRejectedCount);
+        set => Volatile.Write(ref audienceRejectedCount, value);
+    }
 
-    public long TargetLoadMs { get; set; }
+    public long CandidateQueryMs
+    {
+        get => Interlocked.Read(ref candidateQueryMs);
+        set => Interlocked.Exchange(ref candidateQueryMs, value);
+    }
 
-    public long TierLoadMs { get; set; }
+    public long AudienceQueryMs
+    {
+        get => Interlocked.Read(ref audienceQueryMs);
+        set => Interlocked.Exchange(ref audienceQueryMs, value);
+    }
+
+    public long AudienceCacheWaitMs
+    {
+        get => Interlocked.Read(ref audienceCacheWaitMs);
+        set => Interlocked.Exchange(ref audienceCacheWaitMs, value);
+    }
+
+    public long TargetLoadMs
+    {
+        get => Interlocked.Read(ref targetLoadMs);
+        set => Interlocked.Exchange(ref targetLoadMs, value);
+    }
+
+    public long TierLoadMs
+    {
+        get => Interlocked.Read(ref tierLoadMs);
+        set => Interlocked.Exchange(ref tierLoadMs, value);
+    }
 
     public bool AudienceCacheHit { get; set; }
 
     public bool AudienceCacheMiss { get; set; }
+
+    public Guid? AudienceMemoCustomerId { get; set; }
+
+    public Dictionary<Guid, bool> AudienceMemo { get; } = [];
+
+    public HashSet<Guid> AudienceMemoSeen { get; } = [];
+
+    public void AddSqlCommands(int count = 1) => Interlocked.Add(ref sqlCommandCount, count);
+
+    public void AddCacheHit() => Interlocked.Increment(ref cacheHitCount);
+
+    public void AddCacheMiss() => Interlocked.Increment(ref cacheMissCount);
+
+    public void AddAudienceRejected(int count) => Interlocked.Add(ref audienceRejectedCount, count);
+
+    public void AddCandidateQueryMs(long ms) => Interlocked.Add(ref candidateQueryMs, ms);
+
+    public void AddAudienceQueryMs(long ms) => Interlocked.Add(ref audienceQueryMs, ms);
+
+    public void AddAudienceCacheWaitMs(long ms) => Interlocked.Add(ref audienceCacheWaitMs, ms);
+
+    public void AddTargetLoadMs(long ms) => Interlocked.Add(ref targetLoadMs, ms);
+
+    public void AddTierLoadMs(long ms) => Interlocked.Add(ref tierLoadMs, ms);
 
     public static DiscountSchemeLoadTelemetry Begin()
     {
@@ -57,11 +137,12 @@ internal sealed class DiscountSchemeLoadTelemetry
         DiscountSchemeLoadTelemetry? current = CurrentValue.Value;
         if (current is null)
         {
-            return new DiscountSchemeLoadTelemetry();
+            return new DiscountSchemeLoadTelemetry { Available = false };
         }
 
         return new DiscountSchemeLoadTelemetry
         {
+            Available = true,
             RequestedProductCount = current.RequestedProductCount,
             DistinctProductCount = current.DistinctProductCount,
             CandidateDiscountCount = current.CandidateDiscountCount,
@@ -70,6 +151,9 @@ internal sealed class DiscountSchemeLoadTelemetry
             LoadedTierCount = current.LoadedTierCount,
             LoadedTargetCount = current.LoadedTargetCount,
             SqlCommandCount = current.SqlCommandCount,
+            CacheHitCount = current.CacheHitCount,
+            CacheMissCount = current.CacheMissCount,
+            AudienceRejectedCount = current.AudienceRejectedCount,
             CandidateQueryMs = current.CandidateQueryMs,
             AudienceQueryMs = current.AudienceQueryMs,
             AudienceCacheWaitMs = current.AudienceCacheWaitMs,

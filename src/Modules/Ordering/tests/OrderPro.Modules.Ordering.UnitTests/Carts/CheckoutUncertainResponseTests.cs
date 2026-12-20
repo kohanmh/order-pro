@@ -157,6 +157,18 @@ public sealed class CheckoutUncertainResponseTests
         Assert.Equal(0, session.Engagement.CommitCalls);
     }
 
+    [Fact]
+    public async Task Store_status_unavailable_blocks_checkout_without_creating_an_order()
+    {
+        var session = Session.Create(commitSucceeds: true, storeStatusAvailable: false);
+
+        Result<CheckoutResponse> result = await session.Handle(session.Command());
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Stores.CheckoutUnavailable", result.Error.Code);
+        Assert.Equal(0, session.Engagement.CommitCalls);
+    }
+
     private static void AssertSucceeded(Result<CheckoutResponse> result) =>
         Assert.True(result.IsSuccess, result.IsSuccess ? string.Empty : result.Error.Code);
 
@@ -185,7 +197,10 @@ public sealed class CheckoutUncertainResponseTests
         public Guid DeliveryMethodId { get; }
         public string RowVersion { get; }
 
-        public static Session Create(bool commitSucceeds, bool storeActiveAtCommit = true)
+        public static Session Create(
+            bool commitSucceeds,
+            bool storeActiveAtCommit = true,
+            bool storeStatusAvailable = true)
         {
             Cart cart = Cart.Create(UserId, CustomerId, StoreId, At).Value;
             CartItem item = CartItem.Create(
@@ -215,7 +230,7 @@ public sealed class CheckoutUncertainResponseTests
                 new MemoryOperations(),
                 new MemoryPayments(payment),
                 new MemoryDeliveries(delivery),
-                new MemoryCustomers(storeActiveAtCommit),
+                new MemoryCustomers(storeActiveAtCommit, storeStatusAvailable),
                 new MemoryCatalog(),
                 new MemoryPricing(),
                 new MemoryInventory(),
@@ -511,14 +526,22 @@ public sealed class CheckoutUncertainResponseTests
         }
     }
 
-    internal sealed class MemoryCustomers(bool active = true) : ICustomerApi
+    internal sealed class MemoryCustomers(bool active = true, bool statusAvailable = true) : ICustomerApi
     {
         public Task<Result<T>> WithActiveStoreAsync<T>(
             Guid customerId, Guid storeId, Func<CancellationToken, Task<Result<T>>> action,
-            CancellationToken cancellationToken = default) =>
-            active
+            CancellationToken cancellationToken = default)
+        {
+            if (!statusAvailable)
+            {
+                return Task.FromResult(Result.Failure<T>(
+                    Error.Conflict("Stores.CheckoutUnavailable", "Store status is unavailable.")));
+            }
+
+            return active
                 ? action(cancellationToken)
                 : Task.FromResult(Result.Failure<T>(Error.Conflict("Stores.Inactive", "The store is inactive.")));
+        }
 
         public Task<CustomerDiscountAudienceLookup> GetDiscountAudienceAsync(
             Guid userId, Guid customerId, Guid? storeId, bool delegated = false, CancellationToken cancellationToken = default) =>

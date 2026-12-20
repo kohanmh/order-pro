@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
@@ -16,31 +15,9 @@ internal sealed class JwtBearerConfigureOptions(IConfiguration configuration)
 
         options.Events = new JwtBearerEvents
         {
-            OnAuthenticationFailed = context =>
-            {
-                Console.WriteLine("========== JWT AUTH FAILED ==========");
-                Console.WriteLine(context.Exception.ToString());
-                return Task.CompletedTask;
-            },
-
             OnTokenValidated = async context =>
             {
-                Console.WriteLine("========== JWT TOKEN VALIDATED ==========");
-
-                foreach (Claim claim in context.Principal!.Claims)
-                {
-                    Console.WriteLine($"{claim.Type} = {claim.Value}");
-                }
-
                 await AccessTokenValidator.ValidateToken(context);
-            },
-
-            OnChallenge = context =>
-            {
-                Console.WriteLine("========== JWT CHALLENGE ==========");
-                Console.WriteLine($"Error: {context.Error}");
-                Console.WriteLine($"Description: {context.ErrorDescription}");
-                return Task.CompletedTask;
             }
         };
     }

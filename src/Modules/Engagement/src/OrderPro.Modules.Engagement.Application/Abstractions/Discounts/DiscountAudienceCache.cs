@@ -14,9 +14,13 @@ internal static class DiscountAudienceCache
     internal static readonly TimeSpan Ttl = TimeSpan.FromMinutes(2);
 
     private static readonly ConcurrentDictionary<Guid, AudienceCacheEntry> CustomerMatched = new();
+    private static readonly ConcurrentDictionary<Guid, byte> KnownRestricted = new();
+    private static readonly ConcurrentDictionary<Guid, byte> KnownUnrestricted = new();
+    private static readonly ConcurrentDictionary<(Guid CustomerId, Guid DiscountId), byte> CustomerMatch = new();
     private static readonly SemaphoreSlim[] CustomerStripes = CreateStripes(CustomerStripeCount);
     private static AudienceCacheEntry? restricted;
     private static long version;
+    private static DateTime knowledgeExpiresAtUtc = DateTime.MinValue;
 
     internal static readonly SemaphoreSlim RestrictedGate = new(1, 1);
 
@@ -26,7 +30,112 @@ internal static class DiscountAudienceCache
     {
         Interlocked.Increment(ref version);
         CustomerMatched.Clear();
+        KnownRestricted.Clear();
+        KnownUnrestricted.Clear();
+        CustomerMatch.Clear();
+        knowledgeExpiresAtUtc = DateTime.MinValue;
         Volatile.Write(ref restricted, null);
+    }
+
+    internal static bool KnowledgeFresh =>
+        knowledgeExpiresAtUtc > DateTime.UtcNow;
+
+    internal static bool TryGetKnownRestriction(Guid discountId, out bool restrictedScheme)
+    {
+        restrictedScheme = false;
+        if (!KnowledgeFresh)
+        {
+            return false;
+        }
+
+        if (KnownRestricted.ContainsKey(discountId))
+        {
+            restrictedScheme = true;
+            return true;
+        }
+
+        if (KnownUnrestricted.ContainsKey(discountId))
+        {
+            restrictedScheme = false;
+            return true;
+        }
+
+        return false;
+    }
+
+    internal static void RememberRestriction(Guid discountId, bool restrictedScheme)
+    {
+        if (discountId == Guid.Empty)
+        {
+            return;
+        }
+
+        TouchKnowledge();
+        if (restrictedScheme)
+        {
+            KnownRestricted[discountId] = 1;
+            KnownUnrestricted.TryRemove(discountId, out _);
+        }
+        else
+        {
+            KnownUnrestricted[discountId] = 1;
+            KnownRestricted.TryRemove(discountId, out _);
+        }
+    }
+
+    internal static bool TryGetCustomerMatch(Guid customerId, Guid discountId, out bool matched)
+    {
+        matched = false;
+        if (!KnowledgeFresh)
+        {
+            return false;
+        }
+
+        if (CustomerMatch.TryGetValue((customerId, discountId), out byte value))
+        {
+            matched = value == 1;
+            return true;
+        }
+
+        return false;
+    }
+
+    internal static void RememberCustomerMatch(Guid customerId, Guid discountId, bool matched)
+    {
+        if (customerId == Guid.Empty || discountId == Guid.Empty)
+        {
+            return;
+        }
+
+        TouchKnowledge();
+        CustomerMatch[(customerId, discountId)] = matched ? (byte)1 : (byte)0;
+        EvictCustomerMatchesIfNeeded();
+    }
+
+    private static void TouchKnowledge()
+    {
+        if (KnowledgeFresh)
+        {
+            return;
+        }
+
+        KnownRestricted.Clear();
+        KnownUnrestricted.Clear();
+        CustomerMatch.Clear();
+        knowledgeExpiresAtUtc = DateTime.UtcNow.Add(Ttl);
+    }
+
+    private static void EvictCustomerMatchesIfNeeded()
+    {
+        if (CustomerMatch.Count <= MaxCustomerEntries * 8)
+        {
+            return;
+        }
+
+        foreach ((Guid CustomerId, Guid DiscountId) key in CustomerMatch.Keys.Take(CustomerMatch.Count - (MaxCustomerEntries * 4)))
+        {
+            CustomerMatch.TryRemove(key, out _);
+        }
     }
 
     internal static bool TryReadRestricted(out HashSet<Guid> discountIds)

@@ -37,6 +37,7 @@ internal sealed class PriceCartQueryHandler(
 
         DateTime now = dateTimeProvider.UtcNow;
         var connect = Stopwatch.StartNew();
+        DiscountSchemeLoadTelemetry.Begin();
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         connect.Stop();
         var load = Stopwatch.StartNew();
@@ -68,6 +69,7 @@ internal sealed class PriceCartQueryHandler(
                 cancellationToken: cancellationToken);
         load.Stop();
         var telemetrySnapshot = DiscountSchemeLoadTelemetry.Snapshot();
+        DiscountSchemeLoadTelemetry.End();
         cancellationToken.ThrowIfCancellationRequested();
         HashSet<string> couponCodes = CouponCodePolicy.Normalize(request.CouponCodes);
         DiscountCandidate[] previewCandidates = loaded
