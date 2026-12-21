@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>پذیرش نهایی پیام‌رسانی Customers | ۱۶۵۶۰</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f6;color:#183042;font:16px/1.9 Tahoma,"Segoe UI",sans-serif}main{max-width:1120px;margin:auto;padding:22px}header,section{padding:20px 26px;border-radius:12px}header{color:white;background:#183649}header a{color:#a3ecda}section{background:#fff;margin-top:16px;border:1px solid #d5e0e6}h1,h2,h3,p{margin:0 0 10px}h1{font-size:clamp(24px,4vw,34px)}h2{font-size:22px}h3{font-size:18px}a{color:#006f65}code{direction:ltr;unicode-bidi:isolate;font:0.9em Consolas,monospace;overflow-wrap:anywhere}pre{direction:ltr;text-align:left;padding:14px;background:#f0f6f7;overflow:auto;line-height:1.5;border-radius:8px}table{width:100%;border-collapse:collapse}td,th{text-align:right;vertical-align:top;border-bottom:1px solid #e1e9ed;padding:8px 10px}thead{background:#e9f2f2}.scroll{overflow:auto}.pass{color:#166345;font-weight:bold}.partial{color:#8b4b08;font-weight:bold}.note{padding-inline-start:12px;border-inline-start:4px solid #288475}@media(max-width:600px){main{padding:10px}header,section{padding:13px}}
+</style>
+</head>
+<body><main>
+<header><p>OrderPro · Customers · fix/agents</p><h1>اعتبارسنجی خروج از سازگاری و بازیابی پیام‌رسانی</h1><p>ادامهٔ تسک <a href="https://azure.pakhshmart.com/GOL_Collection/Simorgh.Pro/_workitems/edit/16560">۱۶۵۶۰ در Azure DevOps</a></p></header>
+<section><h2>خلاصهٔ اجرایی</h2>
+<p>آشتی‌سازی اکنون ردیف‌به‌ردیف گزارش می‌شود. Backfill فقط رسیدهای قابل تطبیق را کپی می‌کند. آرشیو با گیت صریح، هفت جدول سازگاری را با دادهٔ اصلی به Schema مجزا منتقل می‌کند. آزمون SQL ایزوله، باقی ماندن سه جدول فعال و Replay ثبت‌نام پس از خروج از سازگاری را بررسی می‌کند.</p>
+<p class="note">شواهد این مرحله از SQL Server LocalDB، RabbitMQ 4.1 در کانتینرهای آزمایشی و Processهای .NET مستقل به دست آمده‌اند. دادهٔ عملیاتی، Cutover و Replay تاریخچه خارج از اجرای این مرحله است.</p>
+</section>
+<section><h2>جریان اجرا و مدل فعال</h2>
+<pre>Business + receipt + outgoing event → SQL commit
+Outbox → SQL lease → RabbitMQ → durable Inbox commit → broker ACK
+                                          └→ optional confirmation Outbox
+Inbox → SQL lease → handler + business + completion → SQL commit
+Confirmation Outbox → RabbitMQ → source Inbox → matching source Outbox → Confirmed</pre>
+<div class="scroll"><table><thead><tr><th>جدول Customers</th><th>هویت و ارتباط</th><th>مالکیت</th></tr></thead><tbody>
+<tr><td><code>InboxMessages</code></td><td><code>Id</code> کلید ردیف و <code>(MessageId, HandlerKey)</code> کلید دریافت. <code>EventId</code> به رویداد کسب‌وکار اشاره می‌کند.</td><td>گیرندهٔ BuildingBlocks ثبت اولیه را انجام می‌دهد. Worker تغییرات محلی و وضعیت نهایی را در یک تراکنش Commit می‌کند.</td></tr>
+<tr><td><code>OutboxMessages</code></td><td><code>Id</code> همان MessageId پایدار ارسال است. هر مقصد تحویل مستقل دارد. تأیید به MessageId اصلی و EventId اشاره می‌کند.</td><td>ناشر تایپ‌شده پیام را در تراکنش ماژول ثبت می‌کند. Dispatcher مالک Lease و به‌روزرسانی تحویل است.</td></tr>
+<tr><td><code>IdempotencyRecords</code></td><td><code>Id</code> و کلید یکتای <code>(OperationName, ScopeKey, IdempotencyKey)</code>. Fingerprint، ResourceId و زمان‌ها از رسید جدا می‌شوند.</td><td>Use Case و UnitOfWork مالک اثر کسب‌وکارند. <code>CustomerCreditLedger</code> مرجع اثر مالی است.</td></tr>
+</tbody></table></div>
+<p>رابطهٔ جدول‌ها منطقی است. مسیر مشترک در BuildingBlocks و DbContext، قراردادها، Handlerها و مهاجرت Customers در ماژول باقی می‌مانند. <code>CustomersDbContext.OnModelCreating</code> نگاشت‌های سازگاری را برای حالت‌های قدیمی دارد. با حالت Unified و <code>ReadLegacyReceipts=false</code> مسیر فعال به هفت جدول آرشیوشده دسترسی ندارد. حذف حالت‌های قدیمی از Composition به پذیرش انتشار جداگانه وابسته است.</p>
+</section>
+<section><h2>آشتی‌سازی داده‌های تاریخی</h2>
+<div class="scroll"><table><thead><tr><th>مبدأ</th><th>شاهد و نگاشت</th><th>تصمیم</th></tr></thead><tbody>
+<tr><td><code>InboxMessages</code></td><td>در Legacy، <code>Id</code> همان EventId است. پردازش موفق، Pending، Failed و DeadLetter با زمان‌ها و خطای اصلی تفکیک می‌شوند. MessageId واقعی ممکن است ذخیره نشده باشد.</td><td>سطر با <code>Status IS NULL</code> در همان جدول محفوظ و خارج از Claim جدید است. Pending یا Failed حل‌نشده جلوی آرشیو سازگاری را می‌گیرد.</td></tr>
+<tr><td><code>InboxMessageConsumers</code></td><td>هویت تاریخی <code>(InboxMessageId, Name)</code> است. نام‌های شناخته‌شده به <code>customers.user-registered</code> و <code>customers.mobile-confirmed</code> نگاشت پیشنهادی دارند. Handler ناسازگار، orphan و وضعیت مبهم گزارش می‌شوند.</td><td>سطرها در آرشیو محفوظ‌اند. برای رسیدی که MessageId حمل اصلی ندارد، رکورد Inbox قابل‌پردازش ساخته نمی‌شود.</td></tr>
+<tr><td><code>OutboxMessages</code></td><td><code>Id</code> تاریخی هویت Domain Event است. وضعیت و payload و metadata بدون تغییر می‌مانند. Customers برای این رویدادهای تاریخی Handler فعال ثبت نکرده است.</td><td>Pending/Failed تاریخی در صورت تأیید صریح به‌عنوان تاریخچهٔ غیرفعال می‌ماند. Worker جدید برای آن‌ها Lease نمی‌گیرد.</td></tr>
+<tr><td><code>OutboxMessageConsumers</code></td><td><code>(OutboxMessageId, Name)</code> با والد بررسی می‌شود.</td><td>رسید و نام Handler در آرشیو حفظ می‌شوند. رسید به Integration Event تبدیل نمی‌شود.</td></tr>
+<tr><td><code>ModuleOutboxMessages</code></td><td>شناسه، قرارداد، Destination، RoutingKey، Header، Attempt و زمان‌ها محفوظ‌اند. Delivered، DeadLetter، Leased، Pending و وضعیت متناقض تفکیک می‌شوند.</td><td>حالت قطعی Delivered و DeadLetter می‌تواند آرشیو شود. Pending، Lease و وضعیت متناقض تا تصمیم مالک مسدود می‌مانند.</td></tr>
+<tr><td><code>InboxState</code></td><td><code>(MessageId, ConsumerId)</code> و checkpoint بومی MassTransit حفظ می‌شوند.</td><td>Consumed و Delivered هر دو برای خروج لازم‌اند. تبدیل خودکار ConsumerId به HandlerKey انجام نمی‌شود.</td></tr>
+<tr><td><code>OutboxState</code></td><td><code>OutboxId</code>، آخرین Sequence و زمان Delivered موجود می‌مانند.</td><td>checkpoint تحویل نامشخص مانع خروج است.</td></tr>
+<tr><td><code>OutboxMessage</code></td><td>Sequence، MessageId و پیوندهای Inbox و Outbox برای تطبیق با Broker گزارش می‌شوند. envelope اصلی در منبع محفوظ است.</td><td>وجود envelope بومی حل‌نشده مانع خروج است. جابه‌جایی schema مجوز Replay نیست.</td></tr>
+<tr><td><code>CustomerMutationReceipts</code></td><td>Id، Fingerprint، ResourceId و CreatedAt عیناً در رکورد کامل مقصد با <code>customers-mutation/module</code> نگه‌داری می‌شوند. کلید با همان فضای سفید مورد استفاده در برنامه نرمال می‌شود.</td><td>کلید خالی یا مبهم، شناسهٔ خالی، Fingerprint غیرقابل تبدیل و تعارض مقصد گزارش می‌شود. Backfill ردیف موجود را به‌روزرسانی نمی‌کند.</td></tr>
+</tbody></table></div>
+<p>گزارش فقط‌خواندنی شامل شناسه‌ها و طبقه‌بندی است. خروجی رکوردهای تاریخی یک محیط مقصد همچنان باید روی نسخهٔ ایزولهٔ دادهٔ خود آن محیط بررسی و تأیید شود. نمونهٔ آزمون ساختگی، Pending، Processed و DeadLetter را حفظ کرد، رسید دیررس را با شناسهٔ اصلی منتقل کرد و نشان داد نبود تأیید یا رسید مبهم عملیات را متوقف می‌کند.</p>
+</section>
+<section><h2>نتیجهٔ Build و آزمون</h2>
+<pre>dotnet build OrderPro.slnx -c Debug --no-restore -m:4 -v:q
+dotnet run --project &lt;test-project&gt; -c Debug --no-build -- -result-xml &lt;result-file&gt;</pre>
+<p>Build با صفر خطا و صفر هشدار کامل شد. ۱۳ آزمون به خط مبنای ۲۷۷ مورد اضافه شدند.</p>
+<div class="scroll"><table><thead><tr><th>پروژه</th><th>Passed</th><th>Failed</th><th>Skipped</th></tr></thead><tbody>
+<tr><td>Customers Architecture</td><td>53</td><td>0</td><td>0</td></tr>
+<tr><td>Customers Contract</td><td>27</td><td>0</td><td>0</td></tr>
+<tr><td>Customers Unit</td><td>101</td><td>0</td><td>0</td></tr>
+<tr><td>Customers Integration</td><td>61</td><td>0</td><td>0</td></tr>
+<tr><td>Solution Architecture</td><td>48</td><td>0</td><td>0</td></tr>
+<tr><th>جمع</th><th>290</th><th>0</th><th>0</th></tr>
+</tbody></table></div>
+<div class="scroll"><table><thead><tr><th>سناریو در مسیر Unified</th><th>نتیجهٔ اجرا</th><th>شاهد</th></tr></thead><tbody>
+<tr><td>سه جدول فعال و آرشیو سازگاری</td><td><span class="pass">PASS</span></td><td>مهاجرت کامل، گیت‌های خطای 51000/51002/51003/51004، تکرار Backfill و Archive، حفظ تاریخچهٔ ساختگی، خواندن رسید و تکرار ثبت‌نام.</td></tr>
+<tr><td>پاک کردن صف مقصد پس از Publisher Confirm</td><td><span class="pass">PASS</span></td><td>حذف واقعی پیام‌های آماده از RabbitMQ. در InboxPersisted همان MessageId بازیابی شد. در None وضعیت Published باقی ماند و پیام به Inbox نرسید.</td></tr>
+<tr><td>قطع و راه‌اندازی RabbitMQ حین ارسال</td><td><span class="pass">PASS</span></td><td>بروکر موقت با Docker خاموش و روشن شد. وضعیت RetryScheduled و بازیابی اثر با همان شناسه بررسی شد.</td></tr>
+<tr><td>Unroutable و ساخت مجدد صف</td><td><span class="pass">PASS</span></td><td>صف مقصد حذف شد. انتشار mandatory، RetryScheduled و بازسازی Topology در Host مصرف‌کننده بررسی شدند.</td></tr>
+<tr><td>پاک کردن پیام تأیید از صف مبدأ</td><td><span class="pass">PASS</span></td><td>دریافت durable مقصد پیش از purge انجام شد. مبدأ پس از بالا آمدن دوباره تأیید گرفت. اثر کسب‌وکار یک بار Commit شد.</td></tr>
+<tr><td>SQL پیش از ثبت Inbox، حین تراکنش کسب‌وکار و پس از انتشار</td><td><span class="pass">PASS</span></td><td>دیتابیس منحصربه‌فرد آزمون Offline و Online شد. خطای اتصال، Rollback و Retry با MessageId اصلی بررسی شدند.</td></tr>
+<tr><td>Lease منقضی در زمان پردازش</td><td><span class="pass">PASS</span></td><td>زمان انقضا با ساعت SQL مشاهده شد. مالک قبلی فرصت Commit پیدا نکرد و تلاش دوم تنها اثر موفق را ثبت کرد.</td></tr>
+<tr><td>توقف واقعی Process در چهار مرز</td><td><span class="pass">PASS</span></td><td>Dispatcher بعد از Publish، Receiver بعد از Commit و قبل از ACK، Worker قبل از Commit اثر، و Worker بعد از Commit. میزبان جدید روی دادهٔ همان آزمون بالا آمد.</td></tr>
+<tr><td>ماتریس رقابت و مرز اعتماد</td><td class="partial">PARTIAL</td><td>زود رسیدن تأیید، چند مقصد، Rollback و تعارض اعتبار مالی پوشش دارند. تزریق Deadlock در Worker جدید، رقابت کنترل‌شدهٔ تأیید با DeadLetter، Restart Broker در میانهٔ Handler و آزمون مجوزهای محیط مقصد باز هستند.</td></tr>
+</tbody></table></div>
+<p>نام آزمون‌ها در XML پیوست Azure ثبت شده‌اند. نگاشت اصلی تست‌ها در فایل‌های <code>CustomersMessagingArchiveSqlTests.cs</code>، <code>UnifiedMessagingOutageSqlTests.cs</code>، <code>UnifiedMessagingRabbitFaultTests.cs</code>، <code>UnifiedMessagingSqlFaultTests.cs</code> و <code>UnifiedMessagingProcessFailureSqlTests.cs</code> است.</p>
+</section>
+<section><h2>امنیت تأیید و مشاهده‌پذیری</h2>
+<p><code>UnifiedInboxReceiver.ResolveHandlerKeys</code> تطابق نسخه، شناسهٔ تأیید و مقصد را چک می‌کند. <code>UnifiedInboxProcessor.ConfirmAsync</code> اصل تحویل را با MessageId، EventId، مبدأ و مقصد تطبیق می‌دهد. <code>SourceModule</code>، Header و MessageId هویت تولیدکننده را احراز نمی‌کنند. در مرز اعتماد فعلی، فقط Hostهای معتبر OrderPro باید امکان نوشتن روی Exchange تأیید را داشته باشند. حساب مدیریت Topology از حساب Runtime جدا شود، دسترسی write به Exchangeهای مجاز و read به Queueهای لازم محدود شود و TLS، جداسازی vhost و گردش credential برقرار باشد. اگر چند تولیدکننده با اعتماد متفاوت Exchange مشترک دارند، جداسازی مسیریابی بر اساس مبدأ همراه با الزام مجوز Broker پیش‌نیاز انتشار است. محدودسازی مجوز در محیط مقصد هنوز بررسی نشده است. <a href="https://www.rabbitmq.com/docs/access-control">مجوزهای RabbitMQ</a></p>
+<p>پنل عملیاتی باید backlog و سن قدیمی‌ترین Inbox/Outbox و تأیید معوق، زمان تأیید، Retry و DeadLetter، Duplicate، Replay/Conflict، شکست Lease و تأخیر SQL را تفکیک کند. هشدار برای رشد مداوم backlog و سن Outbox، ظهور DeadLetter و افزایش Lease failure در چند پنجرهٔ متوالی تنظیم شود. در رگرسیون، Exporter پیام OTLP را به گیرندهٔ HTTP ایزوله ارسال کرد و پاسخ ۲۰۰ گرفت. اعتبارسنجی Collector عملیاتی و آستانه‌های محیط مقصد باز هستند.</p>
+</section>
+<section><h2>کارایی</h2>
+<p>اندازه‌گیری قبلی در ۱۰٬۰۰۰ پیام و چهار Dispatcher مبدأ، ۱۳۲٫۳۲ پیام بر ثانیه برای None و ۲۸٫۶۴ برای InboxPersisted ثبت کرد. در همان گزارش، Claim پس از افزودن ایندکس از ۳۷ به ۱۰ خواندن منطقی در نمونهٔ ۱٬۰۰۰ ردیفی رسید. نتیجهٔ Claim با ۵۰٬۰۰۰ ردیف ۱۵ خواندن منطقی بود. تفاوت هزینه به مسیر ساخت، ارسال و پردازش تأیید وابسته است. چون Worker مقصد با ظرفیت پیش‌فرض اجرا شد و هر مرحله جداگانه سنجیده نشد، علت قطعی یا ظرفیت تولید از این اعداد قابل نتیجه‌گیری نیست. <a href="https://azure.pakhshmart.com/GOL_Collection/47331ba1-4b82-4dc2-b36a-0cb8e3b7e00e/_apis/wit/attachments/951c93ad-5013-465f-af68-67411ea6c1c8">جدول کامل اندازه‌گیری قبلی</a></p>
+<p>ماتریس تکرارشوندهٔ ۱٬۰۰۰، ۱۰٬۰۰۰ و ۵۰٬۰۰۰ پیام با یک، دو و چهار Dispatcher، تغییر Worker مقصد و چند مقصد باز است. هر مقایسه باید با بار و Topology یکسان، آمار SQL و Queue depth و منحنی P50/P95/P99 اجرا شود. پذیرش کارایی به توافق بر نرخ و تأخیر عملیاتی نیاز دارد.</p>
+</section>
+<section><h2>ماندگاری Idempotency و تصمیم کسب‌وکار</h2>
+<p>Maintenance، Inbox پردازش‌شده و Outbox تحویل‌شده یا تأییدشده را بعد از Retention حذف می‌کند. DeadLetter و رکوردهای تأییدنشده از این حذف عبور نمی‌کنند. رسید منتقل‌شده و رسید ثبت‌نام جدید <code>ExpiresAtUtc = NULL</code> دارند. هویت مالی در Ledger باقی می‌ماند. Receiptهای حساس باید فقط توسط Use Case مجاز و با دادهٔ مورد نیاز خوانده شوند. رفتار replay پس از پاک‌سازی هم‌زمان Inbox و Restart در محیط مقصد به پذیرش جداگانه نیاز دارد.</p>
+<div class="scroll"><table><thead><tr><th>قاعده</th><th>رفتار / پیامد</th></tr></thead><tbody>
+<tr><td>رفتار فعلی UserRegistered</td><td>EventId یکسان و Fingerprint یکسان همان ResourceId را برمی‌گرداند. تغییر Fingerprint تعارض است. EventId جدید برای همان UserId ممکن است پروندهٔ غیرفعال دیگری ایجاد کند.</td></tr>
+<tr><td>رفتار فعلی MobileConfirmed</td><td>بررسی CustomerId، Membership و تطبیق کد ملی تعیین می‌کند عملیات تکرار موفق، پیوند عضویت یا نیازمند بررسی باشد.</td></tr>
+<tr><td>ادغام بر مبنای UserId برای ثبت‌نام اولیه</td><td>معنای EventId مستقل و امکان چند پرونده را تغییر می‌دهد و به پذیرش کسب‌وکار و سیاست داده‌های قبلی نیاز دارد.</td></tr>
+<tr><td>بررسی دستی در تعارض پرونده</td><td>برای تصمیم حساس شواهد حفظ می‌شود و مسیر عملیاتی جدید لازم دارد.</td></tr>
+</tbody></table></div>
+</section>
+<section><h2>مراحل Cutover و بازگشت</h2>
+<ol>
+<li>نویسندگان و Workerهای ناسازگار را روی همهٔ Replicaها متوقف کنید و دریافت یا Backlog RabbitMQ را طبق برنامهٔ عملیاتی کنترل کنید. اختلاف Mode بین Replicaها در زمان گذار پذیرفته نیست.</li>
+<li>گزارش فقط‌خواندنی را روی نسخهٔ بررسی‌شده اجرا کنید. native envelope، checkpoint، Handler ناشناخته، Dormant Domain Event و Receipt مبهم را با مالک داده تعیین تکلیف کنید. پیش از تغییر مشترک، Backup قابل بازگشت و وضعیت صف را ثبت کنید.</li>
+<li>اسکریپت‌های EF مصوب را از مسیر کنترل‌شده اجرا کنید. در Session اختصاصی و پس از تأیید، با <code>ApproveCustomersReceiptBackfill</code> عملیات Backfill را اجرا کنید. شمارش، هویت و تطابق رسیدها را بازبینی کنید.</li>
+<li>Unified را با <code>UseConsumerOutbox=false</code> و <code>TransactionalOutbox:Enabled=false</code> به‌طور هماهنگ بالا بیاورید. مسیر فعال، صف، ACK، Recovery، تله‌متری و baseline خطا را بررسی کنید.</li>
+<li>پس از اتمام آشتی‌سازی، خواندن رسید قدیمی را در همهٔ Replicaها غیرفعال کنید. <code>ApproveCustomersMessagingArchive</code> و در صورت وجود تاریخچهٔ غیرفعال <code>ApproveCustomersDormantDomainHistory</code> را در Session اپراتور مجاز ثبت کنید. اسکریپت آرشیو و سه جدول فعال را کنترل کنید و دسترسی آرشیو را بازبینی کنید.</li>
+<li>پیش از اولین نوشتن فرمت جدید، در پنجرهٔ کنترل‌شده می‌توان به مسیر قبلی برگشت. بعد از آن، توقف پردازش، نگه‌داشتن داده و backlog و اصلاح روی همان مدل مسیر امن است. تغییر سادهٔ Feature Flag یا Down می‌تواند اثرهای Commit‌شده و رسیدهای جدید را از دید مسیر قبلی پنهان کند. بازیابی یا تبدیل معکوس به تأیید مالک داده نیاز دارد.</li>
+</ol>
+</section>
+<section><h2>فایل‌ها و پذیرش</h2>
+<p>اسکریپت جدید <code>20261221092500_UnifiedCustomersMessaging_receipt_backfill.sql</code> اضافه شد. دو اسکریپت <code>reconciliation.sql</code> و <code>archive_review.sql</code> و ADR 0002 اصلاح شدند. پنج فایل آزمون افزوده شدند و Fixture آزمون Unified برای تزریق Fault گسترش یافت. این مرحله فایل اجرایی Production حذف نکرد.</p>
+<div class="scroll"><table><thead><tr><th>محور</th><th>وضعیت</th><th>دلیل</th></tr></thead><tbody>
+<tr><td>معماری</td><td class="partial">PARTIAL</td><td>سه جدول فعال در SQL ایزوله قابل بررسی‌اند. نگاشت و مسیرهای سازگاری هنوز برای تنظیمات Legacy کامپایل می‌شوند و جمع‌آوری کد آن‌ها پس از Cutover مصوب انجام می‌شود.</td></tr>
+<tr><td>فنی</td><td class="partial">PARTIAL</td><td>ماتریس قطعی و توقف Process در بالا ثبت شده است. رقابت‌های کنترل‌شده، مجوز Broker و Deadlock نیاز به شواهد تکمیلی دارند.</td></tr>
+<tr><td>مهاجرت</td><td class="partial">PARTIAL</td><td>اسکریپت‌های آشتی‌سازی و گیت آرشیو با دادهٔ ساختگی آزموده شدند. آشتی‌سازی تاریخچهٔ واقعی و مجوز Cutover باز هستند.</td></tr>
+<tr><td>کارایی</td><td class="partial">PARTIAL</td><td>اندازه‌گیری قبلی مرجع تحلیل است. ماتریس کامل، پروفایل مرحله‌ای و هدف عملیاتی باز هستند.</td></tr>
+<tr><td>عملیاتی</td><td class="partial">PARTIAL</td><td>Rollout و Rollback مستند شده‌اند. تأیید مجوزهای مقصد، داشبورد و انتشار واقعی بازند.</td></tr>
+</tbody></table></div>
+</section>
+</main></body></html>

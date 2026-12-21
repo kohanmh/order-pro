@@ -14,6 +14,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Customers.Commands.CreateCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Commands.CreateRegisteredCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Customers.Commands.RegisterUnverifiedCustomer;
 using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerMemberships;
@@ -112,6 +113,44 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.False((await db.Set<Customer>().SingleAsync(ct)).IsActive);
             Assert.Equal(actor, (await db.Set<CustomerMembership>().SingleAsync(ct)).UserId);
             Assert.Equal(created.Value, (await db.Set<CustomerMutationReceipt>().SingleAsync(ct)).ResourceId);
+        });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Registration_receipts_distinguish_payload_identity_and_the_two_identity_flows(bool mobileFirst) =>
+        WithDatabaseAsync(async (provider, ct) =>
+        {
+            await using AsyncServiceScope scope = provider.CreateAsyncScope();
+            ISender sender = scope.ServiceProvider.GetRequiredService<ISender>();
+            var user = Guid.NewGuid();
+            var registered = new RegisterUnverifiedCustomerCommand(Guid.NewGuid(), user, "Test", "Account");
+            var confirmed = new CreateRegisteredCustomerCommand(user, "Test", "Account", "09120000000", "0000006839");
+            if (mobileFirst)
+            {
+                Assert.True((await sender.Send(confirmed, ct)).IsSuccess);
+            }
+
+            Result<Guid> provisional = await sender.Send(registered, ct);
+            Assert.True(provisional.IsSuccess);
+            Assert.Equal(provisional.Value, (await sender.Send(registered, ct)).Value);
+            Assert.Equal(CustomerErrors.IdempotencyConflict,
+                (await sender.Send(registered with { FirstName = "Different" }, ct)).Error);
+
+            if (!mobileFirst)
+            {
+                Assert.True((await sender.Send(confirmed, ct)).IsSuccess);
+            }
+
+            Assert.True((await sender.Send(confirmed, ct)).IsSuccess);
+            // Distinct domain facts remain distinct. The producer's User.Create raises the fact once.
+            Result<Guid> distinct = await sender.Send(registered with { EventId = Guid.NewGuid() }, ct);
+            Assert.True(distinct.IsSuccess);
+            Assert.NotEqual(provisional.Value, distinct.Value);
+            CustomersDbContext db = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
+            Assert.Equal(2, await db.Set<CustomerMutationReceipt>().CountAsync(ct));
+            Assert.Equal(3, await db.Set<CustomerMembership>().CountAsync(row => row.UserId == user, ct));
+            Assert.Equal(1, await db.Set<Customer>().CountAsync(row => row.Id == user && row.IsActive, ct));
         });
 
     [Fact]

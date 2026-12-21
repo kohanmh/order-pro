@@ -1,6 +1,7 @@
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedgers;
 using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
@@ -10,15 +11,25 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.AdjustCustom
 internal sealed class AdjustCustomerCreditCommandHandler(
     ICustomerCommandRepository customerRepository,
     IDateTimeProvider dateTimeProvider,
-    ICustomersUnitOfWork unitOfWork) : ICommandHandler<AdjustCustomerCreditCommand>
+    ICustomersUnitOfWork unitOfWork,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<AdjustCustomerCreditCommand>
 {
-    public async Task<Result> Handle(AdjustCustomerCreditCommand request, CancellationToken cancellationToken)
+    public Task<Result> Handle(AdjustCustomerCreditCommand request, CancellationToken cancellationToken) =>
+        CustomerWriteErrors.MapAsync(
+            ct => transactions.ExecuteAsync(unitOfWork, token => StageAsync(request, token),
+                TransactionIsolation.Serializable, retryOnDeadlock: true, cancellationToken: ct),
+            CustomerErrors.ConcurrencyConflict,
+            ("customers.CustomerCreditLedgers", "IX_CustomerCreditLedgers_IdempotencyKey"),
+            CustomerErrors.CreditIdempotencyConflict,
+            cancellationToken);
+
+    private async Task<Result> StageAsync(AdjustCustomerCreditCommand request, CancellationToken cancellationToken)
     {
         string key = request.IdempotencyKey.Trim();
         CustomerCreditLedger? replay = await customerRepository.GetLedgerByIdempotencyKeyAsync(key, cancellationToken);
         if (replay is not null)
         {
-            return replay.CustomerId == request.CustomerId
+            return replay.MatchesAdjustment(request.CustomerId, request.TargetBalance, request.ActorUserId, request.Description)
                 ? Result.Success()
                 : Result.Failure(CustomerErrors.CreditIdempotencyConflict);
         }
@@ -38,13 +49,6 @@ internal sealed class AdjustCustomerCreditCommandHandler(
             key,
             dateTimeProvider.UtcNow);
 
-        if (mutation.IsFailure)
-        {
-            return Result.Failure(mutation.Error);
-        }
-
-        return await unitOfWork.SaveWithConcurrencyAsync(
-            CustomerErrors.ConcurrencyConflict,
-            cancellationToken: cancellationToken);
+        return mutation.IsFailure ? Result.Failure(mutation.Error) : Result.Success();
     }
 }

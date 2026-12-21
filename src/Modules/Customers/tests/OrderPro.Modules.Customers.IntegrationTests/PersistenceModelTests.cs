@@ -88,7 +88,9 @@ public sealed class StrictCustomerCreditPersistenceTests
         IEntityType ledger = context.Model.FindEntityType(typeof(CustomerCreditLedger))!;
         Assert.Equal(15, ledger.FindProperty(nameof(CustomerCreditLedger.Amount))!.GetPrecision());
         Assert.Equal(2, ledger.FindProperty(nameof(CustomerCreditLedger.Amount))!.GetScale());
-        Assert.DoesNotContain(ledger.GetIndexes(), index => index.IsUnique);
+        Assert.Contains(ledger.GetIndexes(), index => index.IsUnique
+            && index.Properties.Select(property => property.Name).SequenceEqual([nameof(CustomerCreditLedger.IdempotencyKey)])
+            && index.GetFilter() == "[IdempotencyKey] <> N''");
     }
 
     [Fact]

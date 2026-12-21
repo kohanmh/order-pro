@@ -84,4 +84,16 @@ public sealed class CustomerCreditLedger : Entity<Guid>
         && OrderId == orderId
         && (!amount.HasValue || Amount == amount.Value)
         && (!targetBalance.HasValue || BalanceAfter == targetBalance.Value);
+
+    public bool MatchesAdjustment(Guid customerId, decimal targetBalance, Guid actorUserId, string description)
+    {
+        int auditSuffix = Description.LastIndexOf("\nPrevious used balance: ", StringComparison.Ordinal);
+        ReadOnlySpan<char> recordedDescription = auditSuffix < 0
+            ? Description.AsSpan()
+            : Description.AsSpan(0, auditSuffix);
+
+        return Matches(customerId, CreditChangeType.Adjust, null, Customer.NormalizeCredit(targetBalance), null)
+            && CreatedByUserId == actorUserId
+            && recordedDescription.SequenceEqual(description.AsSpan().Trim());
+    }
 }

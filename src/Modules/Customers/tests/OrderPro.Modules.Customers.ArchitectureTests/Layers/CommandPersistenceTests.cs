@@ -8,6 +8,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 using OrderPro.Modules.Customers.ArchitectureTests.Abstractions;
@@ -120,6 +121,8 @@ public sealed class CommandPersistenceTests : BaseTest
             method.Name is "get_Database" or "get_ChangeTracker"
             || IsPersistenceOperation(method));
         Assert.DoesNotContain(GetCalls(generic), IsPersistenceOperation);
+        TypeDefinition publisher = shared.MainModule.GetType(typeof(ModuleOutboxPublisher<,>).FullName!);
+        Assert.DoesNotContain(GetCalls(publisher), IsPersistenceOperation);
         Type closedRepository = typeof(GenericCommandRepository<Customer, Guid, CustomersDbContext>);
         const BindingFlags members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         Assert.DoesNotContain(closedRepository.GetFields(members),

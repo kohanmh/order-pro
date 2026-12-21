@@ -1,0 +1,206 @@
+using System.Data;
+using System.Data.Common;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Dapper;
+using MassTransit;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.EventBus;
+using OrderPro.BuildingBlocks.Infrastructure.Inbox;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+
+namespace OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
+
+// Table identifiers come from the owning EF model and are quoted by the provider.
+#pragma warning disable S2077
+internal sealed class UnifiedInboxReceiver<TDbContext, TUnitOfWork>(
+    TDbContext db, TUnitOfWork unitOfWork, ModuleMessagingRoutes routes, ModuleMessagingOptions settings)
+    where TDbContext : DbContext where TUnitOfWork : class, ICommandUnitOfWork
+{
+    internal Task ReceiveContractAsync<T>(ConsumeContext<T> context) where T : class, IIntegrationEvent
+    {
+        ModuleMessagingRoutes.InboxRoute[] bindings = [.. routes.Inbound.Where(route => route.Contract == typeof(T) && route.Version == 1)];
+        string source = bindings.Select(route => route.Source).Distinct(StringComparer.Ordinal).Single();
+        T integrationEvent = context.Message;
+        string content = JsonSerializer.Serialize(integrationEvent, ModuleOutboxContracts.Serializer);
+        // Existing direct publishers can assign a different transport id on republish.
+        var envelope = new ModuleMessageEnvelope(context.MessageId ?? integrationEvent.Id, integrationEvent.Id, source,
+            routes.Module, MessageUrn.ForTypeString<T>(), 1, content, ConfirmationMode.None,
+            context.CorrelationId, context.InitiatorId);
+        return ReceiveAsync(envelope, context.CancellationToken);
+    }
+
+    internal async Task ReceiveAsync(ModuleMessageEnvelope envelope, CancellationToken ct)
+    {
+        long started = Stopwatch.GetTimestamp();
+        ArgumentNullException.ThrowIfNull(envelope);
+        if (envelope.MessageId == Guid.Empty || envelope.EventId == Guid.Empty || envelope.TargetModule != routes.Module
+            || envelope.SourceModule != ModuleMessagingRoutes.ValidateModule(envelope.SourceModule)
+            || envelope.ContractVersion < 1 || !Enum.IsDefined(envelope.ConfirmationMode)
+            || string.IsNullOrEmpty(envelope.Content) || Encoding.UTF8.GetByteCount(envelope.Content) > settings.MaximumPayloadBytes)
+        {
+            throw new InvalidOperationException("Invalid routed inbox message.");
+        }
+
+        ModuleMessageEnvelope.Receipt? receipt = envelope.Contract == ModuleMessagingRoutes.ConfirmationContract
+            ? ReadReceipt(envelope.Content) : null;
+        string[] keys = ResolveHandlerKeys(envelope, receipt);
+        string digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            $"{(int)envelope.ConfirmationMode}:{envelope.Content}")));
+        string inbox = MessagingSql.Table<InboxMessage>(db);
+        string outbox = MessagingSql.Table<OutboxMessage>(db);
+        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        DbConnection connection = db.Database.GetDbConnection();
+        List<StoredInbox> existing = (await connection.QueryAsync<StoredInbox>(new CommandDefinition($"""
+            IF @OriginalMessageId IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM {outbox} WITH (READCOMMITTEDLOCK)
+                WHERE Id = @OriginalMessageId AND EventId = @EventId AND SourceModule = @Target
+                    AND TargetModule = @Source AND EventKind = 1 AND ConfirmationMode = 1 AND Status IN (1,3,4,5,6)
+            )
+                THROW 51101, 'Confirmation does not match a sent module delivery.', 1;
+
+            SELECT HandlerKey, EventId, SourceModule, PayloadHash, Type, ContractVersion
+            FROM {inbox} WITH (UPDLOCK, HOLDLOCK)
+            WHERE MessageId = @MessageId AND HandlerKey IS NOT NULL
+            """, new
+            {
+                envelope.MessageId, envelope.EventId, Source = envelope.SourceModule, Target = envelope.TargetModule,
+                OriginalMessageId = receipt?.MessageId
+            }, transaction.GetDbTransaction(), cancellationToken: ct))).AsList();
+
+        if (existing.Exists(row => row.EventId != envelope.EventId || row.SourceModule != envelope.SourceModule
+            || row.PayloadHash != digest || row.Type != envelope.Contract || row.ContractVersion != envelope.ContractVersion))
+        {
+            throw new InvalidOperationException("The inbox message id is already bound to another payload or source.");
+        }
+
+        if (existing.Count != 0)
+        {
+            UnifiedMessagingDiagnostics.Duplicates.Add(1, new KeyValuePair<string, object?>("module", routes.Module));
+        }
+
+        foreach (string key in keys)
+        {
+            if (existing.Exists(row => row.HandlerKey == key))
+            {
+                continue;
+            }
+
+            db.Set<InboxMessage>().Add(new InboxMessage
+            {
+                Id = Guid.NewGuid(),
+                MessageId = envelope.MessageId,
+                EventId = envelope.EventId,
+                HandlerKey = key,
+                Type = envelope.Contract,
+                Content = envelope.Content,
+                ContractVersion = envelope.ContractVersion,
+                PayloadHash = digest,
+                SourceModule = envelope.SourceModule,
+                CorrelationId = envelope.CorrelationId,
+                CausationId = envelope.CausationId,
+                Status = InboxStatus.Pending
+            });
+        }
+
+        if (envelope.ConfirmationMode == ConfirmationMode.InboxPersisted)
+        {
+            long confirmationStarted = Stopwatch.GetTimestamp();
+            await StageConfirmationAsync(envelope, transaction, ct);
+            UnifiedMessagingDiagnostics.RecordStage(routes.Module, "confirmation.stage", confirmationStarted);
+        }
+
+        await unitOfWork.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        UnifiedMessagingDiagnostics.RecordStage(routes.Module,
+            envelope.Contract == ModuleMessagingRoutes.ConfirmationContract ? "confirmation.receive" : "inbox.persist", started);
+    }
+
+    private string[] ResolveHandlerKeys(ModuleMessageEnvelope envelope, ModuleMessageEnvelope.Receipt? receipt)
+    {
+        if (receipt is not null)
+        {
+            if (envelope.ConfirmationMode != ConfirmationMode.None || envelope.ContractVersion != 1
+                || receipt.Mode != ConfirmationMode.InboxPersisted || receipt.EventId != envelope.EventId
+                || receipt.MessageId == Guid.Empty || receipt.OriginalSource != routes.Module
+                || receipt.Destination != envelope.SourceModule
+                || envelope.MessageId != UnifiedEventPublisher<TDbContext, TDbContext>.StableDeliveryId(
+                    receipt.MessageId, receipt.Destination, receipt.OriginalSource, "confirmation"))
+            {
+                throw new InvalidOperationException("Invalid inbox confirmation.");
+            }
+
+            return [ModuleMessagingRoutes.ConfirmationHandler];
+        }
+
+        ModuleMessagingRoutes.InboxRoute[] matches = [.. routes.Inbound.Where(route =>
+            route.ContractName == envelope.Contract && route.Source == envelope.SourceModule && route.Version == envelope.ContractVersion)];
+        if (matches.Length == 0)
+        {
+            throw new InvalidOperationException("No matching contract registration for this source.");
+        }
+
+        object? payload = JsonSerializer.Deserialize(envelope.Content, matches[0].Contract, ModuleOutboxContracts.Serializer);
+        if (payload is not IIntegrationEvent integrationEvent || integrationEvent.Id != envelope.EventId)
+        {
+            throw new InvalidOperationException("Invalid integration message event identity.");
+        }
+
+        return [.. matches.Select(route => route.HandlerKey)];
+    }
+
+    private async Task StageConfirmationAsync(ModuleMessageEnvelope envelope, IDbContextTransaction transaction, CancellationToken ct)
+    {
+        var receipt = new ModuleMessageEnvelope.Receipt(envelope.MessageId, envelope.EventId, envelope.SourceModule,
+            routes.Module, ConfirmationMode.InboxPersisted);
+        Guid id = UnifiedEventPublisher<TDbContext, TDbContext>.StableDeliveryId(envelope.MessageId, routes.Module,
+            envelope.SourceModule, "confirmation");
+        string table = MessagingSql.Table<OutboxMessage>(db);
+        byte? existing = await db.Database.GetDbConnection().QuerySingleOrDefaultAsync<byte?>(new CommandDefinition($"""
+            SELECT Status FROM {table} WITH (UPDLOCK, HOLDLOCK) WHERE Id = @id
+            """, new { id }, transaction.GetDbTransaction(), cancellationToken: ct));
+        if (existing is not null)
+        {
+            if (existing == (byte)OutboxStatus.Published)
+            {
+                await db.Database.GetDbConnection().ExecuteAsync(new CommandDefinition($"""
+                    UPDATE {table}
+                    SET Status = 5, AttemptCount = 0, ConfirmationAttemptCount = ConfirmationAttemptCount + 1,
+                        NextAttemptAtUtc = SYSUTCDATETIME(), Error = NULL
+                    WHERE Id = @id AND Status = 2 AND EventKind = 2
+                        AND ConfirmationAttemptCount < @ConfirmationRetryLimit
+                    """, new { id, settings.ConfirmationRetryLimit }, transaction.GetDbTransaction(), cancellationToken: ct));
+            }
+
+            return;
+        }
+
+        db.Set<OutboxMessage>().Add(new OutboxMessage
+        {
+            Id = id,
+            EventId = envelope.EventId,
+            EventKind = EventKind.Confirmation,
+            Type = ModuleMessagingRoutes.ConfirmationContract,
+            ContractVersion = 1,
+            Content = JsonSerializer.Serialize(receipt, ModuleOutboxContracts.Serializer),
+            SourceModule = routes.Module,
+            TargetModule = envelope.SourceModule,
+            Destination = $"queue:{ModuleMessagingRoutes.Queue(envelope.SourceModule)}",
+            CorrelationId = envelope.CorrelationId,
+            CausationId = envelope.MessageId,
+            Status = OutboxStatus.Pending
+        });
+    }
+
+    internal static ModuleMessageEnvelope.Receipt ReadReceipt(string content) =>
+        JsonSerializer.Deserialize<ModuleMessageEnvelope.Receipt>(content, ModuleOutboxContracts.Serializer)
+        ?? throw new JsonException("Missing inbox confirmation body.");
+
+    private sealed record StoredInbox(string HandlerKey, Guid EventId, string SourceModule, string PayloadHash, string Type, int ContractVersion);
+}
+#pragma warning restore S2077

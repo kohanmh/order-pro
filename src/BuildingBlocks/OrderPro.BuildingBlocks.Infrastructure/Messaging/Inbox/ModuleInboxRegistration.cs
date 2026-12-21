@@ -33,7 +33,6 @@ public static class ModuleInboxRegistration
         services.AddSingleton(new ModuleInboxHandlers<TDbContext>(handlerAssembly));
         if (consumerOutbox)
         {
-            services.AddMetrics();
             services.AddScoped<ModuleInboxTransactionExecutor<TDbContext, TUnitOfWork>>();
             services.Replace(ServiceDescriptor.Scoped<ITransactionExecutor<TUnitOfWork>>(provider =>
                 provider.GetRequiredService<ModuleInboxTransactionExecutor<TDbContext, TUnitOfWork>>()));

@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
+
 namespace OrderPro.BuildingBlocks.Infrastructure.Inbox;
 
 public sealed class InboxMessage
@@ -21,4 +23,16 @@ public sealed class InboxMessage
     public DateTime? NextAttemptAtUtc { get; init; }
 
     public DateTime? DeadLetteredAtUtc { get; init; }
+
+    internal Guid? MessageId { get; init; }
+    internal Guid? EventId { get; init; }
+    internal string? HandlerKey { get; init; }
+    internal int ContractVersion { get; init; }
+    internal string? PayloadHash { get; init; }
+    internal string? SourceModule { get; init; }
+    internal Guid? CorrelationId { get; init; }
+    internal Guid? CausationId { get; init; }
+    internal InboxStatus? Status { get; init; }
+    internal Guid? LeaseId { get; init; }
+    internal DateTime? LeaseUntilUtc { get; init; }
 }

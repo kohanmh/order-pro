@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>پذیرش فنی پیام‌رسانی Customers | تسک ۱۶۵۶۰</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f4;color:#162b36;font:16px/1.85 Tahoma,"Segoe UI",sans-serif}main{max-width:1220px;margin:auto;padding:22px}header,section{border-radius:14px;padding:20px 25px}header{background:#163648;color:#fff}header a{color:#9ce4d5}section{background:#fff;border:1px solid #d7e2e6;margin-top:16px}h1,h2,h3,p{margin:0 0 10px}h1{font-size:clamp(24px,4vw,34px)}h2{font-size:22px}h3{font-size:19px}ul,ol{margin:8px 0 0}pre{direction:ltr;text-align:left;background:#eff5f5;padding:14px;overflow:auto;border-radius:8px}a{color:#006758}code{direction:ltr;unicode-bidi:isolate;font:0.9em Consolas,monospace;overflow-wrap:anywhere}table{border-collapse:collapse;min-width:100%;font-size:.92em}td,th{padding:7px 8px;border-bottom:1px solid #e0e9eb;vertical-align:top;text-align:right}thead{background:#e6f2ef}.scroll{overflow:auto}.pass{color:#155c44;font-weight:bold}.partial{color:#8a4c06;font-weight:bold}.note{border-inline-start:4px solid #087d70;padding-inline-start:10px}.metrics td:nth-last-child(-n+6){direction:ltr;text-align:center;white-space:nowrap}@media(max-width:600px){main{padding:10px}header,section{padding:12px}}
+</style></head>
+<body><main>
+<header><p>OrderPro · Customers &amp; BuildingBlocks · fix/agents</p><h1>پذیرش فنی، آزمون رقابت و بررسی کارایی پیام‌رسانی</h1><p><a href="https://azure.pakhshmart.com/GOL_Collection/Simorgh.Pro/_workitems/edit/16560">Azure DevOps #16560</a> · سازگاری جاری و نسخهٔ مخصوص پس از آرشیو</p></header>
+<section><h2>خلاصه</h2><p>دو نقص در محیط ایزوله مشخص و اصلاح شدند. Inbox پیش از ذخیرهٔ تأیید، هویت آن را با تحویل اصلی در Outbox مبدأ تطبیق می‌دهد تا تأیید ناسازگار نتواند شناسهٔ دریافت معتبر را اشغال کند. Claim برای Inbox و Outbox سطح Read Committed را در همان batch تنظیم می‌کند. این تغییر خطای READPAST ناشی از بازگشت نشست Serializable از Pool را برطرف کرد.</p><p>نسخهٔ Unified-only در بستهٔ جداگانهٔ مناسب پس از Cutover آماده شد. مدل EF، تطابق Snapshot، اجرای تکراری Migration گیت‌دار و شروع و Replay روی SQL و RabbitMQ ایزوله بررسی شدند. شاخهٔ کاری فعلی هنوز گزینه‌های لازم برای دورهٔ گذار را دارد.</p><p class="note">تغییرات کارایی شامل ابزار اندازه‌گیری و پارامترهای اختیاری هم‌زمانی است. پیش‌فرض انتشار محیط‌ها تغییر نکرد. پذیرش عملیاتی و کارایی با معیار محیط مقصد باز مانده است.</p></section>
+<section><h2>معماری هدف و ERD</h2>
+<pre>Business transaction → OutboxMessages
+Outbox claim [Read Committed] → RabbitMQ → Inbox commit → broker ACK
+                                       └→ optional confirmation-to-Outbox in same transaction
+Inbox claim → business + idempotency + completion in one local transaction
+Confirmation → source Inbox → original Outbox delivery → Confirmed</pre>
+<div class="scroll"><table><thead><tr><th>جدول فعال</th><th>کلید و نقش</th></tr></thead><tbody>
+<tr><td><code>customers.InboxMessages</code></td><td><code>Id</code> کلید فیزیکی و <code>(MessageId, HandlerKey)</code> هویت یکتای دریافت. <code>EventId</code> و Hash به قرارداد و رویداد تعلق دارند. وضعیت و Lease از ساعت SQL استفاده می‌کنند.</td></tr>
+<tr><td><code>customers.OutboxMessages</code></td><td><code>Id</code> همان MessageId پایدار هر مقصد است. <code>EventId</code> مشترک است. حالت، زمان تأیید، Lease و تاریخچهٔ DeadLetter به هر تحویل تعلق دارند.</td></tr>
+<tr><td><code>customers.IdempotencyRecords</code></td><td>کلید یکتای <code>(OperationName, ScopeKey, IdempotencyKey)</code> با Fingerprint و ResourceId. Receipt تاریخی فقط با تطابق قطعی منتقل می‌شود.</td></tr>
+</tbody></table></div>
+<p>ارتباط‌ها منطقی‌اند و EF Foreign Key میان Schemaهای ماژول‌ها ایجاد نمی‌کند. Customers مالک DbContext و Handler است. مدل‌ها، SQL Worker، دریافت و تأیید و ذخیرهٔ Idempotency در BuildingBlocks مشترک‌اند.</p>
+</section>
+<section><h2>ممیزی سورس و مالکیت تراکنش</h2>
+<div class="scroll"><table><thead><tr><th>شاهد در سورس</th><th>اثر و تصمیم</th></tr></thead><tbody>
+<tr><td><code>Customers.Infrastructure/Composition/DependencyInjection.cs</code> خطوط ۴۳ تا ۸۹، ۹۶ تا ۱۵۱ و ۱۹۵ تا ۲۳۷</td><td>سه ترکیب Legacy، Native و Unified دیده می‌شوند. مسیر حالت‌ها انحصاری است. <code>UseConsumerOutbox</code>، <code>Unified:Enabled</code> و <code>ReadLegacyReceipts</code> فقط برای گذار ارزش دارند. Customers قرارداد خروجی به <code>AddModuleTransactionalOutbox</code> نمی‌دهد. آن گزینه خاموش مسیر فعالی ندارد و در صورت روشن شدن بدون قرارداد رد می‌شود.</td></tr>
+<tr><td><code>CustomersDbContext.OnModelCreating</code> خطوط ۴۶ تا ۵۷ و <code>CustomerMutationReceiptCommandRepository</code> خطوط ۱۴ تا ۴۷</td><td>مدل گذار هفت جدول قدیمی را Map می‌کند. فقط حالت قبلی یا fallback قدیمی می‌تواند از Receipt آرشیوی بخواند. نسخهٔ پس از آرشیو نگاشت‌ها و fallback را حذف می‌کند. قرارداد Repository و ثبت scoped UnitOfWork حفظ می‌شوند.</td></tr>
+<tr><td><code>ModuleMessagingRegistration.AddModuleMessaging</code> خطوط ۲۲ تا ۵۴ و <code>ModuleInboxRegistration.AddModuleInbox</code></td><td>ثبت دوم ماژول رد می‌شود. <code>TryAddScoped</code> از ثبت دوبارهٔ Store جلوگیری می‌کند. ثبت مستقیم Store در Composition قدیمی برای Adapter دوحالته لازم است و در نسخهٔ نهایی حذف شده است. <code>ITransactionalEventPublisher&lt;TModule&gt;</code> و قرارداد Receipt مصرف‌کننده دارند.</td></tr>
+<tr><td><code>UnifiedInboxReceiver.ReceiveAsync</code>، <code>UnifiedInboxProcessor.ProcessAsync</code> و <code>ModuleInboxTransactionExecutor.ExecuteAsync</code></td><td>گیرنده برای Persist و سپس ACK یک Save از UnitOfWork دارد. Worker تراکنش پردازش را مالک است و کنار Use Case دوباره Save نمی‌کند. Executor ذخیرهٔ زودهنگام داخل callback را رد می‌کند و در صورت خطا، Rollback و Tracker cleanup اجرا می‌شوند. <code>CustomersUnitOfWork</code> همان DbContext scoped را مصرف می‌کند.</td></tr>
+<tr><td><code>UnifiedOutboxDispatcher.DispatchBatchAsync</code> و <code>UnifiedInboxProcessor.ProcessBatchAsync</code></td><td>Claim اتمیک با <code>READPAST</code> در همان SQL انجام می‌شود. Connection پیش از Publish آزاد می‌شود. وضعیت فقط با Lease معتبر عوض می‌شود. Read Committed صریح در batch اضافه شد و Serializable پردازش کسب‌وکار حفظ شد.</td></tr>
+<tr><td><code>UnifiedInboxReceiver.StageConfirmationAsync</code> و <code>UnifiedInboxProcessor.ConfirmAsync</code></td><td>خواندن وضعیت تأیید برای ارسال مجدد و تطبیق هویت لازم‌اند. بررسی جدید Outbox در همان round trip جست‌وجوی Inbox اجرا می‌شود. خواندن دوم در مسیر نادر تأیید تکراری بعد از Confirmed باقی است. Batch update، Redis، صف اولویت تازه و ایندکس اضافه در این مرحله اعمال نشدند.</td></tr>
+<tr><td><code>Customers.Infrastructure/Inbox</code> و <code>UnifiedDomainOutboxInterceptor</code></td><td>Job و decorator اختصاصی قدیمی فقط هنگام حالت Legacy لازم‌اند. چهار فایل Legacy در بستهٔ نهایی حذف می‌شوند. زیرساخت مشترک Legacy برای دیگر ماژول‌ها حفظ شده است. Customers Handler برای Domain Eventهای تاریخی ثبت نکرده و تاریخچهٔ قدیمی خودکار فعال نمی‌شود.</td></tr>
+</tbody></table></div>
+</section>
+<section><h2>گذار و اعتبارسنجی نسخهٔ Unified-only</h2>
+<ol>
+<li>گزارش فقط‌خواندنی <code>20261221120751_CustomersMessaging_cutover_preflight.sql</code> وضعیت کاتالوگ، Pending، Failed، DeadLetter، Lease فعال، Receipt ناسازگار، Handler نامعلوم و checkpointهای Native را نشان می‌دهد. خروجی آزمایشی هر دو فاز قبل و بعد از آرشیو پیوست است.</li>
+<li>پس از توقف کنترل‌شدهٔ Replicaهای ناسازگار، تطابق Receipt و وضعیت صف بررسی شود. Backfill و آرشیو قبلی جدا از Migration عادی اجرا می‌شوند و دادهٔ اصلی را حفظ می‌کنند.</li>
+<li>بستهٔ مجزا <code>16560-final-customers-after-cutover.patch</code> شامل Bootstrapper و DI واحد، Adapter بدون fallback و Snapshot تولیدشده با EF است. اعتبارسنجی آن با <code>git apply --check</code>، Build میزبان هدف و آزمون اختصاصی انجام شد. تست‌های مخصوص حالت Legacy در نسخهٔ سازگار می‌مانند. انتقال مجموعهٔ آزمون‌های سازگاری به مجموعهٔ جدا، پیش‌نیاز ادغام بعد از Cutover است.</li>
+<li>Migration نهایی قبل از آرشیو با خطای 51006 متوقف می‌شود. اجرای دوباره بعد از آرشیو جدول قدیمی نمی‌سازد. Probe نسخهٔ نهایی مدل EF، رسید تاریخی، راه‌اندازی میزبان، دریافت واقعی RabbitMQ و Replay با MessageId تازه را روی همان دیتابیس بررسی کرد.</li>
+<li>توقف و بازگشت پس از پذیرش اولین پیام جدید به آشتی‌سازی جدید، حفظ backlog و ثبت اثرهای Commit‌شده نیاز دارد. Down با 51007 متوقف می‌شود. تصمیم انتشار و حساب‌های واقعی در <a href="https://azure.pakhshmart.com/GOL_Collection/Simorgh.Pro/_workitems/edit/16601">تسک Cutover</a> ثبت شده است.</li>
+</ol></section>
+<section><h2>آزمون قطعی، رقابت و Retention</h2>
+<p>دستور <code>dotnet build OrderPro.slnx -c Debug --no-restore -m:4 -v:q</code> با صفر هشدار و خطا اجرا شد. پنج مجموعهٔ در محدوده با <code>dotnet run --project &lt;project&gt; -c Debug --no-build -- -result-xml &lt;file&gt;</code> اجرا شدند.</p>
+<div class="scroll"><table><thead><tr><th>مجموعه</th><th>Passed</th><th>Failed</th><th>Skipped</th></tr></thead><tbody>
+<tr><td>Customers Architecture</td><td>53</td><td>0</td><td>0</td></tr><tr><td>Customers Contract</td><td>27</td><td>0</td><td>0</td></tr>
+<tr><td>Customers Unit</td><td>101</td><td>0</td><td>0</td></tr><tr><td>Customers Integration</td><td>71</td><td>0</td><td>0</td></tr>
+<tr><td>Solution Architecture</td><td>48</td><td>0</td><td>0</td></tr><tr><th>جمع</th><th>300</th><th>0</th><th>0</th></tr>
+</tbody></table></div>
+<div class="scroll"><table><thead><tr><th>آزمون</th><th>شاهد</th></tr></thead><tbody>
+<tr><td>Deadlock SQL واقعی</td><td>دو تراکنش با ترتیب قفل معکوس رقابت کردند و SQL Worker با 1205 قربانی شد. اثر و Receipt تلاش اولیه Rollback شدند. تلاش دوم با همان MessageId یک اثر و یک Receipt ثبت کرد.</td></tr>
+<tr><td>Restart RabbitMQ هنگام اجرای Handler</td><td>پس از Save داخل تراکنش و پیش از Commit، RabbitMQ ایزوله متوقف و روشن شد. Commit اثر یک‌باره و بازیابی تأیید بررسی شدند.</td></tr>
+<tr><td>رقابت تأیید با Retry و وضعیت DeadLetter</td><td>تحویل واقعی RabbitMQ هنگام تراکنش RetryScheduled کنترل‌شده در SQL و بعد از DeadLetter واقعی صادرشده توسط Maintenance آزموده شد. تأیید هم‌زمان تکراری یک Inbox دارد و وضعیت Confirmed به عقب برنمی‌گردد. ترتیب معکوس رقابت با DeadLetter هنوز باز است. Retry واقعی Dispatcher در آزمون‌های قبلی جداگانه پوشش دارد.</td></tr>
+<tr><td>سیاست تأیید دیررس</td><td>تأیید معتبرِ دیررس به‌عنوان دلیل دریافت durable قابل قبول است. <code>DeadLetter → Confirmed</code> زمان تاریخی <code>DeadLetteredAtUtc</code> را حفظ می‌کند، Lease و خطای جاری را پاک می‌کند و پیام را دوباره برای ارسال فعال نمی‌کند. تأیید فقط همان تحویل اصلی را تغییر می‌دهد.</td></tr>
+<tr><td>هویت، تکرار و چرخهٔ تأیید</td><td>آزمون مقصد، مبدأ، MessageId، EventId و حالت تأیید ناسازگار را با Consumer واقعی بررسی کرد. پیام ناسازگار برای شناسهٔ تحویل معتبر Inbox نساخت. تأییدهای هم‌زمان، یک Inbox و صفر تأیید بازگشتی تولید کردند.</td></tr>
+<tr><td>Claim روی اتصال Pool و Lease منقضی</td><td>SQL Session با Serializable آماده شد. هر دو Claim و تأیید در مسیر واقعی موفق شدند. آزمون قبلی انقضای مالک پردازش و عدم Commit مالک قدیمی در رگرسیون اجرا شد.</td></tr>
+<tr><td>رزرو Idempotency و Rollback</td><td>رقابت کلید و Fingerprint یکسان، تعارض Fingerprint و Rollback پس از Save روی دو تراکنش SQL اجرا شدند. هر حالت یک اثر نهایی و یک Receipt سازگار داشت.</td></tr>
+<tr><td>Retention، Restart و Authorization</td><td>دو میزبان واقعی پشت سر هم اجرا شدند. Maintenance، Inbox پردازش‌شده را با ساعت SQL حذف کرد. Replay همان ثبت‌نام، ResourceId سابق را برگرداند. در ثبت فروشگاه، پس از لغو عضویت، Replay با خطای دسترسی رد شد و Postal Verification و Pricing دوباره فراخوانی نشدند.</td></tr>
+</tbody></table></div>
+<p>Receipt ثبت‌نام منتقل‌شده منقضی نمی‌شود. CustomerCreditLedger مرجع هویت عملیات مالی می‌ماند. برای UserId قید سراسری جدید وجود ندارد و دو EventId مجزا همچنان مطابق رفتار فعلی کسب‌وکار پردازش می‌شوند.</p>
+</section>
+<section><h2>امنیت RabbitMQ</h2>
+<p>در Broker واقعیِ ایزوله، حساب Runtime با مجوز محدود به منبع خودش موفق بود. حذف Exchange محافظت‌شده و Publish روی آن با کد AMQP 403 رد شدند. این آزمون قواعد Broker را روی Exchange آزمایشی اثبات کرد. حساب‌ها و permission واقعی محیط مقصد در <a href="https://azure.pakhshmart.com/GOL_Collection/Simorgh.Pro/_workitems/edit/16600">تسک امنیت</a> بازبینی می‌شوند.</p>
+<p>پیشنهاد انتشار این است که برای هر مرز اعتماد vhost و Principal مجزا تعیین شود. Provisioner اجازهٔ ساخت و Binding منابع را داشته باشد. Configure حساب Runtime به نام‌های دقیق مورد نیاز MassTransit، Write به Exchange‌های مجاز تأیید و Read به صف خود محدود باشد. wildcard سراسری و مسیر default exchange بدون نیاز واگذار نشود. اصل SourceModule و Header فقط ادعای پیام‌اند. Exchange مقصد مشترک میان چند نویسندهٔ مجاز، هویت واقعی نویسنده را به برنامه اثبات نمی‌کند. برای اعتماد متفاوت، Exchange قابل تخصیص به مبدأ یا احراز تولیدکننده و بررسی اجباری آن لازم است. <a href="https://www.rabbitmq.com/docs/access-control">مدل مجوزهای RabbitMQ</a></p>
+</section>
+<section><h2>اندازه‌گیری و تنظیم هم‌زمانی</h2>
+<p>۲۱ اجرا با SQL Server LocalDB و RabbitMQ واقعی، بارهای ۱٬۰۰۰، ۱۰٬۰۰۰ و ۵۰٬۰۰۰، یک تا چهار Dispatcher، یک تا چهار Worker ارسال مقصد، دو Mode و یک یا دو مقصد را پوشش دادند. ترکیب کامل ضرب دکارتی اجرا نشد. همهٔ اعداد ظرفیت آزمون محلی‌اند.</p>
+<p class="note">در نمونهٔ مبنای ۱٬۰۰۰ پیام با چهار Dispatcher، نرخ انتشار ۲۱۷٫۰۹ تحویل بر ثانیه بود اما تأیید نهایی به ۵٫۴۱ پیام بر ثانیه رسید. P95 ثبت durable در مقصد ۶۴۷٫۹۹ ms و P95 ارسال RabbitMQ مبدأ ۴٫۶۱ ms بود. ۱۸۶ Retry تأیید، دنبالهٔ زمان تکمیل را به بیش از ۱۸۰ ثانیه رساند. با دو Dispatcher مقصد، Inbox مبدأ با دو Worker و تنظیم دریافت ۴/۸، اجرای اول به ۷۶٫۰۲ و اجرای دوم به ۷۳٫۱۸ پیام بر ثانیه رسیدند. میانگین این دو ۷۴٫۶۰ و دامنهٔ آن‌ها ۲٫۸۴ پیام بر ثانیه بود. P95 ثبت durable مقصد در اجرای اول ۲۲٫۳۷ ms بود.</p>
+<p>تنظیم‌ها در <code>ModuleMessagingOptions</code> به‌صورت اختیاری اضافه شدند. Claim مجزا و Scope مستقل برای هر Worker برقرار است. فقط یکی از Workerهای Inbox در هر Host وظیفهٔ Maintenance را انجام می‌دهد. در بار بزرگ، backlog تأیید همچنان با مهلت آزمایشی ۱۸۰ ثانیه رقابت می‌کند و در ۵۰٬۰۰۰ پیام تنظیم‌شده ۴۱٬۴۶۸ تلاش مجدد تأیید ثبت شد. در حالت چندمقصدی نیز ضعف دنباله‌های دیرهنگام باقی است. از این شواهد، بهینه بودن یک ترکیب برای محیط مقصد نتیجه‌گیری نمی‌شود.</p>
+<div class="scroll"><table class="metrics"><thead><tr><th>نسخه</th><th>پیام منطقی</th><th>Dispatcher مبدأ / مقصد / مقصدها</th><th>Mode</th><th>انتشار تحویل/ثانیه</th><th>تکمیل پیام/ثانیه</th><th>زمان کل s</th><th>P50 / P95 / P99 ms</th><th>CPU s / RSS MiB</th><th>Retry تأیید</th></tr></thead><tbody>
+<tr><td>مبنا</td><td>1000</td><td>1 / 1 / 1</td><td><code>None</code></td><td>42.38</td><td>42.22</td><td>23.69</td><td>10790 / 21813 / 22938</td><td>22.19 / 189.03</td><td>0</td></tr>
+<tr><td>مبنا</td><td>1000</td><td>2 / 1 / 1</td><td><code>None</code></td><td>101.33</td><td>100.94</td><td>9.91</td><td>5079 / 8963 / 9369</td><td>16.05 / 194.34</td><td>0</td></tr>
+<tr><td>مبنا</td><td>1000</td><td>4 / 1 / 1</td><td><code>None</code></td><td>212.45</td><td>211.50</td><td>4.73</td><td>2193 / 4138 / 4324</td><td>11.66 / 184.75</td><td>0</td></tr>
+<tr><td>مبنا</td><td>1000</td><td>1 / 1 / 1</td><td><code>InboxPersisted</code></td><td>52.78</td><td>31.11</td><td>32.14</td><td>13881 / 29898 / 31245</td><td>31.03 / 189.22</td><td>0</td></tr>
+<tr><td>مبنا</td><td>1000</td><td>2 / 1 / 1</td><td><code>InboxPersisted</code></td><td>112.13</td><td>40.42</td><td>24.74</td><td>13340 / 23164 / 24178</td><td>31.28 / 188.54</td><td>0</td></tr>
+<tr><td>مبنا</td><td>1000</td><td>4 / 1 / 1</td><td><code>InboxPersisted</code></td><td>217.09</td><td>5.41</td><td>184.91</td><td>43330 / 183687 / 184445</td><td>80.34 / 210.91</td><td>186</td></tr>
+<tr><td>مبنا</td><td>1000</td><td>4 / 2 / 1</td><td><code>InboxPersisted</code></td><td>243.54</td><td>44.73</td><td>22.36</td><td>11936 / 20784 / 21719</td><td>35.22 / 193.43</td><td>0</td></tr>
+<tr><td>مبنا</td><td>1000</td><td>4 / 4 / 1</td><td><code>InboxPersisted</code></td><td>341.17</td><td>5.13</td><td>195.11</td><td>183445 / 193719 / 194314</td><td>119.89 / 218.75</td><td>637</td></tr>
+<tr><td>مبنا</td><td>1000</td><td>4 / 4 / 1</td><td><code>InboxPersisted</code></td><td>341.65</td><td>5.13</td><td>194.88</td><td>186050 / 193532 / 194242</td><td>116.38 / 216.80</td><td>769</td></tr>
+<tr><td>مبنا</td><td>1000</td><td>4 / 4 / 2</td><td><code>InboxPersisted</code></td><td>275.22</td><td>4.25</td><td>235.43</td><td>195494 / 228410 / 233092</td><td>169.03 / 228.71</td><td>1476</td></tr>
+<tr><td>مبنا</td><td>10000</td><td>4 / 1 / 1</td><td><code>None</code></td><td>62.05</td><td>61.93</td><td>161.47</td><td>74680 / 145370 / 150971</td><td>159.34 / 198.89</td><td>0</td></tr>
+<tr><td>مبنا</td><td>10000</td><td>4 / 1 / 1</td><td><code>InboxPersisted</code></td><td>60.01</td><td>17.26</td><td>579.51</td><td>379058 / 551066 / 566242</td><td>480.56 / 213.42</td><td>9628</td></tr>
+<tr><td>مبنا</td><td>10000</td><td>4 / 4 / 1</td><td><code>InboxPersisted</code></td><td>213.32</td><td>19.12</td><td>522.93</td><td>309360 / 503374 / 518489</td><td>581.63 / 238.29</td><td>10062</td></tr>
+<tr><td>مبنا</td><td>50000</td><td>4 / 1 / 1</td><td><code>None</code></td><td>150.09</td><td>150.05</td><td>333.23</td><td>171699 / 300098 / 310609</td><td>427.69 / 242.87</td><td>0</td></tr>
+<tr><td>مبنا</td><td>50000</td><td>4 / 4 / 1</td><td><code>InboxPersisted</code></td><td>233.25</td><td>21.36</td><td>2340.85</td><td>1225754 / 2236567 / 2314966</td><td>4712.84 / 302.46</td><td>209973</td></tr>
+<tr><td>تنظیم‌شده</td><td>1000</td><td>4 / 2 / 1</td><td><code>InboxPersisted</code></td><td>221.85</td><td>76.02</td><td>13.16</td><td>7650 / 11962 / 12321</td><td>33.45 / 199.71</td><td>0</td></tr>
+<tr><td>تنظیم‌شده</td><td>1000</td><td>4 / 2 / 1</td><td><code>InboxPersisted</code></td><td>230.98</td><td>73.18</td><td>13.66</td><td>8250 / 12560 / 13000</td><td>35.41 / 199.39</td><td>0</td></tr>
+<tr><td>تنظیم‌شده</td><td>1000</td><td>2 / 2 / 1</td><td><code>InboxPersisted</code></td><td>110.40</td><td>74.55</td><td>13.41</td><td>7669 / 12400 / 12812</td><td>32.42 / 196.33</td><td>0</td></tr>
+<tr><td>تنظیم‌شده</td><td>1000</td><td>4 / 2 / 2</td><td><code>InboxPersisted</code></td><td>184.45</td><td>5.53</td><td>180.73</td><td>14535 / 24470 / 25052</td><td>116.17 / 209.70</td><td>1</td></tr>
+<tr><td>تنظیم‌شده</td><td>10000</td><td>4 / 2 / 1</td><td><code>InboxPersisted</code></td><td>179.90</td><td>46.75</td><td>213.90</td><td>67133 / 144948 / 154787</td><td>282.30 / 216.56</td><td>1</td></tr>
+<tr><td>تنظیم‌شده</td><td>50000</td><td>4 / 2 / 1</td><td><code>InboxPersisted</code></td><td>87.33</td><td>45.05</td><td>1109.76</td><td>612064 / 1028980 / 1053815</td><td>1780.47 / 260.68</td><td>41468</td></tr>
+</tbody></table></div>
+<h3>شاهد مرحله‌ای</h3>
+<p>برای نگاشت دقیق P50/P95/P99، فایل‌های JSONL پیوست ۱۰ مرحله را به تفکیک مبدأ و مقصد نگه می‌دارند. در نمونهٔ مبنا و تنظیم‌شده، P95 مرحله‌های زیر بر حسب ms مقایسه شدند. ثبت Inbox شامل مرحلهٔ داخلی staging تأیید است و با آن جمع نمی‌شود.</p>
+<div class="scroll"><table><thead><tr><th>مرحله</th><th>مبنا</th><th>تنظیم‌شده</th></tr></thead><tbody>
+<tr><td>Outbox staging مبدأ</td><td>0.08</td><td>0.06</td></tr>
+<tr><td>Claim مبدأ</td><td>20.71</td><td>13.22</td></tr>
+<tr><td>Publish RabbitMQ مبدأ</td><td>4.61</td><td>3.11</td></tr>
+<tr><td>Persist Inbox مقصد</td><td>647.99</td><td>22.37</td></tr>
+<tr><td>Staging تأیید مقصد</td><td>0.90</td><td>0.97</td></tr>
+<tr><td>Claim تأیید مقصد</td><td>42.43</td><td>19.77</td></tr>
+<tr><td>Publish تأیید مقصد</td><td>2.89</td><td>2.81</td></tr>
+<tr><td>دریافت تأیید مبدأ</td><td>52.19</td><td>70.48</td></tr>
+<tr><td>پردازش تأیید مبدأ</td><td>21.54</td><td>18.21</td></tr>
+<tr><td>به‌روزرسانی Outbox مبدأ</td><td>5.88</td><td>5.04</td></tr>
+</tbody></table></div>
+<p>رکوردهای DMV پیوست حد پایین SQL متناظر با Plan Cache هستند. شمار کامل Query و Transaction، Wait و Deadlock در دورهٔ بار و سری زمانی Queue depth و مصرف Prefetch و Pool در همهٔ اجراها اندازه‌گیری نشدند. هر ۲۱ اجرای Benchmark با Pooling=false انجام شدند. اصلاح Claim برای Sessionهای pooled بعد از این اجراها اضافه شد و با آزمون مستقل SQL و RabbitMQ تأیید شد. برخی نمونه‌های کارایی هم‌زمان با دیگر کارهای محلی اجرا شدند. آزمایش تکراریِ با بار ثابت روی محیط اختصاصی و هدف مصوب برای پذیرش کارایی لازم است.</p>
+</section>
+<section><h2>فایل‌ها و پذیرش</h2>
+<p>BuildingBlocks شامل تغییر Claim، کنترل هویت تأیید، تله‌متری مرحله‌ای و تنظیمات Worker است. Customers شامل سیم‌کشی تنظیمات، آزمون‌های SQL/RabbitMQ، آزمون لغو عضویت و Benchmark است. preflight فقط‌خواندنی و ADR و گزارش تکمیل شدند. بستهٔ پس از Cutover چهار کلاس Legacy و پیکربندی Receipt قدیمی را حذف می‌کند و Migration گیت‌دار، Designer و Snapshot نهایی را اضافه می‌کند.</p>
+<div class="scroll"><table><thead><tr><th>محور</th><th>پذیرش</th><th>شاهد یا کار باز</th></tr></thead><tbody>
+<tr><td>معماری</td><td class="partial">PARTIAL</td><td>Candidate مستقل، Unified-only و مدل سه‌جدولی آزموده شده‌اند. نسخهٔ سازگار همچنان در شاخهٔ اصلی کار است و ادغام Candidate به گیت عملیات وابسته است.</td></tr>
+<tr><td>فنی</td><td class="partial">PARTIAL</td><td>آزمون‌های جدید و Build در جدول ثبت‌اند. ترتیب‌های رقابت گسترده‌تر در بار عملیاتی و اعتبارسنجی محیطی باقی‌اند.</td></tr>
+<tr><td>مهاجرت</td><td class="partial">PARTIAL</td><td>preflight و Candidate روی SQL ایزوله گذشتند. آشتی‌سازی دادهٔ واقعی، backup و انتشار مستقل‌اند.</td></tr>
+<tr><td>کارایی</td><td class="partial">PARTIAL</td><td>تله‌متری و بهبود قابل اندازه‌گیری ثبت شد. پوشش تمام ترکیب‌ها، مشاهدهٔ کامل Broker/SQL و SLO عملیاتی باز است.</td></tr>
+<tr><td>امنیت و عملیات</td><td class="partial">PARTIAL</td><td>مرز مجوز و رد هویت ناسازگار در محیط ایزوله تأیید شد. بررسی حساب‌ها و cutover واقعی برنامه‌ریزی جدا می‌خواهند.</td></tr>
+</tbody></table></div>
+</section></main></body></html>

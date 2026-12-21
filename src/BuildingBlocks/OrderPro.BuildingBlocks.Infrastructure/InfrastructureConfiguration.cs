@@ -13,6 +13,7 @@ using OrderPro.BuildingBlocks.Infrastructure.Caching;
 using OrderPro.BuildingBlocks.Infrastructure.Clock;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.EventBus;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.BuildingBlocks.Infrastructure.Storage;
 using Quartz;
@@ -33,6 +34,7 @@ public static class InfrastructureConfiguration
     {
         services.AddAuthenticationInternal();
         services.AddAuthorizationInternal();
+        services.AddModuleMessagingTelemetry(serviceName, configuration);
 
         services.TryAddSingleton<IDateTimeProvider, DateTimeProvider>();
         services.TryAddSingleton<IDateTimeZoneConverter, DateTimeZoneConverter>();

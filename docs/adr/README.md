@@ -7,6 +7,7 @@ This directory contains Architecture Decision Records (ADRs) for this project. A
 | ADR | Title | Status |
 |-----|-------|--------|
 | [0001](0001-adopt-modular-monolith-architecture.md) | Adopt Modular Monolith Architecture | Accepted |
+| [0002](0002-unified-module-messaging.md) | Own the messaging and idempotency lifecycle per module | Accepted design |
 
 ## When to Create an ADR
 

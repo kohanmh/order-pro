@@ -1,27 +1,39 @@
 using System.Text.Json;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
-using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.EventBus;
 
 namespace OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
 
 /// <summary>Stages a module message in the current scoped context for its normal UnitOfWork to save.</summary>
-public sealed class ModuleOutboxPublisher<TDbContext> : IEventBus where TDbContext : DbContext
+public sealed class ModuleOutboxPublisher<TModule, TDbContext> : ITransactionalEventPublisher<TModule>
+    where TDbContext : DbContext
 {
     private readonly TDbContext context;
     private readonly IReadOnlyDictionary<string, Type> contracts;
-    private readonly IDateTimeProvider clock;
 
-    internal ModuleOutboxPublisher(TDbContext context, ModuleOutboxContracts contracts, IDateTimeProvider clock)
+    internal ModuleOutboxPublisher(TDbContext context, ModuleOutboxContracts contracts)
     {
         this.context = context;
         this.contracts = contracts.Types;
-        this.clock = clock;
     }
 
     public Task PublishAsync<T>(T integrationEvent, CancellationToken cancellationToken = default)
         where T : IIntegrationEvent => PublishAsync(integrationEvent, new ModuleOutboxMetadata(), cancellationToken);
+
+    Task ITransactionalEventPublisher<TModule>.PublishAsync<T>(
+        T integrationEvent, EventDeliveryOptions options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.ConfirmationMode != ConfirmationMode.None || options.TargetModules.Count != 0 || options.ContractVersion != 1
+            || options.CausationId is not null)
+        {
+            throw new InvalidOperationException("The selected delivery options require unified module messaging.");
+        }
+
+        return PublishAsync(integrationEvent,
+            new ModuleOutboxMetadata(options.CorrelationId, Headers: options.Headers), cancellationToken);
+    }
 
     public Task PublishAsync<T>(T integrationEvent, ModuleOutboxMetadata metadata, CancellationToken cancellationToken = default)
         where T : IIntegrationEvent
@@ -44,7 +56,6 @@ public sealed class ModuleOutboxPublisher<TDbContext> : IEventBus where TDbConte
         }
 
         JsonSerializerOptions serializer = ModuleOutboxContracts.Serializer;
-        DateTime now = clock.UtcNow;
         context.Set<ModuleOutboxMessage>().Add(new ModuleOutboxMessage
         {
             Id = integrationEvent.Id,
@@ -57,9 +68,7 @@ public sealed class ModuleOutboxPublisher<TDbContext> : IEventBus where TDbConte
             ConversationId = metadata.ConversationId,
             RequestId = metadata.RequestId,
             Destination = metadata.Destination?.AbsoluteUri,
-            RoutingKey = metadata.RoutingKey,
-            EnqueuedAt = now,
-            AvailableAt = now
+            RoutingKey = metadata.RoutingKey
         });
 
         return Task.CompletedTask;

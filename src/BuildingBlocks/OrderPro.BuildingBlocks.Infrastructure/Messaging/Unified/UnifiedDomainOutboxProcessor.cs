@@ -1,0 +1,131 @@
+using System.Data;
+using System.Data.Common;
+using System.Text.Json;
+using Dapper;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Inbox;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+
+namespace OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
+
+// Table identifiers come from the owning EF model and are quoted by the provider.
+#pragma warning disable S2077
+internal sealed class UnifiedDomainOutboxProcessor<TDbContext, TUnitOfWork>(
+    TDbContext db, TUnitOfWork unitOfWork, IServiceProvider services, ModuleMessagingRoutes routes,
+    ModuleMessagingOptions settings, ModuleInboxTransactionExecutor<TDbContext, TUnitOfWork> transactions)
+    where TDbContext : DbContext where TUnitOfWork : class, ICommandUnitOfWork
+{
+    internal async Task ProcessAsync(CancellationToken ct)
+    {
+        if (routes.Domain.Count == 0)
+        {
+            return;
+        }
+
+        string table = MessagingSql.Table<OutboxMessage>(db);
+        for (int attempt = 0; attempt < settings.Delivery.BatchSize; attempt++)
+        {
+            if (!await ProcessOneAsync(table, ct))
+            {
+                break;
+            }
+        }
+    }
+
+    private async Task<bool> ProcessOneAsync(string table, CancellationToken ct)
+    {
+        DomainWork? row = null;
+        try
+        {
+            await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+            DbTransaction sqlTransaction = transaction.GetDbTransaction();
+            DbConnection connection = db.Database.GetDbConnection();
+            row = await connection.QuerySingleOrDefaultAsync<DomainWork>(new CommandDefinition($"""
+                SELECT TOP(1) Id, Type, Content, AttemptCount FROM {table} WITH (UPDLOCK, READPAST, READCOMMITTEDLOCK)
+                WHERE EventKind=0 AND Status IN (0,5) AND (NextAttemptAtUtc IS NULL OR NextAttemptAtUtc<=SYSUTCDATETIME())
+                ORDER BY NextAttemptAtUtc, OccurredOnUtc, Id
+                """, transaction: sqlTransaction, cancellationToken: ct));
+            if (row is null)
+            {
+                return false;
+            }
+
+            Type contract = routes.Domain.Keys.SingleOrDefault(type => type.FullName == row.Type)
+                ?? throw new JsonException("Unknown internal domain contract.");
+            IDomainEvent payload = JsonSerializer.Deserialize(row.Content, contract, ModuleOutboxContracts.Serializer) as IDomainEvent
+                ?? throw new JsonException("Invalid internal domain event.");
+            if (payload.Id != row.Id)
+            {
+                throw new JsonException("Invalid internal domain event identifier.");
+            }
+
+            db.SavingChanges += RejectHandlerSave;
+            try
+            {
+                // All handlers for this internal event stage work under one transaction.
+                foreach (Type handlerType in routes.Domain[contract])
+                {
+                    var handler = (IDomainEventHandler)services.GetRequiredService(handlerType);
+                    await handler.Handle(payload, ct);
+                }
+            }
+            finally
+            {
+                db.SavingChanges -= RejectHandlerSave;
+            }
+
+            await unitOfWork.SaveChangesAsync(ct);
+            await connection.ExecuteAsync(new CommandDefinition($"""
+                UPDATE {table}
+                SET Status=2, ProcessedOnUtc=SYSUTCDATETIME(), NextAttemptAtUtc=NULL, Error=NULL,
+                    AttemptCount=AttemptCount+1, LastAttemptAtUtc=SYSUTCDATETIME()
+                WHERE Id=@Id AND EventKind=0;
+                """, new { row.Id }, sqlTransaction, cancellationToken: ct));
+            await transaction.CommitAsync(ct);
+            return true;
+        }
+        catch (Exception exception) when (row is not null && !ct.IsCancellationRequested)
+        {
+            await RecordFailureAsync(table, row, exception, ct);
+            return true;
+        }
+        finally
+        {
+            transactions.DiscardChanges();
+        }
+    }
+
+    private async Task RecordFailureAsync(string table, DomainWork row, Exception exception, CancellationToken ct)
+    {
+        bool exhausted = exception is JsonException || row.AttemptCount + 1 >= settings.Delivery.MaxAttempts;
+        await db.Database.OpenConnectionAsync(ct);
+        try
+        {
+            await db.Database.GetDbConnection().ExecuteAsync(new CommandDefinition($"""
+                UPDATE {table}
+                SET Status=CASE WHEN @exhausted=1 THEN 6 ELSE 5 END, Error=@failure,
+                    AttemptCount=AttemptCount+1, LastAttemptAtUtc=SYSUTCDATETIME(),
+                    DeadLetteredAtUtc=CASE WHEN @exhausted=1 THEN SYSUTCDATETIME() END,
+                    NextAttemptAtUtc=CASE WHEN @exhausted=0 THEN DATEADD(millisecond,@delay,SYSUTCDATETIME()) END
+                WHERE Id=@Id AND EventKind=0 AND Status IN (0,5) AND AttemptCount=@AttemptCount;
+                """, new { row.Id, row.AttemptCount, exhausted, failure = exception.GetType().Name,
+                    delay = settings.Delivery.RetryDelay(row.AttemptCount + 1) }, cancellationToken: ct));
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
+    }
+
+    private static void RejectHandlerSave(object? sender, SavingChangesEventArgs args) =>
+        throw new InvalidOperationException("Internal domain handlers stage changes. The worker owns the save.");
+
+    private sealed record DomainWork(Guid Id, string Type, string Content, int AttemptCount);
+}
+#pragma warning restore S2077

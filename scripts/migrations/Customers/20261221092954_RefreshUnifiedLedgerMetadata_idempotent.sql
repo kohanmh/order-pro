@@ -1,0 +1,20 @@
+﻿SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET NUMERIC_ROUNDABORT OFF;
+SET QUOTED_IDENTIFIER ON;
+GO
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [customers].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221092954_RefreshUnifiedLedgerMetadata'
+)
+BEGIN
+    INSERT INTO [customers].[__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261221092954_RefreshUnifiedLedgerMetadata', N'10.0.11');
+END;
+
+COMMIT;
+GO

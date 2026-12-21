@@ -50,6 +50,7 @@ public sealed class ModuleOutboxDispatcher<TDbContext> where TDbContext : DbCont
         for (; claimed < options.BatchSize; claimed++)
         {
             var lease = Guid.NewGuid();
+            long claimStarted = Stopwatch.GetTimestamp();
             ModuleOutboxMessage? message = await connection.QuerySingleOrDefaultAsync<ModuleOutboxMessage>(new CommandDefinition($"""
                 ;WITH next_message AS (
                     SELECT TOP (1) * FROM {table} WITH (UPDLOCK, READPAST, READCOMMITTEDLOCK)
@@ -61,6 +62,7 @@ public sealed class ModuleOutboxDispatcher<TDbContext> where TDbContext : DbCont
                 SET LeaseId = @lease, LeaseUntil = DATEADD(second, @LeaseSeconds, SYSUTCDATETIME()), Attempts = Attempts + 1
                 OUTPUT INSERTED.*;
                 """, new { lease, options.LeaseSeconds, options.MaxAttempts }, cancellationToken: cancellationToken));
+            SqlDuration.Record(Stopwatch.GetElapsedTime(claimStarted).TotalMilliseconds, Module);
             if (message is null)
             {
                 break;
@@ -68,7 +70,7 @@ public sealed class ModuleOutboxDispatcher<TDbContext> where TDbContext : DbCont
 
             // Release the database connection while waiting for the broker.
             await context.Database.CloseConnectionAsync();
-            await DispatchAsync(message, lease, cancellationToken);
+            await DispatchAsync(message, lease, claimStarted, cancellationToken);
         }
 
         return claimed;
@@ -93,7 +95,8 @@ public sealed class ModuleOutboxDispatcher<TDbContext> where TDbContext : DbCont
         await connection.ExecuteAsync(new CommandDefinition($"""
             UPDATE TOP (@BatchSize) {table}
             SET FailedAt = SYSUTCDATETIME(), Failure = 'LeaseExhausted', LeaseUntil = NULL, LeaseId = NULL
-            WHERE DeliveredAt IS NULL AND FailedAt IS NULL AND Attempts >= @MaxAttempts AND LeaseUntil <= SYSUTCDATETIME();
+            WHERE DeliveredAt IS NULL AND FailedAt IS NULL AND Attempts >= @MaxAttempts
+                AND (LeaseUntil IS NULL OR LeaseUntil <= SYSUTCDATETIME());
 
             DELETE TOP (@BatchSize) FROM {table}
             WHERE DeliveredAt < DATEADD(hour, -@DeliveredRetentionHours, SYSUTCDATETIME());
@@ -111,7 +114,7 @@ public sealed class ModuleOutboxDispatcher<TDbContext> where TDbContext : DbCont
         Oldest.Record(Math.Max(oldest ?? 0, 0), Module);
     }
 
-    private async Task DispatchAsync(ModuleOutboxMessage message, Guid lease, CancellationToken cancellationToken)
+    private async Task DispatchAsync(ModuleOutboxMessage message, Guid lease, long claimStarted, CancellationToken cancellationToken)
     {
         using Activity? activity = Tracing.StartActivity("module.outbox.deliver", ActivityKind.Producer);
         activity?.SetTag(Module.Key, Module.Value);
@@ -138,6 +141,12 @@ public sealed class ModuleOutboxDispatcher<TDbContext> where TDbContext : DbCont
             object body = JsonSerializer.Deserialize(message.Body, contract, serializer)
                 ?? throw new JsonException("Outbox body is missing.");
             Dictionary<string, string>? headers = message.Headers is null ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(message.Headers, serializer);
+            if (Stopwatch.GetElapsedTime(claimStarted) >= TimeSpan.FromSeconds(options.LeaseSeconds - options.PublishTimeoutSeconds))
+            {
+                ExpiredClaims.Add(1, Module);
+                return;
+            }
+
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(options.PublishTimeoutSeconds));
 
@@ -164,17 +173,21 @@ public sealed class ModuleOutboxDispatcher<TDbContext> where TDbContext : DbCont
         }
 
         bool exhausted = permanent || message.Attempts >= options.MaxAttempts;
+        long updateStarted = Stopwatch.GetTimestamp();
         await OpenAsync(cancellationToken);
-        int updated = await context.Database.GetDbConnection().ExecuteAsync(new CommandDefinition($"""
+        long? deliveryMilliseconds = await context.Database.GetDbConnection().QuerySingleOrDefaultAsync<long?>(new CommandDefinition($"""
             UPDATE {table}
             SET LeaseId = NULL, LeaseUntil = NULL, Failure = @failure,
                 AvailableAt = DATEADD(millisecond, @delay, SYSUTCDATETIME()),
                 DeliveredAt = CASE WHEN @failure IS NULL THEN SYSUTCDATETIME() END,
                 FailedAt = CASE WHEN @failure IS NOT NULL AND @exhausted = 1 THEN SYSUTCDATETIME() END
-            WHERE Id = @Id AND LeaseId = @lease AND DeliveredAt IS NULL AND FailedAt IS NULL;
+            OUTPUT DATEDIFF_BIG(millisecond, INSERTED.EnqueuedAt, SYSUTCDATETIME())
+            WHERE Id = @Id AND LeaseId = @lease AND LeaseUntil > SYSUTCDATETIME()
+                AND DeliveredAt IS NULL AND FailedAt IS NULL;
             """, new { message.Id, lease, failure, exhausted, delay = options.RetryDelay(message.Attempts) },
             cancellationToken: cancellationToken));
-        if (updated == 0)
+        SqlDuration.Record(Stopwatch.GetElapsedTime(updateStarted).TotalMilliseconds, Module);
+        if (deliveryMilliseconds is null)
         {
             ExpiredClaims.Add(1, Module);
             return;
@@ -183,7 +196,7 @@ public sealed class ModuleOutboxDispatcher<TDbContext> where TDbContext : DbCont
         if (failure is null)
         {
             Delivered.Add(1, Module);
-            Latency.Record(Math.Max((long)(DateTime.UtcNow - message.EnqueuedAt).TotalMilliseconds, 0), Module);
+            Latency.Record(Math.Max(deliveryMilliseconds.Value, 0), Module);
         }
         else
         {

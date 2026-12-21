@@ -1,4 +1,4 @@
-using System.Diagnostics.Metrics;
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Application.Data;
 using MassTransit;
@@ -13,15 +13,10 @@ internal sealed class ModuleInboxConsumer<TDbContext, TUnitOfWork, T>(
     IServiceProvider services,
     ModuleInboxHandlers<TDbContext> handlerAssembly,
     ModuleInboxTransactionExecutor<TDbContext, TUnitOfWork> transaction,
-    TDbContext db,
-    IMeterFactory meterFactory,
     ILogger<ModuleInboxConsumer<TDbContext, TUnitOfWork, T>> logger) : IConsumer<T> where TDbContext : DbContext
     where TUnitOfWork : class, ICommandUnitOfWork
     where T : class, IIntegrationEvent
 {
-    private readonly Counter<long> redeliveries = meterFactory.Create("OrderPro.ModuleInbox")
-        .CreateCounter<long>("orderpro.inbox.handler_redeliveries");
-
     public async Task Consume(ConsumeContext<T> context)
     {
         if (context.Message.Id == Guid.Empty || context.MessageId is null || context.MessageId == Guid.Empty)
@@ -35,11 +30,12 @@ internal sealed class ModuleInboxConsumer<TDbContext, TUnitOfWork, T>(
         }
 
         transaction.Bind(outboxTransaction.TransactionId);
+        long started = Stopwatch.GetTimestamp();
         try
         {
             if (context.ReceiveContext.Redelivered || context.GetRedeliveryCount() > 0)
             {
-                redeliveries.Add(1, new KeyValuePair<string, object?>("db.context", handlerAssembly.ModuleName));
+                ModuleInboxDiagnostics.Redeliveries.Add(1, new KeyValuePair<string, object?>("db.context", handlerAssembly.ModuleName));
             }
 
             if (logger.IsEnabled(LogLevel.Debug))
@@ -56,16 +52,20 @@ internal sealed class ModuleInboxConsumer<TDbContext, TUnitOfWork, T>(
             }
 
             await handlers[0].Handle(context.Message, context.CancellationToken);
+            context.CancellationToken.ThrowIfCancellationRequested();
+            transaction.EnsureCanCommit();
         }
         catch
         {
             // MassTransit rolls back the transaction. Remove tracked changes before a retry starts.
-            db.ChangeTracker.Clear();
+            transaction.DiscardChanges();
             throw;
         }
         finally
         {
             transaction.Release();
+            ModuleInboxDiagnostics.Duration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+                new KeyValuePair<string, object?>("db.context", handlerAssembly.ModuleName));
         }
     }
 }

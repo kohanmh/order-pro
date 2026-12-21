@@ -15,9 +15,11 @@ using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Inbox;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Customers.ArchitectureTests.Abstractions;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Infrastructure;
 using OrderPro.Modules.Customers.PublicApi;
@@ -103,6 +105,57 @@ public sealed class CustomersCompositionTests : BaseTest
         Assert.All(events.GetTypes(), type => Assert.False(ContainsEntity(type)));
     }
 
+    [Fact]
+    public void Customers_use_cases_and_adapters_cannot_bypass_the_transactional_publisher()
+    {
+        string[] directPublishers =
+        [
+            typeof(IEventBus).FullName!, typeof(IBus).FullName!, typeof(IPublishEndpoint).FullName!
+        ];
+        foreach (Assembly assembly in new[] { ApplicationAssembly, PresentationAssembly })
+        {
+            Types.InAssembly(assembly).Should().NotHaveDependencyOnAny(directPublishers)
+                .GetResult().ShouldBeSuccessful();
+        }
+
+        Assert.DoesNotContain(ApplicationAssembly.GetReferencedAssemblies(),
+            reference => reference.Name == typeof(ModuleInboxRegistration).Assembly.GetName().Name);
+    }
+
+    [Fact]
+    public void Unified_messaging_uses_one_scoped_module_publisher_and_excludes_older_workers()
+    {
+        using var configuration = new ConfigurationManager
+        {
+            ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true",
+            [DependencyInjection.UnifiedMessagingEnabledKey] = "true"
+        };
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddApplication([CustomersModule.ApplicationAssembly]);
+        services.AddCustomersModule(configuration);
+        Assert.Throws<InvalidOperationException>(() => services.AddCustomersInboxHandlers(PresentationAssembly, configuration));
+
+        ServiceDescriptor publisher = Assert.Single(services, descriptor =>
+            descriptor.ServiceType == typeof(ITransactionalEventPublisher<CustomersWriteModule>));
+        Assert.Equal(ServiceLifetime.Scoped, publisher.Lifetime);
+        Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(IConfigureOptions<QuartzOptions>)
+            && descriptor.ImplementationType?.Name == "ConfigureProcessInboxJob");
+        Assert.DoesNotContain(typeof(ModuleMessagingModel).Assembly.GetReferencedAssemblies(),
+            reference => reference.Name?.StartsWith("OrderPro.Modules.", StringComparison.Ordinal) == true);
+
+        using ServiceProvider provider = services.BuildServiceProvider(validateScopes: true);
+        using IServiceScope first = provider.CreateScope();
+        using IServiceScope second = provider.CreateScope();
+        ITransactionalEventPublisher<CustomersWriteModule> firstPublisher =
+            first.ServiceProvider.GetRequiredService<ITransactionalEventPublisher<CustomersWriteModule>>();
+        Assert.Same(firstPublisher, first.ServiceProvider.GetRequiredService<ITransactionalEventPublisher<CustomersWriteModule>>());
+        Assert.NotSame(firstPublisher, second.ServiceProvider.GetRequiredService<ITransactionalEventPublisher<CustomersWriteModule>>());
+
+        configuration[DependencyInjection.ConsumerOutboxEnabledKey] = "true";
+        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddCustomersModule(configuration));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -119,6 +172,7 @@ public sealed class CustomersCompositionTests : BaseTest
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddApplication([CustomersModule.ApplicationAssembly]);
+        services.AddSingleton<InsertOutboxMessagesInterceptor>();
         services.AddCustomersModule(configuration);
         Assert.Throws<InvalidOperationException>(() => services.AddCustomersInboxHandlers(PresentationAssembly, configuration));
         services.AddMassTransit(bus =>
@@ -129,6 +183,8 @@ public sealed class CustomersCompositionTests : BaseTest
 
         Type providerType = typeof(IScopedBusContextProvider<IBus>);
         Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(IEventBus) && descriptor.IsKeyedService);
+        Assert.DoesNotContain(services, descriptor =>
+            descriptor.ServiceType == typeof(ITransactionalEventPublisher<CustomersWriteModule>));
         Assert.Equal(Assert.Single(baseline, item => item.ServiceType == providerType).ImplementationType,
             Assert.Single(services, item => item.ServiceType == providerType).ImplementationType);
         Assert.Equal(!useConsumerOutbox, services.Any(item => item.ServiceType == typeof(IConfigureOptions<QuartzOptions>)

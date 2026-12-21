@@ -43,6 +43,8 @@ public sealed class CustomersMessagingMigrationSqlTests
             migration => migration.EndsWith("_AddCustomersMassTransitOutbox", StringComparison.Ordinal));
         string moduleOutbox = Assert.Single(legacy.Database.GetMigrations(),
             migration => migration.EndsWith("_AddCustomersModuleTransactionalOutbox", StringComparison.Ordinal));
+        string sqlClock = Assert.Single(legacy.Database.GetMigrations(),
+            migration => migration.EndsWith("_UseSqlClockForCustomersModuleOutbox", StringComparison.Ordinal));
         IMigrator migrations = legacy.GetService<IMigrator>();
 
         try
@@ -73,6 +75,14 @@ public sealed class CustomersMessagingMigrationSqlTests
             await AssertSchemaAsync(legacy, expected: true, ct);
             await migrations.MigrateAsync(moduleOutbox, ct);
             await AssertModuleOutboxAsync(consumer, expected: true, ct);
+            Assert.Equal(0, await CountDatabaseClockDefaultsAsync(consumer, ct));
+            await migrations.MigrateAsync(sqlClock, ct);
+            Assert.Equal(2, await CountDatabaseClockDefaultsAsync(consumer, ct));
+            await migrations.MigrateAsync(moduleOutbox, ct);
+            Assert.Equal(0, await CountDatabaseClockDefaultsAsync(consumer, ct));
+            await migrations.MigrateAsync(sqlClock, ct);
+            Assert.Equal(2, await CountDatabaseClockDefaultsAsync(consumer, ct));
+            await AssertSchemaAsync(consumer, expected: true, ct);
             Assert.False(legacy.Database.HasPendingModelChanges());
             Assert.False(consumer.Database.HasPendingModelChanges());
         }
@@ -87,6 +97,13 @@ public sealed class CustomersMessagingMigrationSqlTests
         .AddSingleton<InsertOutboxMessagesInterceptor>()
         .AddCustomersModule(configuration)
         .BuildServiceProvider(validateScopes: true);
+
+    private static Task<int> CountDatabaseClockDefaultsAsync(CustomersDbContext context, CancellationToken ct) =>
+        context.Database.SqlQueryRaw<int>("""
+            SELECT COUNT(*) AS [Value] FROM sys.default_constraints
+            WHERE parent_object_id = OBJECT_ID(N'customers.ModuleOutboxMessages')
+              AND LOWER(definition) LIKE N'%sysutcdatetime()%'
+            """).SingleAsync(ct);
 
     private static async Task AssertModuleOutboxAsync(CustomersDbContext context, bool expected, CancellationToken ct)
     {

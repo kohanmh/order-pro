@@ -51,7 +51,6 @@ using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.Infrastructure.Inbox;
-using OrderPro.Modules.Customers.Infrastructure.Outbox;
 using OrderPro.Modules.Customers.Infrastructure.Stores;
 using OrderPro.Modules.Identity.IntegrationEvents;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -308,8 +307,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 ActivatorUtilities.CreateInstance<IntegrationEventConsumer<CustomerMobileConfirmedIntegrationEvent>>(services);
             await consumer.Consume(ContextProxy<ConsumeContext<CustomerMobileConfirmedIntegrationEvent>>.Create(
                 ct, registration));
-            await Assert.ThrowsAsync<SqlException>(() => consumer.Consume(
-                ContextProxy<ConsumeContext<CustomerMobileConfirmedIntegrationEvent>>.Create(ct, registration)));
+            await consumer.Consume(ContextProxy<ConsumeContext<CustomerMobileConfirmedIntegrationEvent>>.Create(ct, registration));
 
             IJobExecutionContext jobContext = ContextProxy<IJobExecutionContext>.Create(ct);
             await ActivatorUtilities.CreateInstance<ProcessInboxJob>(services).Execute(jobContext);
@@ -331,10 +329,10 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.Single(await context.Set<Customer>().AsNoTracking().ToListAsync(ct));
             Assert.Single(await context.Set<OutboxMessage>().AsNoTracking().ToListAsync(ct));
 
-            await ActivatorUtilities.CreateInstance<ProcessOutboxJob>(services).Execute(jobContext);
-            OutboxMessage processed = Assert.Single(await context.Set<OutboxMessage>().AsNoTracking().ToListAsync(ct));
-            Assert.NotNull(processed.ProcessedOnUtc);
-            Assert.Null(processed.Error);
+            OutboxMessage preserved = Assert.Single(await context.Set<OutboxMessage>().AsNoTracking().ToListAsync(ct));
+            Assert.Equal(outbox.Id, preserved.Id);
+            Assert.Null(preserved.ProcessedOnUtc);
+            Assert.Null(preserved.Error);
         });
     }
 
@@ -629,8 +627,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             .AddSingleton<IDateTimeProvider, TestClock>()
             .AddApplication([Application.AssemblyReference.Assembly])
             .AddCustomersModule(configuration)
-            .Configure<InboxOptions>(configuration.GetSection("Customers:Inbox"))
-            .AddSingleton(Microsoft.Extensions.Options.Options.Create(new OutboxOptions { BatchSize = 1 }));
+            .Configure<InboxOptions>(configuration.GetSection("Customers:Inbox"));
         configure?.Invoke(services);
         await using ServiceProvider provider = services.BuildServiceProvider();
 

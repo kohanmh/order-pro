@@ -10,6 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
@@ -72,9 +73,9 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                     {
                         await using AsyncServiceScope scope = publisher.CreateAsyncScope();
                         IServiceProvider scoped = scope.ServiceProvider;
-                        IEventBus otherPublisher = scoped.GetRequiredKeyedService<IEventBus>(typeof(OtherOutboxTestDb));
-                        Assert.Same(otherPublisher, scoped.GetRequiredKeyedService<IEventBus>(typeof(OtherOutboxTestDb)));
-                        Assert.NotSame(otherPublisher, scoped.GetRequiredKeyedService<IEventBus>(typeof(CustomersDbContext)));
+                        ITransactionalEventPublisher<OtherOutboxTestModule> otherPublisher = scoped.GetRequiredService<ITransactionalEventPublisher<OtherOutboxTestModule>>();
+                        Assert.Same(otherPublisher, scoped.GetRequiredService<ITransactionalEventPublisher<OtherOutboxTestModule>>());
+                        Assert.NotSame(otherPublisher, scoped.GetRequiredService<ITransactionalEventPublisher<CustomersWriteModule>>());
                         await otherPublisher.PublishAsync(new SharedOutboxProbe(other, DateTime.UtcNow, "other"), token);
                         OtherOutboxTestDb otherDb = scoped.GetRequiredService<OtherOutboxTestDb>();
                         await otherDb.SaveChangesAsync(token);
@@ -193,6 +194,9 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                     }
 
                     Assert.False(await HasProbeAsync(connection, rollback, token));
+                    await ExerciseOutboxPoisonMessagesAsync(first, admin, pending, token);
+                    await ExerciseStaleOutboxWorkerAsync(first, second, admin, token);
+                    await RunOutboxBenchmarkAsync(first, second, ct);
                 }
                 finally
                 {
@@ -221,10 +225,10 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Enabled = true, BatchSize = 3, MaxAttempts = 2, PollMilliseconds = 60,
             PublishTimeoutSeconds = 1, LeaseSeconds = 5, InitialRetryMilliseconds = 50, MaxRetryMilliseconds = 50
         };
-        services.AddModuleTransactionalOutbox<CustomersDbContext>(settings, typeof(SharedOutboxProbe));
-        services.AddModuleTransactionalOutbox<OtherOutboxTestDb>(settings, typeof(SharedOutboxProbe));
+        services.AddModuleTransactionalOutbox<CustomersWriteModule, CustomersDbContext>(settings, typeof(SharedOutboxProbe));
+        services.AddModuleTransactionalOutbox<OtherOutboxTestModule, OtherOutboxTestDb>(settings, typeof(SharedOutboxProbe));
         Assert.Throws<InvalidOperationException>(() =>
-            services.AddModuleTransactionalOutbox<CustomersDbContext>(settings, typeof(SharedOutboxProbe)));
+            services.AddModuleTransactionalOutbox<CustomersWriteModule, CustomersDbContext>(settings, typeof(SharedOutboxProbe)));
         return services.BuildServiceProvider();
     }
 
@@ -238,7 +242,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         scoped.GetRequiredService<ICustomerCommandRepository>().Add(
             Customer.Create(id, "Shared", id.ToString("N"), "Test", "Customer", "", "", "", "", "", "", 0,
                 "", "", null, DateTime.UtcNow).Value);
-        ModuleOutboxPublisher<CustomersDbContext> publisher = scoped.GetRequiredService<ModuleOutboxPublisher<CustomersDbContext>>();
+        ModuleOutboxPublisher<CustomersWriteModule, CustomersDbContext> publisher = scoped.GetRequiredService<ModuleOutboxPublisher<CustomersWriteModule, CustomersDbContext>>();
         await publisher.PublishAsync(new SharedOutboxProbe(id, DateTime.UtcNow, "customers"), metadata ?? new(), ct);
         Assert.False(await db.Database.SqlQuery<int>($"""
             SELECT 1 AS [Value] FROM customers.ModuleOutboxMessages WHERE Id = {id}
@@ -272,6 +276,119 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     {
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<ModuleOutboxDispatcher<CustomersDbContext>>().DispatchBatchAsync(ct);
+    }
+
+    private static async Task ExerciseOutboxPoisonMessagesAsync(ServiceProvider provider, CustomersDbContext admin, Guid delivered,
+        CancellationToken ct)
+    {
+        var unknown = Guid.NewGuid();
+        var malformed = Guid.NewGuid();
+        var loweredLimit = Guid.NewGuid();
+        await StageCustomerAsync(provider, unknown, true, null, ct);
+        await StageCustomerAsync(provider, malformed, true, null, ct);
+        await StageCustomerAsync(provider, loweredLimit, true, null, ct);
+        await using (AsyncServiceScope scope = provider.CreateAsyncScope())
+        {
+            IServiceProvider scoped = scope.ServiceProvider;
+            ITransactionalEventPublisher<CustomersWriteModule> publisher =
+                scoped.GetRequiredService<ITransactionalEventPublisher<CustomersWriteModule>>();
+            await publisher.PublishAsync(new SharedOutboxProbe(unknown, DateTime.UtcNow, "conflicting"), ct);
+            await Assert.ThrowsAsync<CommandWriteException>(() =>
+                scoped.GetRequiredService<ICustomersUnitOfWork>().SaveChangesAsync(ct));
+        }
+
+        string body = await admin.Database.SqlQuery<string>($"""
+            SELECT Body AS [Value] FROM customers.ModuleOutboxMessages WHERE Id = {unknown}
+            """).SingleAsync(ct);
+        Assert.Contains("customers", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("conflicting", body, StringComparison.Ordinal);
+        await admin.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE customers.ModuleOutboxMessages SET Contract = 'unknown:test' WHERE Id = {unknown};
+            UPDATE customers.ModuleOutboxMessages SET Body = N'!invalid json' WHERE Id = {malformed};
+            UPDATE customers.ModuleOutboxMessages SET Attempts = 10 WHERE Id = {loweredLimit};
+            UPDATE customers.ModuleOutboxMessages SET DeliveredAt = DATEADD(day, -8, SYSUTCDATETIME()) WHERE Id = {delivered};
+            """, ct);
+
+        Assert.Equal(2, await DispatchCustomersAsync(provider, ct));
+        Assert.Equal(1, (await ReadOutboxAsync(admin, unknown, ct)).Attempts);
+        Assert.NotNull((await ReadOutboxAsync(admin, unknown, ct)).FailedAt);
+        Assert.NotNull((await ReadOutboxAsync(admin, malformed, ct)).FailedAt);
+
+        // The row with ten attempts represents a record written before the configured limit was lowered.
+        await using ServiceProvider restarted = CreateOutboxServices(admin.Database.GetConnectionString()!, provider.GetRequiredService<IBus>());
+        IHostedService maintenance = restarted.GetServices<IHostedService>().First();
+        await maintenance.StartAsync(ct);
+        try
+        {
+            while ((await ReadOutboxAsync(admin, loweredLimit, ct)).FailedAt is null)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(60), ct);
+            }
+
+            Assert.False((await ReadOutboxAsync(admin, delivered, ct)).Exists);
+            Assert.True((await ReadOutboxAsync(admin, unknown, ct)).Exists);
+        }
+        finally
+        {
+            await maintenance.StopAsync(CancellationToken.None);
+        }
+    }
+
+    private static async Task ExerciseStaleOutboxWorkerAsync(ServiceProvider first, ServiceProvider second,
+        CustomersDbContext admin, CancellationToken ct)
+    {
+        var id = Guid.NewGuid();
+        await StageCustomerAsync(first, id, true, null, ct);
+        var oldOwner = new PausedOutboxPublish(id);
+        var newOwner = new PausedOutboxPublish(id);
+        ConnectHandle oldObserver = first.GetRequiredService<IBus>().ConnectPublishObserver(oldOwner);
+        ConnectHandle newObserver = second.GetRequiredService<IBus>().ConnectPublishObserver(newOwner);
+        try
+        {
+            Task<int> oldDispatch = DispatchCustomersAsync(first, ct);
+            await oldOwner.Accepted.Task.WaitAsync(ct);
+            await WaitForProbeAsync(admin.Database.GetConnectionString()!, id, 1, ct);
+            await admin.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE customers.ModuleOutboxMessages SET LeaseUntil = DATEADD(second, -1, SYSUTCDATETIME())
+                WHERE Id = {id}
+                """, ct);
+            Task<int> newDispatch = DispatchCustomersAsync(second, ct);
+            await newOwner.Accepted.Task.WaitAsync(ct);
+            oldOwner.Release.TrySetResult();
+            Assert.Equal(1, await oldDispatch);
+            Assert.Null((await ReadOutboxAsync(admin, id, ct)).DeliveredAt);
+            newOwner.Release.TrySetResult();
+            Assert.Equal(1, await newDispatch);
+            Assert.NotNull((await ReadOutboxAsync(admin, id, ct)).DeliveredAt);
+            Assert.Equal(2, (await ReadOutboxAsync(admin, id, ct)).Attempts);
+            await WaitForProbeAsync(admin.Database.GetConnectionString()!, id, 2, ct);
+        }
+        finally
+        {
+            oldOwner.Release.TrySetResult();
+            newOwner.Release.TrySetResult();
+            oldObserver.Disconnect();
+            newObserver.Disconnect();
+        }
+    }
+
+    private sealed class PausedOutboxPublish(Guid id) : IPublishObserver
+    {
+        internal TaskCompletionSource Accepted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task PrePublish<T>(PublishContext<T> context) where T : class => Task.CompletedTask;
+
+        public async Task PostPublish<T>(PublishContext<T> context) where T : class
+        {
+            if (context.MessageId == id)
+            {
+                Accepted.TrySetResult();
+                await Release.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            }
+        }
+
+        public Task PublishFault<T>(PublishContext<T> context, Exception exception) where T : class => Task.CompletedTask;
     }
 
     private static IBusControl CreateProbeBus(Uri rabbit, ushort port, string? queue = null, string? connection = null) =>
@@ -340,6 +457,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
 
     private sealed record ProbeDelivery(Guid Id, Guid LogicalId, string Stream, Guid? CorrelationId, Guid? ConversationId,
         Guid? RequestId, string? Header, string? RoutingKey, int Arrivals);
+
+    private sealed class OtherOutboxTestModule;
 
     private sealed class OtherOutboxTestDb(DbContextOptions<OtherOutboxTestDb> options) : DbContext(options)
     {

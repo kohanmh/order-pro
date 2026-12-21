@@ -161,6 +161,16 @@ public sealed class StoreRegistrationSqlTests
             Assert.True(rejected.IsFailure);
             Assert.False(await context.Set<Store>().AnyAsync(row => row.Id == rejectedOperation, ct));
             Assert.False(await context.Set<StoreVendorBranch>().AnyAsync(row => row.StoreId == rejectedOperation, ct));
+
+            int postalCalls = inquiryStore.ReadCount;
+            int pricingCalls = ((PricingStub)pricing).CoverageCalls;
+            await context.Set<CustomerMembership>().Where(row => row.UserId == user && row.CustomerId == customer.Id)
+                .ExecuteDeleteAsync(ct);
+            context.ChangeTracker.Clear();
+            Result<CreateMyStoreResponse> revokedReplay = await sender.Send(command, ct);
+            Assert.Equal(StoreErrors.CustomerNotFound, revokedReplay.Error);
+            Assert.Equal(postalCalls, inquiryStore.ReadCount);
+            Assert.Equal(pricingCalls, ((PricingStub)pricing).CoverageCalls);
         }
         finally
         {

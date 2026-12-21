@@ -1,0 +1,160 @@
+using MediatR;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
+using OrderPro.Modules.Customers.Application.Customers.Commands.RegisterUnverifiedCustomer;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
+using OrderPro.Modules.Customers.Infrastructure;
+using OrderPro.Modules.Customers.Infrastructure.Database;
+
+namespace OrderPro.Modules.Customers.IntegrationTests;
+
+public sealed partial class CustomersCommandPersistenceSqlTests
+{
+    [Fact]
+    public async Task Unified_customers_backfills_late_receipts_and_runs_with_three_active_messaging_tables()
+    {
+        await WithDatabaseAsync(async (provider, ct) =>
+        {
+            await using AsyncServiceScope scope = provider.CreateAsyncScope();
+            CustomersDbContext db = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
+            // EnsureCreated does not exercise migrations. Recreate only this disposable database via the full stream.
+            await db.Database.EnsureDeletedAsync(ct);
+            await db.Database.MigrateAsync(ct);
+            await db.Database.OpenConnectionAsync(ct);
+            try
+            {
+                var id = Guid.NewGuid();
+                var resource = Guid.NewGuid();
+                var pending = Guid.NewGuid();
+                var failed = Guid.NewGuid();
+                var deadLetter = Guid.NewGuid();
+                var processed = Guid.NewGuid();
+                var blocked = Guid.NewGuid();
+                string key = "late-registration:" + id.ToString("D");
+                const string fingerprint = "fixture-fingerprint";
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO customers.CustomerMutationReceipts (Id, [Key], Fingerprint, ResourceId, CreatedAt)
+                    VALUES ({id}, CONCAT(NCHAR(9), {key}, NCHAR(160)), {fingerprint}, {resource}, SYSUTCDATETIME());
+                    INSERT INTO customers.CustomerMutationReceipts (Id, [Key], Fingerprint, ResourceId, CreatedAt)
+                    VALUES ({blocked}, NCHAR(9), {fingerprint}, {resource}, SYSUTCDATETIME());
+                    INSERT INTO customers.InboxMessages (Id, Type, Content, OccurredOnUtc, DeadLetteredAtUtc, Error)
+                    VALUES ({deadLetter}, N'HistoricalContract', N'fixture', SYSUTCDATETIME(), SYSUTCDATETIME(), N'fixture');
+                    INSERT INTO customers.OutboxMessages (Id, Type, Content, OccurredOnUtc, ProcessedOnUtc, Error)
+                    VALUES ({pending}, N'DomainContract', N'fixture', SYSUTCDATETIME(), NULL, NULL),
+                           ({processed}, N'DomainContract', N'fixture', SYSUTCDATETIME(), SYSUTCDATETIME(), NULL);
+                    INSERT INTO customers.ModuleOutboxMessages (Id, Contract, Body, Attempts, FailedAt)
+                    VALUES ({failed}, N'HistoricalTransportContract', N'fixture', 2, SYSUTCDATETIME());
+                    """, ct);
+                string reconciliation = await ReadMessagingSqlAsync("reconciliation", ct);
+                string backfill = await ReadMessagingSqlAsync("receipt_backfill", ct);
+                string archive = await ReadMessagingSqlAsync("archive_review", ct);
+                await ExecuteMessagingSqlAsync(db, reconciliation, ct);
+
+                SqlException noApproval = await Assert.ThrowsAsync<SqlException>(() => ExecuteMessagingSqlAsync(db, backfill, ct));
+                Assert.Equal(51003, noApproval.Number);
+                await db.Database.ExecuteSqlRawAsync("EXEC sys.sp_set_session_context N'ApproveCustomersReceiptBackfill', 1;", ct);
+                await ExecuteMessagingSqlAsync(db, backfill, ct);
+                await ExecuteMessagingSqlAsync(db, backfill, ct);
+                IdempotencyRecord receipt = await db.Set<IdempotencyRecord>().AsNoTracking().SingleAsync(x => x.Id == id, ct);
+                Assert.Equal(key, receipt.IdempotencyKey);
+                Assert.Equal(fingerprint, receipt.Fingerprint);
+                Assert.Equal(resource, receipt.ResourceId);
+                Assert.Equal(receipt.CreatedAtUtc, receipt.CompletedAtUtc);
+
+                SqlException missingApproval = await Assert.ThrowsAsync<SqlException>(() => ExecuteMessagingSqlAsync(db, archive, ct));
+                Assert.Equal(51000, missingApproval.Number);
+                await db.Database.ExecuteSqlRawAsync("EXEC sys.sp_set_session_context N'ApproveCustomersMessagingArchive', 1;", ct);
+                SqlException unresolvedReceipt = await Assert.ThrowsAsync<SqlException>(() => ExecuteMessagingSqlAsync(db, archive, ct));
+                Assert.Equal(51002, unresolvedReceipt.Number);
+
+                // Resolve the synthetic ambiguous record by providing its attested canonical key, then rerun the backfill.
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE customers.CustomerMutationReceipts SET [Key] = N'attested-fixture-key' WHERE Id = {blocked};
+                    """, ct);
+                await ExecuteMessagingSqlAsync(db, backfill, ct);
+                SqlException dormantHistory = await Assert.ThrowsAsync<SqlException>(() => ExecuteMessagingSqlAsync(db, archive, ct));
+                Assert.Equal(51004, dormantHistory.Number);
+                await db.Database.ExecuteSqlRawAsync("EXEC sys.sp_set_session_context N'ApproveCustomersDormantDomainHistory', 1;", ct);
+                await ExecuteMessagingSqlAsync(db, archive, ct);
+                await ExecuteMessagingSqlAsync(db, archive, ct);
+
+                string[] active = [.. await db.Database.SqlQueryRaw<string>("""
+                    SELECT name AS Value FROM sys.tables
+                    WHERE schema_id = SCHEMA_ID(N'customers') AND name IN (
+                        N'InboxMessages', N'OutboxMessages', N'IdempotencyRecords', N'InboxMessageConsumers',
+                        N'OutboxMessageConsumers', N'ModuleOutboxMessages', N'InboxState', N'OutboxState', N'OutboxMessage',
+                        N'CustomerMutationReceipts')
+
+                    """).ToListAsync(ct)];
+                Assert.Equal(["IdempotencyRecords", "InboxMessages", "OutboxMessages"], active.Order(StringComparer.Ordinal));
+                Assert.Equal(7, await db.Database.SqlQueryRaw<int>("""
+                    SELECT COUNT(*) AS Value FROM sys.tables WHERE schema_id = SCHEMA_ID(N'customers_messaging_archive')
+                    """).SingleAsync(ct));
+                Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+                    SELECT COUNT(*) AS Value FROM customers_messaging_archive.CustomerMutationReceipts WHERE Id = {id}
+                        AND ResourceId = {resource}
+                    """).SingleAsync(ct));
+                Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+                    SELECT COUNT(*) AS Value FROM customers_messaging_archive.ModuleOutboxMessages
+                    WHERE Id = {failed} AND FailedAt IS NOT NULL
+                    """).SingleAsync(ct));
+                Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+                    SELECT COUNT(*) AS Value FROM customers.InboxMessages
+                    WHERE Id = {deadLetter} AND Status IS NULL AND DeadLetteredAtUtc IS NOT NULL
+                    """).SingleAsync(ct));
+                Assert.Equal(2, await db.Database.SqlQuery<int>($"""
+                    SELECT COUNT(*) AS Value FROM customers.OutboxMessages
+                    WHERE (Id = {pending} AND ProcessedOnUtc IS NULL OR Id = {processed} AND ProcessedOnUtc IS NOT NULL)
+                        AND Status IS NULL
+                    """).SingleAsync(ct));
+
+                ICustomerMutationReceiptCommandRepository repository = scope.ServiceProvider.GetRequiredService<ICustomerMutationReceiptCommandRepository>();
+                Assert.Equal(resource, (await repository.GetByKeyAsync(key, ct))?.ResourceId);
+                Assert.Equal(resource, (await repository.GetByIdAsync(id, ct))?.ResourceId);
+                Assert.Null(await repository.GetByKeyAsync("missing-receipt", ct));
+
+                var registration = new RegisterUnverifiedCustomerCommand(Guid.NewGuid(), Guid.NewGuid(), "Fixture", "Customer");
+                ISender sender = scope.ServiceProvider.GetRequiredService<ISender>();
+                Result<Guid> first = await sender.Send(registration, ct);
+                Result<Guid> replay = await sender.Send(registration, ct);
+                Assert.True(first.IsSuccess);
+                Assert.True(replay.IsSuccess);
+                Assert.Equal(first.Value, replay.Value);
+                Assert.Equal(first.Value, (await repository.GetByIdAsync(registration.EventId, ct))?.ResourceId);
+            }
+            finally
+            {
+                await db.Database.CloseConnectionAsync();
+            }
+        }, configureSettings: settings =>
+        {
+            settings[DependencyInjection.UnifiedMessagingEnabledKey] = "true";
+            settings["Customers:Messaging:Unified:ReadLegacyReceipts"] = "false";
+        });
+    }
+
+    private static async Task ExecuteMessagingSqlAsync(CustomersDbContext db, string sql, CancellationToken ct)
+    {
+        using var command = (SqlCommand)db.Database.GetDbConnection().CreateCommand();
+#pragma warning disable CA2100 // Executes only the checked-in Customers migration review scripts.
+        command.CommandText = sql;
+#pragma warning restore CA2100
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task<string> ReadMessagingSqlAsync(string suffix, CancellationToken ct)
+    {
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "OrderPro.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        return await File.ReadAllTextAsync(Path.Combine(directory.FullName, "scripts", "migrations", "Customers",
+            $"20261221092500_UnifiedCustomersMessaging_{suffix}.sql"), ct);
+    }
+}

@@ -10,11 +10,13 @@ internal sealed class CustomerCreditLedgerConfiguration : IEntityTypeConfigurati
     public void Configure(EntityTypeBuilder<CustomerCreditLedger> builder)
     {
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.ChangeType).HasConversion<string>().HasMaxLength(10);
         builder.Property(x => x.Amount).HasPrecision(15, 2);
         builder.Property(x => x.BalanceBefore).HasPrecision(15, 2);
         builder.Property(x => x.BalanceAfter).HasPrecision(15, 2);
         builder.Property(x => x.IdempotencyKey).HasMaxLength(160);
+        builder.HasIndex(x => x.IdempotencyKey).IsUnique().HasFilter("[IdempotencyKey] <> N''");
 
         builder.HasOne(x => x.Customer)
             .WithMany(x => x.CreditLedgers)
