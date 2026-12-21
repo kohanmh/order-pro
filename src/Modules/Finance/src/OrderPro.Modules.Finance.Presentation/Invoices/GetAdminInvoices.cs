@@ -20,12 +20,13 @@ internal sealed class GetAdminInvoices : IEndpoint
             string? status,
             string? cursor,
             int? limit,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
 
             Result<FinancePageResponse<InvoiceResponse>> result = await sender.Send(
-                new GetInvoicesQuery(customerId, status, cursor, limit),
+                new GetInvoicesQuery(customerId, status, cursor, limit, searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

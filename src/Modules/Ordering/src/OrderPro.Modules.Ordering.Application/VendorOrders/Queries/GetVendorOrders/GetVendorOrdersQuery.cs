@@ -8,4 +8,5 @@ public sealed record GetVendorOrdersQuery(
     Guid? OrderId,
     Guid? VendorBranchId,
     string? Status,
-    string AccessToken) : IQuery<PaginatedResult<VendorOrderListItemResponse>>;
+    string AccessToken,
+    string SearchTerm = "") : IQuery<PaginatedResult<VendorOrderListItemResponse>>;

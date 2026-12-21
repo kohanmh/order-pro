@@ -16,12 +16,22 @@ internal sealed class GetStockMovements : IEndpoint
             string? movementType,
             DateTime? fromUtc,
             DateTime? toUtc,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<StockMovementResponse>> result =
                 await sender.Send(
-                    new GetStockMovementsQuery(page, pageSize, stockId, productId, warehouseId, movementType, fromUtc, toUtc),
+                    new GetStockMovementsQuery(
+                        page,
+                        pageSize,
+                        stockId,
+                        productId,
+                        warehouseId,
+                        movementType,
+                        fromUtc,
+                        toUtc,
+                        searchTerm ?? string.Empty),
                     cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

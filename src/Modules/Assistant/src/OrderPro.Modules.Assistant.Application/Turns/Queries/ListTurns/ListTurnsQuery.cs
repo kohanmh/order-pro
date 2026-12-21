@@ -14,4 +14,5 @@ public sealed record ListTurnsQuery(
     int Page,
     int PageSize,
     Guid? ConversationId,
-    string? Status) : IQuery<PaginatedResult<ListedTurn>>;
+    string? Status,
+    string SearchTerm = "") : IQuery<PaginatedResult<ListedTurn>>;

@@ -11,11 +11,12 @@ internal sealed class GetAdminConversations : IEndpoint
             int? page,
             int? pageSize,
             string? status,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<ListedConversation>> result = await sender.Send(
-                new ListConversationsQuery(page ?? 1, pageSize ?? 50, status),
+                new ListConversationsQuery(page ?? 1, pageSize ?? 50, status, searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

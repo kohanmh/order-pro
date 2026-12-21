@@ -15,6 +15,20 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
         Guid? vendorId = request.VendorId is Guid id && id != Guid.Empty ? id : null;
         Guid? branchId = request.BranchId is Guid branch && branch != Guid.Empty ? branch : null;
 
+        Guid[] matchedProductIds = [];
+        if (term.Length > 0)
+        {
+            matchedProductIds =
+            [
+                .. (await catalogApi.SearchProductIdsAsync(term, cancellationToken))
+                    .Where(productId => productId != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+
+        bool hasSearch = term.Length > 0;
+        bool hasProductMatch = matchedProductIds.Length > 0;
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
@@ -26,16 +40,19 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
                 AND (@BranchId IS NULL OR p.VendorBranchId = @BranchId)
                 AND (@IsActive IS NULL OR p.IsActive = @IsActive)
                 AND (
-                    @Search IS NULL
-                    OR @Search = ''
+                    @HasSearch = 0
                     OR p.VendorSku LIKE '%' + @Search + '%'
                     OR CONVERT(nvarchar(36), p.ProductId) LIKE '%' + @Search + '%'
+                    OR (@HasProductMatch = 1 AND p.ProductId IN @ProductIds)
                 )
             """;
 
         var filterParameters = new
         {
             Search = term,
+            HasSearch = hasSearch ? 1 : 0,
+            HasProductMatch = hasProductMatch ? 1 : 0,
+            ProductIds = hasProductMatch ? matchedProductIds : [Guid.Empty],
             VendorId = vendorId,
             BranchId = branchId,
             request.IsActive
@@ -64,6 +81,9 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
 
         var pagedParameters = new Parameters(
             filterParameters.Search,
+            filterParameters.HasSearch,
+            filterParameters.HasProductMatch,
+            filterParameters.ProductIds,
             filterParameters.VendorId,
             filterParameters.BranchId,
             filterParameters.IsActive,
@@ -98,6 +118,9 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
 
     private sealed record Parameters(
         string Search,
+        int HasSearch,
+        int HasProductMatch,
+        Guid[] ProductIds,
         Guid? VendorId,
         Guid? BranchId,
         bool? IsActive,

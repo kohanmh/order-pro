@@ -19,7 +19,10 @@ internal sealed class ListConversationsQueryHandler(
         CancellationToken cancellationToken)
     {
         ConversationStatus? status = Enum.TryParse(request.Status, true, out ConversationStatus parsed) ? parsed : null;
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
         (IReadOnlyList<Conversation> items, int total) = await store.SearchConversationsAsync(
             page,
             pageSize,
@@ -27,6 +30,7 @@ internal sealed class ListConversationsQueryHandler(
             customerId: null,
             storeId: null,
             status,
+            term.Length == 0 ? null : term,
             cancellationToken);
 
         Guid[] customerIds = [.. items.Select(item => item.CustomerId)];

@@ -108,6 +108,7 @@ public interface IAssistantRepository
         Guid? customerId,
         Guid? storeId,
         ConversationStatus? status,
+        string? searchTerm,
         CancellationToken cancellationToken);
     Task<(IReadOnlyList<CustomerMemory> Items, int Total)> SearchMemoriesAsync(
         int page,
@@ -121,6 +122,7 @@ public interface IAssistantRepository
         int pageSize,
         Guid? conversationId,
         TurnStatus? status,
+        string? searchTerm,
         CancellationToken cancellationToken);
     Task<(IReadOnlyList<ConversationMessage> Items, int Total)> SearchMessagesAsync(
         int page,

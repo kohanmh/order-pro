@@ -15,7 +15,12 @@ internal sealed class GetVendorOrdersQueryHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, null, defaultPageSize: 25);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm,
+            defaultPageSize: 25);
+        string? search = term.Length == 0 ? null : term;
 
         string? status = null;
         if (!string.IsNullOrWhiteSpace(request.Status)
@@ -34,13 +39,24 @@ internal sealed class GetVendorOrdersQueryHandler(
             WHERE (@OrderId IS NULL OR v.OrderId = @OrderId)
               AND (@VendorBranchId IS NULL OR v.VendorBranchId = @VendorBranchId)
               AND (@Status IS NULL OR v.Status = @Status)
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), v.Id) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), v.OrderId) LIKE N'%' + @Search + N'%'
+                    OR o.CustomerNameSnapshot LIKE N'%' + @Search + N'%'
+                    OR o.StoreNameSnapshot LIKE N'%' + @Search + N'%'
+                    OR o.VendorNameSnapshot LIKE N'%' + @Search + N'%'
+                    OR pm.Name LIKE N'%' + @Search + N'%'
+                    OR dm.Name LIKE N'%' + @Search + N'%'
+                  )
             """;
 
         var filter = new
         {
             request.OrderId,
             request.VendorBranchId,
-            Status = status
+            Status = status,
+            Search = search
         };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
@@ -76,6 +92,7 @@ internal sealed class GetVendorOrdersQueryHandler(
             request.OrderId,
             request.VendorBranchId,
             Status = status,
+            Search = search,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };

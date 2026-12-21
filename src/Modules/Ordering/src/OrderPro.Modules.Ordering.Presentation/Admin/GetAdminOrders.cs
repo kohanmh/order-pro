@@ -14,6 +14,7 @@ internal sealed class GetAdminOrders : IEndpoint
             string? status,
             Guid? customerId,
             string? search,
+            string? searchTerm,
             string? paymentMethodId,
             string? deliveryMethodId,
             DateTime? fromUtc,
@@ -21,6 +22,7 @@ internal sealed class GetAdminOrders : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            string? resolvedSearch = string.IsNullOrWhiteSpace(searchTerm) ? search : searchTerm;
             Result<PaginatedResult<AdminOrderListItemResponse>> result =
                 await sender.Send(
                     new GetAdminOrdersQuery(
@@ -28,7 +30,7 @@ internal sealed class GetAdminOrders : IEndpoint
                         pageSize ?? 25,
                         status,
                         customerId,
-                        search,
+                        resolvedSearch,
                         paymentMethodId,
                         deliveryMethodId,
                         fromUtc,
