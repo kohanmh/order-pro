@@ -69,21 +69,6 @@ string redisConnectionString = builder.Configuration.GetConnectionString("Cache"
 string rabbitMqConnectionString = builder.Configuration.GetConnectionString("Queue")!;
 var rabbitMqSettings = new RabbitMqSettings(rabbitMqConnectionString);
 
-builder.Services.AddInfrastructure(
-    DiagnosticsConfig.ServiceName,
-    [
-        OrderingModule.ConfigureConsumers(redisConnectionString),
-        CustomersModule.ConfigureConsumers,
-        CatalogModule.ConfigureConsumers,
-        InventoryModule.ConfigureConsumers,
-        FinanceModule.ConfigureConsumers,
-        NotificationModule.ConfigureConsumers
-    ],
-    rabbitMqSettings,
-    databaseConnectionString,
-    redisConnectionString,
-    builder.Configuration);
-
 builder.Configuration.AddModuleConfiguration(["customers", "identity", "catalog", "ordering", "pricing", "inventory", "finance", "fieldsales", "engagement", "notification", "marketingintel", "assistant", "salesai", "dataImport"], builder.Environment);
 
 if (builder.Environment.IsDevelopment() ||
@@ -93,6 +78,21 @@ if (builder.Environment.IsDevelopment() ||
     builder.Configuration.AddEnvironmentVariables();
     builder.Configuration.AddCommandLine(args);
 }
+
+builder.Services.AddInfrastructure(
+    DiagnosticsConfig.ServiceName,
+    [
+        OrderingModule.ConfigureConsumers(redisConnectionString),
+        CustomersModule.ConfigureConsumers(builder.Configuration),
+        CatalogModule.ConfigureConsumers,
+        InventoryModule.ConfigureConsumers,
+        FinanceModule.ConfigureConsumers,
+        NotificationModule.ConfigureConsumers
+    ],
+    rabbitMqSettings,
+    databaseConnectionString,
+    redisConnectionString,
+    builder.Configuration);
 
 Uri keyCloakHealthUri = builder.Configuration.GetKeyCloakHealthUrl();
 builder.Services.AddHealthChecks()

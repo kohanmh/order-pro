@@ -600,7 +600,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     private static async Task WithDatabaseAsync(
         Func<ServiceProvider, CancellationToken, Task> test,
         Action<IServiceCollection>? configure = null,
-        bool useReadDatabase = false)
+        bool useReadDatabase = false,
+        Action<ConfigurationManager>? configureSettings = null)
     {
         string? database = Environment.GetEnvironmentVariable("ORDERPRO_READ_TEST_SQL");
         Assert.SkipWhen(string.IsNullOrWhiteSpace(database), "Requires SQL Server with permission to create a disposable database.");
@@ -619,6 +620,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         {
             configuration["ConnectionStrings:CustomersReadDatabase"] = settings.ConnectionString;
         }
+        configureSettings?.Invoke(configuration);
 
         IServiceCollection services = new ServiceCollection()
             .AddLogging()

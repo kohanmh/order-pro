@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Inbox;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Customers.Domain.Countries;
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
@@ -50,5 +52,8 @@ public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> opti
 
         modelBuilder.ApplyConfiguration(new InboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new InboxMessageConsumerConfiguration());
+
+        modelBuilder.MapModuleConsumerOutbox(Schemas.Customers);
+        modelBuilder.MapModuleTransactionalOutbox(Schemas.Customers);
     }
 }

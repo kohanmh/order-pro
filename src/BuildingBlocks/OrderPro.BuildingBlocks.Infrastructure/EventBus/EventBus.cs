@@ -26,7 +26,7 @@ internal sealed class EventBus(IBus bus) : IEventBus
             cancellationToken);
     }
 
-    private static Guid? ReadGuid(object message, string propertyName)
+    internal static Guid? ReadGuid(object message, string propertyName)
     {
         PropertyInfo? property = message.GetType().GetProperty(propertyName);
         return property?.GetValue(message) is Guid value && value != Guid.Empty ? value : null;

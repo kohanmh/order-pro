@@ -9,6 +9,8 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Inbox;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Import;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
@@ -36,12 +38,35 @@ namespace OrderPro.Modules.Customers.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static void ConfigureCustomersConsumers(IRegistrationConfigurator registrationConfigurator, string instanceId)
+    public const string ConsumerOutboxEnabledKey = "Customers:Messaging:UseConsumerOutbox";
+
+    public static void ConfigureCustomersConsumers(
+        IRegistrationConfigurator registrationConfigurator, string instanceId, bool useConsumerOutbox)
     {
+        if (useConsumerOutbox)
+        {
+            if (registrationConfigurator is not IBusRegistrationConfigurator bus)
+            {
+                throw new InvalidOperationException("Customers Consumer Outbox must be configured on the existing bus registration.");
+            }
+
+            bus.ConfigureModuleConsumerOutbox<CustomersDbContext>();
+            AddCustomersOutboxConsumer<UserRegisteredIntegrationEvent>(bus, instanceId);
+            AddCustomersOutboxConsumer<CustomerMobileConfirmedIntegrationEvent>(bus, instanceId);
+            return;
+        }
+
         registrationConfigurator.AddConsumer<IntegrationEventConsumer<UserRegisteredIntegrationEvent>>()
             .Endpoint(c => c.InstanceId = instanceId);
         registrationConfigurator.AddConsumer<IntegrationEventConsumer<CustomerMobileConfirmedIntegrationEvent>>()
             .Endpoint(c => c.InstanceId = instanceId);
+    }
+
+    private static void AddCustomersOutboxConsumer<T>(IBusRegistrationConfigurator bus, string instanceId)
+        where T : IntegrationEvent
+    {
+        bus.AddModuleInboxConsumer<CustomersDbContext, ICustomersUnitOfWork, T>(
+            KebabCaseEndpointNameFormatter.Instance.Consumer<IntegrationEventConsumer<T>>(), instanceId);
     }
 
     public static IServiceCollection AddCustomersInfrastructure(this IServiceCollection services, IConfiguration configuration)
@@ -63,6 +88,8 @@ public static class DependencyInjection
                         .AddInterceptors(sp.GetRequiredService<InsertOutboxMessagesInterceptor>()));
 
         services.AddModuleCommandPersistence<CustomersDbContext, ICustomersUnitOfWork, CustomersUnitOfWork>();
+        services.AddModuleTransactionalOutbox<CustomersDbContext>(
+            configuration.GetSection("Customers:Messaging:TransactionalOutbox").Get<ModuleOutboxOptions>() ?? new ModuleOutboxOptions());
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersWriteModule),
             (_, _) => new DbConnectionFactory(databaseConnectionString));
         services.AddScoped<ICustomersBulkImportSession, CustomersBulkImportSession>();
@@ -80,8 +107,11 @@ public static class DependencyInjection
         services.AddSingleton<IMyStorePostalInquirySettings, MyStorePostalInquirySettings>();
         services.AddScoped<IStorePostalGeographyReader, StorePostalGeographyReader>();
 
-        services.Configure<InboxOptions>(configuration.GetSection("Customers:Inbox"));
-        services.ConfigureOptions<ConfigureProcessInboxJob>();
+        if (!configuration.GetValue<bool>(ConsumerOutboxEnabledKey))
+        {
+            services.Configure<InboxOptions>(configuration.GetSection("Customers:Inbox"));
+            services.ConfigureOptions<ConfigureProcessInboxJob>();
+        }
 
         //HttpClient
         services.AddHttpContextAccessor();
@@ -123,8 +153,16 @@ public static class DependencyInjection
         });
     }
 
-    public static void DecorateCustomersInboxHandlers(this IServiceCollection services, Assembly handlerAssembly)
+    public static void AddCustomersInboxHandlers(
+        this IServiceCollection services, Assembly handlerAssembly, IConfiguration configuration)
     {
+        bool consumerOutbox = configuration.GetValue<bool>(ConsumerOutboxEnabledKey);
+        services.AddModuleInbox<CustomersDbContext, ICustomersUnitOfWork>(handlerAssembly, consumerOutbox);
+        if (consumerOutbox)
+        {
+            return;
+        }
+
         Type[] integrationEventHandlers = services
             .Select(descriptor => descriptor.ServiceType)
             .Where(type => type.Assembly == handlerAssembly && type.IsAssignableTo(typeof(IIntegrationEventHandler)))

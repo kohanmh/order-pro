@@ -19,11 +19,15 @@ public static class CustomersModule
         services.AddCustomersApplication();
         services.AddCustomersInfrastructure(configuration);
         services.AddCustomersPresentation();
-        services.DecorateCustomersInboxHandlers(Presentation.AssemblyReference.Assembly);
+        services.AddCustomersInboxHandlers(Presentation.AssemblyReference.Assembly, configuration);
 
         return services;
     }
 
-    public static void ConfigureConsumers(IRegistrationConfigurator registrationConfigurator, string instanceId) =>
-        Infrastructure.DependencyInjection.ConfigureCustomersConsumers(registrationConfigurator, instanceId);
+    public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration)
+    {
+        bool useConsumerOutbox = configuration.GetValue<bool>(Infrastructure.DependencyInjection.ConsumerOutboxEnabledKey);
+        return (registration, instanceId) =>
+            Infrastructure.DependencyInjection.ConfigureCustomersConsumers(registration, instanceId, useConsumerOutbox);
+    }
 }

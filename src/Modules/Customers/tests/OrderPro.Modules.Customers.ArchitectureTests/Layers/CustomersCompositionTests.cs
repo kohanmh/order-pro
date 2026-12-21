@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Xml.Linq;
 using Asp.Versioning;
+using MassTransit;
+using MassTransit.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -12,6 +14,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Customers.ArchitectureTests.Abstractions;
@@ -19,6 +22,7 @@ using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Infrastructure;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Identity.IntegrationEvents;
+using Quartz;
 
 namespace OrderPro.Modules.Customers.ArchitectureTests.Layers;
 
@@ -44,8 +48,7 @@ public sealed class CustomersCompositionTests : BaseTest
                 "OrderPro.Modules.Identity.PublicApi", "OrderPro.Modules.Pricing.PublicApi"],
             ["Presentation"] = [Customers + "Application", BuildingBlocks + "Presentation",
                 "OrderPro.Modules.Identity.IntegrationEvents"],
-            // ProcessInboxJob requires Presentation until inbox dispatch is configured independently.
-            ["Infrastructure"] = [Customers + "Application", Customers + "Domain", Customers + "Presentation",
+            ["Infrastructure"] = [Customers + "Application", Customers + "Domain",
                 BuildingBlocks + "Infrastructure", "OrderPro.Modules.Identity.IntegrationEvents"],
             ["Bootstrapper"] = [Customers + "Application", Customers + "Infrastructure", Customers + "Presentation"],
             ["PublicApi"] = [BuildingBlocks + "Domain"],
@@ -71,12 +74,18 @@ public sealed class CustomersCompositionTests : BaseTest
     public void Compiled_boundaries_keep_contracts_and_composition_independent_of_persistence_types()
     {
         Assembly bootstrapper = typeof(CustomersModule).Assembly;
+        Assert.DoesNotContain(typeof(ModuleInboxRegistration).Assembly.GetReferencedAssemblies(),
+            reference => reference.Name?.StartsWith("OrderPro.Modules.", StringComparison.Ordinal) == true);
         foreach (Assembly layer in new[] { DomainAssembly, ApplicationAssembly, PresentationAssembly, InfrastructureAssembly })
         {
             Assert.DoesNotContain(layer.GetReferencedAssemblies(), reference => reference.Name == bootstrapper.GetName().Name);
         }
 
         Assert.DoesNotContain(DomainAssembly.GetReferencedAssemblies(), reference => reference.Name == Customers + "Presentation");
+        Types.InAssembly(InfrastructureAssembly).Should().NotHaveDependencyOn(Customers + "Presentation")
+            .GetResult().ShouldBeSuccessful();
+        Types.InAssembly(ApplicationAssembly).Should().NotHaveDependencyOn("MassTransit")
+            .GetResult().ShouldBeSuccessful();
         Types.InAssembly(bootstrapper).Should().NotHaveDependencyOnAny("Dapper", "Microsoft.EntityFrameworkCore",
             "System.Data.Common", Customers + "Infrastructure.Database", Customers + "Domain")
             .GetResult().ShouldBeSuccessful();
@@ -92,6 +101,44 @@ public sealed class CustomersCompositionTests : BaseTest
         }
 
         Assert.All(events.GetTypes(), type => Assert.False(ContainsEntity(type)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Customers_inbox_modes_are_exclusive_and_keep_the_shared_publisher(bool useConsumerOutbox)
+    {
+        using var configuration = new ConfigurationManager
+        {
+            ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true",
+            [DependencyInjection.ConsumerOutboxEnabledKey] = useConsumerOutbox.ToString()
+        };
+        var baseline = new ServiceCollection();
+        baseline.AddMassTransit(bus => bus.UsingInMemory());
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddApplication([CustomersModule.ApplicationAssembly]);
+        services.AddCustomersModule(configuration);
+        Assert.Throws<InvalidOperationException>(() => services.AddCustomersInboxHandlers(PresentationAssembly, configuration));
+        services.AddMassTransit(bus =>
+        {
+            CustomersModule.ConfigureConsumers(configuration)(bus, "architecture-test");
+            bus.UsingInMemory();
+        });
+
+        Type providerType = typeof(IScopedBusContextProvider<IBus>);
+        Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(IEventBus) && descriptor.IsKeyedService);
+        Assert.Equal(Assert.Single(baseline, item => item.ServiceType == providerType).ImplementationType,
+            Assert.Single(services, item => item.ServiceType == providerType).ImplementationType);
+        Assert.Equal(!useConsumerOutbox, services.Any(item => item.ServiceType == typeof(IConfigureOptions<QuartzOptions>)
+            && item.ImplementationType?.Name == "ConfigureProcessInboxJob"));
+
+        using ServiceProvider provider = services.BuildServiceProvider(validateScopes: true);
+        using IServiceScope scope = provider.CreateScope();
+        IIntegrationEventHandler handler = Assert.Single(IntegrationEventHandlersFactory.GetHandlers(
+            typeof(UserRegisteredIntegrationEvent), scope.ServiceProvider, PresentationAssembly));
+        Assert.Equal(useConsumerOutbox ? PresentationAssembly : InfrastructureAssembly, handler.GetType().Assembly);
     }
 
     [Fact]

@@ -22,4 +22,7 @@ public sealed class CustomerMutationReceipt : Entity<Guid>
     {
         return new CustomerMutationReceipt(Guid.NewGuid(), key, fingerprint, resourceId, now);
     }
+
+    public static CustomerMutationReceipt CreateForEvent(Guid eventId, string key, string fingerprint, Guid resourceId, DateTime now) =>
+        new(eventId, key, fingerprint, resourceId, now);
 }

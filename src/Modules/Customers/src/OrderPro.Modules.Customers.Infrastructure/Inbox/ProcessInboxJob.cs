@@ -6,6 +6,8 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Inbox;
+using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.BuildingBlocks.Infrastructure.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -19,6 +21,7 @@ namespace OrderPro.Modules.Customers.Infrastructure.Inbox;
 internal sealed class ProcessInboxJob(
     [FromKeyedServices(typeof(CustomersWriteModule))] IDbConnectionFactory dbConnectionFactory,
     IServiceScopeFactory serviceScopeFactory,
+    ModuleInboxHandlers<CustomersDbContext> handlerAssembly,
     IDateTimeProvider dateTimeProvider,
     IOptions<InboxOptions> inboxOptions,
     ILogger<ProcessInboxJob> logger) : IJob
@@ -49,7 +52,7 @@ internal sealed class ProcessInboxJob(
                 IEnumerable<IIntegrationEventHandler> handlers = IntegrationEventHandlersFactory.GetHandlers(
                     integrationEvent.GetType(),
                     scope.ServiceProvider,
-                    Presentation.AssemblyReference.Assembly);
+                    handlerAssembly.Assembly);
 
                 foreach (IIntegrationEventHandler integrationEventHandler in handlers)
                 {
