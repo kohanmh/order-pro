@@ -593,6 +593,7 @@ public sealed class CheckoutProxyCommandHandlerTests
             Guid? customerId,
             Guid? storeId,
             ConversationStatus? status,
+            string? searchTerm,
             CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
@@ -610,6 +611,7 @@ public sealed class CheckoutProxyCommandHandlerTests
             int pageSize,
             Guid? conversationId,
             TurnStatus? status,
+            string? searchTerm,
             CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 

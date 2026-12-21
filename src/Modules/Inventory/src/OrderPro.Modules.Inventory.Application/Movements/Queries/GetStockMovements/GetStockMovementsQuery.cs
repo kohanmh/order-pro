@@ -10,4 +10,5 @@ public sealed record GetStockMovementsQuery(
     Guid? WarehouseId,
     string? MovementType,
     DateTime? FromUtc,
-    DateTime? ToUtc) : IQuery<PaginatedResult<StockMovementResponse>>;
+    DateTime? ToUtc,
+    string SearchTerm = "") : IQuery<PaginatedResult<StockMovementResponse>>;

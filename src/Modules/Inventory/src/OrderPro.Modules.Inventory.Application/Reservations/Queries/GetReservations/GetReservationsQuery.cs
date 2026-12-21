@@ -5,4 +5,5 @@ namespace OrderPro.Modules.Inventory.Application.Reservations.Queries.GetReserva
 public sealed record GetReservationsQuery(
     int Page,
     int PageSize,
-    string? Status) : IQuery<PaginatedResult<ReservationAdminResponse>>;
+    string? Status,
+    string SearchTerm = "") : IQuery<PaginatedResult<ReservationAdminResponse>>;

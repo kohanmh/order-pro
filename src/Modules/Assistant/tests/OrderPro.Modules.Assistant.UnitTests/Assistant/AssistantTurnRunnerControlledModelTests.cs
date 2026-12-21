@@ -354,6 +354,7 @@ public sealed class AssistantTurnRunnerControlledModelTests
             Guid? customerId,
             Guid? storeId,
             ConversationStatus? status,
+            string? searchTerm,
             CancellationToken cancellationToken) =>
             Task.FromResult<(IReadOnlyList<Conversation>, int)>(([], 0));
 
@@ -371,6 +372,7 @@ public sealed class AssistantTurnRunnerControlledModelTests
             int pageSize,
             Guid? conversationId,
             TurnStatus? status,
+            string? searchTerm,
             CancellationToken cancellationToken) =>
             Task.FromResult<(IReadOnlyList<AgentTurn>, int)>(([], 0));
 

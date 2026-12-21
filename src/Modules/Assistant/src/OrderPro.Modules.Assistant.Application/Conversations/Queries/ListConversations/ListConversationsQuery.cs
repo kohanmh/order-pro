@@ -17,4 +17,5 @@ public sealed record ListedConversation(
 public sealed record ListConversationsQuery(
     int Page,
     int PageSize,
-    string? Status) : IQuery<PaginatedResult<ListedConversation>>;
+    string? Status,
+    string SearchTerm = "") : IQuery<PaginatedResult<ListedConversation>>;

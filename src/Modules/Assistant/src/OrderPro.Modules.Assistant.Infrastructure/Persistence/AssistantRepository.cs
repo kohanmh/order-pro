@@ -109,6 +109,7 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         Guid? customerId,
         Guid? storeId,
         ConversationStatus? status,
+        string? searchTerm,
         CancellationToken cancellationToken)
     {
         (int safePage, int safeSize) = Clamp(page, pageSize);
@@ -131,6 +132,18 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         if (status is ConversationStatus st)
         {
             query = query.Where(item => item.Status == st);
+        }
+
+        string term = (searchTerm ?? string.Empty).Trim();
+        if (term.Length > 0)
+        {
+            query = Guid.TryParse(term, out Guid conversationId)
+                ? query.Where(item =>
+                    item.Id == conversationId
+                    || item.CustomerId == conversationId
+                    || item.UserId == conversationId
+                    || item.StoreId == conversationId)
+                : query.Where(item => item.Title.Contains(term));
         }
 
         int total = await query.CountAsync(cancellationToken);
@@ -183,6 +196,7 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         int pageSize,
         Guid? conversationId,
         TurnStatus? status,
+        string? searchTerm,
         CancellationToken cancellationToken)
     {
         (int safePage, int safeSize) = Clamp(page, pageSize);
@@ -195,6 +209,19 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         if (status is TurnStatus st)
         {
             query = query.Where(item => item.Status == st);
+        }
+
+        string term = (searchTerm ?? string.Empty).Trim();
+        if (term.Length > 0)
+        {
+            query = Guid.TryParse(term, out Guid parsedId)
+                ? query.Where(item => item.Id == parsedId || item.ConversationId == parsedId)
+                : query.Where(item =>
+                    item.RequestId.Contains(term)
+                    || item.UserText.Contains(term)
+                    || (item.AssistantText != null && item.AssistantText.Contains(term))
+                    || (item.ErrorCode != null && item.ErrorCode.Contains(term))
+                    || (item.ErrorMessage != null && item.ErrorMessage.Contains(term)));
         }
 
         int total = await query.CountAsync(cancellationToken);

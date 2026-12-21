@@ -32,6 +32,11 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
                     OR o.CustomerNameSnapshot LIKE N'%' + @Search + N'%'
                     OR o.CustomerNationalCodeSnapshot LIKE N'%' + @Search + N'%'
                     OR o.StoreNameSnapshot LIKE N'%' + @Search + N'%'
+                    OR o.VendorNameSnapshot LIKE N'%' + @Search + N'%'
+                    OR (
+                        N'ORD-' + CONVERT(char(8), o.CreatedAtUtc, 112) + N'-'
+                        + UPPER(LEFT(REPLACE(CONVERT(nvarchar(36), o.Id), N'-', N''), 8))
+                    ) LIKE N'%' + @Search + N'%'
                   )
               AND (
                     @HasPaymentMethodIds = 0

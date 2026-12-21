@@ -27,6 +27,20 @@ internal sealed class SearchAdminVendorProductsQueryHandler(
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
         Guid? vendorBranchId = request.VendorBranchId is Guid id && id != Guid.Empty ? id : null;
 
+        Guid[] matchedProductIds = [];
+        if (search is not null)
+        {
+            matchedProductIds =
+            [
+                .. (await catalogApi.SearchProductIdsAsync(search, cancellationToken))
+                    .Where(productId => productId != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+
+        bool hasSearch = search is not null;
+        bool hasProductMatch = matchedProductIds.Length > 0;
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
@@ -39,9 +53,10 @@ internal sealed class SearchAdminVendorProductsQueryHandler(
             WHERE p.[IsActive] = 1
               AND (@VendorBranchId IS NULL OR p.[VendorBranchId] = @VendorBranchId)
               AND (
-                    @Search IS NULL
+                    @HasSearch = 0
                     OR LOWER(p.[VendorSku]) LIKE N'%' + LOWER(@Search) + N'%'
                     OR CONVERT(nvarchar(36), p.[ProductId]) LIKE N'%' + @Search + N'%'
+                    OR (@HasProductMatch = 1 AND p.[ProductId] IN @ProductIds)
                   )
               AND (
                     @CreatedAt IS NULL
@@ -63,7 +78,10 @@ internal sealed class SearchAdminVendorProductsQueryHandler(
                 sql,
                 new
                 {
-                    Search = search,
+                    Search = search ?? string.Empty,
+                    HasSearch = hasSearch ? 1 : 0,
+                    HasProductMatch = hasProductMatch ? 1 : 0,
+                    ProductIds = hasProductMatch ? matchedProductIds : [Guid.Empty],
                     VendorBranchId = vendorBranchId,
                     CreatedAt = request.All ? null : cursor?.CreatedAt,
                     Id = request.All ? null : cursor?.Id,
