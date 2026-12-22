@@ -86,7 +86,7 @@ builder.Services.AddInfrastructure(
     DiagnosticsConfig.ServiceName,
     [
         OrderingModule.ConfigureConsumers(redisConnectionString),
-        CustomersModule.ConfigureConsumers(builder.Configuration),
+        CustomersModule.ConfigureConsumers(builder.Configuration.ForModule("customers")),
         CatalogModule.ConfigureConsumers,
         InventoryModule.ConfigureConsumers,
         FinanceModule.ConfigureConsumers,
@@ -104,20 +104,20 @@ builder.Services.AddHealthChecks()
     .AddRabbitMqHealthCheck(rabbitMqSettings)
     .AddUrlGroup(keyCloakHealthUri);
 
-builder.Services.AddIdentityModule(builder.Configuration);
-builder.Services.AddCustomersModule(builder.Configuration);
-builder.Services.AddCatalogModule(builder.Configuration);
-builder.Services.AddOrderingModule(builder.Configuration);
-builder.Services.AddPricingModule(builder.Configuration);
-builder.Services.AddInventoryModule(builder.Configuration);
-builder.Services.AddFinanceModule(builder.Configuration);
-builder.Services.AddFieldSalesModule(builder.Configuration);
-builder.Services.AddEngagementModule(builder.Configuration);
-builder.Services.AddNotificationModule(builder.Configuration);
-builder.Services.AddMarketingIntelModule(builder.Configuration);
-builder.Services.AddAssistantModule(builder.Configuration);
-builder.Services.AddSalesAiModule(builder.Configuration);
-builder.Services.AddDataImportModule(builder.Configuration);
+builder.Services.AddIdentityModule(builder.Configuration.ForModule("identity"));
+builder.Services.AddCustomersModule(builder.Configuration.ForModule("customers"));
+builder.Services.AddCatalogModule(builder.Configuration.ForModule("catalog"));
+builder.Services.AddOrderingModule(builder.Configuration.ForModule("ordering"));
+builder.Services.AddPricingModule(builder.Configuration.ForModule("pricing"));
+builder.Services.AddInventoryModule(builder.Configuration.ForModule("inventory"));
+builder.Services.AddFinanceModule(builder.Configuration.ForModule("finance"));
+builder.Services.AddFieldSalesModule(builder.Configuration.ForModule("fieldsales"));
+builder.Services.AddEngagementModule(builder.Configuration.ForModule("engagement"));
+builder.Services.AddNotificationModule(builder.Configuration.ForModule("notification"));
+builder.Services.AddMarketingIntelModule(builder.Configuration.ForModule("marketingintel"));
+builder.Services.AddAssistantModule(builder.Configuration.ForModule("assistant"));
+builder.Services.AddSalesAiModule(builder.Configuration.ForModule("salesai"));
+builder.Services.AddDataImportModule(builder.Configuration.ForModule("dataImport"));
 
 builder.Services.AddCorsConfiguration(builder.Configuration);
 builder.Services.AddRateLimitingConfiguration();

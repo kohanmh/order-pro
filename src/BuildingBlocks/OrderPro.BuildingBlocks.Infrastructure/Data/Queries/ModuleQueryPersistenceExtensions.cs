@@ -26,7 +26,8 @@ public static class ModuleQueryPersistenceExtensions
         bool scanRepositories,
         IReadOnlyCollection<(string QueryId, string Parameter)> normalizedSearchParameters,
         bool enforceSchemaOwnership = false,
-        IReadOnlyCollection<string>? primaryQueries = null)
+        IReadOnlyCollection<string>? primaryQueries = null,
+        IDbConnectionFactory? readConnections = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(moduleName);
         ArgumentException.ThrowIfNullOrWhiteSpace(schema);
@@ -81,7 +82,9 @@ public static class ModuleQueryPersistenceExtensions
         }
 
         services.AddSingleton(options);
-        services.AddScoped<IDapperQueryExecutor<TModule>, DapperQueryExecutor<TModule>>();
+        services.AddScoped<IDapperQueryExecutor<TModule>>(provider => new DapperQueryExecutor<TModule>(
+            readConnections ?? provider.GetRequiredService<IDbConnectionFactory>(), options,
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<DapperQueryExecutor<TModule>>>()));
         foreach ((Type contract, Type implementation) in registrations)
         {
             services.AddScoped(contract, implementation);

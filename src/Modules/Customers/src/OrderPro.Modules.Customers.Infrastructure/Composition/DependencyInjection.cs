@@ -65,6 +65,9 @@ public static class DependencyInjection
             .RemoveAllLoggers();
 
         string databaseConnectionString = DbConnectionFactory.GetRequiredConnectionString(configuration, "WriteDatabase");
+        IDbConnectionFactory? readConnections = configuration.GetConnectionString("ReadDatabase") is null
+            ? null
+            : new DbConnectionFactory(DbConnectionFactory.GetRequiredConnectionString(configuration, "ReadDatabase"));
         // EF Core - Write
         services.AddDbContext<CustomersDbContext>((sp, options) =>
         {
@@ -87,10 +90,12 @@ public static class DependencyInjection
             normalizedSearchParameters: [("Customers.GetVendorBranchAccessRequests", "StoreName")],
             enforceSchemaOwnership: true,
             primaryQueries: ["Customers.GetCurrentCustomerAccess", "Customers.GetCurrentStores", "Customers.IsMember",
-                "Customers.PostalProvinces", "Customers.PostalCities"]);
+                "Customers.PostalProvinces", "Customers.PostalCities"],
+            readConnections: readConnections);
         services.AddCustomersCommandRepositories();
         services.AddScoped<IStoreDelegationScope, VisitorStoreDelegationScope>();
-        services.AddScoped<IActiveStoreCheckoutLease, CheckoutStoreLease>();
+        services.AddScoped<IActiveStoreCheckoutLease>(provider => new CheckoutStoreLease(
+            readConnections ?? provider.GetRequiredService<IDbConnectionFactory>()));
         services.AddSingleton<IMyStorePostalInquiryStore, CachedMyStorePostalInquiryStore>();
         services.Configure<MyStorePostalInquiryOptions>(configuration.GetSection(MyStorePostalInquiryOptions.SectionName));
         services.AddSingleton<IMyStorePostalInquirySettings, MyStorePostalInquirySettings>();

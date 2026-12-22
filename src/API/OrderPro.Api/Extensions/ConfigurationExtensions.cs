@@ -8,17 +8,44 @@ internal static class ConfigurationExtensions
     {
         foreach (string module in modules)
         {
-            configurationBuilder.AddJsonFile($"modules.{module}.json", false, true);
-
-            configurationBuilder.AddJsonFile($"modules.{module}.{environment.EnvironmentName}.json", optional: true, reloadOnChange: true);
+            configurationBuilder.AddModuleJson(module, $"modules.{module}.json", optional: false);
+            configurationBuilder.AddModuleJson(module, $"modules.{module}.{environment.EnvironmentName}.json", optional: true);
         }
+    }
 
-        foreach (JsonConfigurationProvider provider in ((IConfigurationRoot)configurationBuilder).Providers.OfType<JsonConfigurationProvider>()
-            .Where(provider => provider.Source.Path?.StartsWith("modules.", StringComparison.OrdinalIgnoreCase) is true))
+    internal static IConfiguration ForModule(this IConfiguration configuration, string module) =>
+        new ConfigurationBuilder()
+            .AddConfiguration(configuration)
+            .AddConfiguration(configuration.GetSection($"ModuleConnectionOverrides:{module}"))
+            .Build();
+
+    private static void AddModuleJson(this IConfigurationBuilder builder, string module, string path, bool optional)
+    {
+        var source = new ModuleJsonSource(module) { Path = path, Optional = optional, ReloadOnChange = true };
+        builder.Add(source);
+    }
+
+    private sealed class ModuleJsonSource(string module) : JsonConfigurationSource
+    {
+        public override IConfigurationProvider Build(IConfigurationBuilder builder)
         {
-            if (provider.TryGet("ConnectionStrings", out _) || provider.GetChildKeys([], "ConnectionStrings").Any())
+            EnsureDefaults(builder);
+            return new ModuleJsonProvider(this, module);
+        }
+    }
+
+    private sealed class ModuleJsonProvider(JsonConfigurationSource source, string module) : JsonConfigurationProvider(source)
+    {
+        public override void Load(Stream stream)
+        {
+            base.Load(stream);
+            string[] keys = [.. Data.Keys.Where(key => key.Equals("ConnectionStrings", StringComparison.OrdinalIgnoreCase)
+                || key.StartsWith("ConnectionStrings:", StringComparison.OrdinalIgnoreCase))];
+            foreach (string key in keys)
             {
-                throw new InvalidOperationException($"Connection strings must be configured outside {provider.Source.Path}.");
+                string? value = Data[key];
+                Data.Remove(key);
+                Data[$"ModuleConnectionOverrides:{module}:{key}"] = value;
             }
         }
     }
