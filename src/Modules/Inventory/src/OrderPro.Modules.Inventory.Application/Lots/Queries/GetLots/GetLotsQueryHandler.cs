@@ -12,7 +12,24 @@ internal sealed class GetLotsQueryHandler(
         GetLotsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
+        Guid[] matchedProductIds = [];
+        if (search is not null)
+        {
+            matchedProductIds =
+            [
+                .. (await catalog.SearchProductIdsAsync(search, cancellationToken))
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+
+        bool hasProductMatch = matchedProductIds.Length > 0;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
@@ -22,15 +39,31 @@ internal sealed class GetLotsQueryHandler(
             WHERE (@WarehouseId IS NULL OR l.WarehouseId = @WarehouseId)
               AND (@ProductId IS NULL OR l.ProductId = @ProductId)
               AND (@Status IS NULL OR l.Status = @Status)
+              AND (
+                    @Search IS NULL
+                    OR l.LotNumber LIKE N'%' + @Search + N'%'
+                    OR l.Status LIKE N'%' + @Search + N'%'
+                    OR ISNULL(w.Name, N'') LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), l.Id) LIKE N'%' + @Search + N'%'
+                    OR (@HasProductMatch = 1 AND l.ProductId IN @ProductIds)
+                  )
             """;
 
-        string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, new
+        var filter = new
         {
             request.WarehouseId,
             request.ProductId,
-            request.Status
-        }, cancellationToken: cancellationToken));
+            request.Status,
+            Search = search,
+            HasProductMatch = hasProductMatch ? 1 : 0,
+            ProductIds = hasProductMatch ? matchedProductIds : [Guid.Empty]
+        };
+
+        string countSql = $"SELECT COUNT(*) {baseSql};";
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            countSql,
+            filter,
+            cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -61,9 +94,12 @@ internal sealed class GetLotsQueryHandler(
 
         List<InventoryLotMapping.LotRow> rows = (await connection.QueryAsync<InventoryLotMapping.LotRow>(new CommandDefinition(dataSql, new
         {
-            request.WarehouseId,
-            request.ProductId,
-            request.Status,
+            filter.WarehouseId,
+            filter.ProductId,
+            filter.Status,
+            filter.Search,
+            filter.HasProductMatch,
+            filter.ProductIds,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         }, cancellationToken: cancellationToken))).AsList();

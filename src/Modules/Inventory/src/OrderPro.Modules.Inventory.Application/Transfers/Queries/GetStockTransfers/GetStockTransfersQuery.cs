@@ -6,4 +6,5 @@ public sealed record GetStockTransfersQuery(
     int Page,
     int PageSize,
     string? Status,
-    Guid? WarehouseId) : IQuery<PaginatedResult<StockTransferResponse>>;
+    Guid? WarehouseId,
+    string SearchTerm = "") : IQuery<PaginatedResult<StockTransferResponse>>;

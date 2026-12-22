@@ -19,11 +19,12 @@ internal sealed class GetAdminWalletLedger : IEndpoint
             Guid? customerId,
             int? page,
             int? pageSize,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<WalletLedgerResponse>> result = await sender.Send(
-                new GetWalletLedgerQuery(customerId, page ?? 1, pageSize ?? 20),
+                new GetWalletLedgerQuery(customerId, page ?? 1, pageSize ?? 20, searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

@@ -12,9 +12,33 @@ internal sealed class GetPurchaseReceiptsQueryHandler(
         GetPurchaseReceiptsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
+        Guid[] matchedBranchIds = [];
+        if (search is not null)
+        {
+            matchedBranchIds =
+            [
+                .. (await pricingApi.SearchVendorBranchIdsAsync(search, cancellationToken))
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+
+        bool hasBranchMatch = matchedBranchIds.Length > 0;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        var filter = new { request.Status, request.WarehouseId };
+        var filter = new
+        {
+            request.Status,
+            request.WarehouseId,
+            Search = search,
+            HasBranchMatch = hasBranchMatch ? 1 : 0,
+            BranchIds = hasBranchMatch ? matchedBranchIds : [Guid.Empty]
+        };
 
         const string fromSql =
             """
@@ -22,6 +46,14 @@ internal sealed class GetPurchaseReceiptsQueryHandler(
             INNER JOIN [inventory].[Warehouses] AS w ON w.[Id] = r.[WarehouseId]
             WHERE (@Status IS NULL OR r.[Status] = @Status)
               AND (@WarehouseId IS NULL OR r.[WarehouseId] = @WarehouseId)
+              AND (
+                    @Search IS NULL
+                    OR r.[ReceiptNumber] LIKE N'%' + @Search + N'%'
+                    OR r.[Status] LIKE N'%' + @Search + N'%'
+                    OR w.[Name] LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), r.[Id]) LIKE N'%' + @Search + N'%'
+                    OR (@HasBranchMatch = 1 AND r.[VendorBranchId] IN @BranchIds)
+                  )
             """;
 
         string countSql = $"SELECT COUNT(*) {fromSql}";
@@ -52,7 +84,16 @@ internal sealed class GetPurchaseReceiptsQueryHandler(
         List<PurchaseReceiptMapping.ReceiptRow> rows = (await connection.QueryAsync<PurchaseReceiptMapping.ReceiptRow>(
             new CommandDefinition(
                 listSql,
-                new { request.Status, request.WarehouseId, Offset = (page - 1) * pageSize, PageSize = pageSize },
+                new
+                {
+                    filter.Status,
+                    filter.WarehouseId,
+                    filter.Search,
+                    filter.HasBranchMatch,
+                    filter.BranchIds,
+                    Offset = (page - 1) * pageSize,
+                    PageSize = pageSize
+                },
                 cancellationToken: cancellationToken))).AsList();
 
         Guid[] branchIds = [.. rows.Select(row => row.VendorBranchId).Where(id => id != Guid.Empty).Distinct()];

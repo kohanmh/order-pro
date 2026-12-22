@@ -33,6 +33,8 @@ internal sealed class GetSalesRoutesQueryHandler(IDbConnectionFactory dbConnecti
                     OR r.Name LIKE N'%' + @Search + N'%'
                     OR r.Code LIKE N'%' + @Search + N'%'
                     OR ISNULL(line.Name, N'') LIKE N'%' + @Search + N'%'
+                    OR ISNULL(policy.Name, N'') LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), r.Id) LIKE N'%' + @Search + N'%'
                 )
             """;
 

@@ -9,7 +9,11 @@ internal sealed class GetWalletLedgerQueryHandler(IDbConnectionFactory dbConnect
         GetWalletLedgerQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
@@ -17,11 +21,20 @@ internal sealed class GetWalletLedgerQueryHandler(IDbConnectionFactory dbConnect
             """
             FROM [finance].WalletLedger
             WHERE (@CustomerId IS NULL OR CustomerId = @CustomerId)
+              AND (
+                    @Search IS NULL
+                    OR Operation LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), Id) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), CustomerId) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), OrderId) LIKE N'%' + @Search + N'%'
+                  )
             """;
+
+        var filter = new { request.CustomerId, Search = search };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { request.CustomerId },
+            filter,
             cancellationToken: cancellationToken));
 
         string dataSql =
@@ -41,7 +54,8 @@ internal sealed class GetWalletLedgerQueryHandler(IDbConnectionFactory dbConnect
 
         var parameters = new
         {
-            request.CustomerId,
+            filter.CustomerId,
+            filter.Search,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };

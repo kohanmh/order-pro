@@ -7,4 +7,5 @@ public sealed record GetLotsQuery(
     int PageSize,
     Guid? WarehouseId,
     Guid? ProductId,
-    string? Status) : IQuery<PaginatedResult<InventoryLotResponse>>;
+    string? Status,
+    string SearchTerm = "") : IQuery<PaginatedResult<InventoryLotResponse>>;

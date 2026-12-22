@@ -6,4 +6,5 @@ public sealed record GetCycleCountsQuery(
     int Page,
     int PageSize,
     string? Status,
-    Guid? WarehouseId) : IQuery<PaginatedResult<CycleCountResponse>>;
+    Guid? WarehouseId,
+    string SearchTerm = "") : IQuery<PaginatedResult<CycleCountResponse>>;
