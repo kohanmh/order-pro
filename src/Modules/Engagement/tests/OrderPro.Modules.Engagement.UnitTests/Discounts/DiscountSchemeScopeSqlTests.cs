@@ -1,3 +1,5 @@
+using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
+
 namespace OrderPro.Modules.Engagement.UnitTests.Discounts;
 
 public sealed class DiscountSchemeScopeSqlTests
@@ -53,23 +55,41 @@ public sealed class DiscountSchemeScopeSqlTests
 
         Assert.Contains("Hit = 0", sql);
         Assert.Contains("GROUP BY t.DiscountId", sql);
-        Assert.DoesNotContain("FROM [engagement].DiscountCustomers AS t", sql);
+        Assert.Contains("FROM [engagement].[DiscountCustomers] AS t", sql);
         Assert.Contains("DiscountVendors", sql);
     }
 
     [Fact]
-    public void Candidate_query_parses_json_once_and_does_not_scan_customers_in_scope_sql()
+    public void Candidate_query_filters_customer_lists_and_keeps_public_schemes()
     {
-        string sql = CandidateSqlSource();
+        string sql = DiscountCandidateSql.Build(
+            hasProductScope: true,
+            hasCategoryScope: true,
+            filterAudienceCategories: true,
+            hasVendorScope: true);
+
         Assert.Contains("OPENJSON(@ProductIdsJson)", sql);
-        Assert.DoesNotContain("DiscountCustomers", sql);
+        Assert.Contains("@HasCustomer = 1 AND t.CustomerId = @CustomerId", sql);
+        Assert.Contains("FROM @mCustomer AS m WHERE m.Id = d.Id AND m.Hit = 0", sql);
+        Assert.Contains("INNER JOIN [engagement].[Discounts] AS running", sql);
         Assert.DoesNotContain("AudienceScanGate", LoaderSource());
         Assert.Contains("FROM [engagement].DiscountCustomers AS dc", LoaderSource());
         Assert.Contains("WHERE dc.DiscountId IN @Ids", LoaderSource());
         Assert.Contains("dc.CustomerId = @CustomerId", LoaderSource());
         Assert.Contains("GROUP BY dc.DiscountId", LoaderSource());
+        Assert.Contains("HasCustomer = customerId == Guid.Empty ? 0 : 1", LoaderSource());
         Assert.DoesNotContain("SELECT dc.CustomerId", LoaderSource());
         Assert.DoesNotContain("FROM [engagement].DiscountCustomers AS dc;", LoaderSource());
         Assert.DoesNotContain("IX_DiscountCustomers_", LoaderSource());
+    }
+
+    [Fact]
+    public void Running_scheme_rows_are_loaded_in_parameter_safe_batches()
+    {
+        string source = LoaderSource();
+
+        Assert.DoesNotContain("new { Ids = candidateIds }", source);
+        Assert.Contains("offset < candidateIds.Length; offset += InClauseBatchSize", source);
+        Assert.Contains("new { Ids = batch }", source);
     }
 }

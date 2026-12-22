@@ -58,6 +58,25 @@ internal static class DiscountCandidateSql
             AppendMatchTable(sql, "@mVendor", "DiscountVendors", "VendorId", "@tmpVendor");
         }
 
+        // Customer lists are checked here so a restricted scheme that does not
+        // include this customer never reaches the detail load. A scheme with no
+        // DiscountCustomers row stays public. @HasCustomer = 0 drops every
+        // restricted scheme and keeps public ones.
+        sql.AppendLine(
+            """
+            DECLARE @mCustomer TABLE (Id uniqueidentifier NOT NULL PRIMARY KEY, Hit int NOT NULL);
+            INSERT INTO @mCustomer (Id, Hit)
+            SELECT t.DiscountId,
+                   MAX(CASE WHEN @HasCustomer = 1 AND t.CustomerId = @CustomerId THEN 1 ELSE 0 END)
+            FROM [engagement].[DiscountCustomers] AS t
+            INNER JOIN [engagement].[Discounts] AS running ON running.Id = t.DiscountId
+            WHERE running.IsActive = 1
+              AND (@ExcludeRequiresCode = 0 OR running.RequiresCode = 0)
+              AND (running.StartsAtUtc IS NULL OR running.StartsAtUtc <= @Now)
+              AND (running.EndsAtUtc IS NULL OR running.EndsAtUtc >= @Now)
+            GROUP BY t.DiscountId;
+            """);
+
         sql.AppendLine(
             """
             SELECT d.Id
@@ -66,6 +85,7 @@ internal static class DiscountCandidateSql
               AND (@ExcludeRequiresCode = 0 OR d.RequiresCode = 0)
               AND (d.StartsAtUtc IS NULL OR d.StartsAtUtc <= @Now)
               AND (d.EndsAtUtc IS NULL OR d.EndsAtUtc >= @Now)
+              AND NOT EXISTS (SELECT 1 FROM @mCustomer AS m WHERE m.Id = d.Id AND m.Hit = 0)
             """);
 
         if (hasProductScope)
@@ -139,6 +159,11 @@ internal static class DiscountCandidateSql
                OR EXISTS (SELECT 1 FROM [engagement].DiscountVendors AS t
                           WHERE t.DiscountId = d.Id
                             AND t.VendorId IN (SELECT Id FROM OPENJSON(@VendorIdsJson) WITH (Id uniqueidentifier '$'))))
+          AND (
+               NOT EXISTS (SELECT 1 FROM [engagement].DiscountCustomers AS t WHERE t.DiscountId = d.Id)
+               OR (@HasCustomer = 1 AND EXISTS (
+                    SELECT 1 FROM [engagement].DiscountCustomers AS t
+                    WHERE t.DiscountId = d.Id AND t.CustomerId = @CustomerId)))
         ORDER BY d.Priority DESC, d.Id ASC;
         """;
 
