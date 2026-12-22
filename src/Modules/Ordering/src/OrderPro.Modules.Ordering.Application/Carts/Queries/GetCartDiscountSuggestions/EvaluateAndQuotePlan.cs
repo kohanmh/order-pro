@@ -18,4 +18,7 @@ internal sealed record EvaluateAndQuotePlan(
     long AlternativeQuoteMs,
     int DistinctAlternativeCount,
     InventoryAvailabilityLookup Stock,
-    CheckoutDiscountQuote BaselineQuote);
+    CheckoutDiscountQuote BaselineQuote,
+    bool PartialQuoteFailure = false,
+    long BaselineQuoteMs = 0,
+    long ProposalQuoteMs = 0);

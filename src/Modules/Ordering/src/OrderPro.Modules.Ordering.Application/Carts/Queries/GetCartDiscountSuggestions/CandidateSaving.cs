@@ -25,7 +25,14 @@ internal sealed record CandidateSaving(
     long ExistingLinesIncrementalSavingsGrossMinorUnits = 0,
     long NewItemsDiscountGrossMinorUnits = 0,
     bool AmountsIncludeTax = false,
-    CheckoutDiscountQuote? ProposedQuote = null)
+    CheckoutDiscountQuote? ProposedQuote = null,
+    CheckoutDiscountQuote? BaselineQuote = null,
+    long CurrentTaxMinorUnits = 0,
+    long ProposedTaxMinorUnits = 0,
+    long AdditionalTaxMinorUnits = 0,
+    long CurrentPayableMinorUnits = 0,
+    long ProposedPayableMinorUnits = 0,
+    long AdditionalPayableMinorUnits = 0)
 {
     internal static CandidateSaving FromPreview(
         CandidateTarget target,
@@ -125,6 +132,30 @@ internal sealed record CandidateSaving(
         DiscountSuggestionTaxAmounts.GrossBreakdown gross = CalculateGrossAmounts(
             targetQuote,
             baselineQuote);
+        DiscountSuggestionQuoteTax.Breakdown currentTax = DiscountSuggestionQuoteTax.Calculate(
+            baselineQuote,
+            [.. currentCandidates.Select(candidate =>
+                DiscountSuggestionQuoteTax.FromCandidate(
+                    candidate,
+                    candidate.CurrentQuantity,
+                    candidate.UnitPriceMinorUnits))]);
+        var targetItemIds = Targets.Select(target => target.Candidate.ItemId).ToHashSet();
+        DiscountSuggestionQuoteTax.Line[] proposedLines =
+        [
+            .. currentCandidates
+                .Where(candidate => !targetItemIds.Contains(candidate.ItemId))
+                .Select(candidate => DiscountSuggestionQuoteTax.FromCandidate(
+                    candidate,
+                    candidate.CurrentQuantity,
+                    candidate.UnitPriceMinorUnits)),
+            .. Targets.Select(target => DiscountSuggestionQuoteTax.FromCandidate(
+                target.Candidate,
+                target.TargetQuantity,
+                target.UnitPriceMinorUnits))
+        ];
+        DiscountSuggestionQuoteTax.Breakdown proposedTax = DiscountSuggestionQuoteTax.Calculate(
+            targetQuote,
+            proposedLines);
         return this with
         {
             DiscountPercent = targetSubtotal <= 0
@@ -147,7 +178,14 @@ internal sealed record CandidateSaving(
                 gross.ExistingLinesIncrementalSavingsGrossMinorUnits,
             NewItemsDiscountGrossMinorUnits = gross.NewItemsDiscountGrossMinorUnits,
             AmountsIncludeTax = gross.AmountsIncludeTax,
-            ProposedQuote = targetQuote
+            ProposedQuote = targetQuote,
+            BaselineQuote = baselineQuote,
+            CurrentTaxMinorUnits = currentTax.TaxMinorUnits,
+            ProposedTaxMinorUnits = proposedTax.TaxMinorUnits,
+            AdditionalTaxMinorUnits = proposedTax.TaxMinorUnits - currentTax.TaxMinorUnits,
+            CurrentPayableMinorUnits = currentTax.PayableMinorUnits,
+            ProposedPayableMinorUnits = proposedTax.PayableMinorUnits,
+            AdditionalPayableMinorUnits = proposedTax.PayableMinorUnits - currentTax.PayableMinorUnits
         };
     }
 
@@ -219,21 +257,11 @@ internal sealed record CandidateSaving(
                 return false;
             }
 
-            if (Target.TierPercent is decimal plannedPercent
-                && reason.TierPercent is decimal appliedPercent
-                && plannedPercent != appliedPercent)
-            {
-                return false;
-            }
-
-            if (Target.TierFixedAmountMinorUnits is long plannedFixed
-                && reason.TierFixedAmountMinorUnits is long appliedFixed
-                && plannedFixed != appliedFixed)
-            {
-                return false;
-            }
-
-            return true;
+            // Display uses the quoted tier. A pack jump that reaches a higher
+            // applied tier of the same scheme remains valid.
+            return reason.TierPercent is not null
+                || reason.TierFixedAmountMinorUnits is not null
+                || IncrementalSavingsMinorUnits > 0;
         }
 
         if (ReasonDiscountId is Guid intendedDiscountId)

@@ -1,7 +1,6 @@
 using System.Data.Common;
 using System.Text.Json;
 using Dapper;
-using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetAmazingProductCandidates;
@@ -38,24 +37,6 @@ internal static class AmazingProductCandidateLoader
         IReadOnlyCollection<string> couponCodes,
         CancellationToken cancellationToken)
     {
-        Guid[] runningIds = [.. await connection.QueryAsync<Guid>(
-            new CommandDefinition(
-                """
-                SELECT d.Id
-                FROM [engagement].Discounts AS d
-                WHERE d.IsActive = 1
-                  AND d.Category IN (N'Product', N'Volume', N'Combo')
-                  AND (d.StartsAtUtc IS NULL OR d.StartsAtUtc <= @Now)
-                  AND (d.EndsAtUtc IS NULL OR d.EndsAtUtc >= @Now);
-                """,
-                new { Now = now },
-                cancellationToken: cancellationToken))];
-        IReadOnlyDictionary<Guid, bool> audience =
-            await DiscountSchemeLoader.LoadCustomerAudienceAsync(
-                connection, customerId, runningIds, cancellationToken);
-        Guid[] restrictedDiscountIds = [.. audience.Keys];
-        Guid[] matchedDiscountIds = [.. audience.Where(pair => pair.Value).Select(pair => pair.Key)];
-
         const string sql =
             """
             CREATE TABLE #EligibleDiscounts
@@ -79,8 +60,17 @@ internal static class AmazingProductCandidateLoader
                     )
               )
               AND (
-                    d.Id NOT IN (SELECT Id FROM OPENJSON(@RestrictedDiscountIdsJson) WITH (Id uniqueidentifier '$'))
-                    OR d.Id IN (SELECT Id FROM OPENJSON(@MatchedDiscountIdsJson) WITH (Id uniqueidentifier '$'))
+                    NOT EXISTS (
+                        SELECT 1
+                        FROM [engagement].DiscountCustomers AS audience
+                        WHERE audience.DiscountId = d.Id
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM [engagement].DiscountCustomers AS audience
+                        WHERE audience.DiscountId = d.Id
+                          AND audience.CustomerId = @CustomerId
+                    )
               )
               AND (
                     NOT EXISTS (
@@ -158,8 +148,7 @@ internal static class AmazingProductCandidateLoader
         var parameters = new
         {
             Now = now,
-            RestrictedDiscountIdsJson = SerializeIds(restrictedDiscountIds),
-            MatchedDiscountIdsJson = SerializeIds(matchedDiscountIds),
+            CustomerId = customerId,
             CustomerCategoryIdsJson = SerializeIds(customerCategoryIds),
             StoreCategoryIdsJson = SerializeIds(storeCategoryIds),
             CouponCodesJson = JsonSerializer.Serialize(couponCodes)

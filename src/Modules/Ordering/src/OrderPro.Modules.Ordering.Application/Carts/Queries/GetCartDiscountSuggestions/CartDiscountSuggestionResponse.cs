@@ -30,7 +30,19 @@ public sealed record CartDiscountSuggestionResponse(
     long ExistingLinesIncrementalSavingsGrossMinorUnits = 0,
     long NewItemsDiscountGrossMinorUnits = 0,
     bool AmountsIncludeTax = false,
-    bool RequiresCartResolution = false);
+    bool RequiresCartResolution = false,
+    long CurrentSubtotalMinorUnits = 0,
+    long ProposedSubtotalMinorUnits = 0,
+    long CurrentDiscountMinorUnits = 0,
+    long ProposedDiscountMinorUnits = 0,
+    long IncrementalDiscountMinorUnits = 0,
+    long CurrentPayableMinorUnits = 0,
+    long ProposedPayableMinorUnits = 0,
+    long AdditionalPayableMinorUnits = 0,
+    long CurrentTaxMinorUnits = 0,
+    long ProposedTaxMinorUnits = 0,
+    long AdditionalTaxMinorUnits = 0,
+    string Currency = "IRR");
 
 public static class CartDiscountSuggestionReasonTypes
 {
@@ -92,6 +104,7 @@ public sealed record CartDiscountSuggestionsPageResponse(
     IReadOnlyList<Guid>? FailedVendorBranchIds = null)
 {
     public const string StatusOk = "ok";
+    public const string StatusEmpty = "empty";
     public const string StatusBlocked = "blocked";
     public const string StatusUnavailable = "unavailable";
     public const string StatusPartial = "partial";
@@ -106,6 +119,10 @@ public sealed record CartDiscountSuggestionsPageResponse(
         blockedItems is { Count: > 0 }
             ? Complete(suggestions, blockedItems, failedVendorBranchIds)
             : new(StatusOk, suggestions, [], failedVendorBranchIds);
+
+    public static CartDiscountSuggestionsPageResponse Empty(
+        IReadOnlyList<Guid>? failedVendorBranchIds = null) =>
+        new(StatusEmpty, [], [], failedVendorBranchIds);
 
     public static CartDiscountSuggestionsPageResponse Blocked(
         IReadOnlyList<CartDiscountSuggestionBlockedItemResponse> blockedItems,
@@ -127,7 +144,12 @@ public sealed record CartDiscountSuggestionsPageResponse(
             return Blocked(blockedItems, failedVendorBranchIds);
         }
 
-        string status = hasBlocked ? StatusPartial : StatusOk;
+        if (hasBlocked)
+        {
+            return new(StatusPartial, suggestions, blockedItems, failedVendorBranchIds);
+        }
+
+        string status = suggestions.Count == 0 ? StatusEmpty : StatusOk;
         return new(status, suggestions, blockedItems, failedVendorBranchIds);
     }
 }
