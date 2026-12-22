@@ -45,4 +45,36 @@ public sealed class DiscountSuggestionCandidatePoolTests
 
         Assert.Equal([independent], pool);
     }
+
+    [Fact]
+    public void Independent_products_from_later_candidate_pages_are_kept_in_the_pool()
+    {
+        Guid[] ranked = [.. Enumerable.Range(0, 150).Select(_ => Guid.NewGuid())];
+        var candidates = new DiscountProductCandidates(ranked, [], []);
+
+        Guid[] pool = DiscountSuggestionCandidatePool.Build(
+            candidates,
+            new HashSet<Guid>(),
+            allowedProductIds: null);
+
+        Assert.Equal(150, pool.Length);
+        Assert.Equal(ranked, pool);
+    }
+
+    [Fact]
+    public void Orderable_independent_cap_keeps_related_scheme_products_and_later_purchasable_items()
+    {
+        var related = Guid.NewGuid();
+        Guid[] independent = [.. Enumerable.Range(0, 120).Select(_ => Guid.NewGuid())];
+        Guid[] orderable = [related, .. independent];
+
+        Guid[] kept = DiscountSuggestionCandidatePool.CapOrderableIndependent(
+            orderable,
+            new HashSet<Guid> { related });
+
+        Assert.Equal(related, kept[0]);
+        Assert.Equal(1 + DiscountSuggestionCandidatePool.IndependentPageCap, kept.Length);
+        Assert.Contains(independent[0], kept);
+        Assert.DoesNotContain(independent[^1], kept);
+    }
 }

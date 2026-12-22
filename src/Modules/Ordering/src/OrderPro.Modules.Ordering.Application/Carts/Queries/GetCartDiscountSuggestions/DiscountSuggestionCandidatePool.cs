@@ -67,24 +67,48 @@ internal static class DiscountSuggestionCandidatePool
         }
 
         Guid[] relatedCapped = [.. related.Take(RelatedSafetyCap)];
+        HashSet<Guid> relatedSet = relatedCapped.ToHashSet();
         var independent = new List<Guid>();
         foreach (Guid productId in candidates.ProductIds)
         {
             if (productId == Guid.Empty
                 || existingProductIds.Contains(productId)
-                || relatedCapped.Contains(productId)
+                || relatedSet.Contains(productId)
                 || allowedProductIds is not null && !allowedProductIds.Contains(productId))
             {
                 continue;
             }
 
             independent.Add(productId);
-            if (independent.Count >= IndependentPageCap)
-            {
-                break;
-            }
         }
 
         return [.. relatedCapped, .. independent];
+    }
+
+    public static Guid[] CapOrderableIndependent(
+        IReadOnlyList<Guid> orderableProductIds,
+        IReadOnlySet<Guid> relatedProductIds,
+        int independentCap = IndependentPageCap)
+    {
+        var kept = new List<Guid>();
+        int independentKept = 0;
+        foreach (Guid productId in orderableProductIds)
+        {
+            if (relatedProductIds.Contains(productId))
+            {
+                kept.Add(productId);
+                continue;
+            }
+
+            if (independentKept >= independentCap)
+            {
+                continue;
+            }
+
+            kept.Add(productId);
+            independentKept++;
+        }
+
+        return [.. kept];
     }
 }

@@ -5,6 +5,7 @@ using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -273,28 +274,19 @@ internal sealed class GetPromotionCartQueryHandler(
         CancellationToken cancellationToken)
     {
         Guid[] productIds = [.. items.Select(x => x.Item.Product.Id).Distinct()];
-        Result<IReadOnlyList<CatalogProductDiscountFacts>> catalogFacts =
-            await catalog.GetProductDiscountFactsManyAsync(
+        Result<DiscountSuggestionCatalogFactsBatching.LoadOutcome> loaded =
+            await DiscountSuggestionCatalogFactsBatching.LoadAsync(
+                catalog,
                 productIds,
                 cart.CustomerId,
                 request.StoreId,
                 request.ActorUserId,
+                static facts => Map(facts),
+                onBatch: null,
                 cancellationToken);
-        if (catalogFacts.IsFailure)
-        {
-            return Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(catalogFacts.Error);
-        }
-
-        var facts = catalogFacts.Value
-            .GroupBy(item => item.ProductId)
-            .ToDictionary(group => group.Key, group => Map(group.First()));
-        if (productIds.Any(id => !facts.ContainsKey(id)))
-        {
-            return Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
-                OrderingErrors.CatalogFactsFailed);
-        }
-
-        return facts;
+        return loaded.IsFailure
+            ? Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(loaded.Error)
+            : Result.Success(loaded.Value.Facts);
     }
 
     private static PromotionCartLine[] BuildLinesFromCartPrices(

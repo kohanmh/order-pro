@@ -319,8 +319,23 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             return (NoSuggestionsForDependencyFailure("candidate-offers", offerResult.Error), null);
         }
 
-        (Guid[] newProductIds, IReadOnlyDictionary<Guid, ResolvedProductOffer> newOffers) = offerResult.Value;
-        int offerRejectedCount = permittedPool.Length - newProductIds.Length;
+        (Guid[] resolvedProductIds, IReadOnlyDictionary<Guid, ResolvedProductOffer> resolvedOffers) = offerResult.Value;
+        HashSet<Guid> relatedSet =
+        [
+            .. candidateResult.Value.ComboCandidates.SelectMany(combo => combo.Products.Select(product => product.ProductId)),
+            .. candidateResult.Value.EffectiveCartonVolumeCandidates
+                .Concat(candidateResult.Value.EffectivePieceVolumeCandidates)
+                .Concat(candidateResult.Value.EffectiveRialVolumeCandidates)
+                .SelectMany(scheme => scheme.ProductIds)
+        ];
+        Guid[] newProductIds = DiscountSuggestionCandidatePool.CapOrderableIndependent(
+            resolvedProductIds,
+            relatedSet);
+        HashSet<Guid> keptNewProductIds = newProductIds.ToHashSet();
+        IReadOnlyDictionary<Guid, ResolvedProductOffer> newOffers = resolvedOffers
+            .Where(pair => keptNewProductIds.Contains(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value);
+        int offerRejectedCount = permittedPool.Length - resolvedProductIds.Length;
         Guid[] eligibleExistingIds =
         [
             .. currentItems
@@ -1204,6 +1219,20 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 CartSuggestionTelemetry.Current?.AlternativeQuoteTotalMs ?? plan.AlternativeQuoteMs,
                 rankingMs,
                 responseBuildMs);
+            logger.LogInformation(
+                "Discount suggestion catalog facts: CartId={CartId}, CatalogFactsInputCount={CatalogFactsInputCount}, CatalogFactsDistinctCount={CatalogFactsDistinctCount}, CatalogFactsBatchCount={CatalogFactsBatchCount}, CatalogFactsMaxBatchSize={CatalogFactsMaxBatchSize}, CatalogFactsReturnedCount={CatalogFactsReturnedCount}, CatalogFactsMissingCount={CatalogFactsMissingCount}, CandidatePageCount={CandidatePageCount}, CandidateCount={CandidateCount}, FailedStage={FailedStage}, DependencyErrorCode={DependencyErrorCode}, ResultStatus={ResultStatus}",
+                request.CartId,
+                CartSuggestionTelemetry.Current?.CatalogFactsInputCount ?? 0,
+                CartSuggestionTelemetry.Current?.CatalogFactsDistinctCount ?? 0,
+                CartSuggestionTelemetry.Current?.CatalogFactsBatchCount ?? 0,
+                CartSuggestionTelemetry.Current?.CatalogFactsMaxBatchSize ?? 0,
+                CartSuggestionTelemetry.Current?.CatalogFactsReturnedCount ?? 0,
+                CartSuggestionTelemetry.Current?.CatalogFactsMissingCount ?? 0,
+                CartSuggestionTelemetry.Current?.CandidatePageCount ?? 0,
+                CartSuggestionTelemetry.Current?.CandidateCount ?? candidateResult.ProductIds.Count,
+                CartSuggestionTelemetry.Current?.FailedStage,
+                CartSuggestionTelemetry.Current?.DependencyErrorCode,
+                CartSuggestionTelemetry.Current?.ResultStatus);
         }
 
         if (plan.PartialQuoteFailure)
@@ -1376,6 +1405,13 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             "Discount suggestions returned no results because stage {Stage} failed. Error: {ErrorCode}",
             stage,
             error.Code);
+        if (CartSuggestionTelemetry.Current is { } telemetry)
+        {
+            telemetry.FailedStage = stage;
+            telemetry.DependencyErrorCode = error.Code;
+            telemetry.ResultStatus = CartDiscountSuggestionsPageResponse.StatusUnavailable;
+        }
+
         return CartDiscountSuggestionsPageResponse.Unavailable();
     }
 
@@ -1452,7 +1488,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             audience.StoreAddress);
     }
 
-    private async Task<Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>> LoadCatalogFactsAsync(
+    internal async Task<Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>> LoadCatalogFactsAsync(
         IReadOnlyList<Guid> productIds,
         Guid customerId,
         Guid storeId,
@@ -1465,21 +1501,45 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 OrderingErrors.CatalogStoreRequired);
         }
 
-        Result<IReadOnlyList<CatalogProductDiscountFacts>> facts =
-            await catalog.GetProductDiscountFactsManyAsync(
+        Result<DiscountSuggestionCatalogFactsBatching.LoadOutcome> loaded =
+            await DiscountSuggestionCatalogFactsBatching.LoadAsync(
+                catalog,
                 productIds,
                 customerId,
                 storeId,
                 actorUserId,
+                MapCatalogFacts,
+                batch =>
+                {
+                    if (logger.IsEnabled(LogLevel.Debug))
+                    {
+                        logger.LogDebug(
+                            "Catalog facts batch: BatchNumber={BatchNumber}, BatchSize={BatchSize}, DurationMs={DurationMs}, ReturnedCount={ReturnedCount}, Result={Result}, ErrorCode={ErrorCode}",
+                            batch.BatchNumber,
+                            batch.BatchSize,
+                            batch.DurationMs,
+                            batch.ReturnedCount,
+                            batch.Result,
+                            batch.ErrorCode);
+                    }
+                },
                 cancellationToken);
-        if (facts.IsFailure)
+        if (CartSuggestionTelemetry.Current is { } factsTelemetry)
         {
-            return Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(facts.Error);
+            factsTelemetry.CatalogFactsInputCount = productIds.Count;
+            factsTelemetry.CatalogFactsDistinctCount = DiscountSuggestionCatalogFactsBatching.Normalize(productIds).Length;
+            if (loaded.IsSuccess)
+            {
+                factsTelemetry.CatalogFactsBatchCount = loaded.Value.BatchCount;
+                factsTelemetry.CatalogFactsMaxBatchSize = loaded.Value.MaxBatchSize;
+                factsTelemetry.CatalogFactsReturnedCount = loaded.Value.ReturnedCount;
+                factsTelemetry.CatalogFactsMissingCount = loaded.Value.MissingCount;
+            }
         }
 
-        return facts.Value
-            .GroupBy(item => item.ProductId)
-            .ToDictionary(group => group.Key, group => MapCatalogFacts(group.First()));
+        return loaded.IsFailure
+            ? Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(loaded.Error)
+            : Result.Success(loaded.Value.Facts);
     }
 
     private static CatalogDiscountFacts MapCatalogFacts(CatalogProductDiscountFacts facts) =>
@@ -1730,7 +1790,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         Guid? vendorBranchId,
         CancellationToken cancellationToken)
     {
-        EngagementAmazingCandidatesResult loaded = await engagement.GetAmazingProductCandidatesAsync(
+        const int candidatePageSize = 100;
+        const int maxCandidatePages = 20;
+        EngagementAmazingCandidatesResult firstPage = await engagement.GetAmazingProductCandidatesAsync(
             customerId,
             customerCategories,
             storeCategories,
@@ -1738,12 +1800,65 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             storeId,
             vendorBranchId,
             page: 1,
-            pageSize: 100,
+            pageSize: candidatePageSize,
             cancellationToken);
-        if (!loaded.Succeeded)
+        if (!firstPage.Succeeded)
         {
             return Result.Failure<DiscountProductCandidates>(OrderingErrors.DiscountQuoteFailed);
         }
+
+        var mergedProductIds = new List<Guid>();
+        var seenProductIds = new HashSet<Guid>();
+        int pageCount = 1;
+        IReadOnlyList<Guid> currentPageIds = firstPage.ProductIds;
+        void AppendPage(IReadOnlyList<Guid> productIds)
+        {
+            foreach (Guid productId in productIds)
+            {
+                if (productId != Guid.Empty && seenProductIds.Add(productId))
+                {
+                    mergedProductIds.Add(productId);
+                }
+            }
+        }
+
+        AppendPage(currentPageIds);
+        while (currentPageIds.Count >= candidatePageSize && pageCount < maxCandidatePages)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int nextPage = pageCount + 1;
+            EngagementAmazingCandidatesResult next = await engagement.GetAmazingProductCandidatesAsync(
+                customerId,
+                customerCategories,
+                storeCategories,
+                coupons,
+                storeId,
+                vendorBranchId,
+                page: nextPage,
+                pageSize: candidatePageSize,
+                cancellationToken);
+            if (!next.Succeeded)
+            {
+                return Result.Failure<DiscountProductCandidates>(OrderingErrors.DiscountQuoteFailed);
+            }
+
+            int before = mergedProductIds.Count;
+            currentPageIds = next.ProductIds;
+            AppendPage(currentPageIds);
+            pageCount = nextPage;
+            if (mergedProductIds.Count == before)
+            {
+                break;
+            }
+        }
+
+        if (CartSuggestionTelemetry.Current is { } candidateTelemetry)
+        {
+            candidateTelemetry.CandidatePageCount = pageCount;
+            candidateTelemetry.CandidateCount = mergedProductIds.Count;
+        }
+
+        EngagementAmazingCandidatesResult loaded = firstPage with { ProductIds = mergedProductIds };
 
         return new DiscountProductCandidates(
             loaded.ProductIds,

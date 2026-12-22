@@ -800,9 +800,16 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             CancellationToken cancellationToken = default)
         {
             FactsRequestIds.Add([.. productIds]);
+            Guid[] ids = [.. productIds.Where(id => id != Guid.Empty).Distinct()];
+            if (ids.Length is 0 or > 100)
+            {
+                return Task.FromResult(Result.Failure<IReadOnlyList<CatalogProductDiscountFacts>>(
+                    Error.Problem("Products.InvalidProductIds", "لیست شناسه محصولات نامعتبر است.")));
+            }
+
             IReadOnlyList<CatalogProductDiscountFacts> facts =
             [
-                .. productIds
+                .. ids
                     .Where(_factsFor.Contains)
                     .Select(id => new CatalogProductDiscountFacts(
                         id,
