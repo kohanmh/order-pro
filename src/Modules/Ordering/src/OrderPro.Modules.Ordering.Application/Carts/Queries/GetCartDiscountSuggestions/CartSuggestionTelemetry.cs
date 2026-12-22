@@ -19,6 +19,36 @@ internal sealed class CartSuggestionTelemetry
     public int ProposedQuoteCount;
     public int DuplicateQuoteSkippedCount;
     public int SqlCommandCount;
+    public int RawAlternativeCount;
+    public int DistinctAlternativeCount;
+    public int DuplicateAlternativeCount;
+    public int AlternativeBatchCount;
+    public int AlternativeBatchSize;
+    public int SuccessfulBatchCount;
+    public int FailedBatchCount;
+    public int InventoryRejectedCount;
+    public int CategoryRejectedCount;
+    public int OfferRejectedCount;
+    public int PriceRejectedCount;
+    public int NoBenefitRejectedCount;
+    public int FinalSuggestionCount;
+    public long CartLoadMs;
+    public long AuthorizationMs;
+    public long StoreScopeMs;
+    public long AudienceMs;
+    public long CandidateLoadMs;
+    public long CandidateFilterMs;
+    public long CatalogFactsMs;
+    public long BranchOfferLookupMs;
+    public long InventoryMs;
+    public long CurrentPricingMs;
+    public long TargetPricingMs;
+    public long PricePreviewMs;
+    public long BaselineQuoteMs;
+    public long ProposalQuoteMs;
+    public long AlternativeQuoteTotalMs;
+    public long RankingMs;
+    public long ResponseBuildMs;
 
     public static CartSuggestionTelemetry Begin()
     {

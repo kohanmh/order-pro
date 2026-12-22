@@ -255,7 +255,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(CartDiscountSuggestionsPageResponse.StatusOk, result.Value.Status);
+        Assert.Equal(CartDiscountSuggestionsPageResponse.StatusEmpty, result.Value.Status);
         Assert.Empty(result.Value.Suggestions);
         Assert.Empty(result.Value.BlockedItems);
         Assert.DoesNotContain(DeniedProduct, catalog.FactsRequestIds.SelectMany(ids => ids));

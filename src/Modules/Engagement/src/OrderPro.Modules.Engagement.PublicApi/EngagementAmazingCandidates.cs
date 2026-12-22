@@ -45,8 +45,12 @@ public sealed record EngagementQuoteAlternativeResult(
 
 public sealed record EngagementQuoteAlternativesResult(
     bool Succeeded,
-    IReadOnlyList<EngagementQuoteAlternativeResult> Alternatives)
+    IReadOnlyList<EngagementQuoteAlternativeResult> Alternatives,
+    string? ErrorCode = null,
+    string? FailureReason = null)
 {
-    public static EngagementQuoteAlternativesResult Failed() =>
-        new(false, []);
+    public static EngagementQuoteAlternativesResult Failed(
+        string? errorCode = null,
+        string? failureReason = null) =>
+        new(false, [], errorCode, failureReason);
 }

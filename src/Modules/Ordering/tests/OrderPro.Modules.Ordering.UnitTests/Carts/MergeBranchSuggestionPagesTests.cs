@@ -120,7 +120,7 @@ public sealed class MergeBranchSuggestionPagesTests
             [healthyBranch, failedBranch]);
 
         Assert.True(merged.IsSuccess);
-        Assert.Equal(CartDiscountSuggestionsPageResponse.StatusOk, merged.Value.Status);
+        Assert.Equal(CartDiscountSuggestionsPageResponse.StatusEmpty, merged.Value.Status);
         Assert.Empty(merged.Value.Suggestions);
         Assert.Equal(failedBranch, Assert.Single(merged.Value.FailedVendorBranchIds));
     }

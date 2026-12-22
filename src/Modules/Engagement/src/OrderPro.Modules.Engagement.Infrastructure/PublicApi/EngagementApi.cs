@@ -503,10 +503,33 @@ internal sealed class EngagementApi(
         Guid? paymentMethodId = null,
         CancellationToken cancellationToken = default)
     {
+        return await QuoteCartAlternativesAtAsync(
+            customerId,
+            customerCategoryIds,
+            storeCategoryIds,
+            couponCodes,
+            alternatives,
+            clock.UtcNow,
+            paymentMethodId,
+            cancellationToken);
+    }
+
+    public async Task<EngagementQuoteAlternativesResult> QuoteCartAlternativesAtAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        IReadOnlyList<string> couponCodes,
+        IReadOnlyList<EngagementQuoteAlternative> alternatives,
+        DateTime evaluationTimeUtc,
+        Guid? paymentMethodId = null,
+        CancellationToken cancellationToken = default)
+    {
         IReadOnlyList<EngagementQuoteAlternative> items = alternatives ?? [];
         if (customerId == Guid.Empty || items.Count == 0)
         {
-            return EngagementQuoteAlternativesResult.Failed();
+            return EngagementQuoteAlternativesResult.Failed(
+                "Discounts.InvalidQuoteSize",
+                items.Count == 0 ? "EmptyAlternatives" : "EmptyCustomerId");
         }
 
         DiscountQuoteAlternative[] mapped =
@@ -523,12 +546,13 @@ internal sealed class EngagementApi(
         ];
 
         Result<IReadOnlyList<DiscountQuoteAlternativeResponse>> result = await sender.Send(
-            new QuoteDiscountAlternativesQuery(mapped),
+            new QuoteDiscountAlternativesQuery(mapped, evaluationTimeUtc),
             cancellationToken);
         if (result.IsFailure)
         {
-            LogPricingFailure("QuoteCartAlternatives", result.Error.Code);
-            return EngagementQuoteAlternativesResult.Failed();
+            string? failureReason = DiscountQuoteSizeGuard.ValidateAlternatives(mapped);
+            LogPricingFailure("QuoteCartAlternatives", result.Error.Code, failureReason);
+            return EngagementQuoteAlternativesResult.Failed(result.Error.Code, failureReason);
         }
 
         return new EngagementQuoteAlternativesResult(
@@ -540,11 +564,15 @@ internal sealed class EngagementApi(
             ]);
     }
 
-    private void LogPricingFailure(string operation, string errorCode)
+    private void LogPricingFailure(string operation, string errorCode, string? failureReason = null)
     {
         if (logger.IsEnabled(LogLevel.Error))
         {
-            logger.LogError("EngagementApi {Operation} failed: {ErrorCode}", operation, errorCode);
+            logger.LogError(
+                "EngagementApi {Operation} failed: {ErrorCode} Reason={FailureReason}",
+                operation,
+                errorCode,
+                failureReason);
         }
     }
 
