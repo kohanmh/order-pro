@@ -19,6 +19,7 @@ using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Queries.
 using OrderPro.Modules.Customers.Domain.Stores.StoreMethodRestrictions;
 using System.Data.Common;
 using System.Reflection;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using MassTransit;
 using MediatR;
 using Microsoft.Data.SqlClient;
@@ -50,11 +51,9 @@ using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Infrastructure.Database;
-using OrderPro.Modules.Customers.Infrastructure.Inbox;
 using OrderPro.Modules.Customers.Infrastructure.Stores;
 using OrderPro.Modules.Identity.IntegrationEvents;
 using OrderPro.Modules.Pricing.PublicApi;
-using Quartz;
 
 using ProvincePageItem = OrderPro.Modules.Customers.Application.Geography.Provinces.Queries.GetProvinces.ProvinceResponse;
 
@@ -289,8 +288,12 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     [Fact]
     public async Task Inbox_consumer_and_jobs_use_the_module_write_connection_and_preserve_receipts()
     {
-        await WithDatabaseAsync(async (provider, ct) =>
+        Uri rabbit = GetOutageRabbit();
+        await WithDatabaseAsync(async (provider, cancellationToken) =>
         {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(25));
+            CancellationToken ct = timeout.Token;
             await using AsyncServiceScope scope = provider.CreateAsyncScope();
             IServiceProvider services = scope.ServiceProvider;
             CustomersDbContext context = services.GetRequiredService<CustomersDbContext>();
@@ -303,36 +306,35 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             var user = Guid.NewGuid();
             var registration = new CustomerMobileConfirmedIntegrationEvent(
                 Guid.NewGuid(), DateTime.UtcNow, user, "First", "Last", "09120000000", "0000006839");
-            IntegrationEventConsumer<CustomerMobileConfirmedIntegrationEvent> consumer =
-                ActivatorUtilities.CreateInstance<IntegrationEventConsumer<CustomerMobileConfirmedIntegrationEvent>>(services);
-            await consumer.Consume(ContextProxy<ConsumeContext<CustomerMobileConfirmedIntegrationEvent>>.Create(
-                ct, registration));
-            await consumer.Consume(ContextProxy<ConsumeContext<CustomerMobileConfirmedIntegrationEvent>>.Create(ct, registration));
+            using Microsoft.Extensions.Logging.ILoggerFactory logging = Microsoft.Extensions.Logging.LoggerFactory.Create(_ => { });
+            using Microsoft.Extensions.Hosting.IHost host = CreateRegistrationReplayHost(
+                context.Database.GetConnectionString()!, rabbit, logging, "write-route-" + user.ToString("N"));
+            await host.StartAsync(ct);
+            try
+            {
+                IBus bus = host.Services.GetRequiredService<IBus>();
+                await bus.Publish(registration, send => send.MessageId = registration.Id, ct);
+                await bus.Publish(registration, send => send.MessageId = registration.Id, ct);
+                await WaitForRegistrationInboxAsync(context, registration.Id, ct);
+                InboxMessage inbox = Assert.Single(await context.Set<InboxMessage>().AsNoTracking().ToListAsync(ct));
+                Assert.NotNull(inbox.ProcessedOnUtc);
+                Assert.Null(inbox.Error);
+                Assert.Equal(user, Assert.Single(await context.Set<Customer>().AsNoTracking().ToListAsync(ct)).Id);
 
-            IJobExecutionContext jobContext = ContextProxy<IJobExecutionContext>.Create(ct);
-            await ActivatorUtilities.CreateInstance<ProcessInboxJob>(services).Execute(jobContext);
-            InboxMessage inbox = Assert.Single(await context.Set<InboxMessage>().AsNoTracking().ToListAsync(ct));
-            Assert.NotNull(inbox.ProcessedOnUtc);
-            Assert.Null(inbox.Error);
-            InboxMessageConsumer receipt =
-                Assert.Single(await context.Set<InboxMessageConsumer>().AsNoTracking().ToListAsync(ct));
-            Assert.Equal(registration.Id, receipt.InboxMessageId);
-            Assert.Equal(user, Assert.Single(await context.Set<Customer>().AsNoTracking().ToListAsync(ct)).Id);
-            OutboxMessage outbox = Assert.Single(await context.Set<OutboxMessage>().AsNoTracking().ToListAsync(ct));
-            Assert.Null(outbox.ProcessedOnUtc);
-
-            // Reopen the message while retaining the receipt to exercise replay.
-            await context.Set<InboxMessage>().Where(message => message.Id == inbox.Id).ExecuteUpdateAsync(
-                change => change.SetProperty(message => message.ProcessedOnUtc, (DateTime?)null), ct);
-            await ActivatorUtilities.CreateInstance<ProcessInboxJob>(services).Execute(jobContext);
-            Assert.Single(await context.Set<InboxMessageConsumer>().AsNoTracking().ToListAsync(ct));
-            Assert.Single(await context.Set<Customer>().AsNoTracking().ToListAsync(ct));
-            Assert.Single(await context.Set<OutboxMessage>().AsNoTracking().ToListAsync(ct));
-
-            OutboxMessage preserved = Assert.Single(await context.Set<OutboxMessage>().AsNoTracking().ToListAsync(ct));
-            Assert.Equal(outbox.Id, preserved.Id);
-            Assert.Null(preserved.ProcessedOnUtc);
-            Assert.Null(preserved.Error);
+                var replayId = Guid.NewGuid();
+                await bus.Publish(registration, send => send.MessageId = replayId, ct);
+                await WaitUntilUnifiedAsync(async () => await context.Database.SqlQuery<int>($"""
+                    SELECT COUNT(*) AS [Value] FROM customers.InboxMessages
+                    WHERE EventId={registration.Id} AND MessageId={replayId} AND Status=3
+                    """).SingleAsync(ct) == 1, ct);
+                Assert.Equal(2, await context.Set<InboxMessage>().CountAsync(ct));
+                Assert.Equal(user, Assert.Single(await context.Set<Customer>().AsNoTracking().ToListAsync(ct)).Id);
+                Assert.Empty(await context.Set<OutboxMessage>().AsNoTracking().ToListAsync(ct));
+            }
+            finally
+            {
+                await host.StopAsync(CancellationToken.None);
+            }
         });
     }
 
@@ -387,7 +389,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             }, TransactionIsolation.Serializable, ct)).IsSuccess);
             Assert.Equal(customerId, (await receipts.GetByKeyAsync(key, ct))!.ResourceId);
             Assert.Single(await context.Set<Customer>().AsNoTracking().ToListAsync(ct));
-            Assert.Single(await context.Set<OutboxMessage>().AsNoTracking().ToListAsync(ct));
+            Assert.Empty(await context.Set<OutboxMessage>().AsNoTracking().ToListAsync(ct));
         });
     }
 
@@ -437,7 +439,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.True((await sender.Send(update, ct)).IsSuccess);
             Assert.True(await context.Set<Customer>().AnyAsync(
                 item => item.Id == customer.Id && item.Name == update.Name, ct));
-            Assert.Single(await context.Set<CustomerMutationReceipt>().ToListAsync(ct));
+            Assert.Single(await context.Set<IdempotencyRecord>().ToListAsync(ct));
 
             Result result = await sender.Send(new DeleteCustomerCommand(customer.Id), ct);
             Assert.True(result.IsSuccess);
@@ -587,7 +589,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.Equal(user, Assert.Single(await context.Set<Customer>().AsNoTracking().ToListAsync(ct)).Id);
             CustomerMembership membership = Assert.Single(await context.Set<CustomerMembership>().AsNoTracking().ToListAsync(ct));
             Assert.Equal(user, membership.UserId);
-            Assert.Single(await context.Set<OutboxMessage>().AsNoTracking().ToListAsync(ct));
+            Assert.Empty(await context.Set<OutboxMessage>().AsNoTracking().ToListAsync(ct));
         }, services => services.AddSingleton<IDateTimeProvider>(concurrentClock));
     }
 
@@ -627,8 +629,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             .AddSingleton<InsertOutboxMessagesInterceptor>()
             .AddSingleton<IDateTimeProvider, TestClock>()
             .AddApplication([Application.AssemblyReference.Assembly])
-            .AddCustomersModule(configuration)
-            .Configure<InboxOptions>(configuration.GetSection("Customers:Inbox"));
+            .AddCustomersModule(configuration);
         configure?.Invoke(services);
         await using ServiceProvider provider = services.BuildServiceProvider();
 
@@ -698,26 +699,4 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             throw new NotSupportedException();
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1852", Justification = "DispatchProxy generates a derived type.")]
-    internal class ContextProxy<T> : DispatchProxy where T : class
-    {
-        private CancellationToken cancellationToken;
-        private object? message;
-
-        internal static T Create(CancellationToken ct, object? message = null)
-        {
-            T context = Create<T, ContextProxy<T>>();
-            var proxy = (ContextProxy<T>)(object)context;
-            proxy.cancellationToken = ct;
-            proxy.message = message;
-            return context;
-        }
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod?.Name switch
-        {
-            "get_CancellationToken" => cancellationToken,
-            "get_Message" => message,
-            _ => throw new NotSupportedException(targetMethod?.Name)
-        };
-    }
 }

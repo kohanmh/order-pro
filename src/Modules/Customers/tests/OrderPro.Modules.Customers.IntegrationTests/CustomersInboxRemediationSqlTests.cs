@@ -1,7 +1,9 @@
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using System.Data;
 using System.Data.Common;
 using MassTransit;
 using MassTransit.EntityFrameworkCoreIntegration;
+
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -19,7 +21,7 @@ using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerMemberships;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
-using OrderPro.Modules.Customers.Infrastructure;
+
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.Infrastructure.Inbox;
 using OrderPro.Modules.Identity.IntegrationEvents;
@@ -112,7 +114,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             CustomersDbContext db = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
             Assert.False((await db.Set<Customer>().SingleAsync(ct)).IsActive);
             Assert.Equal(actor, (await db.Set<CustomerMembership>().SingleAsync(ct)).UserId);
-            Assert.Equal(created.Value, (await db.Set<CustomerMutationReceipt>().SingleAsync(ct)).ResourceId);
+            Assert.Equal(created.Value, (await db.Set<IdempotencyRecord>().SingleAsync(ct)).ResourceId);
         });
 
     [Theory]
@@ -148,7 +150,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.True(distinct.IsSuccess);
             Assert.NotEqual(provisional.Value, distinct.Value);
             CustomersDbContext db = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
-            Assert.Equal(2, await db.Set<CustomerMutationReceipt>().CountAsync(ct));
+            Assert.Equal(2, await db.Set<IdempotencyRecord>().CountAsync(ct));
             Assert.Equal(3, await db.Set<CustomerMembership>().CountAsync(row => row.UserId == user, ct));
             Assert.Equal(1, await db.Set<Customer>().CountAsync(row => row.Id == user && row.IsActive, ct));
         });
@@ -166,9 +168,9 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         var failedMobileUser = Guid.NewGuid();
         var forcedFailure = new FailAfterCustomerSave(failedUser, failedMobileUser);
         var deadlock = new DeadlockOnceAfterCustomerSave();
-        var faults = new RegistrationFaults();
+
         string instance = $"customers-remediation-{Guid.NewGuid():N}";
-        using var busOptions = new ConfigurationManager { [DependencyInjection.ConsumerOutboxEnabledKey] = "true" };
+        using var busOptions = new ConfigurationManager();
 
         await WithDatabaseAsync(async (provider, ct) =>
         {
@@ -177,6 +179,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             timeout.CancelAfter(TimeSpan.FromSeconds(55));
             CancellationToken testToken = timeout.Token;
             await bus.StartAsync(testToken);
+            IHostedService worker = GetOutageWorker(provider);
+            await worker.StartAsync(testToken);
             try
             {
                 var provisionalUser = Guid.NewGuid();
@@ -193,8 +197,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
 
                 Guid provisionalCustomer = await CheckInDatabaseAsync(provider, async db =>
                 {
-                    CustomerMutationReceipt receipt = await db.Set<CustomerMutationReceipt>().SingleAsync(row => row.Id == provisionalId, testToken);
-                    Assert.Equal($"user-registered:{provisionalId:D}", receipt.Key);
+                    IdempotencyRecord receipt = await db.Set<IdempotencyRecord>().SingleAsync(row => row.Id == provisionalId, testToken);
+                    Assert.Equal($"user-registered:{provisionalId:D}", receipt.IdempotencyKey);
                     Customer customer = await db.Set<Customer>().SingleAsync(row => row.Id == receipt.ResourceId, testToken);
                     Assert.False(customer.IsActive);
                     Assert.Equal(provisionalUser, (await db.Set<CustomerMembership>()
@@ -203,28 +207,22 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                     return customer.Id;
                 });
 
-                InboxCleanupService<CustomersDbContext> cleanup = Assert.Single(provider.GetServices<IHostedService>()
-                    .OfType<InboxCleanupService<CustomersDbContext>>());
-                await cleanup.StartAsync(testToken);
-                try
+                // Expire the transport receipts while preserving the durable business receipt.
+                // The host-restart retention regression covers the maintenance job itself.
+                await CheckInDatabaseAsync(provider, async db =>
                 {
-                    while (await CheckInDatabaseAsync(provider, db => db.Set<InboxState>()
-                        .AnyAsync(row => row.MessageId == provisionalId || row.MessageId == secondTransportId, testToken)))
-                    {
-                        await Task.Delay(TimeSpan.FromMilliseconds(100), testToken);
-                    }
-                }
-                finally
-                {
-                    await cleanup.StopAsync(CancellationToken.None);
-                }
+                    Assert.Equal(2, await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        DELETE FROM customers.InboxMessages WHERE EventId={provisionalId} AND Status=3
+                        """, testToken));
+                    return true;
+                });
 
                 await bus.Publish(provisional, pipe => pipe.MessageId = provisionalId, testToken);
                 await WaitForDeliveryAsync(provider, [provisionalId], testToken);
                 await CheckInDatabaseAsync(provider, async db =>
                 {
                     Assert.Equal(1, await db.Set<Customer>().CountAsync(testToken));
-                    Assert.Equal(provisionalCustomer, (await db.Set<CustomerMutationReceipt>().SingleAsync(testToken)).ResourceId);
+                    Assert.Equal(provisionalCustomer, (await db.Set<IdempotencyRecord>().SingleAsync(testToken)).ResourceId);
                     return true;
                 });
 
@@ -251,19 +249,19 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 var failure = new UserRegisteredIntegrationEvent(failureId, DateTime.UtcNow, failedUser,
                     "integration@example.invalid", "Test", "Rollback");
                 await bus.Publish(failure, pipe => pipe.MessageId = failureId, testToken);
-                Assert.Equal(failureId, await faults.RegistrationFailure.Task.WaitAsync(testToken));
+                await WaitForTerminalDeliveryAsync(provider, failureId, testToken);
                 var failedMobileId = Guid.NewGuid();
                 await bus.Publish(new CustomerMobileConfirmedIntegrationEvent(failedMobileId, DateTime.UtcNow, failedMobileUser,
                     "Test", "Rollback", "09120000002", "0010000008"), pipe => pipe.MessageId = failedMobileId, testToken);
-                Assert.Equal(failedMobileId, await faults.MobileFailure.Task.WaitAsync(testToken));
+                await WaitForTerminalDeliveryAsync(provider, failedMobileId, testToken);
                 await CheckInDatabaseAsync(provider, async db =>
                 {
                     Assert.False(await db.Set<CustomerMembership>().AnyAsync(row => row.UserId == failedUser, testToken));
-                    Assert.False(await db.Set<CustomerMutationReceipt>().AnyAsync(row => row.Id == failureId, testToken));
+                    Assert.False(await db.Set<IdempotencyRecord>().AnyAsync(row => row.Id == failureId, testToken));
                     Assert.False(await db.Set<InboxState>().AnyAsync(row => row.MessageId == failureId && row.Consumed != null, testToken));
                     Assert.False(await db.Set<CustomerMembership>().AnyAsync(row => row.UserId == failedMobileUser, testToken));
                     Assert.False(await db.Set<InboxState>().AnyAsync(row => row.MessageId == failedMobileId && row.Consumed != null, testToken));
-                    Assert.Empty(await db.Set<LegacyInbox>().ToListAsync(testToken));
+                    Assert.Empty(await db.Set<LegacyInbox>().Where(row => row.ProcessedOnUtc == null && row.DeadLetteredAtUtc == null).ToListAsync(testToken));
                     Assert.Equal(2, await db.Set<Customer>().CountAsync(testToken));
                     return true;
                 });
@@ -279,16 +277,17 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             }
             finally
             {
+                await worker.StopAsync(CancellationToken.None);
                 await bus.StopAsync(CancellationToken.None);
             }
         }, services =>
         {
             services.ConfigureDbContext<CustomersDbContext>(options => options.AddInterceptors(forcedFailure, deadlock));
-            services.AddSingleton(faults);
+
             services.AddMassTransit(configure =>
             {
                 CustomersModule.ConfigureConsumers(busOptions)(configure, instance);
-                configure.AddConsumer<RegistrationFaultConsumer>();
+
                 configure.AddConfigureEndpointsCallback((_, endpointConfig) =>
                     endpointConfig.UseMessageRetry(retry =>
                     {
@@ -307,12 +306,13 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                     busConfig.ConfigureEndpoints(context);
                 });
             });
-            services.Configure<InboxCleanupServiceOptions<CustomersDbContext>>(options =>
-            {
-                options.DuplicateDetectionWindow = TimeSpan.FromSeconds(1);
-                options.QueryDelay = TimeSpan.FromMilliseconds(100);
-            });
-        }, configureSettings: configuration => configuration[DependencyInjection.ConsumerOutboxEnabledKey] = "true");
+        }, configureSettings: configuration =>
+        {
+            configuration["Customers:Messaging:Unified:Delivery:PollMilliseconds"] = "75";
+            configuration["Customers:Messaging:Unified:Delivery:InitialRetryMilliseconds"] = "100";
+            configuration["Customers:Messaging:Unified:Delivery:MaxRetryMilliseconds"] = "300";
+            configuration["Customers:Messaging:Unified:Delivery:MaxAttempts"] = "3";
+        });
     }
 
     private static async Task<T> CheckInDatabaseAsync<T>(ServiceProvider provider, Func<CustomersDbContext, Task<T>> check)
@@ -323,42 +323,19 @@ public sealed partial class CustomersCommandPersistenceSqlTests
 
     private static async Task WaitForDeliveryAsync(ServiceProvider provider, Guid[] messageIds, CancellationToken ct)
     {
-        while (!await CheckInDatabaseAsync(provider, async db => await db.Set<InboxState>()
-            .CountAsync(row => messageIds.Contains(row.MessageId) && row.Delivered != null, ct) == messageIds.Length))
+        foreach (Guid id in messageIds)
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(100), ct);
+            await WaitUntilUnifiedAsync(() => CheckInDatabaseAsync(provider, async db => await db.Database.SqlQuery<int>($"""
+                SELECT COUNT(*) AS [Value] FROM customers.InboxMessages WHERE MessageId={id} AND Status=3
+                """).SingleAsync(ct) == 1), ct);
         }
     }
 
-    internal sealed class RegistrationFaults
-    {
-        public TaskCompletionSource<Guid> RegistrationFailure { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource<Guid> MobileFailure { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    }
-
-    internal sealed class RegistrationFaultConsumer(RegistrationFaults faults)
-        : IConsumer<Fault<UserRegisteredIntegrationEvent>>, IConsumer<Fault<CustomerMobileConfirmedIntegrationEvent>>
-    {
-        public Task Consume(ConsumeContext<Fault<UserRegisteredIntegrationEvent>> context)
-        {
-            if (context.Message.Exceptions.Any(error => error.Message == ForcedRegistrationFailure))
-            {
-                faults.RegistrationFailure.TrySetResult(context.Message.Message.Id);
-            }
-
-            return Task.CompletedTask;
-        }
-
-        public Task Consume(ConsumeContext<Fault<CustomerMobileConfirmedIntegrationEvent>> context)
-        {
-            if (context.Message.Exceptions.Any(error => error.Message == ForcedRegistrationFailure))
-            {
-                faults.MobileFailure.TrySetResult(context.Message.Message.Id);
-            }
-
-            return Task.CompletedTask;
-        }
-    }
+    private static Task WaitForTerminalDeliveryAsync(ServiceProvider provider, Guid id, CancellationToken ct) =>
+        WaitUntilUnifiedAsync(() => CheckInDatabaseAsync(provider, async db => await db.Database.SqlQuery<int>($"""
+            SELECT COUNT(*) AS [Value] FROM customers.InboxMessages
+            WHERE MessageId={id} AND Status=4 AND DeadLetteredAtUtc IS NOT NULL AND ProcessedOnUtc IS NULL AND AttemptCount=3
+            """).SingleAsync(ct) == 1), ct);
 
     private sealed class FailAfterCustomerSave(Guid actor, Guid mobileActor) : SaveChangesInterceptor
     {

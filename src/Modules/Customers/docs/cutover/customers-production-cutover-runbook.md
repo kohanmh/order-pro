@@ -1,0 +1,65 @@
+# Runbook گذار Messaging ماژول Customers
+
+مرجع کار [Cutover #16601](https://azure.pakhshmart.com/GOL_Collection/Simorgh.Pro/_workitems/edit/16601) و [معماری #16560](https://azure.pakhshmart.com/GOL_Collection/Simorgh.Pro/_workitems/edit/16560) است. نسخهٔ گذار روی `fix/agents` از [کامیت 3b72c56d](https://azure.pakhshmart.com/GOL_Collection/Simorgh.Pro/_git/OrderPro.Service/commit/3b72c56de399fa583c81bb19d1905a02e3c83cb8) بررسی شده است. نامزد Unified-only باید از همین مبنا با Patch بازبینی‌شده ساخته و جداگانه نسخه‌گذاری شود. فایل اجرایی نهایی، SHA-256، هویت اجزای استقرار و نسخهٔ قبلی قابل بازگشت را در #16601 ثبت کنید.
+
+## قبل از پنجرهٔ عملیاتی
+
+| مدرک | ثبت در #16601 |
+|---|---|
+| مقصد SQL | محیط، نام واقعی SQL Server، پایگاه، Schema `customers`، شناسهٔ آخرین migration و حساب اجرای SQL |
+| مقصد RabbitMQ | Cluster، vhost، فهرست و مالک Exchange/Queue/Binding، مجوزهای `configure/write/read`، TLS و حساب‌های Provisioning و Runtime |
+| نسخه‌ها و Replicaها | artifact دقیق، نسخهٔ هر Replica، سه پرچم Customers و شواهد اثربخشی تنظیمات روی هر Replica |
+| بازیابی | شناسه و زمان UTC آخرین Backup کامل و Log در صورت کاربرد، نتیجهٔ Restore و CHECKDB، RPO/RTO مصوب، مسئول DBA و مسئول Broker |
+| زمان و مسوولیت | پنجرهٔ تأییدشده، تخمین مدت بر پایهٔ حجم واقعی، مسئول هر گام، صاحب تصمیم Go/No-Go و نقطهٔ توقف مشاهده‌پذیری |
+
+برای جلوگیری از اتصال اشتباه، نام دقیق SQL Server و پایگاه مصوب را در [اسکریپت موجودی فقط‌خواندنی](customers-messaging-inventory.sql) وارد کنید. گزارش نسخهٔ واقعی، تاریخچهٔ migration و وضعیت جدول‌ها را ثبت کنید. شمارش از کاتالوگ تخمینی است. پس از توقف نویسنده‌ها، برابری داده‌های تاریخی را با شمارش قطعی و تطابق شناسه‌ها ثابت کنید.
+
+تا پیش از نصب staging، فقط موجودی کاتالوگ و پرس‌وجوهای متناسب با مدل قدیمی را اجرا کنید. اسکریپت `20261221120751_CustomersMessaging_cutover_preflight.sql` بعد از نصب staging روی نسخهٔ ایزولهٔ داده یا در پنجرهٔ مجاز قابل اجراست. خروجی آن و `20261221092500_UnifiedCustomersMessaging_reconciliation.sql` را در فضای کنترل‌شده نگه دارید. برای Azure شمارش، دسته، شناسهٔ فنی لازم و تصمیم مالک کافی است. Payload، fingerprint، کلید خام، Connection String و دادهٔ شخصی در گزارش لازم نیست.
+
+## طبقه‌بندی و آشتی‌سازی
+
+| یافته | طبقه‌بندی | اقدام |
+|---|---|---|
+| ردیف موفق و Receipt هم‌ارز با ID و ResourceId قبلی | SAFE | تعداد و تطابق را ثبت کنید و وضعیت موفق را حفظ کنید. |
+| Receipt قدیمی واجد شرایط Backfill با مقصد خالی | REQUIRES RECONCILIATION | Backfill گیت‌دار را پس از تأیید اجرا و تطابق دقیق ID، کلید، fingerprint و تاریخ را داخل SQL کنترل کنید. |
+| DeadLetter مستند، Domain Event غیرفعال یا Handler/Contract تاریخی ناشناخته | REQUIRES RECONCILIATION | تاریخچه را نگه دارید. مالک داده تعیین تکلیف را ثبت کند. برای تأییدیهٔ تاریخچهٔ Dormant، دامنهٔ ردیف‌ها مشخص باشد. |
+| Pending/Retry/Processing، Lease فعال یا منقضی، تأیید معوق | REQUIRES RECONCILIATION | برای هر مسیر تصمیم تخلیه، حفظ یا بازیابی مجاز ثبت کنید. وجود اقلام حل‌نشده در زمان تغییر ناسازگار، Go را متوقف می‌کند. |
+| checkpoint غیرنهایی Native، پاکت بدون نگاشت، Receipt مبهم یا تعارض هویت | BLOCKER | Repair یا Replay خودکار انجام نشود. پس از تأیید مالک داده، plan و نتیجهٔ تطبیق مجدداً بررسی شوند. |
+| ناقص بودن backup، تطابق نداشتن مقصد یا ادامهٔ کار نویسندهٔ ناسازگار | BLOCKER | در نسخهٔ کنترل‌شده بمانید و Go ندهید. |
+
+در مرحلهٔ قبل از آرشیو تأیید کنید که هیچ ردیف پردازش‌شده به Pending تغییر نکرده و شناسه‌های پیام و رویداد، handler، نسخه، تلاش‌ها، علت شکست، correlation/causation، Receipt و مرجع حسابداری حفظ شده‌اند. شمارش دقیق جدول‌های قدیمی و مقایسهٔ متناظر به‌صورت امن در SQL انجام شود. Guard آرشیو بازرس نهایی preflight یا مجوز کسب‌وکار محسوب نمی‌شود.
+
+## Go/No-Go برای گذار
+
+- [ ] مقصد و artifact دقیق و همهٔ Replicaها با شواهد تطبیق دارند.
+- [ ] Regression و تمرین ایزوله موفق‌اند و نتایج خطای باز در #16601 مرور شده‌اند.
+- [ ] Backup واقعی مقصد Restore آزمایشی شده و RPO/RTOِ قابل دستیابی مورد قبول است.
+- [ ] اقلام مهم reconciliation مالک و تصمیم مصوب دارند.
+- [ ] فهرست و مقصد صف‌ها، backlog، delivery state و ACL بخش Customers تأیید شده‌اند.
+- [ ] زمان مصوب، آستانه‌های پایش، مسئول اجرا و مسیر خروج اضطراری ثبت شده‌اند.
+- [ ] مالک پروژه مجوز صریح محیط، artifact، پنجره و Runbook همین بازبینی را در #16601 داده است.
+
+## ترتیب اجرا پس از مجوز
+
+1. نویسنده‌ها و Consumerهای ناسازگار Customers را به‌صورت هماهنگ quiesce کنید. اگر میزبان مشترک کنترل مستقل ندارد، توقف کل میزبان به مجوز عملیاتی جداگانه نیاز دارد. به پیام آماده یا unacked دست نزنید تا راهبرد مصوب backlog فعال باشد. Lease، تراکنش جاری و هر Replica را بررسی کنید.
+2. Backup و checkpoint عملیاتی بگیرید. فقط migrationهای لازم Customers را به ترتیب `__EFMigrationsHistory` اجرا کنید. فایل‌های بررسی‌شده در `scripts/migrations/Customers/` نگهداری می‌شوند. از staging تا `20261221120751_IndexUnifiedOutboxClaim`، اختلاف تاریخچه و مدل را بررسی کنید.
+3. preflight و reconciliation را اجرا کنید. Backfill با `20261221092500_UnifiedCustomersMessaging_receipt_backfill.sql` و فقط در Session اختصاصی با `ApproveCustomersReceiptBackfill=1` انجام می‌شود. مجوز Session را به اتصال عمومی منتقل نکنید. معادل بودن همهٔ رسیدهای مجاز را بررسی کنید.
+4. اگر برای آشتی‌سازی به نسخهٔ گذار نیاز است، فقط روی همان نسخه `Customers:Messaging:UseConsumerOutbox=false`، `Customers:Messaging:TransactionalOutbox:Enabled=false`، `Customers:Messaging:Unified:Enabled=true` و `Customers:Messaging:Unified:ReadLegacyReceipts=true` را همسان اعمال کنید. نسخهٔ Unified-only با `ReadLegacyReceipts=true` راه‌اندازی نمی‌شود.
+5. پیام‌های واقعی مجاز v1 را مشاهده کنید. وضعیت Inbox قبل از ACK، ایجاد اثر، deduplication و Replay تاریخی را کنترل کنید. آستانه‌ها را از baseline مقصد و معیار مصوب بگیرید. افزایش backlog، سن pending/unconfirmed، Retry، DeadLetter، Lease، SQL deadlock/lock wait، اتصال‌های Pool، Rabbit ready/unacked و خطای برنامه مدنظر است.
+6. پس از تثبیت و **مجوز مستقل آرشیو**، fallback را روی همهٔ Replicaها خاموش و Replay را تأیید کنید. با Session اختصاصی `ApproveCustomersMessagingArchive=1` و در صورت نیاز مجوز مکتوب تاریخچهٔ Dormant، اسکریپت Archive Review را اجرا کنید. هر هفت جدول باید در `customers_messaging_archive` حفظ شده باشند. مقصد فعال Messaging باید فقط InboxMessages، OutboxMessages و IdempotencyRecords داشته باشد.
+7. پیش از استقرار نسخهٔ Unified-only، برای تمام Receiptهای واجد شرایط، تطابق ID، کلید، fingerprint و ResourceId با `IdempotencyRecords` را تأیید کنید. تنظیمات بازنشسته را از همهٔ Replicaها حذف کنید. این نسخه به‌صورت پیش‌فرض Unified است و مقادیر فعال‌کنندهٔ حالت‌های بازنشسته را هنگام راه‌اندازی رد می‌کند. اجرای SQL گیت‌دار `20261221130254_FinalizeUnifiedCustomersMessaging_idempotent.sql` در مسیر مجوز مستقل Archive و تطابق snapshot انجام می‌شود. پس از Restart، Replay تاریخی، ثبت اثر یکتا و وضعیت backlog را دوباره بررسی کنید.
+
+## Backup، Broker و بازگشت
+
+تعریف‌های RabbitMQ شامل تنظیمات topology است. برای پیام‌های آماده، راهبرد مصوب نگه‌داری backlog روی Queueهای durable با جلوگیری از نویسندهٔ ناسازگار، یا راهکار Backup/restore دادهٔ Broker متناسب با نوع صف و نسخه را روی Broker ایزوله راستی‌آزمایی کنید. در صورت نگه‌داری درجا، baseline قبل/بعد شامل پیام‌های ready و unacked و وضعیت Replica/Quorum است. برای انتقال فقط ابزار مجاز با کنترل MessageId، ترتیب و اثر تکرار قابل پذیرش است. purge، auto replay و export definitions به‌عنوان Backup پیام، بخشی از Runbook نیستند.
+
+- **Migration ناموفق یا Replicaهای مخلوط:** توقف rollout، حفظ backlog، بررسی history و Guard. قبل از نخستین نوشتن ناسازگار Unified، بازگشت به artifact قبلی تنها پس از تطبیق SQL/Broker و با مجوز مالک عملیات مجاز است.
+- **بعد از نخستین commit ناسازگار Unified:** writerهای معیوب را متوقف کنید و مسیر اصلاح رو به جلو را با همان MessageId، EventId و Receiptها اجرا کنید. نسخهٔ SQL جاری و backlog حفظ می‌شوند. بازگردانی کور Backup قبلی یا EF Down خطر از دست رفتن تراکنش‌های جدید دارد.
+- **قطعی RabbitMQ یا SQL:** صف و رکوردها را حفظ کنید. پس از رفع اتصال، وضعیت تأیید، Lease، Retry و deduplication را بررسی کنید. در بازیابی مجاز از OperationId پایدار استفاده کنید.
+- **رشد DeadLetter یا شکست تأیید Archive:** به مرحلهٔ بعد نروید. شواهد ردیف‌ها و جدول‌ها را حفظ کنید و با مالک داده reconciliation و تصمیم forward recovery ثبت کنید.
+
+مدت قطعی را پس از اندازه‌گیری زمان quiesce و drain/hold backlog، Backup، migration/backfill، استقرار، Smoke و نقطهٔ تصمیم روی نسخهٔ نمایندهٔ دادهٔ مقصد برآورد کنید. زمان تمرین محلی برآورد محیط عملیاتی نیست.
+
+## بازتولید تمرین ایزوله
+
+بستهٔ پیوست #16601 شامل Patch بازبینی‌شده، برنامه‌های Smoke و `isolated-rehearsal.ps1` است. در محل استخراج بسته، دو کپی از کامیت `3b72c56d` با نام‌های `candidate` و `transition` آماده کنید. Patch را فقط روی `candidate` اعمال کنید. پروژهٔ `OrderPro.Customers.FinalCandidateCheck` را از نامزد به همان مسیر در نسخهٔ گذار کپی کنید. `Program.cs` هر پروژه را با برنامهٔ Smoke همان نسخه از بسته جایگزین کنید و هر دو پروژه را در حالت Debug بسازید. از ریشهٔ Solution نسخهٔ گذار که Build شده است، `isolated-rehearsal.ps1` را فراخوانی کنید. اسکریپت پایگاه‌های LocalDB و RabbitMQ دورریختنی خودش را ایجاد می‌کند. فایل‌های Backup آزمایشی در محیط همان اجرا می‌مانند. این ابزار برای اجرای Runbook عملیاتی طراحی نشده است.

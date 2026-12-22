@@ -14,6 +14,7 @@ namespace OrderPro.Modules.Customers.IntegrationTests;
 public sealed class CustomersMessagingMigrationSqlTests
 {
     private const string PreviousMigration = "20261215120000_AddStoreRoleCode";
+    private const string BeforeCoveringInboxClaim = "20261221120751_IndexUnifiedOutboxClaim";
 
     [Fact]
     public async Task Outbox_migration_round_trips_and_both_module_modes_match_the_snapshot()
@@ -30,7 +31,7 @@ public sealed class CustomersMessagingMigrationSqlTests
         using var newConfiguration = new ConfigurationManager
         {
             ["ConnectionStrings:WriteDatabase"] = connection.ConnectionString,
-            [DependencyInjection.ConsumerOutboxEnabledKey] = "true"
+            ["Customers:Messaging:Unified:Enabled"] = "true"
         };
 
         await using ServiceProvider legacyProvider = CreateProvider(legacyConfiguration);
@@ -68,6 +69,12 @@ public sealed class CustomersMessagingMigrationSqlTests
 
             await consumer.Database.MigrateAsync(ct);
             await AssertSchemaAsync(consumer, expected: true, ct);
+            await AssertInboxClaimIndexAsync(consumer, covering: true, ct);
+            await migrations.MigrateAsync(BeforeCoveringInboxClaim, ct);
+            await AssertInboxClaimIndexAsync(consumer, covering: false, ct);
+            await consumer.Database.MigrateAsync(ct);
+            await AssertInboxClaimIndexAsync(consumer, covering: true, ct);
+            await AssertSchemaAsync(consumer, expected: true, ct);
             Assert.Contains(target, await consumer.Database.GetAppliedMigrationsAsync(ct));
             await AssertModuleOutboxAsync(consumer, expected: true, ct);
             await migrations.MigrateAsync(target, ct);
@@ -104,6 +111,29 @@ public sealed class CustomersMessagingMigrationSqlTests
             WHERE parent_object_id = OBJECT_ID(N'customers.ModuleOutboxMessages')
               AND LOWER(definition) LIKE N'%sysutcdatetime()%'
             """).SingleAsync(ct);
+
+    private static async Task AssertInboxClaimIndexAsync(CustomersDbContext context, bool covering, CancellationToken ct)
+    {
+        const string coveringIndex = "IX_InboxMessages_NextAttemptAtUtc_OccurredOnUtc_Id";
+        const string previousIndex = "IX_InboxMessages_Status_NextAttemptAtUtc_OccurredOnUtc";
+        List<InboxIndexColumn> columns = await context.Database.SqlQuery<InboxIndexColumn>($"""
+            SELECT idx.name AS IndexName, col.name AS ColumnName, CONVERT(int, ic.key_ordinal) AS KeyOrdinal,
+                ic.is_included_column AS IsIncluded
+            FROM sys.indexes idx
+            JOIN sys.index_columns ic ON ic.object_id=idx.object_id AND ic.index_id=idx.index_id
+            JOIN sys.columns col ON col.object_id=ic.object_id AND col.column_id=ic.column_id
+            WHERE idx.object_id=OBJECT_ID(N'customers.InboxMessages')
+                AND idx.name IN ({coveringIndex}, {previousIndex})
+                AND (ic.key_ordinal > 0 OR ic.is_included_column=1)
+            """).ToListAsync(ct);
+        Assert.Equal(covering ? coveringIndex : previousIndex, Assert.Single(columns.Select(x => x.IndexName).Distinct()));
+        Assert.Equal(covering ? ["NextAttemptAtUtc", "OccurredOnUtc", "Id"] : ["Status", "NextAttemptAtUtc", "OccurredOnUtc"],
+            columns.Where(x => !x.IsIncluded).OrderBy(x => x.KeyOrdinal).Select(x => x.ColumnName));
+        Assert.Equal(covering ? ["AttemptCount", "LeaseUntilUtc", "Status"] : [],
+            columns.Where(x => x.IsIncluded).Select(x => x.ColumnName).Order(StringComparer.Ordinal));
+    }
+
+    private sealed record InboxIndexColumn(string IndexName, string ColumnName, int KeyOrdinal, bool IsIncluded);
 
     private static async Task AssertModuleOutboxAsync(CustomersDbContext context, bool expected, CancellationToken ct)
     {

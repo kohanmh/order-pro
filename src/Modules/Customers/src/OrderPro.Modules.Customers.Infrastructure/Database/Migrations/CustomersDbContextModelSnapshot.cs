@@ -277,8 +277,10 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                         .IsUnique()
                         .HasFilter("[MessageId] IS NOT NULL AND [HandlerKey] IS NOT NULL");
 
-                    b.HasIndex("Status", "NextAttemptAtUtc", "OccurredOnUtc")
+                    b.HasIndex("NextAttemptAtUtc", "OccurredOnUtc", "Id")
                         .HasFilter("[Status] < 3");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("NextAttemptAtUtc", "OccurredOnUtc", "Id"), new[] { "Status", "AttemptCount", "LeaseUntilUtc" });
 
                     b.ToTable("InboxMessages", "customers");
                 });

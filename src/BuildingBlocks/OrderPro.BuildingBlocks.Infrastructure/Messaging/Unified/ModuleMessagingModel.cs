@@ -6,7 +6,10 @@ namespace OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 
 public static class ModuleMessagingModel
 {
-    public static void ConfigureModuleMessaging(this ModelBuilder builder, string schema)
+    public static void ConfigureModuleMessaging(this ModelBuilder builder, string schema) =>
+        ConfigureModuleMessaging(builder, schema, useCoveringInboxClaimIndex: false);
+
+    public static void ConfigureModuleMessaging(this ModelBuilder builder, string schema, bool useCoveringInboxClaimIndex)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(schema);
@@ -30,8 +33,17 @@ public static class ModuleMessagingModel
             inbox.Property(row => row.LeaseUntilUtc);
             inbox.HasIndex(row => new { row.MessageId, row.HandlerKey }).IsUnique()
                 .HasFilter("[MessageId] IS NOT NULL AND [HandlerKey] IS NOT NULL");
-            inbox.HasIndex(row => new { row.Status, row.NextAttemptAtUtc, row.OccurredOnUtc })
-                .HasFilter("[Status] < 3");
+            if (useCoveringInboxClaimIndex)
+            {
+                inbox.HasIndex(row => new { row.NextAttemptAtUtc, row.OccurredOnUtc, row.Id })
+                    .IncludeProperties(row => new { row.Status, row.AttemptCount, row.LeaseUntilUtc })
+                    .HasFilter("[Status] < 3");
+            }
+            else
+            {
+                inbox.HasIndex(row => new { row.Status, row.NextAttemptAtUtc, row.OccurredOnUtc })
+                    .HasFilter("[Status] < 3");
+            }
         });
 
         builder.Entity<OutboxMessage>(outbox =>

@@ -4,7 +4,9 @@ using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Text.Json;
 using MassTransit;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
@@ -49,10 +51,13 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         BenchmarkSqlCounters before = await ReadBenchmarkSqlAsync(db, ct);
         using var process = Process.GetCurrentProcess();
         TimeSpan cpuBefore = process.TotalProcessorTime;
+        long allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
+        int[] collectionsBefore = [GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2)];
         var timer = Stopwatch.StartNew();
         var published = new BenchmarkPublishObserver(deliveries, timer);
         ConnectHandle observer = provider.GetRequiredService<IBus>().ConnectSendObserver(published);
         using var samples = new StageSamples();
+        using var databaseSamples = new DatabaseSamples();
         double stagingSeconds;
         try
         {
@@ -84,16 +89,43 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         double publicationSeconds = await published.Completed.Task;
         double seconds = timer.Elapsed.TotalSeconds;
         double cpuSeconds = (process.TotalProcessorTime - cpuBefore).TotalSeconds;
+        long allocatedBytes = GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore;
+        int[] gcCollections = [.. collectionsBefore.Select((beforeCount, generation) => GC.CollectionCount(generation) - beforeCount)];
+        BenchmarkSqlCounters after = await ReadBenchmarkSqlAsync(db, ct);
+        object? sqlTransactionDuration = databaseSamples.SummarizeTransactions();
+        object sqlConnectionStatistics = databaseSamples.SummarizeConnections();
         double[] duration = [.. await db.Database.SqlQuery<double>($"""
             SELECT CONVERT(float,DATEDIFF_BIG(millisecond,OccurredOnUtc,COALESCE(ConfirmedAtUtc,PublishedAtUtc))) AS [Value]
             FROM UnifiedSource.OutboxMessages WHERE OccurredOnUtc>={started} AND EventKind=1 AND Status={finalState}
             """).ToListAsync(ct)];
         Array.Sort(duration);
-        BenchmarkSqlCounters after = await ReadBenchmarkSqlAsync(db, ct);
         int retries = await db.Database.SqlQuery<int>($"""
             SELECT COALESCE(SUM(ConfirmationAttemptCount),0) AS [Value] FROM UnifiedSource.OutboxMessages
             WHERE OccurredOnUtc>={started} AND EventKind=1
             """).SingleAsync(ct);
+
+        // A durable receipt can precede the business handler. Verify the cohort's business effects separately.
+        int effects = 0;
+        await WaitUntilUnifiedAsync(async () =>
+        {
+            effects = await db.Database.SqlQuery<int>($"""
+                SELECT COUNT(*) AS [Value]
+                FROM (
+                    SELECT delivery.EventId
+                    FROM UnifiedSource.OutboxMessages delivery
+                    INNER JOIN UnifiedSouth.UnifiedEffect effect ON effect.Id=delivery.EventId
+                    WHERE delivery.OccurredOnUtc>={started} AND delivery.EventKind=1 AND delivery.TargetModule=N'south'
+                    UNION ALL
+                    SELECT delivery.EventId
+                    FROM UnifiedSource.OutboxMessages delivery
+                    INNER JOIN UnifiedNorth.UnifiedEffect effect ON effect.Id=delivery.EventId
+                    WHERE delivery.OccurredOnUtc>={started} AND delivery.EventKind=1 AND delivery.TargetModule=N'north'
+                ) effects
+                """).SingleAsync(ct);
+            Assert.InRange(effects, 0, deliveries);
+            return effects == deliveries;
+        }, ct);
+        double businessCompletionSeconds = timer.Elapsed.TotalSeconds;
 
         await File.AppendAllLinesAsync(path, [JsonSerializer.Serialize(new
         {
@@ -102,11 +134,18 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             sourcePublicationSeconds = publicationSeconds,
             sourceDeliveriesPerSecond = deliveries / publicationSeconds,
             completionSeconds = seconds, eventsPerSecond = count / seconds, deliveriesPerSecond = deliveries / seconds,
+            terminalDeliveries = duration.Length, effects, businessCompletionSeconds,
+            averageLatencyMs = duration.Average(),
             p50 = Percentile(duration, 0.50), p95 = Percentile(duration, 0.95), p99 = Percentile(duration, 0.99),
-            cpuSeconds, workingSetMiB = process.WorkingSet64 / 1048576d, retries,
+            cpuSeconds, allocatedBytes, gcCollections, workingSetMiB = process.WorkingSet64 / 1048576d, retries,
             sqlExecutions = after.Executions - before.Executions, sqlReads = after.LogicalReads - before.LogicalReads,
+            sqlPhysicalReads = after.PhysicalReads - before.PhysicalReads,
+            sqlElapsedMs = (after.ElapsedMicroseconds - before.ElapsedMicroseconds) / 1000d,
+            sqlQueryCpuMs = (after.WorkerMicroseconds - before.WorkerMicroseconds) / 1000d,
             sqlLockWaitMs = after.LockWaitMilliseconds - before.LockWaitMilliseconds,
             sqlTransactions = after.Transactions - before.Transactions,
+            efTransactionDurationMs = sqlTransactionDuration,
+            sqlConnectionStatistics,
             stages = samples.Summarize()
         })], ct);
     }
@@ -133,6 +172,9 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     private static Task<BenchmarkSqlCounters> ReadBenchmarkSqlAsync(MessagingTestDb<UnifiedSource> db, CancellationToken ct) =>
         db.Database.SqlQueryRaw<BenchmarkSqlCounters>("""
             SELECT COALESCE(SUM(q.execution_count),0) AS Executions, COALESCE(SUM(q.total_logical_reads),0) AS LogicalReads,
+                COALESCE(SUM(q.total_worker_time),0) AS WorkerMicroseconds,
+                COALESCE(SUM(q.total_physical_reads),0) AS PhysicalReads,
+                COALESCE(SUM(q.total_elapsed_time),0) AS ElapsedMicroseconds,
                 COALESCE((SELECT SUM(row_lock_wait_in_ms + page_lock_wait_in_ms)
                     FROM sys.dm_db_index_operational_stats(DB_ID(),NULL,NULL,NULL)),0) AS LockWaitMilliseconds,
                 COALESCE((SELECT cntr_value FROM sys.dm_os_performance_counters WHERE counter_name=N'Transactions/sec'
@@ -145,7 +187,109 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     private static double Percentile(double[] ordered, double fraction) =>
         ordered[(int)Math.Ceiling(ordered.Length * fraction) - 1];
 
-    private sealed record BenchmarkSqlCounters(long Executions, long LogicalReads, long LockWaitMilliseconds, long Transactions);
+    private sealed record BenchmarkSqlCounters(long Executions, long LogicalReads, long WorkerMicroseconds,
+        long PhysicalReads, long ElapsedMicroseconds, long LockWaitMilliseconds, long Transactions);
+
+    private sealed class DatabaseSamples : IObserver<DiagnosticListener>,
+        IObserver<KeyValuePair<string, object?>>, IDisposable
+    {
+        private readonly ConcurrentBag<IDisposable> subscriptions = [];
+        private readonly ConcurrentDictionary<Guid, long> starts = new();
+        private readonly ConcurrentQueue<double> completed = new();
+        private readonly ConcurrentQueue<double> connectionOpenTimes = new();
+        private readonly ConcurrentDictionary<SqlConnection, byte> measuredConnections = new();
+        private long roundTrips;
+        private readonly IDisposable subscription;
+
+        public DatabaseSamples() => subscription = DiagnosticListener.AllListeners.Subscribe(this);
+
+        public void OnNext(DiagnosticListener listener)
+        {
+            if (listener.Name == "Microsoft.EntityFrameworkCore")
+            {
+                subscriptions.Add(listener.Subscribe(this, static name =>
+                    name == RelationalEventId.TransactionStarted.Name || name == RelationalEventId.TransactionCommitted.Name
+                    || name == RelationalEventId.TransactionDisposed.Name || name == RelationalEventId.ConnectionOpened.Name
+                    || name == RelationalEventId.ConnectionClosing.Name));
+            }
+        }
+
+        public void OnNext(KeyValuePair<string, object?> item)
+        {
+            if (item.Value is ConnectionEventData { Connection: SqlConnection connection })
+            {
+                if (item.Key == RelationalEventId.ConnectionOpened.Name && item.Value is ConnectionEndEventData opened)
+                {
+                    connectionOpenTimes.Enqueue(opened.Duration.TotalMilliseconds);
+                    connection.StatisticsEnabled = true;
+                    connection.ResetStatistics();
+                    measuredConnections.TryAdd(connection, 0);
+                }
+                else if (item.Key == RelationalEventId.ConnectionClosing.Name && measuredConnections.TryRemove(connection, out _))
+                {
+                    if (connection.RetrieveStatistics()["ServerRoundtrips"] is long trips)
+                    {
+                        Interlocked.Add(ref roundTrips, trips);
+                    }
+
+                    connection.StatisticsEnabled = false;
+                }
+
+                return;
+            }
+
+            if (item.Value is not TransactionEventData transaction)
+            {
+                return;
+            }
+
+            if (item.Key == RelationalEventId.TransactionStarted.Name)
+            {
+                starts.TryAdd(transaction.TransactionId, Stopwatch.GetTimestamp());
+            }
+            else if (starts.TryRemove(transaction.TransactionId, out long started)
+                && item.Key == RelationalEventId.TransactionCommitted.Name)
+            {
+                completed.Enqueue(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            }
+        }
+
+        public void OnError(Exception error) { }
+        public void OnCompleted() { }
+
+        internal object? SummarizeTransactions()
+        {
+            double[] values = completed.ToArray();
+            Array.Sort(values);
+            return values.Length == 0 ? null : new
+            {
+                count = values.Length, average = values.Average(),
+                p95 = Percentile(values, 0.95), p99 = Percentile(values, 0.99)
+            };
+        }
+
+        internal object SummarizeConnections()
+        {
+            double[] values = connectionOpenTimes.ToArray();
+            Array.Sort(values);
+            return new
+            {
+                opened = values.Length, serverRoundTrips = Interlocked.Read(ref roundTrips),
+                openAverageMs = values.Length == 0 ? 0 : values.Average(),
+                openP95Ms = values.Length == 0 ? 0 : Percentile(values, 0.95),
+                inFlight = measuredConnections.Count
+            };
+        }
+
+        public void Dispose()
+        {
+            subscription.Dispose();
+            foreach (IDisposable listener in subscriptions)
+            {
+                listener.Dispose();
+            }
+        }
+    }
 
     private sealed class BenchmarkPublishObserver(int expected, Stopwatch timer) : ISendObserver
     {

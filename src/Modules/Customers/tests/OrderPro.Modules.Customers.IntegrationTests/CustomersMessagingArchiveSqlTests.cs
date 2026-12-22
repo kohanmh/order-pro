@@ -131,7 +131,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             }
         }, configureSettings: settings =>
         {
-            settings[DependencyInjection.UnifiedMessagingEnabledKey] = "true";
+            settings["Customers:Messaging:Unified:Enabled"] = "true";
             settings["Customers:Messaging:Unified:ReadLegacyReceipts"] = "false";
         });
     }

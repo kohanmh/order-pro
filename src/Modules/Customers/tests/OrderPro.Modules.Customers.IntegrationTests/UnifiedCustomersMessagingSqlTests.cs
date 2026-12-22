@@ -34,7 +34,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         Assert.NotEmpty(rabbit.UserInfo);
         Assert.NotEqual("/", rabbit.AbsolutePath);
         string consumerInstance = $"unified-test-{Guid.NewGuid():N}";
-        using var configuration = new ConfigurationManager { [DependencyInjection.UnifiedMessagingEnabledKey] = "true" };
+        using var configuration = new ConfigurationManager { ["Customers:Messaging:Unified:Enabled"] = "true" };
 
         await WithDatabaseAsync(async (provider, ct) =>
         {
@@ -212,7 +212,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             });
         }, configureSettings: settings =>
         {
-            settings[DependencyInjection.UnifiedMessagingEnabledKey] = "true";
+            settings["Customers:Messaging:Unified:Enabled"] = "true";
             settings["Customers:Messaging:Unified:Delivery:PollMilliseconds"] = "75";
         }, poolConnections: ReadBenchmarkSetting("ORDERPRO_UNIFIED_BATCH", 0) > 0);
     }
@@ -440,7 +440,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         {
             string schema = typeof(TModule).Name;
             modelBuilder.HasDefaultSchema(schema);
-            modelBuilder.ConfigureModuleMessaging(schema);
+            modelBuilder.ConfigureModuleMessaging(schema, useCoveringInboxClaimIndex: true);
             modelBuilder.Entity<UnifiedEffect>().HasKey(row => row.Id);
         }
     }

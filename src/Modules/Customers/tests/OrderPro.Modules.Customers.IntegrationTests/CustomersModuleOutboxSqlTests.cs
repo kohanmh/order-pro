@@ -6,18 +6,17 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
-using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
-using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Infrastructure.Customers.Commands;
 using OrderPro.Modules.Customers.Infrastructure.Database;
+using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 
 namespace OrderPro.Modules.Customers.IntegrationTests;
 
@@ -212,13 +211,15 @@ public sealed partial class CustomersCommandPersistenceSqlTests
 
     private static ServiceProvider CreateOutboxServices(string connection, IBus bus)
     {
-        using var configuration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = connection };
+        // Exercise the shared legacy dispatcher against the historical Customers tables.
+        // Production module registration only supports Unified messaging.
         IServiceCollection services = new ServiceCollection()
             .AddLogging()
-            .AddSingleton<InsertOutboxMessagesInterceptor>()
             .AddSingleton<IDateTimeProvider, TestClock>()
             .AddSingleton(bus)
-            .AddCustomersModule(configuration);
+            .AddDbContext<CustomersDbContext>(options => options.UseSqlServer(connection))
+            .AddScoped<ICustomersUnitOfWork, CustomersUnitOfWork>()
+            .AddScoped<ICustomerCommandRepository, CustomerCommandRepository>();
         services.AddDbContext<OtherOutboxTestDb>(options => options.UseSqlServer(connection));
         var settings = new ModuleOutboxOptions
         {

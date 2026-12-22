@@ -44,7 +44,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.Equal(probe.Id, row.Id);
             Assert.Equal(0, row.AttemptCount);
             Assert.Null(row.DeadLetteredAtUtc);
-        });
+        }, services => services.AddScoped<LegacyMessageProcessor<CustomersDbContext>>());
 
     [Fact]
     public Task Legacy_retry_is_persisted_and_competing_workers_process_it_once() =>
@@ -70,7 +70,10 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.NotNull(last.ProcessedOnUtc);
             Assert.Null(last.Error);
             Assert.Equal(2, provider.GetRequiredService<LegacyRetryState>().Calls);
-        }, services => services.AddSingleton<LegacyRetryState>().AddScoped<LegacyRetryHandler>());
+        }, services => services
+            .AddScoped<LegacyMessageProcessor<CustomersDbContext>>()
+            .AddSingleton<LegacyRetryState>()
+            .AddScoped<LegacyRetryHandler>());
 
     [Fact]
     public async Task Failed_result_rolls_back_even_when_the_broker_handler_returns_normally()

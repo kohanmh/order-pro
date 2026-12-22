@@ -48,7 +48,8 @@ public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> opti
         modelBuilder.HasDefaultSchema(Schemas.Customers);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(CustomersDbContext).Assembly);
 
-        modelBuilder.ConfigureModuleMessaging(Schemas.Customers);
+        modelBuilder.ConfigureModuleMessaging(Schemas.Customers, useCoveringInboxClaimIndex: true);
+        // Historical tables remain in the migration model for reconciliation. No legacy worker uses these mappings.
         modelBuilder.ApplyConfiguration(new OutboxMessageConsumerConfiguration());
 
         modelBuilder.ApplyConfiguration(new InboxMessageConsumerConfiguration());

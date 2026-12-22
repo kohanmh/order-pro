@@ -145,7 +145,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
         builder.Configuration["ConnectionStrings:WriteDatabase"] = connection;
-        builder.Configuration[DependencyInjection.UnifiedMessagingEnabledKey] = "true";
+        builder.Configuration["Customers:Messaging:Unified:Enabled"] = "true";
         builder.Configuration["Customers:Messaging:Unified:ReadLegacyReceipts"] = "false";
         builder.Configuration["Customers:Messaging:Unified:Delivery:DeliveredRetentionHours"] = "1";
         builder.Configuration["Customers:Messaging:Unified:Delivery:PollMilliseconds"] = "75";

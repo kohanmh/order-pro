@@ -138,7 +138,7 @@ public sealed class CustomersCompositionTests : BaseTest
         using var configuration = new ConfigurationManager
         {
             ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true",
-            [DependencyInjection.UnifiedMessagingEnabledKey] = "true"
+            ["Customers:Messaging:Unified:Enabled"] = "true"
         };
         var services = new ServiceCollection();
         services.AddLogging();
@@ -165,52 +165,27 @@ public sealed class CustomersCompositionTests : BaseTest
         Assert.Same(firstPublisher, first.ServiceProvider.GetRequiredService<ITransactionalEventPublisher<CustomersWriteModule>>());
         Assert.NotSame(firstPublisher, second.ServiceProvider.GetRequiredService<ITransactionalEventPublisher<CustomersWriteModule>>());
 
-        configuration[DependencyInjection.ConsumerOutboxEnabledKey] = "true";
+        configuration["Customers:Messaging:UseConsumerOutbox"] = "true";
         Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddCustomersModule(configuration));
-        configuration[DependencyInjection.ConsumerOutboxEnabledKey] = "false";
+        configuration["Customers:Messaging:UseConsumerOutbox"] = "false";
         configuration["Customers:Messaging:TransactionalOutbox:Enabled"] = "true";
         Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddCustomersModule(configuration));
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Customers_inbox_modes_are_exclusive_and_keep_the_shared_publisher(bool useConsumerOutbox)
+    [InlineData("Customers:Messaging:UseConsumerOutbox", "true")]
+    [InlineData("Customers:Messaging:TransactionalOutbox:Enabled", "true")]
+    [InlineData("Customers:Messaging:Unified:Enabled", "false")]
+    [InlineData("Customers:Messaging:Unified:ReadLegacyReceipts", "true")]
+    public void Customers_rejects_retired_messaging_modes_in_both_composition_paths(string key, string value)
     {
         using var configuration = new ConfigurationManager
         {
             ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true",
-            [DependencyInjection.ConsumerOutboxEnabledKey] = useConsumerOutbox.ToString()
+            [key] = value
         };
-        var baseline = new ServiceCollection();
-        baseline.AddMassTransit(bus => bus.UsingInMemory());
-
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddApplication([CustomersModule.ApplicationAssembly]);
-        services.AddSingleton<InsertOutboxMessagesInterceptor>();
-        services.AddCustomersModule(configuration);
-        Assert.Throws<InvalidOperationException>(() => services.AddCustomersInboxHandlers(PresentationAssembly, configuration));
-        services.AddMassTransit(bus =>
-        {
-            CustomersModule.ConfigureConsumers(configuration)(bus, "architecture-test");
-            bus.UsingInMemory();
-        });
-
-        Type providerType = typeof(IScopedBusContextProvider<IBus>);
-        Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(IEventBus) && descriptor.IsKeyedService);
-        Assert.DoesNotContain(services, descriptor =>
-            descriptor.ServiceType == typeof(ITransactionalEventPublisher<CustomersWriteModule>));
-        Assert.Equal(Assert.Single(baseline, item => item.ServiceType == providerType).ImplementationType,
-            Assert.Single(services, item => item.ServiceType == providerType).ImplementationType);
-        Assert.Equal(!useConsumerOutbox, services.Any(item => item.ServiceType == typeof(IConfigureOptions<QuartzOptions>)
-            && item.ImplementationType?.Name == "ConfigureProcessInboxJob"));
-
-        using ServiceProvider provider = services.BuildServiceProvider(validateScopes: true);
-        using IServiceScope scope = provider.CreateScope();
-        IIntegrationEventHandler handler = Assert.Single(IntegrationEventHandlersFactory.GetHandlers(
-            typeof(UserRegisteredIntegrationEvent), scope.ServiceProvider, PresentationAssembly));
-        Assert.Equal(useConsumerOutbox ? PresentationAssembly : InfrastructureAssembly, handler.GetType().Assembly);
+        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddCustomersModule(configuration));
+        Assert.Throws<InvalidOperationException>(() => CustomersModule.ConfigureConsumers(configuration));
     }
 
     [Fact]
@@ -262,8 +237,7 @@ public sealed class CustomersCompositionTests : BaseTest
         foreach (Type message in new[] { typeof(UserRegisteredIntegrationEvent), typeof(CustomerMobileConfirmedIntegrationEvent) })
         {
             IIntegrationEventHandler handler = Assert.Single(IntegrationEventHandlersFactory.GetHandlers(message, first.ServiceProvider, PresentationAssembly));
-            Assert.Equal(InfrastructureAssembly, handler.GetType().Assembly);
-            Assert.Equal("IdempotentIntegrationEventHandler`1", handler.GetType().Name);
+            Assert.Equal(PresentationAssembly, handler.GetType().Assembly);
             Assert.Same(handler, Assert.Single(IntegrationEventHandlersFactory.GetHandlers(message, first.ServiceProvider, PresentationAssembly)));
             Assert.NotSame(handler, Assert.Single(IntegrationEventHandlersFactory.GetHandlers(message, second.ServiceProvider, PresentationAssembly)));
         }

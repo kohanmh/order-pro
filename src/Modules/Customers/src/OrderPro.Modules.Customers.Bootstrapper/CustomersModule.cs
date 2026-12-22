@@ -27,11 +27,7 @@ public static class CustomersModule
 
     public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration)
     {
-        bool useConsumerOutbox = configuration.GetValue<bool>(Infrastructure.DependencyInjection.ConsumerOutboxEnabledKey);
-        bool useUnifiedMessaging = configuration.GetValue<bool>(Infrastructure.DependencyInjection.UnifiedMessagingEnabledKey);
-        ModuleMessagingOptions? options = useUnifiedMessaging
-            ? configuration.GetSection("Customers:Messaging:Unified").Get<ModuleMessagingOptions>() : null;
-        return (registration, instanceId) =>
-            Infrastructure.DependencyInjection.ConfigureCustomersConsumers(registration, instanceId, useConsumerOutbox, useUnifiedMessaging, options);
+        ModuleMessagingOptions options = Infrastructure.DependencyInjection.GetCustomersMessagingOptions(configuration);
+        return (registration, instanceId) => Infrastructure.DependencyInjection.ConfigureCustomersConsumers(registration, instanceId, options);
     }
 }

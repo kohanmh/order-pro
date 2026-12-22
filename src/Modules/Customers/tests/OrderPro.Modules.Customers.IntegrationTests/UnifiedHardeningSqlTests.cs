@@ -86,7 +86,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.Null(await repository.GetByIdAsync(wrongScope, ct));
         }, configureSettings: settings =>
         {
-            settings[DependencyInjection.UnifiedMessagingEnabledKey] = "true";
+            settings["Customers:Messaging:Unified:Enabled"] = "true";
             settings["Customers:Messaging:Unified:ReadLegacyReceipts"] = "false";
         });
 
