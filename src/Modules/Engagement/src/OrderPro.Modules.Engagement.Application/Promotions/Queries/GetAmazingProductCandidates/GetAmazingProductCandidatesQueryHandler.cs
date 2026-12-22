@@ -1,3 +1,4 @@
+using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using System.Data.Common;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -37,6 +38,43 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
 
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
+        Guid? vendorId = null;
+        Guid storeId = Guid.Empty;
+        IReadOnlyList<Guid> branchIds = [];
+        if (request.StoreId is Guid requestedStore)
+        {
+            storeId = requestedStore;
+            if (storeId == Guid.Empty || !await customerApi.IsStoreAccessibleAsync(
+                    Guid.Empty, request.CustomerId, storeId, cancellationToken))
+            {
+                return new AmazingProductCandidatesResponse([], [], [], page, pageSize, 0, false);
+            }
+
+            branchIds = await customerApi.GetStoreVendorBranchIdsAsync(storeId, cancellationToken);
+            if (branchIds.Count == 0)
+            {
+                return new AmazingProductCandidatesResponse([], [], [], page, pageSize, 0, false);
+            }
+
+            if (request.VendorBranchId is Guid requestedBranch)
+            {
+                if (!branchIds.Contains(requestedBranch))
+                {
+                    return Result.Failure<AmazingProductCandidatesResponse>(DiscountErrors.StoreNotAllowed);
+                }
+
+                IReadOnlyList<PricingVendorBranchLookup> branches =
+                    await pricingApi.LookupVendorBranchesAsync([requestedBranch], cancellationToken);
+                PricingVendorBranchLookup? resolvedBranch = branches.FirstOrDefault(item => item.Id == requestedBranch);
+                if (resolvedBranch is null || resolvedBranch.VendorId == Guid.Empty)
+                {
+                    return Result.Failure<AmazingProductCandidatesResponse>(DiscountErrors.StoreNotAllowed);
+                }
+
+                vendorId = resolvedBranch.VendorId;
+            }
+        }
+
         DateTime now = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         HashSet<string> couponCodes = CouponCodePolicy.Normalize(request.CouponCodes);
@@ -48,28 +86,12 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
                 request.CustomerCategoryIds ?? [],
                 request.StoreCategoryIds ?? [],
                 couponCodes,
+                vendorId,
                 cancellationToken);
 
-        if (request.StoreId is not Guid storeId)
+        if (request.StoreId is null)
         {
             return BuildResponse(candidates, page: page, pageSize: pageSize);
-        }
-
-        if (storeId == Guid.Empty || !await customerApi.IsStoreAccessibleAsync(
-                Guid.Empty, request.CustomerId, storeId, cancellationToken))
-        {
-            return new AmazingProductCandidatesResponse([], [], [], page, pageSize, 0, false);
-        }
-
-        IReadOnlyList<Guid> branchIds = await customerApi.GetStoreVendorBranchIdsAsync(
-            storeId, cancellationToken);
-        if (branchIds.Count == 0)
-        {
-            return new AmazingProductCandidatesResponse([], [], [], page, pageSize, 0, false);
-        }
-        if (request.VendorBranchId is Guid requestedBranch && !branchIds.Contains(requestedBranch))
-        {
-            return Result.Failure<AmazingProductCandidatesResponse>(DiscountErrors.StoreNotAllowed);
         }
 
         Guid[] candidateIds = [.. candidates.SelectMany(candidate => candidate.ProductQuantities.Keys).Distinct()];
@@ -116,10 +138,13 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
             orderedIds);
         if (logger.IsEnabled(LogLevel.Information))
         {
+            var telemetry = DiscountSchemeLoadTelemetry.Snapshot();
             logger.LogInformation(
-                "Branch discount candidates: StoreId={StoreId}, BranchId={BranchId}, BeforeBranch={BeforeBranch}, ActiveBranchOffers={ActiveBranchOffers}, AfterFilter={AfterFilter}, AfterPaging={AfterPaging}, ComboCandidates={ComboCandidates}",
-                storeId, request.VendorBranchId, candidateIds.Length, eligibleIds.Count,
-                orderedIds.Count, response.ProductIds.Count, response.ComboCandidates.Count);
+                "Branch discount candidates: StoreId={StoreId}, BranchId={BranchId}, VendorId={VendorId}, BeforeBranch={BeforeBranch}, ActiveBranchOffers={ActiveBranchOffers}, AfterFilter={AfterFilter}, AfterPaging={AfterPaging}, ComboCandidates={ComboCandidates}, CandidateDiscountCount={CandidateDiscountCount}, AudienceMatchedCount={AudienceMatchedCount}, AudienceSqlCommands={AudienceSqlCommands}, AudienceCacheHit={AudienceCacheHit}, AudienceCacheMiss={AudienceCacheMiss}, AudienceQueryMs={AudienceQueryMs}",
+                storeId, request.VendorBranchId, vendorId, candidateIds.Length, eligibleIds.Count,
+                orderedIds.Count, response.ProductIds.Count, response.ComboCandidates.Count,
+                telemetry.CandidateDiscountCount, telemetry.AudienceMatchedCount, telemetry.SqlCommandCount,
+                telemetry.AudienceCacheHit, telemetry.AudienceCacheMiss, telemetry.AudienceQueryMs);
         }
         return response;
     }
