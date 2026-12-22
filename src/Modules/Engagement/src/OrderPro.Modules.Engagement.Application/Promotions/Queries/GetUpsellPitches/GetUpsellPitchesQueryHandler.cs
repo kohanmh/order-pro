@@ -41,7 +41,8 @@ internal sealed class GetUpsellPitchesQueryHandler(
                     [],
                     [],
                     [],
-                    FilterAudienceCategories: false),
+                    FilterAudienceCategories: false,
+                    PublicAudienceOnly: true),
                 cancellationToken: cancellationToken);
         UpsellScheme[] schemes = candidates
             // Upsell lines carry no pieces-per-carton, so a carton-unit scheme cannot be

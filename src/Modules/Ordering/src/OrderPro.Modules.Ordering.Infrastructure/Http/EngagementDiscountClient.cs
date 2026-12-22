@@ -136,7 +136,8 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         IReadOnlyList<CartPricePreviewLine> lines,
         string bearer,
         CancellationToken cancellationToken,
-        IReadOnlyList<string>? couponCodes = null)
+        IReadOnlyList<string>? couponCodes = null,
+        Guid? storeId = null)
     {
         if (string.IsNullOrWhiteSpace(bearer) || http.BaseAddress is null)
         {
@@ -166,6 +167,7 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                             line.CorrelationId
                         }),
                         customerId,
+                        storeId,
                         customerCategoryIds = customerCategories,
                         storeCategoryIds = storeCategories,
                         couponCodes = couponCodes ?? []
@@ -209,7 +211,8 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         IReadOnlyList<DiscountQuoteLine> quoteLines,
         string bearer,
         CancellationToken cancellationToken,
-        Guid? paymentMethodId = null)
+        Guid? paymentMethodId = null,
+        Guid? storeId = null)
     {
         if (previewLines.Count == 0 || string.IsNullOrWhiteSpace(bearer) || http.BaseAddress is null)
         {
@@ -220,6 +223,7 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         request.Content = JsonContent.Create(new
         {
             customerId,
+            storeId,
             customerCategoryIds = customerCategories,
             storeCategoryIds = storeCategories,
             couponCodes = coupons,

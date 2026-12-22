@@ -214,7 +214,8 @@ internal static class CartDisplayPriceApplier
                 previewLines,
                 quoteLines,
                 bearer,
-                cancellationToken);
+                cancellationToken,
+                storeId: cart.StoreId);
             if (bundle.IsSuccess)
             {
                 pricedTogether = true;
@@ -253,7 +254,8 @@ internal static class CartDisplayPriceApplier
                 storeCategories,
                 previewLines,
                 bearer,
-                cancellationToken);
+                cancellationToken,
+                storeId: cart.StoreId);
             if (preview.IsSuccess)
             {
                 ApplyPreview(preview.Value, previewItemIds, previewsByItem, ref pricingComplete);

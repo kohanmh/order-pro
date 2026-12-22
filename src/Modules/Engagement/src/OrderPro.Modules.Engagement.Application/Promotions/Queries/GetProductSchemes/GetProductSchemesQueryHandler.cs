@@ -6,7 +6,6 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.PublicApi;
-using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotions;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
@@ -18,9 +17,9 @@ namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetProductS
 internal sealed class GetProductSchemesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
-    ICustomerApi customerApi,
     ICatalogApi catalogApi,
     IOrderingPromotionCartApi orderingCartApi,
+    IDiscountEvaluationContextResolver scopeResolver,
     ILogger<GetProductSchemesQueryHandler> logger)
     : IQueryHandler<GetProductSchemesQuery, IReadOnlyList<PromotionDiscoveryResponse>>
 {
@@ -41,6 +40,7 @@ internal sealed class GetProductSchemesQueryHandler(
         Guid[] vendorIds = [];
         Guid productVendorId = Guid.Empty;
 
+        DiscountSchemeScope? resolvedScope = null;
         if (request.StoreId is Guid storeId && storeId != Guid.Empty && customerId is Guid scopedCustomer)
         {
             if (request.UserId == Guid.Empty)
@@ -48,56 +48,64 @@ internal sealed class GetProductSchemesQueryHandler(
                 return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(DiscountErrors.StoreScopeRequired);
             }
 
-            CustomerStorefrontAudienceLookup audienceLookup = await customerApi.GetStorefrontAudienceAsync(
+            Result<DiscountEvaluationContext> scopeResult = await scopeResolver.ResolveStorefrontAsync(
                 request.UserId,
                 scopedCustomer,
                 storeId,
-                cancellationToken);
-            Result<CustomerStorefrontAudience> audienceResult =
-                GetMobilePromotionsQueryHandler.ResolveAudience(audienceLookup);
-            if (audienceResult.IsFailure)
+                DiscountEvaluationPurpose.ProductDetails,
+                dateTimeProvider.UtcNow,
+                productIds: [request.ProductId],
+                cancellationToken: cancellationToken);
+            if (scopeResult.IsFailure)
             {
-                return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(audienceResult.Error);
+                return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(scopeResult.Error);
             }
 
-            customerId = audienceResult.Value.CustomerId;
-            customerCategoryIds = audienceResult.Value.CustomerCategoryIds;
-            storeCategoryIds = audienceResult.Value.StoreCategoryIds;
-
-            Result<CatalogProductDiscountFacts> factsResult = await catalogApi.GetProductDiscountFactsAsync(
-                request.ProductId,
-                scopedCustomer,
-                storeId,
-                request.UserId,
-                cancellationToken);
-            if (factsResult.IsFailure)
-            {
-                return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(factsResult.Error);
-            }
-
-            if (factsResult.Value.CategoryIds.Count > 0)
-            {
-                categoryIds = factsResult.Value.CategoryIds;
-            }
-
-            if (factsResult.Value.PiecesPerCarton > 0)
-            {
-                piecesPerCarton = factsResult.Value.PiecesPerCarton;
-            }
-
-            productVendorId = factsResult.Value.VendorId;
-            if (productVendorId == Guid.Empty)
-            {
-                return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(
-                    DiscountErrors.ProductVendorUnknown(request.ProductId, factsResult.Value.ProductName));
-            }
-
-            if (!await customerApi.IsVendorAssignedToStoreAsync(storeId, productVendorId, cancellationToken))
+            DiscountEvaluationContext scope = scopeResult.Value;
+            if (scope.State == DiscountScopeState.Empty)
             {
                 return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(DiscountErrors.StoreNotAllowed);
             }
 
+            customerId = scope.CustomerId;
+            customerCategoryIds = [.. scope.CustomerCategoryIds];
+            storeCategoryIds = [.. scope.StoreCategoryIds];
+            DiscountProductContext? product = scope.Products.FirstOrDefault(item => item.ProductId == request.ProductId);
+            if (product is null)
+            {
+                Result<CatalogProductDiscountFacts> factsResult = await catalogApi.GetProductDiscountFactsAsync(
+                    request.ProductId,
+                    scopedCustomer,
+                    storeId,
+                    request.UserId,
+                    cancellationToken);
+                if (factsResult.IsFailure)
+                {
+                    return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(factsResult.Error);
+                }
+
+                return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(
+                    factsResult.Value.VendorId == Guid.Empty
+                        ? DiscountErrors.ProductVendorUnknown(request.ProductId, factsResult.Value.ProductName)
+                        : DiscountErrors.StoreNotAllowed);
+            }
+
+            if (product.CategoryIds.Count > 0)
+            {
+                categoryIds = [.. product.CategoryIds];
+            }
+
+            if (product.PiecesPerCarton > 0)
+            {
+                piecesPerCarton = product.PiecesPerCarton;
+            }
+
+            productVendorId = product.VendorId;
             vendorIds = [productVendorId];
+            resolvedScope = scope.ToSchemeScope([request.ProductId], categoryIds, customerId.HasValue) with
+            {
+                VendorIds = vendorIds
+            };
         }
 
         CartProgressContext cart = await LoadCartProgressAsync(
@@ -121,7 +129,7 @@ internal sealed class GetProductSchemesQueryHandler(
                 connection,
                 now,
                 excludeRequiresCode: true,
-                scope: new DiscountSchemeScope(
+                scope: resolvedScope ?? new DiscountSchemeScope(
                     [request.ProductId],
                     categoryIds,
                     customerId,

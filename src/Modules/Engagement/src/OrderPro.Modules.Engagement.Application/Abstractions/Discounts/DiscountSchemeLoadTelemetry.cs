@@ -14,6 +14,8 @@ internal sealed class DiscountSchemeLoadTelemetry
     private int cacheHitCount;
     private int cacheMissCount;
     private int audienceRejectedCount;
+    private int sqlBatchCount;
+    private int maximumSqlParameterCount;
     private long candidateQueryMs;
     private long audienceQueryMs;
     private long audienceCacheWaitMs;
@@ -38,10 +40,28 @@ internal sealed class DiscountSchemeLoadTelemetry
 
     public int LoadedTargetCount { get; set; }
 
+    public int AllowedVendorCount { get; set; }
+
+    public int AllowedBranchCount { get; set; }
+
+    public string? EvaluationPurpose { get; set; }
+
     public int SqlCommandCount
     {
         get => Volatile.Read(ref sqlCommandCount);
         set => Volatile.Write(ref sqlCommandCount, value);
+    }
+
+    public int SqlBatchCount
+    {
+        get => Volatile.Read(ref sqlBatchCount);
+        set => Volatile.Write(ref sqlBatchCount, value);
+    }
+
+    public int MaximumSqlParameterCount
+    {
+        get => Volatile.Read(ref maximumSqlParameterCount);
+        set => Volatile.Write(ref maximumSqlParameterCount, value);
     }
 
     public int CacheHitCount
@@ -102,7 +122,25 @@ internal sealed class DiscountSchemeLoadTelemetry
 
     public HashSet<Guid> AudienceMemoSeen { get; } = [];
 
-    public void AddSqlCommands(int count = 1) => Interlocked.Add(ref sqlCommandCount, count);
+    public void AddSqlCommands(int count = 1)
+    {
+        Interlocked.Add(ref sqlCommandCount, count);
+        Interlocked.Increment(ref sqlBatchCount);
+    }
+
+    public void ObserveSqlParameters(int parameterCount)
+    {
+        int current;
+        do
+        {
+            current = MaximumSqlParameterCount;
+            if (parameterCount <= current)
+            {
+                return;
+            }
+        }
+        while (Interlocked.CompareExchange(ref maximumSqlParameterCount, parameterCount, current) != current);
+    }
 
     public void AddCacheHit() => Interlocked.Increment(ref cacheHitCount);
 
@@ -150,7 +188,12 @@ internal sealed class DiscountSchemeLoadTelemetry
             LoadedDiscountCount = current.LoadedDiscountCount,
             LoadedTierCount = current.LoadedTierCount,
             LoadedTargetCount = current.LoadedTargetCount,
+            AllowedVendorCount = current.AllowedVendorCount,
+            AllowedBranchCount = current.AllowedBranchCount,
+            EvaluationPurpose = current.EvaluationPurpose,
             SqlCommandCount = current.SqlCommandCount,
+            SqlBatchCount = current.SqlBatchCount,
+            MaximumSqlParameterCount = current.MaximumSqlParameterCount,
             CacheHitCount = current.CacheHitCount,
             CacheMissCount = current.CacheMissCount,
             AudienceRejectedCount = current.AudienceRejectedCount,

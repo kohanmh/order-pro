@@ -6,6 +6,7 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Queries.QuoteDiscounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
@@ -16,6 +17,7 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.PriceCart;
 internal sealed class PriceCartQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
+    ICustomerApi customerApi,
     ILogger<PriceCartQueryHandler> logger)
     : IQueryHandler<PriceCartQuery, PriceCartResponse>
 {
@@ -33,6 +35,26 @@ internal sealed class PriceCartQueryHandler(
                 || item.PiecesPerCarton < 0))
         {
             return Result.Failure<PriceCartResponse>(DiscountErrors.InvalidPreview);
+        }
+
+        IReadOnlyList<Guid> customerCategoryIds = request.CustomerCategoryIds ?? [];
+        IReadOnlyList<Guid> storeCategoryIds = request.StoreCategoryIds ?? [];
+        if (request.ResolveAudienceFromServer && request.CustomerId is Guid previewCustomer && previewCustomer != Guid.Empty)
+        {
+            Result<(IReadOnlyList<Guid> CustomerCategoryIds, IReadOnlyList<Guid> StoreCategoryIds)> resolvedAudience =
+                await ServerDiscountAudience.ResolveAsync(
+                    customerApi,
+                    request.UserId,
+                    previewCustomer,
+                    request.StoreId,
+                    cancellationToken);
+            if (resolvedAudience.IsFailure)
+            {
+                return Result.Failure<PriceCartResponse>(resolvedAudience.Error);
+            }
+
+            customerCategoryIds = resolvedAudience.Value.CustomerCategoryIds;
+            storeCategoryIds = resolvedAudience.Value.StoreCategoryIds;
         }
 
         DateTime now = dateTimeProvider.UtcNow;
@@ -58,8 +80,8 @@ internal sealed class PriceCartQueryHandler(
                         .. (request.Quote?.Lines ?? []).SelectMany(line => line.CategoryIds ?? [])
                     ],
                     CustomerId: request.CustomerId,
-                    CustomerCategoryIds: request.CustomerCategoryIds ?? [],
-                    StoreCategoryIds: request.StoreCategoryIds ?? [],
+                    CustomerCategoryIds: customerCategoryIds,
+                    StoreCategoryIds: storeCategoryIds,
                     VendorIds:
                     [
                         .. items.Select(item => item.VendorId ?? Guid.Empty),
@@ -77,8 +99,8 @@ internal sealed class PriceCartQueryHandler(
             .ToArray();
         var audience = new DiscountAudience(
             request.CustomerId,
-            (request.CustomerCategoryIds ?? []).ToHashSet(),
-            (request.StoreCategoryIds ?? []).ToHashSet(),
+            customerCategoryIds.ToHashSet(),
+            storeCategoryIds.ToHashSet(),
             null,
             couponCodes.ToArray());
 
@@ -126,7 +148,14 @@ internal sealed class PriceCartQueryHandler(
         if (request.Quote is not null && (request.Quote.Lines?.Count ?? 0) > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Result<DiscountEvaluation> evaluation = DiscountQuoteEvaluator.Evaluate(now, request.Quote, loaded);
+            QuoteDiscountsInput quoteInput = request.ResolveAudienceFromServer
+                ? request.Quote with
+                {
+                    CustomerCategoryIds = customerCategoryIds,
+                    StoreCategoryIds = storeCategoryIds
+                }
+                : request.Quote;
+            Result<DiscountEvaluation> evaluation = DiscountQuoteEvaluator.Evaluate(now, quoteInput, loaded);
             if (evaluation.IsFailure)
             {
                 return Result.Failure<PriceCartResponse>(evaluation.Error);

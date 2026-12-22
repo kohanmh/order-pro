@@ -15,7 +15,8 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
         IReadOnlyList<DiscountQuoteLine> quoteLines,
         string bearer,
         CancellationToken cancellationToken,
-        Guid? paymentMethodId = null)
+        Guid? paymentMethodId = null,
+        Guid? storeId = null)
     {
         EngagementCartPricingResult priced = await engagement.PriceCartAsync(
             customerId,
@@ -36,7 +37,8 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
         IReadOnlyList<CartPricePreviewLine> lines,
         string bearer,
         CancellationToken cancellationToken,
-        IReadOnlyList<string>? couponCodes = null) =>
+        IReadOnlyList<string>? couponCodes = null,
+        Guid? storeId = null) =>
         DiscountSuggestionPreviewBatching.ExecuteAsync(
             lines,
             async (batch, ct) =>

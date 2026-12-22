@@ -8,7 +8,6 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.PreviewProductPrices;
 using OrderPro.Modules.Catalog.PublicApi;
-using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 using Microsoft.Extensions.Logging;
 
@@ -17,9 +16,9 @@ namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetAmazingP
 internal sealed class GetAmazingProductCandidatesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
-    ICustomerApi customerApi,
     IPricingApi pricingApi,
     ICatalogApi catalogApi,
+    IDiscountEvaluationContextResolver scopeResolver,
     ILogger<GetAmazingProductCandidatesQueryHandler> logger)
     : IQueryHandler<GetAmazingProductCandidatesQuery, AmazingProductCandidatesResponse>
 {
@@ -41,19 +40,42 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
         Guid? vendorId = null;
         Guid storeId = Guid.Empty;
         IReadOnlyList<Guid> branchIds = [];
+        IReadOnlyList<Guid> customerCategoryIds;
+        IReadOnlyList<Guid> storeCategoryIds;
+        IReadOnlyList<Guid>? catalogVendorIds = request.VendorIds;
+        DateTime now = dateTimeProvider.UtcNow;
         if (request.StoreId is Guid requestedStore)
         {
             storeId = requestedStore;
-            if (storeId == Guid.Empty || !await customerApi.IsStoreAccessibleAsync(
-                    Guid.Empty, request.CustomerId, storeId, cancellationToken))
+            Result<DiscountEvaluationContext> scopeResult = await scopeResolver.ResolveStorefrontAsync(
+                request.UserId,
+                request.CustomerId,
+                storeId,
+                DiscountEvaluationPurpose.AmazingCandidates,
+                now,
+                cancellationToken: cancellationToken);
+            if (scopeResult.IsFailure)
+            {
+                return Result.Failure<AmazingProductCandidatesResponse>(scopeResult.Error);
+            }
+
+            DiscountEvaluationContext scope = scopeResult.Value;
+            if (scope.State == DiscountScopeState.Empty)
             {
                 return new AmazingProductCandidatesResponse([], [], [], page, pageSize, 0, false);
             }
 
-            branchIds = await customerApi.GetStoreVendorBranchIdsAsync(storeId, cancellationToken);
-            if (branchIds.Count == 0)
+            customerCategoryIds = [.. scope.CustomerCategoryIds];
+            storeCategoryIds = [.. scope.StoreCategoryIds];
+            branchIds = [.. scope.VendorBranchIds];
+            HashSet<Guid> allowedVendors = [.. scope.VendorIds.Where(id => id != Guid.Empty)];
+            if (request.VendorIds is { Count: > 0 })
             {
-                return new AmazingProductCandidatesResponse([], [], [], page, pageSize, 0, false);
+                catalogVendorIds = [.. request.VendorIds.Where(allowedVendors.Contains).Distinct()];
+                if (catalogVendorIds.Count == 0)
+                {
+                    return new AmazingProductCandidatesResponse([], [], [], page, pageSize, 0, false);
+                }
             }
 
             if (request.VendorBranchId is Guid requestedBranch)
@@ -74,8 +96,23 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
                 vendorId = resolvedBranch.VendorId;
             }
         }
+        else
+        {
+            Result<DiscountEvaluationContext> customerScope = await scopeResolver.ResolveCustomerAsync(
+                request.CustomerId,
+                DiscountEvaluationPurpose.AmazingCandidates,
+                now,
+                request.CouponCodes,
+                cancellationToken);
+            if (customerScope.IsFailure)
+            {
+                return Result.Failure<AmazingProductCandidatesResponse>(customerScope.Error);
+            }
 
-        DateTime now = dateTimeProvider.UtcNow;
+            customerCategoryIds = [.. customerScope.Value.CustomerCategoryIds];
+            storeCategoryIds = [];
+        }
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         HashSet<string> couponCodes = CouponCodePolicy.Normalize(request.CouponCodes);
         IReadOnlyList<AmazingDiscountCandidate> candidates =
@@ -83,8 +120,8 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
                 connection,
                 now,
                 request.CustomerId,
-                request.CustomerCategoryIds ?? [],
-                request.StoreCategoryIds ?? [],
+                customerCategoryIds,
+                storeCategoryIds,
                 couponCodes,
                 vendorId,
                 cancellationToken);
@@ -95,6 +132,11 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
         }
 
         Guid[] candidateIds = [.. candidates.SelectMany(candidate => candidate.ProductQuantities.Keys).Distinct()];
+        if (candidateIds.Length == 0)
+        {
+            return BuildResponse(candidates, page: page, pageSize: pageSize);
+        }
+
         IReadOnlyList<Guid> eligibleIds = await pricingApi.GetActiveProductIdsForBranchesAsync(
             request.VendorBranchId is Guid branch ? [branch] : branchIds,
             candidateIds, cancellationToken);
@@ -107,7 +149,7 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
                 rankedIds,
                 storeId,
                 request.BrandIds,
-                request.VendorIds,
+                catalogVendorIds,
                 request.CategoryIds,
                 sortBy,
                 sortDirection),

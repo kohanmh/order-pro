@@ -4,19 +4,41 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.PreviewProductPrice;
 
 internal sealed class PreviewProductPriceQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IDateTimeProvider dateTimeProvider)
+    IDateTimeProvider dateTimeProvider,
+    ICustomerApi customerApi)
     : IQueryHandler<PreviewProductPriceQuery, ProductPricePreviewResponse>
 {
     public async Task<Result<ProductPricePreviewResponse>> Handle(
         PreviewProductPriceQuery request,
         CancellationToken cancellationToken)
     {
+        IReadOnlyList<Guid> customerCategoryIds = request.CustomerCategoryIds ?? [];
+        IReadOnlyList<Guid> storeCategoryIds = request.StoreCategoryIds ?? [];
+        if (request.ResolveAudienceFromServer && request.CustomerId is Guid previewCustomer && previewCustomer != Guid.Empty)
+        {
+            Result<(IReadOnlyList<Guid> CustomerCategoryIds, IReadOnlyList<Guid> StoreCategoryIds)> resolvedAudience =
+                await ServerDiscountAudience.ResolveAsync(
+                    customerApi,
+                    request.UserId,
+                    previewCustomer,
+                    request.StoreId,
+                    cancellationToken);
+            if (resolvedAudience.IsFailure)
+            {
+                return Result.Failure<ProductPricePreviewResponse>(resolvedAudience.Error);
+            }
+
+            customerCategoryIds = resolvedAudience.Value.CustomerCategoryIds;
+            storeCategoryIds = resolvedAudience.Value.StoreCategoryIds;
+        }
+
         DateTime now = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<DiscountCandidate> candidates =
@@ -28,15 +50,15 @@ internal sealed class PreviewProductPriceQueryHandler(
                     [request.ProductId],
                     request.CategoryIds ?? [],
                     request.CustomerId,
-                    request.CustomerCategoryIds ?? [],
-                    request.StoreCategoryIds ?? [],
+                    customerCategoryIds,
+                    storeCategoryIds,
                     request.VendorId is Guid vendorId ? [vendorId] : [],
                     FilterAudienceCategories: true),
                 cancellationToken: cancellationToken);
         var audience = new DiscountAudience(
             request.CustomerId,
-            (request.CustomerCategoryIds ?? []).ToHashSet(),
-            (request.StoreCategoryIds ?? []).ToHashSet(),
+            customerCategoryIds.ToHashSet(),
+            storeCategoryIds.ToHashSet(),
             null,
             []);
         Result<ProductPricePreview> preview = ProductPricePreviewPolicy.Preview(

@@ -18,11 +18,18 @@ internal sealed record DiscountSchemeScope(
     IReadOnlyCollection<Guid> CustomerCategoryIds,
     IReadOnlyCollection<Guid> StoreCategoryIds,
     IReadOnlyCollection<Guid> VendorIds,
-    bool FilterAudienceCategories = false);
+    bool FilterAudienceCategories = false,
+    bool FilterVendors = false,
+    Guid? StoreId = null,
+    IReadOnlyCollection<Guid>? VendorBranchIds = null,
+    DiscountScopeState State = DiscountScopeState.Unrestricted,
+    bool PublicAudienceOnly = false);
 
 internal static class DiscountSchemeLoader
 {
-    private const int InClauseBatchSize = 2000;
+    internal const int SqlServerMaxParameters = 2100;
+    internal const int InClauseReservedParameters = 16;
+    internal const int InClauseBatchSize = 2000;
 
     public const string DiscountColumns =
         """
@@ -111,6 +118,13 @@ internal static class DiscountSchemeLoader
     {
         DiscountSchemeScope effectiveScope = scope ?? EmptyScope;
         DiscountSchemeLoadTelemetry.Begin();
+        if (effectiveScope.State is DiscountScopeState.Empty
+            or DiscountScopeState.Invalid
+            or DiscountScopeState.Failed)
+        {
+            return [];
+        }
+
         Guid[] candidateIds = await LoadScopedCandidateIdsAsync(
             connection, now, excludeRequiresCode, effectiveScope, cancellationToken);
         if (candidateIds.Length == 0)
@@ -142,7 +156,15 @@ internal static class DiscountSchemeLoader
                     new { Ids = batch },
                     cancellationToken: cancellationToken))).AsList());
             DiscountSchemeLoadTelemetry.Current?.AddSqlCommands();
+            DiscountSchemeLoadTelemetry.Current?.ObserveSqlParameters(batch.Length);
         }
+
+        scopedRows =
+        [
+            .. scopedRows
+                .OrderByDescending(row => row.Priority)
+                .ThenBy(row => row.Id)
+        ];
         IReadOnlyList<DiscountCandidate> attached = await AttachCandidatesAsync(
             connection,
             scopedRows,
@@ -192,8 +214,15 @@ internal static class DiscountSchemeLoader
             rows.AddRange((await connection.QueryAsync<DiscountDataRow>(
                 new CommandDefinition(sql, new { Ids = batch }, cancellationToken: cancellationToken))).AsList());
             DiscountSchemeLoadTelemetry.Current?.AddSqlCommands();
+            DiscountSchemeLoadTelemetry.Current?.ObserveSqlParameters(batch.Length);
         }
 
+        rows =
+        [
+            .. rows
+                .OrderByDescending(row => row.Priority)
+                .ThenBy(row => row.Id)
+        ];
         return await AttachCandidatesAsync(connection, rows, customerId, cancellationToken);
     }
 
@@ -267,7 +296,8 @@ internal static class DiscountSchemeLoader
             productIds.Length > 0,
             categoryIds.Length > 0,
             scope.FilterAudienceCategories,
-            vendorIds.Length > 0);
+            scope.FilterVendors || vendorIds.Length > 0,
+            scope.PublicAudienceOnly);
 
         var candidateWatch = Stopwatch.StartNew();
         Guid[] narrowed = (await connection.QueryAsync<Guid>(
@@ -555,6 +585,7 @@ internal static class DiscountSchemeLoader
             }
 
             DiscountSchemeLoadTelemetry.Current?.AddSqlCommands();
+            DiscountSchemeLoadTelemetry.Current?.ObserveSqlParameters(batch.Length + 2);
         }
 
         queryWatch.Stop();
@@ -801,13 +832,15 @@ internal static class DiscountSchemeLoader
             return rows;
         }
 
-        for (int offset = 0; offset < discountIds.Count; offset += InClauseBatchSize)
+        Guid[] distinctIds = [.. discountIds.Where(id => id != Guid.Empty).Distinct()];
+        for (int offset = 0; offset < distinctIds.Length; offset += InClauseBatchSize)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Guid[] batch = [.. discountIds.Skip(offset).Take(InClauseBatchSize)];
+            Guid[] batch = [.. distinctIds.Skip(offset).Take(InClauseBatchSize)];
             rows.AddRange((await connection.QueryAsync<T>(
                 new CommandDefinition(sql, new { Ids = batch }, cancellationToken: cancellationToken))).AsList());
             DiscountSchemeLoadTelemetry.Current?.AddSqlCommands();
+            DiscountSchemeLoadTelemetry.Current?.ObserveSqlParameters(batch.Length);
         }
 
         return rows;

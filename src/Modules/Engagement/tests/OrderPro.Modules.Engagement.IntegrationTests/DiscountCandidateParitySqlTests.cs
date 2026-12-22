@@ -221,9 +221,54 @@ public sealed class DiscountCandidateParitySqlTests
             vendors.Length > 0);
         Guid[] grouped = [.. await connection.QueryAsync<Guid>(
             new CommandDefinition(groupedSql, args, cancellationToken: cancellationToken))];
+        grouped = await FilterCustomerAudienceAsync(connection, grouped, customer, cancellationToken);
 
         Assert.Equal(legacy, grouped);
         Assert.Equal(legacy.Length, legacy.Distinct().Count());
+    }
+
+    private static async Task<Guid[]> FilterCustomerAudienceAsync(
+        SqlConnection connection,
+        Guid[] candidateIds,
+        Guid customerId,
+        CancellationToken cancellationToken)
+    {
+        if (candidateIds.Length == 0)
+        {
+            return [];
+        }
+
+        const string sql =
+            """
+            SELECT dc.DiscountId,
+                   MAX(CASE WHEN @HasCustomer = 1 AND dc.CustomerId = @CustomerId THEN 1 ELSE 0 END) AS Matched
+            FROM [engagement].DiscountCustomers AS dc
+            WHERE dc.DiscountId IN @Ids
+            GROUP BY dc.DiscountId;
+            """;
+        var restricted = new Dictionary<Guid, bool>();
+        foreach (Guid[] batch in candidateIds.Chunk(2000))
+        {
+            IEnumerable<(Guid DiscountId, int Matched)> rows = await connection.QueryAsync<(Guid DiscountId, int Matched)>(
+                new CommandDefinition(
+                    sql,
+                    new
+                    {
+                        CustomerId = customerId,
+                        HasCustomer = customerId == Guid.Empty ? 0 : 1,
+                        Ids = batch
+                    },
+                    cancellationToken: cancellationToken));
+            foreach ((Guid discountId, int matched) in rows)
+            {
+                restricted[discountId] = matched == 1;
+            }
+        }
+
+        return
+        [
+            .. candidateIds.Where(id => !restricted.TryGetValue(id, out bool matched) || matched)
+        ];
     }
 
     private static async Task CreateSchemaAsync(SqlConnection connection)

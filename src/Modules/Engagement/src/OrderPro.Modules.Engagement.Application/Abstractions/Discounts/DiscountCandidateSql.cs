@@ -14,7 +14,8 @@ internal static class DiscountCandidateSql
         bool hasProductScope,
         bool hasCategoryScope,
         bool filterAudienceCategories,
-        bool hasVendorScope)
+        bool hasVendorScope,
+        bool publicAudienceOnly = false)
     {
         var sql = new StringBuilder();
         sql.AppendLine("SET NOCOUNT ON;");
@@ -58,25 +59,9 @@ internal static class DiscountCandidateSql
             AppendMatchTable(sql, "@mVendor", "DiscountVendors", "VendorId", "@tmpVendor");
         }
 
-        // Customer lists are checked here so a restricted scheme that does not
-        // include this customer never reaches the detail load. A scheme with no
-        // DiscountCustomers row stays public. @HasCustomer = 0 drops every
-        // restricted scheme and keeps public ones.
-        sql.AppendLine(
-            """
-            DECLARE @mCustomer TABLE (Id uniqueidentifier NOT NULL PRIMARY KEY, Hit int NOT NULL);
-            INSERT INTO @mCustomer (Id, Hit)
-            SELECT t.DiscountId,
-                   MAX(CASE WHEN @HasCustomer = 1 AND t.CustomerId = @CustomerId THEN 1 ELSE 0 END)
-            FROM [engagement].[DiscountCustomers] AS t
-            INNER JOIN [engagement].[Discounts] AS running ON running.Id = t.DiscountId
-            WHERE running.IsActive = 1
-              AND (@ExcludeRequiresCode = 0 OR running.RequiresCode = 0)
-              AND (running.StartsAtUtc IS NULL OR running.StartsAtUtc <= @Now)
-              AND (running.EndsAtUtc IS NULL OR running.EndsAtUtc >= @Now)
-            GROUP BY t.DiscountId;
-            """);
-
+        // Customer-list membership is applied after this prefilter, and only
+        // against the remaining candidate ids. Scanning DiscountCustomers for
+        // every running scheme is intentionally not part of candidate SQL.
         sql.AppendLine(
             """
             SELECT d.Id
@@ -85,7 +70,6 @@ internal static class DiscountCandidateSql
               AND (@ExcludeRequiresCode = 0 OR d.RequiresCode = 0)
               AND (d.StartsAtUtc IS NULL OR d.StartsAtUtc <= @Now)
               AND (d.EndsAtUtc IS NULL OR d.EndsAtUtc >= @Now)
-              AND NOT EXISTS (SELECT 1 FROM @mCustomer AS m WHERE m.Id = d.Id AND m.Hit = 0)
             """);
 
         if (hasProductScope)
@@ -118,6 +102,18 @@ internal static class DiscountCandidateSql
             sql.AppendLine(
                 """
                   AND NOT EXISTS (SELECT 1 FROM @mVendor AS m WHERE m.Id = d.Id AND m.Hit = 0)
+                """);
+        }
+
+        if (publicAudienceOnly)
+        {
+            // Public discovery may only see schemes with no customer, customer-group,
+            // or store-group restriction. Detail rows are not loaded for the rest.
+            sql.AppendLine(
+                """
+                  AND NOT EXISTS (SELECT 1 FROM [engagement].DiscountCustomers AS t WHERE t.DiscountId = d.Id)
+                  AND NOT EXISTS (SELECT 1 FROM [engagement].DiscountCustomerCategories AS t WHERE t.DiscountId = d.Id)
+                  AND NOT EXISTS (SELECT 1 FROM [engagement].DiscountStoreCategories AS t WHERE t.DiscountId = d.Id)
                 """);
         }
 
