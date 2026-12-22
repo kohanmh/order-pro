@@ -61,6 +61,32 @@ public interface IOrderingCartApi
         Guid pricingUserId = default,
         bool isVisitorSession = false,
         CancellationToken cancellationToken = default);
+
+    Task<Result<string>> GetOrderAsync(
+        Guid actorUserId,
+        Guid orderId,
+        Guid customerId,
+        Guid storeId,
+        string bearerToken,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<string>> ReorderAsync(
+        Guid actorUserId,
+        Guid orderId,
+        Guid storeId,
+        string idempotencyKey,
+        string bearerToken,
+        Guid pricingUserId = default,
+        bool isVisitorSession = false,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<string>> GetCartDiscountSuggestionsAsync(
+        Guid actorUserId,
+        Guid cartId,
+        string bearerToken,
+        Guid pricingUserId = default,
+        bool isVisitorSession = false,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed record OrderingCartProductLine(Guid ProductId, int Quantity);

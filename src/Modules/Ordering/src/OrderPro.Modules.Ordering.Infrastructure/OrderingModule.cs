@@ -110,6 +110,7 @@ public static class OrderingModule
         services.AddScoped<ICartRepository, CartRepository>();
         services.AddScoped<IOrderingPromotionCartApi, OrderingPromotionCartApi>();
         services.AddScoped<IOrderingCartApi, OrderingCartApi>();
+        services.AddScoped<IOrderingPurchaseHistoryApi, OrderingPurchaseHistoryApi>();
         services.AddScoped<IOrderingApi, OrderingApi>();
         services.AddSingleton<ICartCache, CartCache>();
         services.AddScoped<IRoutingOperationRepository, RoutingOperationRepository>();

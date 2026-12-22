@@ -53,6 +53,7 @@ internal static class AssistantCatalogSuggest
         IEngagementApi engagement,
         ICustomerApi customers,
         IOrderingCartApi ordering,
+        IOrderingPurchaseHistoryApi purchaseHistory,
         IAssistantHttpGateway http,
         JsonElement root,
         AssistantToolScope scope,
@@ -109,7 +110,7 @@ internal static class AssistantCatalogSuggest
 
         AssistantRankSignals signals = await LoadRankSignalsAsync(
             ordering,
-            http,
+            purchaseHistory,
             scope,
             relatedStoreMinSample,
             cancellationToken);
@@ -465,24 +466,25 @@ internal static class AssistantCatalogSuggest
 
     private static async Task<AssistantRankSignals> LoadRankSignalsAsync(
         IOrderingCartApi ordering,
-        IAssistantHttpGateway http,
+        IOrderingPurchaseHistoryApi purchaseHistory,
         AssistantToolScope scope,
         int relatedStoreMinSample,
         CancellationToken cancellationToken)
     {
-        Task<Result<string>> typicalTask = http.SendAsync(
-            "Assistant.Ordering",
-            "GET",
-            $"v1/orders/typical-basket?customerId={scope.CustomerId}&storeId={scope.StoreId}",
-            scope.Bearer,
-            null,
+        Task<Result<IReadOnlyList<OrderingTypicalBasketLine>>> typicalTask = ReadOptionalAsync(
+            () => purchaseHistory.GetTypicalBasketAsync(
+                scope.UserId,
+                scope.CustomerId,
+                scope.StoreId,
+                periodDays: null,
+                cancellationToken),
             cancellationToken);
-        Task<Result<string>> neighbourhoodTask = http.SendAsync(
-            "Assistant.Ordering",
-            "GET",
-            $"v1/orders/neighbourhood-basket?customerId={scope.CustomerId}&storeId={scope.StoreId}",
-            scope.Bearer,
-            null,
+        Task<Result<OrderingNeighbourhoodBasket>> neighbourhoodTask = ReadOptionalAsync(
+            () => purchaseHistory.GetNeighbourhoodBasketAsync(
+                scope.UserId,
+                scope.CustomerId,
+                scope.StoreId,
+                cancellationToken),
             cancellationToken);
         Task<Result<string>> cartTask = AssistantOrderingQueries.GetCartAsync(
             ordering,
@@ -491,11 +493,16 @@ internal static class AssistantCatalogSuggest
             scope.CustomerId,
             scope.StoreId,
             cancellationToken);
-        Result<string>[] parallel = await Task.WhenAll(typicalTask, neighbourhoodTask, cartTask);
+        await Task.WhenAll(typicalTask, neighbourhoodTask, cartTask);
 
-        Dictionary<Guid, int> purchases = ParseBasketScores(parallel[0]);
-        NeighbourhoodRankParse relatedParse = ParseNeighbourhoodScores(parallel[1]);
-        CartProductParseResult cartProducts = ParseCartProductIds(parallel[2], scope.CustomerId);
+        Result<IReadOnlyList<OrderingTypicalBasketLine>> typical = await typicalTask;
+        Result<OrderingNeighbourhoodBasket> neighbourhood = await neighbourhoodTask;
+        Result<string> cart = await cartTask;
+        Dictionary<Guid, int> purchases = typical.IsSuccess
+            ? ScoresFromLines(typical.Value)
+            : [];
+        NeighbourhoodRankParse relatedParse = ParseNeighbourhood(neighbourhood);
+        CartProductParseResult cartProducts = ParseCartProductIds(cart, scope.CustomerId);
         // Failed / incomplete cart must not invent "forgotten" for every typical purchase.
         HashSet<Guid> forgotten = cartProducts.Trusted
             ? [.. purchases.Keys.Where(id => !cartProducts.ProductIds.Contains(id))]
@@ -509,6 +516,59 @@ internal static class AssistantCatalogSuggest
             sufficient,
             forgotten,
             cartProducts.Status);
+    }
+
+    private static async Task<Result<T>> ReadOptionalAsync<T>(
+        Func<Task<Result<T>>> read,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await read();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return Result.Failure<T>(AssistantErrors.DependencyUnavailable);
+        }
+    }
+
+    private static Dictionary<Guid, int> ScoresFromLines(IReadOnlyList<OrderingTypicalBasketLine> lines)
+    {
+        var scores = new Dictionary<Guid, int>();
+        int rank = lines.Count;
+        foreach (OrderingTypicalBasketLine line in lines)
+        {
+            if (line.ProductId == Guid.Empty)
+            {
+                continue;
+            }
+
+            int seenIn = line.SeenIn > 0 ? line.SeenIn : line.OccasionCount;
+            scores[line.ProductId] = Math.Max(scores.GetValueOrDefault(line.ProductId), seenIn + rank);
+            rank--;
+        }
+
+        return scores;
+    }
+
+    private static NeighbourhoodRankParse ParseNeighbourhood(Result<OrderingNeighbourhoodBasket> payload)
+    {
+        if (payload.IsFailure)
+        {
+            return new NeighbourhoodRankParse(false, 0, []);
+        }
+
+        OrderingNeighbourhoodBasket basket = payload.Value;
+        bool sufficient = basket.SampleSufficient
+            && string.Equals(basket.Source, "nearby_stores", StringComparison.OrdinalIgnoreCase);
+        return new NeighbourhoodRankParse(
+            sufficient,
+            basket.IndependentStoreCount,
+            sufficient ? ScoresFromLines(basket.Items) : []);
     }
 
     private readonly record struct NeighbourhoodRankParse(

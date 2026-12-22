@@ -16,7 +16,26 @@ internal sealed class HttpAssistantGateway(IHttpClientFactory httpClientFactory)
         string? jsonBody,
         CancellationToken cancellationToken)
     {
-        HttpClient client = httpClientFactory.CreateClient(clientName);
+        HttpClient client;
+        try
+        {
+            client = httpClientFactory.CreateClient(clientName);
+        }
+        catch (InvalidOperationException)
+        {
+            return Result.Failure<string>(AssistantErrors.DependencyUnavailable);
+        }
+
+        if (client.BaseAddress is null || !client.BaseAddress.IsAbsoluteUri)
+        {
+            return Result.Failure<string>(AssistantErrors.DependencyUnavailable);
+        }
+
+        if (!Uri.TryCreate(path, UriKind.Relative, out _))
+        {
+            return Result.Failure<string>(AssistantErrors.Invalid);
+        }
+
         using var request = new HttpRequestMessage(new HttpMethod(method), path);
         if (!string.IsNullOrWhiteSpace(bearer))
         {
@@ -28,10 +47,29 @@ internal sealed class HttpAssistantGateway(IHttpClientFactory httpClientFactory)
             request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
         }
 
-        using HttpResponseMessage response = await client.SendAsync(request, cancellationToken);
-        string payload = await response.Content.ReadAsStringAsync(cancellationToken);
-        return response.IsSuccessStatusCode
-            ? payload
-            : Result.Failure<string>(AssistantErrors.ToolDenied);
+        try
+        {
+            using HttpResponseMessage response = await client.SendAsync(request, cancellationToken);
+            string payload = await response.Content.ReadAsStringAsync(cancellationToken);
+            return response.IsSuccessStatusCode
+                ? payload
+                : Result.Failure<string>(AssistantErrors.ToolDenied);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return Result.Failure<string>(AssistantErrors.ProviderTimeout);
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<string>(AssistantErrors.DependencyUnavailable);
+        }
+        catch (InvalidOperationException)
+        {
+            return Result.Failure<string>(AssistantErrors.DependencyUnavailable);
+        }
     }
 }
