@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Text.Json;
 using Dapper;
+using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetAmazingProductCandidates;
@@ -35,16 +36,31 @@ internal static class AmazingProductCandidateLoader
         IReadOnlyCollection<Guid> customerCategoryIds,
         IReadOnlyCollection<Guid> storeCategoryIds,
         IReadOnlyCollection<string> couponCodes,
+        CancellationToken cancellationToken) =>
+        await LoadAsync(
+            connection,
+            now,
+            customerId,
+            customerCategoryIds,
+            storeCategoryIds,
+            couponCodes,
+            vendorId: null,
+            cancellationToken);
+
+    public static async Task<IReadOnlyList<AmazingDiscountCandidate>> LoadAsync(
+        DbConnection connection,
+        DateTime now,
+        Guid customerId,
+        IReadOnlyCollection<Guid> customerCategoryIds,
+        IReadOnlyCollection<Guid> storeCategoryIds,
+        IReadOnlyCollection<string> couponCodes,
+        Guid? vendorId,
         CancellationToken cancellationToken)
     {
-        const string sql =
-            """
-            CREATE TABLE #EligibleDiscounts
-            (
-                Id uniqueidentifier NOT NULL PRIMARY KEY
-            );
+        DiscountSchemeLoadTelemetry.Begin();
 
-            INSERT INTO #EligibleDiscounts (Id)
+        const string candidateSql =
+            """
             SELECT d.Id
             FROM [engagement].Discounts AS d
             WHERE d.IsActive = 1
@@ -57,19 +73,6 @@ internal static class AmazingProductCandidateLoader
                         SELECT 1
                         FROM OPENJSON(@CouponCodesJson) AS code
                         WHERE UPPER(LTRIM(RTRIM(code.[value]))) = UPPER(LTRIM(RTRIM(d.Code)))
-                    )
-              )
-              AND (
-                    NOT EXISTS (
-                        SELECT 1
-                        FROM [engagement].DiscountCustomers AS audience
-                        WHERE audience.DiscountId = d.Id
-                    )
-                    OR EXISTS (
-                        SELECT 1
-                        FROM [engagement].DiscountCustomers AS audience
-                        WHERE audience.DiscountId = d.Id
-                          AND audience.CustomerId = @CustomerId
                     )
               )
               AND (
@@ -105,8 +108,76 @@ internal static class AmazingProductCandidateLoader
                               WHERE TRY_CONVERT(uniqueidentifier, category.[value]) = dsc.StoreCategoryId
                           )
                     )
+              )
+              AND (
+                    @HasVendor = 0
+                    OR NOT EXISTS (
+                        SELECT 1
+                        FROM [engagement].DiscountVendors AS vendor
+                        WHERE vendor.DiscountId = d.Id
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM [engagement].DiscountVendors AS vendor
+                        WHERE vendor.DiscountId = d.Id
+                          AND vendor.VendorId = @VendorId
+                    )
               );
+            """;
 
+        Guid vendor = vendorId is Guid id && id != Guid.Empty ? id : Guid.Empty;
+        var candidateParameters = new
+        {
+            Now = now,
+            CustomerCategoryIdsJson = SerializeIds(customerCategoryIds),
+            StoreCategoryIdsJson = SerializeIds(storeCategoryIds),
+            CouponCodesJson = JsonSerializer.Serialize(couponCodes),
+            HasVendor = vendor == Guid.Empty ? 0 : 1,
+            VendorId = vendor
+        };
+        Guid[] candidateIds =
+        [
+            .. (await connection.QueryAsync<Guid>(
+                new CommandDefinition(candidateSql, candidateParameters, cancellationToken: cancellationToken)))
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+        ];
+        DiscountSchemeLoadTelemetry.Current?.AddSqlCommands();
+        if (DiscountSchemeLoadTelemetry.Current is { } candidateTelemetry)
+        {
+            candidateTelemetry.CandidateDiscountCount = candidateIds.Length;
+        }
+
+        if (candidateIds.Length == 0)
+        {
+            return [];
+        }
+
+        // Audience failure must surface. An empty map is only valid after a successful load,
+        // and then means the scheme has no customer rows.
+        IReadOnlyDictionary<Guid, bool> audience = await DiscountSchemeLoader.LoadCustomerAudienceAsync(
+            connection,
+            customerId,
+            candidateIds,
+            cancellationToken);
+
+        Guid[] eligibleIds =
+        [
+            .. candidateIds.Where(id => DiscountAudienceClassification.IsEligible(audience, id))
+        ];
+        if (DiscountSchemeLoadTelemetry.Current is { } audienceTelemetry)
+        {
+            audienceTelemetry.AudienceMatchedCount = eligibleIds.Length;
+            audienceTelemetry.AddAudienceRejected(candidateIds.Length - eligibleIds.Length);
+        }
+
+        if (eligibleIds.Length == 0)
+        {
+            return [];
+        }
+
+        const string detailSql =
+            """
             SELECT
                 d.Id,
                 d.Name,
@@ -119,7 +190,10 @@ internal static class AmazingProductCandidateLoader
                 d.EndsAtUtc,
                 d.ComboRulesJson
             FROM [engagement].Discounts AS d
-            INNER JOIN #EligibleDiscounts AS eligible ON eligible.Id = d.Id
+            WHERE d.Id IN (
+                SELECT TRY_CONVERT(uniqueidentifier, [value])
+                FROM OPENJSON(@EligibleDiscountIdsJson)
+            )
             ORDER BY d.Priority DESC, d.Id ASC;
 
             SELECT
@@ -133,7 +207,10 @@ internal static class AmazingProductCandidateLoader
                     ELSE CAST(0 AS decimal(18, 2))
                 END AS Value
             FROM [engagement].DiscountTiers AS tier
-            INNER JOIN #EligibleDiscounts AS eligible ON eligible.Id = tier.DiscountId
+            WHERE tier.DiscountId IN (
+                SELECT TRY_CONVERT(uniqueidentifier, [value])
+                FROM OPENJSON(@EligibleDiscountIdsJson)
+            )
             ORDER BY tier.DiscountId, tier.ThresholdFrom, tier.Id;
 
             SELECT
@@ -141,20 +218,19 @@ internal static class AmazingProductCandidateLoader
                 product.ProductId,
                 product.Quantity
             FROM [engagement].DiscountProducts AS product
-            INNER JOIN #EligibleDiscounts AS eligible ON eligible.Id = product.DiscountId
+            WHERE product.DiscountId IN (
+                SELECT TRY_CONVERT(uniqueidentifier, [value])
+                FROM OPENJSON(@EligibleDiscountIdsJson)
+            )
             ORDER BY product.DiscountId, product.ProductId;
             """;
 
-        var parameters = new
-        {
-            Now = now,
-            CustomerId = customerId,
-            CustomerCategoryIdsJson = SerializeIds(customerCategoryIds),
-            StoreCategoryIdsJson = SerializeIds(storeCategoryIds),
-            CouponCodesJson = JsonSerializer.Serialize(couponCodes)
-        };
-        var command = new CommandDefinition(sql, parameters, cancellationToken: cancellationToken);
+        var command = new CommandDefinition(
+            detailSql,
+            new { EligibleDiscountIdsJson = JsonSerializer.Serialize(eligibleIds) },
+            cancellationToken: cancellationToken);
         await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(command);
+        DiscountSchemeLoadTelemetry.Current?.AddSqlCommands();
         List<DiscountRow> discounts = (await grid.ReadAsync<DiscountRow>()).AsList();
         List<TierRow> tiers = (await grid.ReadAsync<TierRow>()).AsList();
         List<ProductRow> products = (await grid.ReadAsync<ProductRow>()).AsList();
