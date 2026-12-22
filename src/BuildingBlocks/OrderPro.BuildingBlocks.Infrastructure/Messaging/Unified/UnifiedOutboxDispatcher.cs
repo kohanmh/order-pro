@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using Dapper;
 using MassTransit;
@@ -214,7 +215,12 @@ internal sealed class UnifiedOutboxDispatcher<TDbContext>(
             throw new JsonException("Invalid stored event body.");
         }
 
-        await bus.Publish(body, contract, Pipe.Execute<PublishContext>(send => SetMetadata(send, claim, headers)), ct);
+        await bus.Publish(body, contract, Pipe.Execute<PublishContext>(send =>
+        {
+            SetMetadata(send, claim, headers);
+            send.Headers.Set(ModuleMessagingRoutes.ContractVersionHeader, claim.ContractVersion.ToString(CultureInfo.InvariantCulture));
+            send.Headers.Set(ModuleMessagingRoutes.SourceModuleHeader, claim.SourceModule);
+        }), ct);
     }
 
     private static void SetMetadata(SendContext send, OutboxWork claim, Dictionary<string, string>? headers)
@@ -236,6 +242,12 @@ internal sealed class UnifiedOutboxDispatcher<TDbContext>(
         {
             foreach ((string key, string value) in headers)
             {
+                if (string.Equals(key, ModuleMessagingRoutes.ContractVersionHeader, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(key, ModuleMessagingRoutes.SourceModuleHeader, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 send.Headers.Set(key, value);
             }
         }

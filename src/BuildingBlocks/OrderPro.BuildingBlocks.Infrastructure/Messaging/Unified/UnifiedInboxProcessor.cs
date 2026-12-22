@@ -46,7 +46,8 @@ internal sealed class UnifiedInboxProcessor<TDbContext, TUnitOfWork>(
                     UPDATE delivery SET Status=1, LeaseId=@lease,
                         LeaseUntilUtc=DATEADD(second,@LeaseSeconds,SYSUTCDATETIME()),
                         LastAttemptAtUtc=SYSUTCDATETIME(), AttemptCount=AttemptCount+1
-                    OUTPUT inserted.Id, inserted.Content, inserted.HandlerKey, inserted.EventId, inserted.SourceModule,
+                    OUTPUT inserted.Id, inserted.MessageId, inserted.Content, inserted.Type, inserted.ContractVersion,
+                        inserted.HandlerKey, inserted.EventId, inserted.SourceModule,
                         inserted.AttemptCount, deleted.Status AS PreviousStatus
                     FROM {table} delivery INNER JOIN next_message next ON delivery.Id=next.Id;
                     """, new { lease, settings.Delivery.MaxAttempts, settings.Delivery.LeaseSeconds, settings.FreshHeadStartSeconds }, cancellationToken: ct));
@@ -101,11 +102,18 @@ internal sealed class UnifiedInboxProcessor<TDbContext, TUnitOfWork>(
             ConfirmationUpdate? confirmation = null;
             if (claim.HandlerKey == ModuleMessagingRoutes.ConfirmationHandler)
             {
+                if (claim.Type != ModuleMessagingRoutes.ConfirmationContract || claim.ContractVersion != 1)
+                {
+                    throw new JsonException("Unsupported stored confirmation contract identity.");
+                }
+
                 confirmation = await ConfirmAsync(connection, sqlTransaction, claim, ct);
             }
             else
             {
-                ModuleMessagingRoutes.InboxRoute route = routes.Inbound.Single(item => item.HandlerKey == claim.HandlerKey);
+                ModuleMessagingRoutes.InboxRoute route = routes.Inbound.SingleOrDefault(item => item.HandlerKey == claim.HandlerKey
+                    && item.ContractName == claim.Type && item.Version == claim.ContractVersion && item.Source == claim.SourceModule)
+                    ?? throw new JsonException("No handler matches the stored inbox contract identity.");
                 IIntegrationEvent payload = JsonSerializer.Deserialize(claim.Content, route.Contract, ModuleOutboxContracts.Serializer) as IIntegrationEvent
                     ?? throw new JsonException("Invalid stored inbox message.");
                 if (payload.Id != claim.EventId || route.Source != claim.SourceModule)
@@ -164,6 +172,14 @@ internal sealed class UnifiedInboxProcessor<TDbContext, TUnitOfWork>(
     private async Task<ConfirmationUpdate?> ConfirmAsync(DbConnection connection, DbTransaction transaction, InboxWork claim, CancellationToken ct)
     {
         ModuleMessageEnvelope.Receipt receipt = UnifiedInboxReceiver<TDbContext, TUnitOfWork>.ReadReceipt(claim.Content);
+        if (receipt.Mode != ConfirmationMode.InboxPersisted || receipt.EventId != claim.EventId || receipt.MessageId == Guid.Empty
+            || receipt.OriginalSource != routes.Module || receipt.Destination != claim.SourceModule
+            || claim.MessageId != UnifiedEventPublisher<TDbContext, TDbContext>.StableDeliveryId(
+                receipt.MessageId, receipt.Destination, receipt.OriginalSource, "confirmation"))
+        {
+            throw new JsonException("Stored inbox confirmation does not match its original delivery identity.");
+        }
+
         string outbox = MessagingSql.Table<OutboxMessage>(db);
         long updateStarted = Stopwatch.GetTimestamp();
         ConfirmationUpdate? update = await connection.QuerySingleOrDefaultAsync<ConfirmationUpdate>(new CommandDefinition($"""
@@ -241,7 +257,7 @@ internal sealed class UnifiedInboxProcessor<TDbContext, TUnitOfWork>(
     private KeyValuePair<string, object?> ModuleTag => new("module", routes.Module);
 
     private sealed record ConfirmationUpdate(long Milliseconds, bool WasDeadLetter);
-    private sealed record InboxWork(Guid Id, string Content, string HandlerKey, Guid EventId, string SourceModule,
+    private sealed record InboxWork(Guid Id, Guid? MessageId, string Content, string Type, int ContractVersion, string HandlerKey, Guid EventId, string SourceModule,
         int AttemptCount, InboxStatus PreviousStatus);
 }
 #pragma warning restore S2077

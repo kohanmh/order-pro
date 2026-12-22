@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -24,13 +25,31 @@ internal sealed class UnifiedInboxReceiver<TDbContext, TUnitOfWork>(
 {
     internal Task ReceiveContractAsync<T>(ConsumeContext<T> context) where T : class, IIntegrationEvent
     {
-        ModuleMessagingRoutes.InboxRoute[] bindings = [.. routes.Inbound.Where(route => route.Contract == typeof(T) && route.Version == 1)];
-        string source = bindings.Select(route => route.Source).Distinct(StringComparer.Ordinal).Single();
+        int version = 1;
+        if (context.Headers.TryGetHeader(ModuleMessagingRoutes.ContractVersionHeader, out object? declaredVersion)
+            && (declaredVersion is not string versionText
+                || !int.TryParse(versionText, NumberStyles.None, CultureInfo.InvariantCulture, out version) || version < 1))
+        {
+            throw new InvalidOperationException("Invalid typed message contract version.");
+        }
+
+        string[] sources = [.. routes.Inbound.Where(route => route.Contract == typeof(T) && route.Version == version)
+            .Select(route => route.Source).Distinct(StringComparer.Ordinal)];
+        if (context.Headers.TryGetHeader(ModuleMessagingRoutes.SourceModuleHeader, out object? declaredSource))
+        {
+            sources = declaredSource is string sourceName && sources.Contains(sourceName, StringComparer.Ordinal) ? [sourceName] : [];
+        }
+
+        if (sources is not [string source])
+        {
+            throw new InvalidOperationException("No unambiguous typed message route for the contract version and source.");
+        }
+
         T integrationEvent = context.Message;
         string content = JsonSerializer.Serialize(integrationEvent, ModuleOutboxContracts.Serializer);
         // Existing direct publishers can assign a different transport id on republish.
         var envelope = new ModuleMessageEnvelope(context.MessageId ?? integrationEvent.Id, integrationEvent.Id, source,
-            routes.Module, MessageUrn.ForTypeString<T>(), 1, content, ConfirmationMode.None,
+            routes.Module, MessageUrn.ForTypeString<T>(), version, content, ConfirmationMode.None,
             context.CorrelationId, context.InitiatorId);
         return ReceiveAsync(envelope, context.CancellationToken);
     }

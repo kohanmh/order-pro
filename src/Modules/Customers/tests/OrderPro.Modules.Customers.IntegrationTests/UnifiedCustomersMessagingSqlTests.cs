@@ -62,6 +62,12 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 await WaitUntilUnifiedAsync(async () => await customers.Database.SqlQuery<int>($"""
                     SELECT COUNT(*) AS [Value] FROM customers.InboxMessages WHERE EventId = {identityEvent.Id} AND Status = 0
                     """).SingleAsync(token) == 1, token);
+                Assert.Equal(1, await customers.Database.SqlQuery<int>($"""
+                    SELECT COUNT(*) AS [Value] FROM customers.InboxMessages
+                    WHERE MessageId = {identityEvent.Id} AND EventId = {identityEvent.Id}
+                        AND Type = {MessageUrn.ForTypeString<CustomerMobileConfirmedIntegrationEvent>()}
+                        AND ContractVersion = 1 AND SourceModule = N'identity' AND HandlerKey = N'customers.mobile-confirmed'
+                    """).SingleAsync(token));
                 Assert.False(await customers.Set<Customer>().AnyAsync(row => row.Id == customerUser, token));
 
                 foreach (IHostedService worker in workers)
@@ -104,7 +110,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                     """).SingleAsync(token) == 2, token);
                 string[] confirmedTargets = [.. await source.Database.SqlQuery<string>($"""
                     SELECT TargetModule AS [Value] FROM UnifiedSource.OutboxMessages
-                    WHERE EventId = {eventId} AND Status = 4
+                    WHERE EventId = {eventId} AND Status = 4 AND ContractVersion = 1
+                        AND Type = {MessageUrn.ForTypeString<UnifiedProbe>()} AND SourceModule = N'source'
                     """).ToListAsync(token)];
                 Assert.Equal(["north", "south"], confirmedTargets.Order(StringComparer.Ordinal));
                 await VerifyConfirmationWhilePublishingAsync(provider, source, bus, token);
@@ -116,7 +123,14 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 Assert.True(await north.Set<IdempotencyRecord>().AnyAsync(row => row.ResourceId == eventId, token));
                 Assert.True(await south.Set<IdempotencyRecord>().AnyAsync(row => row.ResourceId == eventId, token));
                 Assert.Equal(1, await north.Database.SqlQuery<int>($"""
-                    SELECT COUNT(*) AS [Value] FROM UnifiedNorth.InboxMessages WHERE EventId = {eventId} AND Status = 3
+                    SELECT COUNT(*) AS [Value] FROM UnifiedNorth.InboxMessages
+                    WHERE EventId = {eventId} AND Status = 3 AND ContractVersion = 1
+                        AND Type = {MessageUrn.ForTypeString<UnifiedProbe>()} AND SourceModule = N'source' AND HandlerKey = N'probe.v1'
+                    """).SingleAsync(token));
+                Assert.Equal(1, await south.Database.SqlQuery<int>($"""
+                    SELECT COUNT(*) AS [Value] FROM UnifiedSouth.InboxMessages
+                    WHERE EventId = {eventId} AND Status = 3 AND ContractVersion = 1
+                        AND Type = {MessageUrn.ForTypeString<UnifiedProbe>()} AND SourceModule = N'source' AND HandlerKey = N'probe.v1'
                     """).SingleAsync(token));
                 await VerifyMissingConfirmationRecoveryAsync(source, north, eventId, token);
 
@@ -211,7 +225,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         ITransactionalEventPublisher<UnifiedSource> publisher = services.GetRequiredService<ITransactionalEventPublisher<UnifiedSource>>();
         MessagingTestDb<UnifiedSource> db = services.GetRequiredService<MessagingTestDb<UnifiedSource>>();
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
-        await publisher.PublishAsync(probe, new EventDeliveryOptions { ConfirmationMode = mode, TargetModules = targets }, ct);
+        await publisher.PublishAsync(probe, new EventDeliveryOptions { ConfirmationMode = mode, TargetModules = targets, ContractVersion = 1 }, ct);
         await services.GetRequiredService<IUnifiedUnitOfWork<UnifiedSource>>().SaveChangesAsync(ct);
         if (commit)
         {
@@ -331,7 +345,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         Assert.Equal(["IdempotencyRecords", "InboxMessages", "OutboxMessages"], infrastructureTables);
     }
 
-    private static void AddUnifiedFixture<TModule>(IServiceCollection services, string module, IInterceptor? interceptor = null, ModuleMessagingOptions? messagingOptions = null)
+    private static void AddUnifiedFixture<TModule>(IServiceCollection services, string module, IInterceptor? interceptor = null,
+        ModuleMessagingOptions? messagingOptions = null, bool registerVersionTwo = false)
     {
         services.AddDbContext<MessagingTestDb<TModule>>((provider, options) =>
         {
@@ -347,11 +362,20 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         if (module == "source")
         {
             routes.AddOutgoing<UnifiedProbe>();
+            if (registerVersionTwo)
+            {
+                routes.AddOutgoing<UnifiedProbe>(2);
+            }
         }
         else
         {
             routes.AddInboxHandler<UnifiedProbe, UnifiedProbeHandler<TModule>>("source", "probe.v1");
             routes.AddOutgoing<UnifiedEffectEvent>();
+            if (registerVersionTwo)
+            {
+                services.AddScoped<VersionTwoProbeHandler<TModule>>();
+                routes.AddInboxHandler<UnifiedProbe, VersionTwoProbeHandler<TModule>>("source", "probe.v1", 2);
+            }
         }
 
         services.AddModuleMessaging<TModule, MessagingTestDb<TModule>, IUnifiedUnitOfWork<TModule>>(routes,

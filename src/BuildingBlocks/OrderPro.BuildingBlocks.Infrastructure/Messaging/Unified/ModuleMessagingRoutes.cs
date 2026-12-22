@@ -10,6 +10,8 @@ public sealed class ModuleMessagingRoutes
 {
     internal const string ConfirmationContract = "orderpro:inbox-persisted:v1";
     internal const string ConfirmationHandler = "orderpro.inbox-persisted";
+    internal const string ContractVersionHeader = "OrderPro-Contract-Version";
+    internal const string SourceModuleHeader = "OrderPro-Source-Module";
     private readonly Dictionary<(string Name, int Version), Type> outbound = [];
     private readonly List<InboxRoute> inbound = [];
     private readonly Dictionary<Type, List<Type>> domain = [];
@@ -73,13 +75,28 @@ public sealed class ModuleMessagingRoutes
     private void AddInboxHandler(Type contract, Type handler, string source, string handlerKey, int version)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(handlerKey);
-        if (version < 1 || handlerKey.Length > 160 || handlerKey == ConfirmationHandler
-            || inbound.Any(route => route.HandlerKey == handlerKey))
+        var registration = new InboxRoute(contract, handler, ValidateModule(source), handlerKey, version);
+        if (version < 1 || handlerKey.Length > 160 || !string.Equals(handlerKey, handlerKey.Trim(), StringComparison.Ordinal)
+            || string.Equals(handlerKey, ConfirmationHandler, StringComparison.OrdinalIgnoreCase)
+            || inbound.Any(route => Conflicts(route, registration)))
         {
             throw new ArgumentException("Invalid or duplicate inbox handler identity.", nameof(handlerKey));
         }
 
-        inbound.Add(new InboxRoute(contract, handler, ValidateModule(source), handlerKey, version));
+        inbound.Add(registration);
+    }
+
+    private static bool Conflicts(InboxRoute route, InboxRoute registration)
+    {
+        bool sameContract = route.ContractName == registration.ContractName && route.Source == registration.Source;
+        bool sameHandlerKey = string.Equals(route.HandlerKey, registration.HandlerKey, StringComparison.OrdinalIgnoreCase);
+        if (sameHandlerKey && (!sameContract || route.Version == registration.Version || route.HandlerKey != registration.HandlerKey))
+        {
+            return true;
+        }
+
+        return sameContract && route.Version == registration.Version
+            && (route.Contract != registration.Contract || route.Handler == registration.Handler);
     }
 
     internal sealed record InboxRoute(Type Contract, Type Handler, string Source, string HandlerKey, int Version)

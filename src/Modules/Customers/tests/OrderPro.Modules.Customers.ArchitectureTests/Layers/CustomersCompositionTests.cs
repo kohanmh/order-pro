@@ -269,6 +269,21 @@ public sealed class CustomersCompositionTests : BaseTest
         }
     }
 
+    [Fact]
+    public void Messaging_routes_keep_handler_identity_stable_across_versions_and_reject_collisions()
+    {
+        var routes = new ModuleMessagingRoutes("customers");
+        routes.AddInboxHandler<UserRegisteredIntegrationEvent>(PresentationAssembly, "identity", "customers.user-registered");
+        routes.AddInboxHandler<UserRegisteredIntegrationEvent>(PresentationAssembly, "identity", "customers.user-registered", 2);
+
+        Assert.Throws<ArgumentException>(() => routes.AddInboxHandler<UserRegisteredIntegrationEvent>(
+            PresentationAssembly, "identity", "customers.user-registered", 2));
+        Assert.Throws<ArgumentException>(() => routes.AddInboxHandler<UserRegisteredIntegrationEvent>(
+            PresentationAssembly, "identity", "customers.registration-alias"));
+        Assert.Throws<ArgumentException>(() => routes.AddInboxHandler<CustomerMobileConfirmedIntegrationEvent>(
+            PresentationAssembly, "identity", "customers.user-registered", 2));
+    }
+
     private static IEnumerable<string> ProjectReferences(string project) =>
         XDocument.Load(project).Descendants("ProjectReference")
             .Select(reference => Path.GetFileNameWithoutExtension(((string)reference.Attribute("Include")!).Replace('\\', '/')));

@@ -31,16 +31,17 @@ internal sealed class UnifiedDomainOutboxProcessor<TDbContext, TUnitOfWork>(
         }
 
         string table = MessagingSql.Table<OutboxMessage>(db);
+        string claimHead = MessagingSql.FairClaim(table, "EventKind=0 AND Status IN (0,5) AND AttemptCount < @MaxAttempts");
         for (int attempt = 0; attempt < settings.Delivery.BatchSize; attempt++)
         {
-            if (!await ProcessOneAsync(table, ct))
+            if (!await ProcessOneAsync(table, claimHead, ct))
             {
                 break;
             }
         }
     }
 
-    private async Task<bool> ProcessOneAsync(string table, CancellationToken ct)
+    private async Task<bool> ProcessOneAsync(string table, string claimHead, CancellationToken ct)
     {
         DomainWork? row = null;
         Exception? handlerFailure = null;
@@ -50,11 +51,11 @@ internal sealed class UnifiedDomainOutboxProcessor<TDbContext, TUnitOfWork>(
             DbTransaction sqlTransaction = transaction.GetDbTransaction();
             DbConnection connection = db.Database.GetDbConnection();
             row = await connection.QuerySingleOrDefaultAsync<DomainWork>(new CommandDefinition($"""
-                SELECT TOP(1) Id, Type, Content, AttemptCount FROM {table} WITH (UPDLOCK, READPAST, READCOMMITTEDLOCK)
-                WHERE EventKind=0 AND Status IN (0,5) AND AttemptCount < @MaxAttempts
-                    AND (NextAttemptAtUtc IS NULL OR NextAttemptAtUtc<=SYSUTCDATETIME())
-                ORDER BY NextAttemptAtUtc, OccurredOnUtc, Id
-                """, new { settings.Delivery.MaxAttempts }, sqlTransaction, cancellationToken: ct));
+                {claimHead}
+                SELECT delivery.Id, delivery.Type, delivery.Content, delivery.AttemptCount
+                FROM {table} delivery WITH (UPDLOCK, READPAST, READCOMMITTEDLOCK)
+                INNER JOIN next_message next ON delivery.Id=next.Id;
+                """, new { settings.Delivery.MaxAttempts, settings.FreshHeadStartSeconds }, sqlTransaction, cancellationToken: ct));
             if (row is null)
             {
                 return false;

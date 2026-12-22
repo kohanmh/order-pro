@@ -181,16 +181,22 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             .GetRequiredService<Infrastructure.Database.CustomersDbContext>().Database.GetConnectionString()!;
     }
 
-    private static ServiceProvider CreateOutageProvider<TModule>(string connection, Uri rabbit, string module, IInterceptor? interceptor = null, ModuleMessagingOptions? options = null, bool receive = true)
+    private static ServiceProvider CreateOutageProvider<TModule>(string connection, Uri rabbit, string module, IInterceptor? interceptor = null,
+        ModuleMessagingOptions? options = null, bool receive = true, bool registerVersionTwo = false)
     {
         IServiceCollection services = new ServiceCollection().AddLogging();
         services.AddDbContext<Infrastructure.Database.CustomersDbContext>(options => options.UseSqlServer(connection));
-        AddUnifiedFixture<TModule>(services, module, interceptor, options);
+        AddUnifiedFixture<TModule>(services, module, interceptor, options, registerVersionTwo);
         services.AddMassTransit(registration =>
         {
             if (receive)
             {
                 registration.AddModuleEnvelopeConsumer<MessagingTestDb<TModule>, IUnifiedUnitOfWork<TModule>>(module);
+                if (registerVersionTwo && module == "north")
+                {
+                    registration.AddModuleContractConsumer<MessagingTestDb<TModule>, IUnifiedUnitOfWork<TModule>, UnifiedProbe>(
+                        "versioned-probe", $"-{Guid.NewGuid():N}");
+                }
             }
             registration.UsingRabbitMq((context, bus) =>
             {

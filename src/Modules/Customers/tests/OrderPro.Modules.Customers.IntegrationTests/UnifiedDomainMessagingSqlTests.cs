@@ -93,7 +93,115 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         }, poolConnections: true);
     }
 
-    private static ServiceProvider CreateDomainFixture(string connection, Uri rabbit, DomainProcessingProbe probe, bool observe)
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task Unified_domain_outbox_claims_due_retry_among_new_arrivals(int headStart)
+    {
+        Uri rabbit = GetOutageRabbit();
+        await WithDatabaseAsync(async (owner, cancellationToken) =>
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(TimeSpan.FromSeconds(25));
+            CancellationToken ct = deadline.Token;
+            var probe = new DomainProcessingProbe();
+            await using ServiceProvider provider = CreateDomainFixture(GetOutageConnection(owner), rabbit, probe, observe: false, headStart);
+            await using AsyncServiceScope scope = provider.CreateAsyncScope();
+            DomainFixtureDb db = scope.ServiceProvider.GetRequiredService<DomainFixtureDb>();
+            await db.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(ct);
+            IDomainFixtureUnitOfWork unitOfWork = scope.ServiceProvider.GetRequiredService<IDomainFixtureUnitOfWork>();
+            static FixtureDomainEvent NewEvent() => new(Guid.NewGuid(), DateTime.UtcNow, Guid.NewGuid(), 0);
+            FixtureDomainEvent retry = NewEvent();
+            FixtureDomainEvent first = NewEvent();
+            FixtureDomainEvent later = NewEvent();
+            db.AddRange(new FixtureAggregate(retry), new FixtureAggregate(first), new FixtureAggregate(later));
+            await unitOfWork.SaveChangesAsync(ct);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DECLARE @now datetime2=SYSUTCDATETIME();
+                UPDATE DomainFixture.OutboxMessages SET Status=5, AttemptCount=1,
+                    NextAttemptAtUtc=DATEADD(second,-10,@now), OccurredOnUtc=DATEADD(second,-20,@now) WHERE Id={retry.Id};
+                UPDATE DomainFixture.OutboxMessages SET OccurredOnUtc=DATEADD(second,-10+{headStart},@now) WHERE Id={first.Id};
+                UPDATE DomainFixture.OutboxMessages SET OccurredOnUtc=DATEADD(second,-4,@now) WHERE Id={later.Id};
+                """, ct);
+
+            IBusControl bus = provider.GetRequiredService<IBusControl>();
+            IHostedService worker = GetOutageWorker(provider);
+            await bus.StartAsync(ct);
+            try
+            {
+                await worker.StartAsync(ct);
+                for (int batch = 0; batch < 6; batch++)
+                {
+                    db.Add(new FixtureAggregate(NewEvent()));
+                    await unitOfWork.SaveChangesAsync(ct);
+                    await Task.Delay(40, ct);
+                }
+
+                await WaitUntilUnifiedAsync(() => Task.FromResult(probe.Order.Count == 9), ct);
+                Assert.Equal(new[] { retry.Id, first.Id, later.Id }, probe.Order.Take(3));
+                await WaitUntilUnifiedAsync(async () => await db.Set<FixtureDomainEffect>().CountAsync(ct) == 18, ct);
+            }
+            finally
+            {
+                await worker.StopAsync(CancellationToken.None);
+                await bus.StopAsync(CancellationToken.None);
+            }
+        }, poolConnections: true);
+    }
+
+    [Fact]
+    public async Task Unified_domain_outbox_shutdown_rolls_back_the_claim_and_all_handler_changes()
+    {
+        Uri rabbit = GetOutageRabbit();
+        await WithDatabaseAsync(async (owner, cancellationToken) =>
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(TimeSpan.FromSeconds(25));
+            CancellationToken ct = deadline.Token;
+            var probe = new DomainProcessingProbe();
+            string connection = GetOutageConnection(owner);
+            await using ServiceProvider first = CreateDomainFixture(connection, rabbit, probe, observe: false);
+            await using ServiceProvider replacement = CreateDomainFixture(connection, rabbit, probe, observe: false);
+            await using AsyncServiceScope scope = first.CreateAsyncScope();
+            DomainFixtureDb db = scope.ServiceProvider.GetRequiredService<DomainFixtureDb>();
+            await db.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(ct);
+            var item = new FixtureDomainEvent(Guid.NewGuid(), DateTime.UtcNow, Guid.NewGuid(), 3);
+            db.Add(new FixtureAggregate(item));
+            await scope.ServiceProvider.GetRequiredService<IDomainFixtureUnitOfWork>().SaveChangesAsync(ct);
+
+            IBusControl firstBus = first.GetRequiredService<IBusControl>();
+            IBusControl replacementBus = replacement.GetRequiredService<IBusControl>();
+            IHostedService worker = GetOutageWorker(first);
+            IHostedService nextWorker = GetOutageWorker(replacement);
+            await firstBus.StartAsync(ct);
+            try
+            {
+                await worker.StartAsync(ct);
+                await probe.BlockEntered.Task.WaitAsync(ct);
+                await worker.StopAsync(ct);
+                Assert.False(await db.Set<FixtureDomainEffect>().AnyAsync(ct));
+                Assert.Equal(0, await CountDomainOutboxAsync(db, item.IntegrationId, ct));
+                Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+                    SELECT COUNT(*) AS [Value] FROM DomainFixture.OutboxMessages
+                    WHERE Id={item.Id} AND Status=0 AND AttemptCount=0
+                    """).SingleAsync(ct));
+
+                await replacementBus.StartAsync(ct);
+                await nextWorker.StartAsync(ct);
+                await WaitUntilUnifiedAsync(async () => await db.Set<FixtureDomainEffect>().CountAsync(ct) == 2, ct);
+                Assert.Equal(1, await CountDomainOutboxAsync(db, item.IntegrationId, ct));
+            }
+            finally
+            {
+                await nextWorker.StopAsync(CancellationToken.None);
+                await worker.StopAsync(CancellationToken.None);
+                await replacementBus.StopAsync(CancellationToken.None);
+                await firstBus.StopAsync(CancellationToken.None);
+            }
+        }, poolConnections: true);
+    }
+
+    private static ServiceProvider CreateDomainFixture(string connection, Uri rabbit, DomainProcessingProbe probe, bool observe, int headStart = 0)
     {
         IServiceCollection services = new ServiceCollection().AddLogging();
         services.AddDbContext<DomainFixtureDb>((provider, options) =>
@@ -112,6 +220,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         services.AddModuleMessaging<DomainFixture, DomainFixtureDb, IDomainFixtureUnitOfWork>(routes,
             new ModuleMessagingOptions
             {
+                FreshHeadStartSeconds = headStart,
                 Delivery = new ModuleOutboxOptions { PollMilliseconds = 75, InitialRetryMilliseconds = 75, MaxRetryMilliseconds = 250 }
             }, typeof(DomainFixture).Assembly);
         services.AddMassTransit(registration =>
@@ -185,6 +294,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     {
         public override Task Handle(FixtureDomainEvent domainEvent, CancellationToken cancellationToken = default)
         {
+            probe.Order.Enqueue(domainEvent.Id);
             db.Add(new FixtureDomainEffect(domainEvent.Id, "second"));
             if (domainEvent.Mode == 2)
             {
@@ -196,6 +306,11 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 throw new InvalidOperationException("Fixture retryable failure.");
             }
 
+            if (domainEvent.Mode == 3 && probe.BlockEntered.TrySetResult())
+            {
+                return Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+
             return Task.CompletedTask;
         }
     }
@@ -204,6 +319,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     {
         internal ConcurrentDictionary<Guid, int> Published { get; } = new();
         internal ConcurrentDictionary<Guid, byte> FailOnce { get; } = new();
+        internal ConcurrentQueue<Guid> Order { get; } = new();
+        internal TaskCompletionSource BlockEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     internal sealed class FixtureDomainIntegrationConsumer(DomainProcessingProbe probe) : IConsumer<FixtureDomainIntegration>

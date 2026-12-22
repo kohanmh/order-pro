@@ -103,4 +103,20 @@ dotnet run --project &lt;test-project&gt; -c Debug --no-build -- -result-xml &lt
 <tr><td>عملیاتی</td><td class="partial">PARTIAL</td><td>Rollout و Rollback مستند شده‌اند. تأیید مجوزهای مقصد، داشبورد و انتشار واقعی بازند.</td></tr>
 </tbody></table></div>
 </section>
+<section id="contract-versioning-domain-fairness"><h2>نسخه‌بندی قرارداد و ترتیب Domain Outbox</h2>
+<p>در مسیر قبلی مصرف مستقیم همیشه نسخهٔ ۱ را ثبت می‌کرد و Worker از روی <code>HandlerKey</code> به‌تنهایی مسیر پردازش را انتخاب می‌کرد. Registry اکنون ثبت چند نسخه را برای هویت ثابت Handler می‌پذیرد و ترکیب‌های تکراری یا متعارض را رد می‌کند.</p>
+<pre dir="ltr">Publisher → Outbox (URN, version, source, MessageId)
+                  ├─ Direct → RabbitMQ headers
+                  └─ Routed → MessageEnvelope
+                           ↓
+Inbox → Claim → Match URN + version + source + HandlerKey
+                          ├─ Match → Deserialize → Handler → Commit
+                          └─ Unsupported → DeadLetter → Authorized recovery</pre>
+<p>در انتشار مستقیم دو Header <code>OrderPro-Contract-Version</code> و <code>OrderPro-Source-Module</code> استفاده می‌شوند. غیبت Header نسخه به معنای v1 است. نسخهٔ صریح نامعتبر یا ثبت‌نشده پذیرفته نمی‌شود. شناسهٔ پیام، نسخهٔ ذخیره‌شده و هویت تأیید در بازیابی حفظ می‌شوند. پیش از ارسال v2 روی Exchange مشترک، مصرف‌کنندگان قدیمی همان Exchange باید ارتقا یابند. قراردادهای عملیاتی Identity که Customers مصرف می‌کند همچنان v1 هستند.</p>
+<pre dir="ltr">Fresh head ─┐
+            ├─ Compare readiness using SQL time → Hold update lock
+Due retry ──┘            → Savepoint → Local handlers → Commit or Retry/DeadLetter</pre>
+<p>Domain Outbox انتخاب پیام را با همان سیاست <code>MessagingSql.FairClaim</code> انجام می‌دهد. قفل به تراکنش مالک متصل است و پیش از Savepoint گرفته می‌شود. سیاست <code>FreshHeadStartSeconds</code> تأثیر محدودی روی اولویت پیام تازه دارد. رویدادهای بدون Handler فعلی Customers غیرفعال می‌مانند. Schema جدیدی لازم نیست.</p>
+<p>نتیجهٔ آزمون‌های SQL Server و RabbitMQ و وضعیت پذیرش در History تسک ثبت شده‌اند. <a href="https://azure.pakhshmart.com/GOL_Collection/Simorgh.Pro/_workitems/edit/16560">تسک ۱۶۵۶۰</a></p>
+</section>
 </main></body></html>
