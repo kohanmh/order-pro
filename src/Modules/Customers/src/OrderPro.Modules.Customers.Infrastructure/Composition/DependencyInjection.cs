@@ -65,7 +65,8 @@ public static class DependencyInjection
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
             .RemoveAllLoggers();
 
-        string databaseConnectionString = configuration.GetConnectionString("WriteDatabase")!;
+        string databaseConnectionString = configuration.GetConnectionString("CustomersCommandDatabase")
+            ?? throw new InvalidOperationException("The Customers command connection is not configured.");
         // EF Core - Write
         services.AddDbContext<CustomersDbContext>((sp, options) =>
         {
@@ -85,11 +86,16 @@ public static class DependencyInjection
         services.AddModuleReadPersistence<CustomersQueryModule>(
             configuration, "Customers", Schemas.Customers, typeof(CustomersDbContext).Assembly,
             scanRepositories: true,
-            primaryConnectionName: "WriteDatabase",
-            normalizedSearchParameters: [("Customers.GetVendorBranchAccessRequests", "StoreName")]);
+            primaryConnectionName: "CustomersPrimaryQueryDatabase",
+            normalizedSearchParameters: [("Customers.GetVendorBranchAccessRequests", "StoreName")],
+            requireDedicatedConnection: true,
+            primaryQueries: ["Customers.GetCurrentCustomerAccess", "Customers.GetCurrentStores", "Customers.IsMember",
+                "Customers.PostalProvinces", "Customers.PostalCities"]);
         services.AddCustomersCommandRepositories();
         services.AddScoped<IStoreDelegationScope, VisitorStoreDelegationScope>();
-        services.AddScoped<IActiveStoreCheckoutLease>(_ => new CheckoutStoreLease(databaseConnectionString));
+        services.AddScoped<IActiveStoreCheckoutLease>(_ => new CheckoutStoreLease(
+            configuration.GetConnectionString("CustomersPrimaryQueryDatabase")
+            ?? throw new InvalidOperationException("The Customers primary query connection is not configured.")));
         services.AddSingleton<IMyStorePostalInquiryStore, CachedMyStorePostalInquiryStore>();
         services.Configure<MyStorePostalInquiryOptions>(configuration.GetSection(MyStorePostalInquiryOptions.SectionName));
         services.AddSingleton<IMyStorePostalInquirySettings, MyStorePostalInquirySettings>();

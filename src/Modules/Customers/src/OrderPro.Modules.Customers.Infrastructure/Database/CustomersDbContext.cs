@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Inbox;
@@ -24,7 +25,7 @@ using OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Database;
 
-public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> options) : DbContext(options)
+public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> options) : ModuleDbContext(options)
 {
     internal DbSet<Customer> Customers { get; set; }
     internal DbSet<CustomerCategory> CustomerCategories { get; set; }

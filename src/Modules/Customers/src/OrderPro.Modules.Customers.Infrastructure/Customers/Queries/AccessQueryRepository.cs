@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
@@ -8,8 +7,15 @@ using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Customers;
 
-internal sealed class AccessQueryRepository(IDapperQueryExecutor<CustomersQueryModule> executor, CustomersDbContext primary) : IAccessQueryRepository
+internal sealed class AccessQueryRepository(IDapperQueryExecutor<CustomersQueryModule> executor) : IAccessQueryRepository
 {
+    public Task<bool> IsMemberAsync(Guid userId, Guid customerId, CancellationToken cancellationToken) =>
+        executor.ExecuteScalarAsync<bool>("Customers.IsMember", """
+            SELECT CAST(CASE WHEN EXISTS (
+                SELECT 1 FROM [customers].CustomerMemberships WHERE UserId = @UserId AND CustomerId = @CustomerId
+            ) THEN 1 ELSE 0 END AS bit);
+            """, new { UserId = userId, CustomerId = customerId }, cancellationToken);
+
     public Task<bool> CanAccessStoreOrderHistoryAsync(Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken)
     {
         const string sql =
@@ -34,26 +40,26 @@ internal sealed class AccessQueryRepository(IDapperQueryExecutor<CustomersQueryM
 
     public Task<CustomerAccessState?> GetCurrentCustomerAccessAsync(
         Guid? userId, Guid customerId, CancellationToken cancellationToken) =>
-        primary.Customers.AsNoTracking().Where(customer => customer.Id == customerId)
-            .Select(customer => new CustomerAccessState(
-                customer.IsActive,
-                customer.IsDeleted,
-                userId.HasValue && primary.CustomerMemberships.Any(membership =>
-                    membership.UserId == userId && membership.CustomerId == customer.Id),
-                userId.HasValue && primary.StoreAccessGrants.Any(grant =>
-                    grant.UserId == userId && grant.CustomerId == customer.Id)))
-            .SingleOrDefaultAsync(cancellationToken);
+        executor.QuerySingleOrDefaultAsync<CustomerAccessState>("Customers.GetCurrentCustomerAccess", """
+            SELECT c.IsActive, c.IsDeleted,
+                CAST(CASE WHEN EXISTS (SELECT 1 FROM [customers].CustomerMemberships AS m
+                    WHERE m.UserId = @UserId AND m.CustomerId = c.Id) THEN 1 ELSE 0 END AS bit) AS IsMember,
+                CAST(CASE WHEN EXISTS (SELECT 1 FROM [customers].StoreAccessGrants AS g
+                    WHERE g.UserId = @UserId AND g.CustomerId = c.Id) THEN 1 ELSE 0 END AS bit) AS HasStoreGrants
+            FROM [customers].Customers AS c WHERE c.Id = @CustomerId;
+            """, new { UserId = userId, CustomerId = customerId }, cancellationToken);
 
-    public async Task<IReadOnlyList<StoreAccessState>> GetCurrentStoresAsync(
+    public Task<IReadOnlyList<StoreAccessState>> GetCurrentStoresAsync(
         Guid? userId, Guid customerId, Guid? storeId, CancellationToken cancellationToken) =>
-        await primary.Stores.AsNoTracking()
-            .Where(store => storeId.HasValue ? store.Id == storeId : store.CustomerId == customerId)
-            .OrderBy(store => store.Name)
-            .Select(store => new StoreAccessState(
-                store.Id, store.CustomerId, store.Name, store.Code, store.IsActive,
-                userId.HasValue && primary.StoreAccessGrants.Any(grant =>
-                    grant.UserId == userId && grant.CustomerId == customerId && grant.StoreId == store.Id)))
-            .ToListAsync(cancellationToken);
+        executor.QueryAsync<StoreAccessState>("Customers.GetCurrentStores", """
+            SELECT s.Id, s.CustomerId, s.Name, s.Code, s.IsActive,
+                CAST(CASE WHEN EXISTS (SELECT 1 FROM [customers].StoreAccessGrants AS g
+                    WHERE g.UserId = @UserId AND g.CustomerId = @CustomerId AND g.StoreId = s.Id)
+                    THEN 1 ELSE 0 END AS bit) AS IsAssigned
+            FROM [customers].Stores AS s
+            WHERE (@StoreId IS NOT NULL AND s.Id = @StoreId) OR (@StoreId IS NULL AND s.CustomerId = @CustomerId)
+            ORDER BY s.Name;
+            """, new { UserId = userId, CustomerId = customerId, StoreId = storeId }, cancellationToken);
 
     public Task<IReadOnlyList<StoreAccessGrantRow>> GetStoreAccessGrantsAsync(Guid userId, CancellationToken cancellationToken)
     {

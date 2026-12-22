@@ -41,7 +41,7 @@ public sealed class EfTransactionExecutor<TUnitOfWork, TDbContext>(TDbContext co
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (unitOfWork is not EfUnitOfWork<TDbContext> scoped || !ReferenceEquals(scoped.Context, context))
+        if (unitOfWork is not EfUnitOfWork<TDbContext> scoped || !scoped.Owns(context))
         {
             throw new InvalidOperationException("The unit of work must belong to this transaction scope.");
         }

@@ -1,3 +1,4 @@
+using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 using System.Data.Common;
 using System.Security.Claims;
 using MediatR;
@@ -55,7 +56,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 CustomerMembership.Create(member, deleted.Id),
                 StoreAccessGrant.Create(restricted, customer.Id, allowed.Id),
                 StoreAccessGrant.Create(grantOnly, customer.Id, allowed.Id));
-            await db.SaveChangesAsync(ct);
+            await new CustomersUnitOfWork(db).SaveChangesAsync(ct);
 
             ICustomerStoreAccessApi access = services.GetRequiredService<ICustomerStoreAccessApi>();
             ICustomerApi legacy = services.GetRequiredService<ICustomerApi>();
@@ -108,7 +109,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             var subject = Guid.NewGuid();
             var member = Guid.NewGuid();
             db.AddRange(customer, allowed, outsideVisit, CustomerMembership.Create(member, customer.Id));
-            await db.SaveChangesAsync(ct);
+            await new CustomersUnitOfWork(db).SaveChangesAsync(ct);
 
             var proof = new VisitorStoreSession(subject, Guid.NewGuid(), Guid.NewGuid(), customer.Id, allowed.Id);
             ICustomerStoreAccessApi api = services.GetRequiredService<ICustomerStoreAccessApi>();

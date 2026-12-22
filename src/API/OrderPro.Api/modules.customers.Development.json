@@ -1,13 +1,5 @@
 {
   "Customers": {
-    "Outbox": {
-      "IntervalInSeconds": 15,
-      "BatchSize": 20
-    },
-    "Inbox": {
-      "IntervalInSeconds": 15,
-      "BatchSize": 20
-    },
     "Vendors": {
       "BaseUrl": "http://127.0.0.1:8080/"
     },

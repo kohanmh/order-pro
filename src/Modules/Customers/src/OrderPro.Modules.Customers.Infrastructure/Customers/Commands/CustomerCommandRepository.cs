@@ -2,30 +2,20 @@ using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerCategoryMemberships;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedgers;
-using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Customers.Commands;
 
-internal sealed class CustomerCommandRepository(CustomersDbContext context) : GenericCommandRepository<Customer, Guid, CustomersDbContext>(context), ICustomerCommandRepository
+internal sealed class CustomerCommandRepository(CommandRepositoryContext<CustomersDbContext> context) : GenericCommandRepository<Customer, Guid, CustomersDbContext>(context), ICustomerCommandRepository
 {
     public async Task<IReadOnlyList<Customer>> FindForRegistrationAsync(string nationalCode, CancellationToken cancellationToken) =>
-        await Entities
-            .Where(customer => customer.NationalCode == nationalCode)
-            .Include(customer => customer.Memberships)
-            .OrderBy(customer => customer.Id)
-            .Take(2)
-            .ToListAsync(cancellationToken);
+        await LoadWithAsync(customer => customer.NationalCode == nationalCode, customer => customer.Memberships, customer => customer.Id, 2, cancellationToken);
 
     public async Task<Customer?> GetWithCreditAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await Entities
-            .Include(x => x.CreditLedgers)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        await LoadWithAsync(x => x.Id == id, x => x.CreditLedgers, cancellationToken);
 
     public async Task<Customer?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await Entities
-            .Include(x => x.Stores)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        await LoadWithAsync(x => x.Id == id, x => x.Stores, cancellationToken);
 
     public async Task<IReadOnlyList<Customer>> GetByIdsForUpdateAsync(
         IReadOnlyCollection<Guid> ids,
@@ -36,9 +26,7 @@ internal sealed class CustomerCommandRepository(CustomersDbContext context) : Ge
             return [];
         }
 
-        return await Entities
-            .Where(x => ids.Contains(x.Id))
-            .ToListAsync(cancellationToken);
+        return await LoadAsync(x => ids.Contains(x.Id), cancellationToken);
     }
 
     public async Task<IReadOnlyList<Customer>> GetByCodesForUpdateAsync(
@@ -50,9 +38,7 @@ internal sealed class CustomerCommandRepository(CustomersDbContext context) : Ge
             return [];
         }
 
-        return await Entities
-            .Where(x => codes.Contains(x.Code))
-            .ToListAsync(cancellationToken);
+        return await LoadAsync(x => codes.Contains(x.Code), cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<string, Guid>> GetCodeOwnersAsync(
@@ -64,11 +50,7 @@ internal sealed class CustomerCommandRepository(CustomersDbContext context) : Ge
             return new Dictionary<string, Guid>(StringComparer.Ordinal);
         }
 
-        var rows = await Entities
-            .AsNoTracking()
-            .Where(x => codes.Contains(x.Code))
-            .Select(x => new { x.Code, x.Id })
-            .ToListAsync(cancellationToken);
+        var rows = await ProjectAsync(x => codes.Contains(x.Code), x => new { x.Code, x.Id }, cancellationToken);
 
         return rows.ToDictionary(x => x.Code, x => x.Id, StringComparer.Ordinal);
     }
@@ -82,11 +64,7 @@ internal sealed class CustomerCommandRepository(CustomersDbContext context) : Ge
             return new HashSet<Guid>();
         }
 
-        List<Guid> existing = await Entities
-            .AsNoTracking()
-            .Where(x => ids.Contains(x.Id) && !x.IsDeleted)
-            .Select(x => x.Id)
-            .ToListAsync(cancellationToken);
+        List<Guid> existing = await ProjectAsync(x => ids.Contains(x.Id) && !x.IsDeleted, x => x.Id, cancellationToken);
 
         return existing.ToHashSet();
     }
@@ -95,7 +73,7 @@ internal sealed class CustomerCommandRepository(CustomersDbContext context) : Ge
         ExistsAsync(customer => customer.Id == id && !customer.IsDeleted, cancellationToken);
 
     public async Task<bool> IsCodeTakenAsync(string code, Guid? excludeId, CancellationToken cancellationToken = default) =>
-        await Entities.AnyAsync(
+        await ExistsAsync(
             x => x.Code == code && !x.IsDeleted && (excludeId == null || x.Id != excludeId),
             cancellationToken);
 
@@ -103,31 +81,27 @@ internal sealed class CustomerCommandRepository(CustomersDbContext context) : Ge
         SetOriginalValue(customer, x => x.RowVersion, rowVersion);
 
     public async Task<CustomerCreditLedger?> GetLedgerByIdempotencyKeyAsync(string key, CancellationToken cancellationToken = default) =>
-        await Set<CustomerCreditLedger>().AsNoTracking()
-            .FirstOrDefaultAsync(x => x.IdempotencyKey == key, cancellationToken);
+        await FirstRelatedAsync<CustomerCreditLedger>(x => x.IdempotencyKey == key, cancellationToken, tracked: false);
 
     public Task<bool> HasCategoryMembershipAsync(
         Guid customerId,
         Guid categoryId,
         CancellationToken cancellationToken = default) =>
-        Set<CustomerCategoryMembership>().AnyAsync(
+        ExistsRelatedAsync<CustomerCategoryMembership>(
             x => x.CustomerId == customerId && x.CategoryId == categoryId,
             cancellationToken);
 
     public async Task<IReadOnlyList<Guid>> GetAssignedCategoryIdsAsync(
         Guid customerId,
         CancellationToken cancellationToken = default) =>
-        await Set<CustomerCategoryMembership>()
-            .Where(x => x.CustomerId == customerId)
-            .Select(x => x.CategoryId)
-            .ToListAsync(cancellationToken);
+        await ProjectRelatedAsync<CustomerCategoryMembership, Guid>(x => x.CustomerId == customerId, x => x.CategoryId, cancellationToken);
 
     public void AddCategoryMembership(CustomerCategoryMembership membership) =>
-        Set<CustomerCategoryMembership>().Add(membership);
+        AddRelated(membership);
 
     public void RemoveCategoryMembership(CustomerCategoryMembership membership) =>
-        Set<CustomerCategoryMembership>().Remove(membership);
+        RemoveRelated(membership);
 
     public Task<CustomerCategoryMembership?> GetCategoryMembershipAsync(Guid customerId, Guid categoryId, CancellationToken cancellationToken = default) =>
-        Set<CustomerCategoryMembership>().FirstOrDefaultAsync(x => x.CustomerId == customerId && x.CategoryId == categoryId, cancellationToken);
+        FirstRelatedAsync<CustomerCategoryMembership>(x => x.CustomerId == customerId && x.CategoryId == categoryId, cancellationToken);
 }

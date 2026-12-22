@@ -4,4 +4,7 @@
     <ProjectReference Include="..\OrderPro.Modules.Customers.Infrastructure\OrderPro.Modules.Customers.Infrastructure.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.Customers.Presentation\OrderPro.Modules.Customers.Presentation.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Analyzers\OrderPro.BuildingBlocks.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
 </Project>

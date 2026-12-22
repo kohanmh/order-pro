@@ -4,6 +4,18 @@
 
 ## قبل از پنجرهٔ عملیاتی
 
+### اتصال‌های SQL و مجوزها
+
+- `ConnectionStrings:CustomersReadDatabase` برای Queryهای معمولی و `ConnectionStrings:CustomersPrimaryQueryDatabase` برای تصمیم‌های دسترسی جاری، جغرافیای استعلام پستی و قفل Checkout استفاده می‌شوند. هر دو با حساب فقط‌خواندنی provision شوند. اتصال Primary فقط به نمونهٔ اصلی اشاره کند. هیچ‌کدام به `WriteDatabase` برنمی‌گردند.
+- `ConnectionStrings:CustomersCommandDatabase` فقط برای Commandها و Unified Messaging است. `ConnectionStrings:CustomersMigrationDatabase` حساب مستقل اجرای DDL است و فقط در محیط یا فرایند دارای مجوز تنظیم می‌شود. هنگام اجرای Migration در میزبان محلی، نبود این تنظیم یعنی Migration Customers در startup انجام نمی‌شود.
+- سه اسکریپت `customers-persistence-permissions.sql`، `customers-persistence-permissions-verify.sql` و `customers-persistence-permissions-rollback.sql` زیر `scripts/migrations/Customers` قرار دارند. پس از ساخت schema و provision کردن سه login جداگانه، اسکریپت نخست را با متغیر sqlcmd به نام `CustomersDatabase` اجرا کنید. اسکریپت verify و بررسی اتصال با login واقعی را روی مقصد مصوب انجام دهید. برای replica فقط‌خواندنی، دسترسی query باید از مقصد اصلی به replica برسد. مجوز Archive تاریخی جداگانه است.
+
+### تنظیمات Unified Messaging
+
+تنظیمات Runtime زیر `Customers:Messaging:Unified` هستند. پیش‌فرض‌ها شامل یک Inbox worker، یک Outbox worker، مهلت تأیید ۶۰ ثانیه، ۶ تلاش تأیید و سقف payload برابر ۲۶۲٬۱۴۴ بایت است. تعداد workerها با `InboxWorkerCount` و `OutboxWorkerCount`، مهلت و تعداد تلاش تأیید با `ConfirmationTimeoutSeconds` و `ConfirmationRetryLimit`، و تنظیمات دریافت با `EnvelopePrefetchCount` و `EnvelopeConcurrentMessageLimit` مدیریت می‌شوند. تنظیمات polling، batch، retry، lease و retention در زیرشاخهٔ `Delivery` هستند. کلیدهای قدیمی `Customers:Inbox` و `Customers:Outbox` از مسیر اجرا خارج شده‌اند.
+
+`CustomerCreatedDomainEvent` و `CustomerCreditChangedDomainEvent` در Customers هنوز تولید می‌شوند و هیچ handler یا مسیر عملیاتی ثبت‌شده ندارند. Unified از ذخیرهٔ رویدادهای فاقد handler صرف‌نظر می‌کند. رویدادهای تاریخی موجود طبق فرایند reconciliation حفظ می‌شوند.
+
 | مدرک | ثبت در #16601 |
 |---|---|
 | مقصد SQL | محیط، نام واقعی SQL Server، پایگاه، Schema `customers`، شناسهٔ آخرین migration و حساب اجرای SQL |
@@ -48,6 +60,8 @@
 5. پیام‌های واقعی مجاز v1 را مشاهده کنید. وضعیت Inbox قبل از ACK، ایجاد اثر، deduplication و Replay تاریخی را کنترل کنید. آستانه‌ها را از baseline مقصد و معیار مصوب بگیرید. افزایش backlog، سن pending/unconfirmed، Retry، DeadLetter، Lease، SQL deadlock/lock wait، اتصال‌های Pool، Rabbit ready/unacked و خطای برنامه مدنظر است.
 6. پس از تثبیت و **مجوز مستقل آرشیو**، fallback را روی همهٔ Replicaها خاموش و Replay را تأیید کنید. با Session اختصاصی `ApproveCustomersMessagingArchive=1` و در صورت نیاز مجوز مکتوب تاریخچهٔ Dormant، اسکریپت Archive Review را اجرا کنید. هر هفت جدول باید در `customers_messaging_archive` حفظ شده باشند. مقصد فعال Messaging باید فقط InboxMessages، OutboxMessages و IdempotencyRecords داشته باشد.
 7. پیش از استقرار نسخهٔ Unified-only، برای تمام Receiptهای واجد شرایط، تطابق ID، کلید، fingerprint و ResourceId با `IdempotencyRecords` را تأیید کنید. تنظیمات بازنشسته را از همهٔ Replicaها حذف کنید. این نسخه به‌صورت پیش‌فرض Unified است و مقادیر فعال‌کنندهٔ حالت‌های بازنشسته را هنگام راه‌اندازی رد می‌کند. اجرای SQL گیت‌دار `20261221130254_FinalizeUnifiedCustomersMessaging_idempotent.sql` در مسیر مجوز مستقل Archive و تطابق snapshot انجام می‌شود. پس از Restart، Replay تاریخی، ثبت اثر یکتا و وضعیت backlog را دوباره بررسی کنید.
+
+Migration کارایی `20261222115500_CoverUnifiedInboxClaim` به‌صورت مستقل روی جریان فعلی Customers و پس از `20261221120751_IndexUnifiedOutboxClaim` قابل اعمال است. پیش از استقرار نتیجهٔ `customers.__EFMigrationsHistory` را کنترل کنید و اسکریپت idempotent هم‌نام را با حساب Migration در پنجرهٔ مصوب اجرا کنید. این Migration جدول‌های سازگاری را آرشیو نمی‌کند. پس از اجرا وجود `IX_InboxMessages_NextAttemptAtUtc_OccurredOnUtc_Id` و حذف ایندکس claim قبلی را بررسی کنید.
 
 ## Backup، Broker و بازگشت
 

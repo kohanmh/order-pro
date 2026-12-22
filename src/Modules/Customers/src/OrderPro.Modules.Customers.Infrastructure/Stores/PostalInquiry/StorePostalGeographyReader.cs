@@ -1,10 +1,10 @@
-using Microsoft.EntityFrameworkCore;
+using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.Stores.Commands.InquireMyStorePostalCode;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Stores;
 
-internal sealed class StorePostalGeographyReader(CustomersDbContext context) : IStorePostalGeographyReader
+internal sealed class StorePostalGeographyReader(IDapperQueryExecutor<CustomersQueryModule> executor) : IStorePostalGeographyReader
 {
     public async Task<int?> ResolveCityIdAsync(
         string? localityType,
@@ -17,17 +17,13 @@ internal sealed class StorePostalGeographyReader(CustomersDbContext context) : I
             return null;
         }
 
-        StorePostalCityMatcher.ProvinceRow[] provinces = await context.Provinces
-            .AsNoTracking()
-            .Where(row => row.IsActive)
-            .Select(row => new StorePostalCityMatcher.ProvinceRow(row.Id, row.Name))
-            .ToArrayAsync(cancellationToken);
+        IReadOnlyList<StorePostalCityMatcher.ProvinceRow> provinces = await executor.QueryAsync<StorePostalCityMatcher.ProvinceRow>(
+            "Customers.PostalProvinces", "SELECT Id, Name FROM [customers].Provinces WHERE IsActive = 1;",
+            null, cancellationToken);
 
-        StorePostalCityMatcher.CityRow[] cities = await context.Cities
-            .AsNoTracking()
-            .Where(row => row.IsActive)
-            .Select(row => new StorePostalCityMatcher.CityRow(row.Id, row.ProvinceId, row.Name))
-            .ToArrayAsync(cancellationToken);
+        IReadOnlyList<StorePostalCityMatcher.CityRow> cities = await executor.QueryAsync<StorePostalCityMatcher.CityRow>(
+            "Customers.PostalCities", "SELECT Id, ProvinceId, Name FROM [customers].Cities WHERE IsActive = 1;",
+            null, cancellationToken);
 
         return StorePostalCityMatcher.MatchCityId(provinces, cities, provinceName, localityName);
     }

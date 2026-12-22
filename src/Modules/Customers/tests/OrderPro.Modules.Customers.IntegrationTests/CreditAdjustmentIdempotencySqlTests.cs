@@ -1,3 +1,4 @@
+using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,7 +21,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Customer customer = NewCustomer(Guid.NewGuid());
             Assert.True(customer.SetCreditLimit(100).IsSuccess);
             db.Set<Customer>().Add(customer);
-            await db.SaveChangesAsync(ct);
+            await new CustomersUnitOfWork(db).SaveChangesAsync(ct);
 
             var request = new AdjustCustomerCreditCommand(Guid.NewGuid(), customer.Id, 25m, "Fixture adjustment", Guid.NewGuid().ToString("N"));
             Result[] outcomes = await Task.WhenAll(

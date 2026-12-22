@@ -18,9 +18,6 @@ public interface IDapperQueryExecutor<TModule>
     Task<T> ExecuteScalarAsync<T>(
         string queryId, string sql, object? parameters, CancellationToken cancellationToken);
 
-    Task<T> ExecuteScalarOnPrimaryAsync<T>(
-        string queryId, string sql, object? parameters, CancellationToken cancellationToken);
-
     Task<IReadOnlyList<TResult>> QueryMappedAsync<TFirst, TSecond, TResult>(
         string queryId, string sql, object? parameters, Func<TFirst, TSecond, TResult> map,
         string splitOn, CancellationToken cancellationToken);

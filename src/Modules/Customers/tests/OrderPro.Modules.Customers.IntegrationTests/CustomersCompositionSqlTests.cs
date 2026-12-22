@@ -1,3 +1,4 @@
+using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCategories;
@@ -19,7 +20,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Customer customer = NewCustomer(Guid.NewGuid());
             Store store = Store.Create(customer.Id, "Store", "STORE", DateTime.UtcNow).Value;
             db.AddRange(customer, store);
-            await db.SaveChangesAsync(ct);
+            await new CustomersUnitOfWork(db).SaveChangesAsync(ct);
 
             ISender sender = scope.ServiceProvider.GetRequiredService<ISender>();
             Assert.Empty((await sender.Send(new GetCustomerCategoriesQuery(customer.Id), ct)).Value);

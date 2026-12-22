@@ -1,3 +1,4 @@
+using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 using System.Diagnostics.Metrics;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
@@ -50,7 +51,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                         (await store.ReserveAsync(identity, "first", ct)).State);
                     using var cancellation = new CancellationTokenSource();
                     await cancellation.CancelAsync();
-                    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => db.SaveChangesAsync(cancellation.Token));
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new CustomersUnitOfWork(db).SaveChangesAsync(cancellation.Token));
                     await transaction.RollbackAsync(ct);
                 }
             }
@@ -81,7 +82,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 Guid.NewGuid(), DateTime.UtcNow);
             store.StageCompleted(wrongScope, new IdempotencyIdentity("customers-mutation", "operator", "fixture"), "fixture",
                 Guid.NewGuid(), DateTime.UtcNow);
-            await db.SaveChangesAsync(ct);
+            await new CustomersUnitOfWork(db).SaveChangesAsync(ct);
             Assert.Null(await repository.GetByIdAsync(unrelated, ct));
             Assert.Null(await repository.GetByIdAsync(wrongScope, ct));
         }, configureSettings: settings =>

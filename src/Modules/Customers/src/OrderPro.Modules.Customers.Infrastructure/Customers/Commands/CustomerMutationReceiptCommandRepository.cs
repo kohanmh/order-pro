@@ -6,7 +6,7 @@ using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Customers.Commands;
 
-internal sealed class CustomerMutationReceiptCommandRepository(CustomersDbContext context,
+internal sealed class CustomerMutationReceiptCommandRepository(CommandRepositoryContext<CustomersDbContext> context,
     ModuleIdempotencyStore<CustomersDbContext> idempotency)
     : GenericCommandRepository<CustomerMutationReceipt, Guid, CustomersDbContext>(context), ICustomerMutationReceiptCommandRepository
 {

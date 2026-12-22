@@ -12,6 +12,8 @@ namespace OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 
 internal interface IAccessQueryRepository : IQueryRepository
 {
+    Task<bool> IsMemberAsync(Guid userId, Guid customerId, CancellationToken cancellationToken);
+
     Task<bool> CanAccessStoreOrderHistoryAsync(Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken);
 
     Task<CustomerAccessState?> GetCurrentCustomerAccessAsync(

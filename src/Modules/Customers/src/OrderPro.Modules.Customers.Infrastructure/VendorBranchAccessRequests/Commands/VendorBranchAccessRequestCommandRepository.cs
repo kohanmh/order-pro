@@ -1,5 +1,4 @@
 using OrderPro.BuildingBlocks.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 using OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
@@ -7,7 +6,7 @@ using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.VendorBranchAccessRequests.Commands;
 
-internal sealed class VendorBranchAccessRequestCommandRepository(CustomersDbContext context)
+internal sealed class VendorBranchAccessRequestCommandRepository(CommandRepositoryContext<CustomersDbContext> context)
     : GenericCommandRepository<VendorBranchAccessRequest, Guid, CustomersDbContext>(context), IVendorBranchAccessRequestCommandRepository
 {
     public async Task<Result> StageIfEligibleAsync(
@@ -19,7 +18,7 @@ internal sealed class VendorBranchAccessRequestCommandRepository(CustomersDbCont
             throw new InvalidOperationException("Staging a vendor access request requires the caller's transaction.");
         }
 
-        bool vendorIsMapped = await Set<StoreVendorBranch>().AnyAsync(
+        bool vendorIsMapped = await ExistsRelatedAsync<StoreVendorBranch>(
             mapping => mapping.StoreId == request.StoreId && mapping.VendorId == request.VendorId,
             cancellationToken);
 
@@ -28,13 +27,11 @@ internal sealed class VendorBranchAccessRequestCommandRepository(CustomersDbCont
             return Result.Failure(VendorBranchAccessRequestErrors.VendorAlreadyActive);
         }
 
-        VendorBranchAccessRequestStatus? existingStatus = await Entities
-            .Where(existing => existing.StoreId == request.StoreId
+        VendorBranchAccessRequestStatus? existingStatus = await FirstProjectedAsync<VendorBranchAccessRequestStatus, VendorBranchAccessRequestStatus>(
+            existing => existing.StoreId == request.StoreId
                 && existing.VendorId == request.VendorId
-                && existing.Status != VendorBranchAccessRequestStatus.Cancelled)
-            .OrderBy(existing => existing.Status)
-            .Select(existing => (VendorBranchAccessRequestStatus?)existing.Status)
-            .FirstOrDefaultAsync(cancellationToken);
+                && existing.Status != VendorBranchAccessRequestStatus.Cancelled,
+            existing => existing.Status, existing => existing.Status, cancellationToken);
 
         if (existingStatus is VendorBranchAccessRequestStatus.Pending)
         {

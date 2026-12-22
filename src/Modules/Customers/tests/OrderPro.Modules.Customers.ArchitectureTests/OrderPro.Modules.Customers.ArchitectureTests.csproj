@@ -25,4 +25,8 @@
     <ProjectReference Include="..\..\src\OrderPro.Modules.Customers.Bootstrapper\OrderPro.Modules.Customers.Bootstrapper.csproj" />
     <ProjectReference Include="..\..\src\OrderPro.Modules.Customers.IntegrationEvents\OrderPro.Modules.Customers.IntegrationEvents.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Analyzers\OrderPro.BuildingBlocks.Analyzers.csproj" />
+  </ItemGroup>
 </Project>

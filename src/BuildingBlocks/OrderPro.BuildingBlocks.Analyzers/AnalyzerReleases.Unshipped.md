@@ -1,0 +1,12 @@
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+OPP001 | Persistence | Error | Direct EF save
+OPP002 | Persistence | Error | Unauthorized context
+OPP003 | Persistence | Error | Direct Dapper access
+OPP004 | Persistence | Error | Unauthorized database connection
+OPP005 | Persistence | Error | Write credential in query path
+OPP006 | Persistence | Error | Direct EF bulk write or raw SQL
+OPP007 | Persistence | Error | Unauthorized transaction
+OPP008 | Persistence | Error | Persistence abstraction leaks

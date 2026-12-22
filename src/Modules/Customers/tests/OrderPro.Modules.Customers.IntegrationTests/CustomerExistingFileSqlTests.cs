@@ -1,3 +1,4 @@
+using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -22,7 +23,7 @@ public sealed class CustomerExistingFileSqlTests
         string? database = Environment.GetEnvironmentVariable("ORDERPRO_COVERAGE_QA_SQL");
         Assert.SkipWhen(string.IsNullOrEmpty(database), "Requires a migrated SQL Server test database.");
         CancellationToken ct = TestContext.Current.CancellationToken;
-        using var configuration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = database };
+        using var configuration = new ConfigurationManager { ["ConnectionStrings:CustomersCommandDatabase"] = database };
         await using ServiceProvider services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IConfiguration>(configuration)
@@ -41,7 +42,7 @@ public sealed class CustomerExistingFileSqlTests
             "", "", 350, "", "", null, DateTime.UtcNow).Value;
         var user = Guid.NewGuid();
         context.Add(file);
-        await context.SaveChangesAsync(ct);
+        await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
         try
         {
             var command = new CreateRegisteredCustomerCommand(user, "First", "Last", "09120000000", nationalCode);

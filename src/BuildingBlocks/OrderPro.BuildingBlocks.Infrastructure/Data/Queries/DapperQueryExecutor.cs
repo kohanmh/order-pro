@@ -36,12 +36,6 @@ internal sealed class DapperQueryExecutor<TModule>(
         RunAsync(queryId, sql, parameters,
             static async (connection, command) => (await connection.ExecuteScalarAsync<T>(command))!, null, cancellationToken);
 
-    public Task<T> ExecuteScalarOnPrimaryAsync<T>(
-        string queryId, string sql, object? parameters, CancellationToken cancellationToken) =>
-        RunAsync(queryId, sql, parameters,
-            static async (connection, command) => (await connection.ExecuteScalarAsync<T>(command))!, null, cancellationToken,
-            usePrimary: true);
-
     public Task<IReadOnlyList<TResult>> QueryMappedAsync<TFirst, TSecond, TResult>(
         string queryId, string sql, object? parameters, Func<TFirst, TSecond, TResult> map,
         string splitOn, CancellationToken cancellationToken) =>
@@ -85,8 +79,7 @@ internal sealed class DapperQueryExecutor<TModule>(
         object? parameters,
         Func<DbConnection, CommandDefinition, Task<T>> execute,
         Func<T, int>? rowCount,
-        CancellationToken cancellationToken,
-        bool usePrimary = false)
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
         ArgumentException.ThrowIfNullOrWhiteSpace(queryId);
@@ -94,6 +87,10 @@ internal sealed class DapperQueryExecutor<TModule>(
         {
             throw new ArgumentException("Query ID must start with the owning module name.", nameof(queryId));
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        ReadOnlySqlValidator.Validate(sql);
+        bool usePrimary = options.PrimaryQueries.Contains(queryId);
 
         using Activity? activity = Source.StartActivity(queryId, ActivityKind.Client);
         activity?.SetTag("orderpro.module", options.ModuleName);
@@ -105,10 +102,12 @@ internal sealed class DapperQueryExecutor<TModule>(
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            IDbConnectionFactory factory = usePrimary
-                ? options.PrimaryConnectionFactory ?? throw new InvalidOperationException("The module primary query route is not configured.")
-                : options.DedicatedConnectionFactory ?? sharedReadConnections;
-            await using DbConnection connection = await factory.OpenConnectionAsync(cancellationToken);
+            IDbConnectionFactory? factory = usePrimary ? options.PrimaryConnectionFactory : options.DedicatedConnectionFactory;
+            if (factory is null && (usePrimary || options.RequireDedicatedConnection))
+            {
+                throw new InvalidOperationException("The module's selected query connection is not configured.");
+            }
+            await using DbConnection connection = await (factory ?? sharedReadConnections).OpenConnectionAsync(cancellationToken);
             var command = new CommandDefinition(
                 sql, BindParameters(queryId, parameters), commandTimeout: options.CommandTimeoutSeconds,
                 commandType: CommandType.Text, flags: CommandFlags.Buffered, cancellationToken: cancellationToken);

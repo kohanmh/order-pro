@@ -1,3 +1,4 @@
+using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 using System.Data;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
@@ -100,7 +101,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.True(reserved.IsNew);
             initial.Complete(reserved, candidate.Id, DateTime.UtcNow);
             first.Set<Customer>().Add(candidate);
-            await first.SaveChangesAsync(ct);
+            await new CustomersUnitOfWork(first).SaveChangesAsync(ct);
 
             Task<ModuleIdempotencyStore<CustomersDbContext>.Reservation> competing = CompeteAsync();
             await ready.Task.WaitAsync(ct);
@@ -133,7 +134,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 {
                     store.Complete(attempt, contender.Id, DateTime.UtcNow);
                     second.Set<Customer>().Add(contender);
-                    await second.SaveChangesAsync(ct);
+                    await new CustomersUnitOfWork(second).SaveChangesAsync(ct);
                 }
 
                 await rival.CommitAsync(ct);
@@ -144,7 +145,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     private static IHost CreateRegistrationReplayHost(string connection, Uri rabbit, ILoggerFactory logging, string instanceId)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
-        builder.Configuration["ConnectionStrings:WriteDatabase"] = connection;
+        builder.Configuration["ConnectionStrings:CustomersCommandDatabase"] = connection;
         builder.Configuration["Customers:Messaging:Unified:Enabled"] = "true";
         builder.Configuration["Customers:Messaging:Unified:ReadLegacyReceipts"] = "false";
         builder.Configuration["Customers:Messaging:Unified:Delivery:DeliveredRetentionHours"] = "1";

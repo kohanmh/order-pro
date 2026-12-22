@@ -1,3 +1,4 @@
+using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 using OrderPro.Modules.Customers.Application.Integrations.Pricing;
 using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.List;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCreditLedger;
@@ -71,14 +72,14 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             ISender sender = scope.ServiceProvider.GetRequiredService<ISender>();
             var country = Country.Create("Iran", "IRN");
             context.Add(country);
-            await context.SaveChangesAsync(ct);
+            await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
             var province = Province.Create(country.Id, "Tehran", "THR");
             context.Add(province);
-            await context.SaveChangesAsync(ct);
+            await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
             var city = City.Create(province.Id, "Tehran");
             Customer customer = NewCustomer(Guid.NewGuid());
             context.AddRange(city, customer);
-            await context.SaveChangesAsync(ct);
+            await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
             var category = StoreCategory.Create("Retail", 0m, false);
             Store assigned = Store.Create(customer.Id, "With city", "1", DateTime.UtcNow, cityId: city.Id).Value;
             Store unassigned = Store.Create(customer.Id, "Without city", "2", DateTime.UtcNow).Value;
@@ -86,7 +87,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             var paymentMethod = Guid.NewGuid();
             context.AddRange(category, assigned, unassigned,
                 StoreMethodRestriction.Create(StoreMethodScope.Store, assigned.Id, StoreMethodKind.Payment, paymentMethod));
-            await context.SaveChangesAsync(ct);
+            await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
 
             StoreResponse response = (await sender.Send(new GetStoreQuery(assigned.Id), ct)).Value;
             Assert.Equal(new StoreCityResponse(city.Id, city.Name), response.City);
@@ -107,7 +108,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.Equal(CustomerErrors.NotFound(customer.Id),
                 (await sender.Send(new GetOrderableBranchesQuery(user, customer.Id, assigned.Id), ct)).Error);
             context.Add(CustomerMembership.Create(user, customer.Id));
-            await context.SaveChangesAsync(ct);
+            await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
             Assert.True((await sender.Send(new GetOrderableBranchesQuery(user, customer.Id, assigned.Id), ct)).IsSuccess);
         }, useReadDatabase: true);
     }
@@ -149,7 +150,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 Guid.NewGuid(), customerId, matching.Id, vendorId, now).Value;
             context.AddRange(NewCustomer(customerId), matching, different, expected, VendorBranchAccessRequest.Create(
                 Guid.NewGuid(), customerId, different.Id, vendorId, now).Value);
-            await context.SaveChangesAsync(ct);
+            await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
 
             IVendorBranchAccessRequestsQueryRepository repository =
                 scope.ServiceProvider.GetRequiredService<IVendorBranchAccessRequestsQueryRepository>();
@@ -224,7 +225,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             await using AsyncServiceScope owner = provider.CreateAsyncScope();
             CustomersDbContext context = owner.ServiceProvider.GetRequiredService<CustomersDbContext>();
             context.AddRange(NewCustomer(customer), CustomerMembership.Create(user, customer));
-            await context.SaveChangesAsync(ct);
+            await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
 
             var operation = Guid.NewGuid();
             var command = new CreateMyStoreCommand(
@@ -614,8 +615,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         };
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:WriteDatabase"] = settings.ConnectionString,
-            ["Customers:Inbox:BatchSize"] = "1"
+            ["ConnectionStrings:CustomersCommandDatabase"] = settings.ConnectionString,
+            ["ConnectionStrings:CustomersPrimaryQueryDatabase"] = settings.ConnectionString
         };
         if (useReadDatabase)
         {

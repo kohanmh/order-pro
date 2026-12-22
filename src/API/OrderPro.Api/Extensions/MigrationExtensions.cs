@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
 using OrderPro.Modules.Assistant.Infrastructure.Database;
 using OrderPro.Modules.Catalog.Infrastructure.Database;
 using OrderPro.Modules.Customers.Infrastructure.Database;
@@ -13,7 +14,17 @@ internal static class MigrationExtensions
     {
         using IServiceScope scope = app.ApplicationServices.CreateScope();
 
-        ApplyMigration<CustomersDbContext>(scope);
+        string? customersMigrationConnection = scope.ServiceProvider.GetRequiredService<IConfiguration>()
+            .GetConnectionString("CustomersMigrationDatabase");
+        if (!string.IsNullOrWhiteSpace(customersMigrationConnection))
+        {
+            DbContextOptions<CustomersDbContext> options = new DbContextOptionsBuilder<CustomersDbContext>()
+                .UseSqlServer(customersMigrationConnection,
+                    sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, "customers"))
+                .Options;
+            using var customers = new CustomersDbContext(options);
+            customers.Database.Migrate();
+        }
         ApplyMigration<IdentityDbContext>(scope);
         ApplyMigration<AssistantDbContext>(scope);
         ApplyMigration<CatalogDbContext>(scope);

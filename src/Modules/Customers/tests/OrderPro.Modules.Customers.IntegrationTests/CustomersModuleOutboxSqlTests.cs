@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
@@ -218,7 +219,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             .AddSingleton<IDateTimeProvider, TestClock>()
             .AddSingleton(bus)
             .AddDbContext<CustomersDbContext>(options => options.UseSqlServer(connection))
-            .AddScoped<ICustomersUnitOfWork, CustomersUnitOfWork>()
+            .AddModuleCommandPersistence<CustomersDbContext, ICustomersUnitOfWork, CustomersUnitOfWork>()
             .AddScoped<ICustomerCommandRepository, CustomerCommandRepository>();
         services.AddDbContext<OtherOutboxTestDb>(options => options.UseSqlServer(connection));
         var settings = new ModuleOutboxOptions

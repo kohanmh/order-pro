@@ -5,6 +5,7 @@
     <Project Path="src/API/OrderPro.CreateUser/OrderPro.CreateUser.csproj" />
   </Folder>
   <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/OrderPro.BuildingBlocks.Analyzers/OrderPro.BuildingBlocks.Analyzers.csproj" />
     <Project Path="src/BuildingBlocks/OrderPro.BuildingBlocks.Application/OrderPro.BuildingBlocks.Application.csproj" />
     <Project Path="src/BuildingBlocks/OrderPro.BuildingBlocks.Domain/OrderPro.BuildingBlocks.Domain.csproj" />
     <Project Path="src/BuildingBlocks/OrderPro.BuildingBlocks.Infrastructure/OrderPro.BuildingBlocks.Infrastructure.csproj" />

@@ -1,3 +1,4 @@
+using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 using System.Data;
 using System.Data.Common;
 using System.Reflection;
@@ -37,7 +38,7 @@ public sealed class StoreRegistrationSqlTests
         string? database = Environment.GetEnvironmentVariable("ORDERPRO_COVERAGE_QA_SQL");
         Assert.SkipWhen(string.IsNullOrEmpty(database), "Requires a migrated SQL Server test database.");
         CancellationToken ct = TestContext.Current.CancellationToken;
-        using var configuration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = database };
+        using var configuration = new ConfigurationManager { ["ConnectionStrings:CustomersCommandDatabase"] = database };
         IPricingApi pricing = DispatchProxy.Create<IPricingApi, PricingStub>();
         var readConnections = new RecordingReadConnectionFactory(database);
         ((PricingStub)pricing).OnBranchLookup = () =>
@@ -72,13 +73,13 @@ public sealed class StoreRegistrationSqlTests
         var country = Country.Create("Coverage QA", code[..3]);
         context.AddRange(customer, CustomerMembership.Create(user, customer.Id),
             otherCustomer, CustomerMembership.Create(user, otherCustomer.Id), country);
-        await context.SaveChangesAsync(ct);
+        await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
         var province = Province.Create(country.Id, "Province QA", code[..3]);
         context.Add(province);
-        await context.SaveChangesAsync(ct);
+        await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
         var city = City.Create(province.Id, "City QA");
         context.Add(city);
-        await context.SaveChangesAsync(ct);
+        await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
 
         try
         {
@@ -123,7 +124,7 @@ public sealed class StoreRegistrationSqlTests
             Assert.Equal(CustomerErrors.IdempotencyConflict, changed.Error);
             var otherMember = Guid.NewGuid();
             context.Add(CustomerMembership.Create(otherMember, customer.Id));
-            await context.SaveChangesAsync(ct);
+            await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
             Result<CreateMyStoreResponse> wrongActor = await sender.Send(command with { UserId = otherMember }, ct);
             Assert.Equal(CustomerErrors.IdempotencyConflict, wrongActor.Error);
             Result<CreateMyStoreResponse> wrongCustomer = await sender.Send(command with { CustomerId = otherCustomer.Id }, ct);

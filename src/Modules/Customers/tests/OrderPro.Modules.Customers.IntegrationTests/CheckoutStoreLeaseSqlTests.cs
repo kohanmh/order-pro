@@ -1,3 +1,4 @@
+using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -23,7 +24,8 @@ public sealed class CheckoutStoreLeaseSqlTests
         CancellationToken ct = TestContext.Current.CancellationToken;
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:WriteDatabase"] = database
+            ["ConnectionStrings:CustomersCommandDatabase"] = database,
+            ["ConnectionStrings:CustomersPrimaryQueryDatabase"] = database
         };
         await using ServiceProvider services = new ServiceCollection()
             .AddLogging()
@@ -46,7 +48,7 @@ public sealed class CheckoutStoreLeaseSqlTests
 
         await using var writer = new CustomersDbContext(options);
         writer.AddRange(customer, store);
-        await writer.SaveChangesAsync(ct);
+        await new CustomersUnitOfWork(writer).SaveChangesAsync(ct);
 
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var proceed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

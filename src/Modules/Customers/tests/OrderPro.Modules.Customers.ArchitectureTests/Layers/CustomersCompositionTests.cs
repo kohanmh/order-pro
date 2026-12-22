@@ -63,7 +63,12 @@ public sealed class CustomersCompositionTests : BaseTest
         {
             string name = Customers + layer;
             string project = Path.Combine(root.FullName, "src", "Modules", "Customers", "src", name, name + ".csproj");
-            Assert.Equal(references.Order(StringComparer.Ordinal), ProjectReferences(project).Order(StringComparer.Ordinal));
+            const string analyzer = BuildingBlocks + "Analyzers";
+            XElement analyzerReference = Assert.Single(XDocument.Load(project).Descendants("ProjectReference"),
+                reference => ((string?)reference.Attribute("Include"))?.EndsWith(analyzer + ".csproj", StringComparison.Ordinal) == true);
+            Assert.Equal("Analyzer", (string?)analyzerReference.Attribute("OutputItemType"));
+            Assert.Equal("false", (string?)analyzerReference.Attribute("ReferenceOutputAssembly"));
+            Assert.Equal(references.Append(analyzer).Order(StringComparer.Ordinal), ProjectReferences(project).Order(StringComparer.Ordinal));
         }
 
         string host = Path.Combine(root.FullName, "src", "API", "OrderPro.Api", "OrderPro.Api.csproj");
@@ -137,7 +142,7 @@ public sealed class CustomersCompositionTests : BaseTest
     {
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true",
+            ["ConnectionStrings:CustomersCommandDatabase"] = "Server=(local);Database=test;Integrated Security=true",
             ["Customers:Messaging:Unified:Enabled"] = "true"
         };
         var services = new ServiceCollection();
@@ -181,7 +186,7 @@ public sealed class CustomersCompositionTests : BaseTest
     {
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true",
+            ["ConnectionStrings:CustomersCommandDatabase"] = "Server=(local);Database=test;Integrated Security=true",
             [key] = value
         };
         Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddCustomersModule(configuration));
@@ -193,7 +198,7 @@ public sealed class CustomersCompositionTests : BaseTest
     {
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true"
+            ["ConnectionStrings:CustomersCommandDatabase"] = "Server=(local);Database=test;Integrated Security=true"
         };
         var services = new ServiceCollection();
         services.AddLogging();

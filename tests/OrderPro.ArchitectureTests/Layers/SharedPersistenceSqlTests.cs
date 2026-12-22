@@ -4,6 +4,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
@@ -24,11 +25,17 @@ public sealed class SharedPersistenceSqlTests
         DbContextOptions<TestContextDb> options =
             new DbContextOptionsBuilder<TestContextDb>().UseSqlServer(connection)
                 .AddInterceptors(new InsertOutboxMessagesInterceptor()).Options;
-        await using var context = new TestContextDb(options);
+        await using ServiceProvider services = new ServiceCollection()
+            .AddScoped(_ => new TestContextDb(options))
+            .AddModuleCommandPersistence<TestContextDb, ITestRepositoryUnitOfWork, TestUnitOfWork>()
+            .AddTransient<TestRepository>()
+            .BuildServiceProvider(validateScopes: true);
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
+        TestContextDb context = scope.ServiceProvider.GetRequiredService<TestContextDb>();
         await CreateTablesAsync(context, ct);
 
-        var firstRepository = new TestRepository(context);
-        var secondRepository = new TestRepository(context);
+        TestRepository firstRepository = scope.ServiceProvider.GetRequiredService<TestRepository>();
+        TestRepository secondRepository = scope.ServiceProvider.GetRequiredService<TestRepository>();
         var unitOfWork = new TestUnitOfWork(context);
 
         firstRepository.Add(new TestAggregate(1));
@@ -39,8 +46,9 @@ public sealed class SharedPersistenceSqlTests
 
         TestAggregate aggregate = Assert.IsType<TestAggregate>(await firstRepository.GetByIdAsync(1, ct));
         Assert.Same(aggregate, await secondRepository.GetByIdAsync(1, ct));
-        await using var staleContext = new TestContextDb(options);
-        var staleRepository = new TestRepository(staleContext);
+        await using AsyncServiceScope staleScope = services.CreateAsyncScope();
+        TestContextDb staleContext = staleScope.ServiceProvider.GetRequiredService<TestContextDb>();
+        TestRepository staleRepository = staleScope.ServiceProvider.GetRequiredService<TestRepository>();
         TestAggregate stale = Assert.IsType<TestAggregate>(await staleRepository.GetByIdAsync(1, ct));
         aggregate.ChangeValue(10);
         await unitOfWork.SaveChangesAsync(ct);
@@ -200,10 +208,12 @@ public sealed class SharedPersistenceSqlTests
             enabled ? throw new InvalidOperationException("Test failure before commit.") : ValueTask.FromResult(result);
     }
 
-    private sealed class TestRepository(TestContextDb context)
+    private sealed class TestRepository(CommandRepositoryContext<TestContextDb> context)
         : GenericCommandRepository<TestAggregate, int, TestContextDb>(context);
 
-    private sealed class TestUnitOfWork(TestContextDb context) : EfUnitOfWork<TestContextDb>(context);
+    private interface ITestRepositoryUnitOfWork : ICommandUnitOfWork;
+
+    private sealed class TestUnitOfWork(TestContextDb context) : EfUnitOfWork<TestContextDb>(context), ITestRepositoryUnitOfWork;
 
     private sealed class TestAggregate(int id) : AggregateRoot<int>(id)
     {

@@ -34,6 +34,7 @@ public static class ModuleCommandPersistenceExtensions
             throw new InvalidOperationException("Register the module DbContext once with scoped lifetime.");
         }
 
+        services.AddScoped(provider => new CommandRepositoryContext<TDbContext>(provider.GetRequiredService<TDbContext>()));
         services.AddScoped<TContract, TUnitOfWork>();
         services.AddScoped<ITransactionExecutor<TContract>, EfTransactionExecutor<TContract, TDbContext>>();
         return services;

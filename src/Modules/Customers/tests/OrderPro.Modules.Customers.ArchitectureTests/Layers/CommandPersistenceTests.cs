@@ -43,7 +43,7 @@ public sealed class CommandPersistenceTests : BaseTest
         Type genericRepository = typeof(GenericCommandRepository<,,>).MakeGenericType(aggregate, id, typeof(CustomersDbContext));
         Assert.Equal(genericRepository, implementation.BaseType);
 
-        using var configuration = new ConfigurationManager();
+        using var configuration = new ConfigurationManager { ["ConnectionStrings:CustomersCommandDatabase"] = "Server=(local);Database=test;Integrated Security=true" };
         ServiceDescriptor registration = Assert.Single(new ServiceCollection().AddCustomersModule(configuration),
             service => service.ServiceType == contract);
         Assert.Equal(ServiceLifetime.Scoped, registration.Lifetime);
@@ -56,7 +56,7 @@ public sealed class CommandPersistenceTests : BaseTest
     [Fact]
     public void Composition_rejects_duplicate_command_repository_registration()
     {
-        using var configuration = new ConfigurationManager();
+        using var configuration = new ConfigurationManager { ["ConnectionStrings:CustomersCommandDatabase"] = "Server=(local);Database=test;Integrated Security=true" };
         IServiceCollection services = new ServiceCollection()
             .AddScoped<ICountryCommandRepository>(_ => throw new InvalidOperationException("Unexpected resolution."));
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => services.AddCustomersModule(configuration));
@@ -69,7 +69,7 @@ public sealed class CommandPersistenceTests : BaseTest
         Type[] contracts = [.. DomainAssembly.GetTypes().Concat(ApplicationAssembly.GetTypes())
             .Where(type => type.IsInterface && type.Name.EndsWith("Repository", StringComparison.Ordinal)
                 && !typeof(IQueryRepository).IsAssignableFrom(type))];
-        Assert.NotEmpty(contracts);
+        Assert.Equal(10, contracts.Length);
         string[] sharedMethods = [.. typeof(IGenericCommandRepository<,>).GetMethods().Select(method => method.Name)];
         foreach (Type contract in contracts)
         {
@@ -128,7 +128,8 @@ public sealed class CommandPersistenceTests : BaseTest
         Assert.DoesNotContain(closedRepository.GetFields(members),
             field => !field.IsPrivate && typeof(DbContext).IsAssignableFrom(field.FieldType));
         Assert.DoesNotContain(closedRepository.GetMethods(members),
-            method => !method.IsPrivate && typeof(DbContext).IsAssignableFrom(method.ReturnType));
+            method => !method.IsPrivate && (typeof(DbContext).IsAssignableFrom(method.ReturnType)
+                || typeof(IQueryable).IsAssignableFrom(method.ReturnType)));
     }
 
     [Fact]
@@ -175,7 +176,7 @@ public sealed class CommandPersistenceTests : BaseTest
     [Fact]
     public async Task All_write_adapters_share_the_context_of_their_scope()
     {
-        using var configuration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true" };
+        using var configuration = new ConfigurationManager { ["ConnectionStrings:CustomersCommandDatabase"] = "Server=(local);Database=test;Integrated Security=true" };
         IServiceCollection services = new ServiceCollection().AddSingleton<InsertOutboxMessagesInterceptor>().AddCustomersModule(configuration);
         using ServiceProvider provider = services.BuildServiceProvider(validateScopes: true);
         using IServiceScope first = provider.CreateScope();

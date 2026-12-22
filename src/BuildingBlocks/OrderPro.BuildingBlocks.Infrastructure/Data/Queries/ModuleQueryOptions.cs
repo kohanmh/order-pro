@@ -11,6 +11,8 @@ internal sealed record ModuleQueryOptions<TModule>(
     DbConnectionFactory? DedicatedConnectionFactory)
 {
     public DbConnectionFactory? PrimaryConnectionFactory { get; init; }
+    public bool RequireDedicatedConnection { get; init; }
+    public IReadOnlySet<string> PrimaryQueries { get; init; } = new HashSet<string>(StringComparer.Ordinal);
     public IReadOnlySet<(string QueryId, string Parameter)> NormalizedSearchParameters { get; init; } =
         new HashSet<(string, string)>();
 }

@@ -80,7 +80,9 @@ public sealed class CustomerQueryPersistenceSqlTests
             settings.InitialCatalog = databaseName;
             await SeedAsync(settings.ConnectionString, ct);
             using var configuration = new ConfigurationManager();
-            configuration["ConnectionStrings:WriteDatabase"] = master.ConnectionString;
+            configuration["ConnectionStrings:CustomersCommandDatabase"] = master.ConnectionString;
+            configuration["ConnectionStrings:CustomersReadDatabase"] = settings.ConnectionString;
+            configuration["ConnectionStrings:CustomersPrimaryQueryDatabase"] = master.ConnectionString;
             configuration["Customers:ReadPersistence:CommandTimeoutSeconds"] = "1";
             var services = new ServiceCollection();
             services.AddLogging();
@@ -126,8 +128,8 @@ public sealed class CustomerQueryPersistenceSqlTests
                 scope.ServiceProvider.GetRequiredService<IDapperQueryExecutor<CustomersQueryModule>>();
             Assert.Equal(databaseName, await executor.ExecuteScalarAsync<string>(
                 "Customers.ReadRoute", "SELECT DB_NAME();", null, ct));
-            Assert.Equal("master", await executor.ExecuteScalarOnPrimaryAsync<string>(
-                "Customers.PrimaryRoute", "SELECT DB_NAME();", null, ct));
+            Assert.Equal("master", await executor.ExecuteScalarAsync<string>(
+                "Customers.GetCurrentCustomerAccess", "SELECT DB_NAME();", null, ct));
 
             const string rawSearchText = " كِي‌ان ۱۲٣ ";
             var named = new Dictionary<string, object?>
@@ -147,13 +149,15 @@ public sealed class CustomerQueryPersistenceSqlTests
                 normalizationQueryId, "SELECT @ExactCode;", named, ct));
             Assert.Equal(2, await executor.ExecuteScalarAsync<int>(
                 "Customers.Scalar", "SELECT COUNT(*) FROM [customers].Customers WHERE IsDeleted = 0;", null, ct));
-            Assert.Equal(0, await executor.ExecuteScalarAsync<int>(
-                "Customers.ReadOnly", "SELECT HAS_PERMS_BY_NAME(N'customers.Customers', N'OBJECT', N'UPDATE');", null, ct));
+            await using DbConnection readOnlyConnection = await new TestReadConnectionFactory(settings.ConnectionString).OpenConnectionAsync(ct);
+            Assert.Equal(0, await readOnlyConnection.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT HAS_PERMS_BY_NAME(N'customers.Customers', N'OBJECT', N'UPDATE');", cancellationToken: ct)));
             await Assert.ThrowsAsync<ArgumentException>(() => executor.ExecuteScalarAsync<int>(
                 "Catalog.WrongOwner", "SELECT 1;", null, ct));
-            SqlException forbidden = await Assert.ThrowsAsync<SqlException>(() => executor.QueryAsync<int>(
-                "Customers.ReadScope", "SELECT Id FROM [other].Items;", null, ct));
+            SqlException forbidden = await Assert.ThrowsAsync<SqlException>(() => readOnlyConnection.QueryAsync<int>(
+                new CommandDefinition("SELECT Id FROM [other].Items;", cancellationToken: ct)));
             Assert.Equal(229, forbidden.Number);
+            await readOnlyConnection.DisposeAsync();
             Activity? timeoutActivity = null;
             Activity? cancelActivity = null;
             using var listener = new ActivityListener
@@ -173,8 +177,14 @@ public sealed class CustomerQueryPersistenceSqlTests
                 }
             };
             ActivitySource.AddActivityListener(listener);
-            SqlException timeout = await Assert.ThrowsAsync<SqlException>(() => executor.QueryAsync<int>(
-                "Customers.Timeout", "WAITFOR DELAY '00:00:05'; SELECT 1;", null, ct));
+            await using var blocker = new SqlConnection(settings.ConnectionString);
+            await blocker.OpenAsync(ct);
+            await using DbTransaction transaction = await blocker.BeginTransactionAsync(ct);
+            await blocker.ExecuteAsync(new CommandDefinition(
+                "UPDATE [customers].Customers SET Code = Code WHERE Id = @First;",
+                new { First }, transaction, cancellationToken: ct));
+            SqlException timeout = await Assert.ThrowsAsync<SqlException>(() => executor.QueryAsync<Guid>(
+                "Customers.Timeout", "SELECT Id FROM [customers].Customers WITH (READCOMMITTEDLOCK) WHERE Id = @First;", new { First }, ct));
             Assert.Equal(PersistenceFailure.Timeout, PersistenceExceptionClassifier.Classify(timeout).Kind);
             Assert.NotNull(timeoutActivity);
             Assert.Equal("Timeout", timeoutActivity.GetTagItem("orderpro.query.failure"));
@@ -182,11 +192,12 @@ public sealed class CustomerQueryPersistenceSqlTests
             using var inFlight = CancellationTokenSource.CreateLinkedTokenSource(ct);
             inFlight.CancelAfter(TimeSpan.FromMilliseconds(150));
             Exception? cancellation = await Record.ExceptionAsync(() => executor.QueryMappedAsync<int, int, int>(
-                "Customers.CancelMapped", "WAITFOR DELAY '00:00:05'; SELECT 1 AS [Id], 2 AS [Id];",
-                null, static (first, second) => first + second, "Id", inFlight.Token));
+                "Customers.CancelMapped", "SELECT 1 AS Id, 2 AS Id FROM [customers].Customers WITH (READCOMMITTEDLOCK) WHERE Id = @First;",
+                new { First }, static (first, second) => first + second, "Id", inFlight.Token));
             Assert.True(inFlight.IsCancellationRequested);
             Assert.True(cancellation is OperationCanceledException or SqlException { Number: 0 }, cancellation?.Message);
             Assert.Equal("Cancellation", cancelActivity?.GetTagItem("orderpro.query.failure"));
+            await transaction.RollbackAsync(ct);
             using var canceled = new CancellationTokenSource();
             await canceled.CancelAsync();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => executor.QueryAsync<int>(

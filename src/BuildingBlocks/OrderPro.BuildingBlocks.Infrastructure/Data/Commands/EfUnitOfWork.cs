@@ -7,13 +7,20 @@ namespace OrderPro.BuildingBlocks.Infrastructure.Data;
 public abstract class EfUnitOfWork<TDbContext>(TDbContext context) : ICommandUnitOfWork
     where TDbContext : DbContext
 {
-    protected internal TDbContext Context { get; } = context;
+    internal bool Owns(TDbContext candidate) => ReferenceEquals(context, candidate);
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            await Context.SaveChangesAsync(cancellationToken);
+            if (context is ModuleDbContext module)
+            {
+                await module.SaveFromUnitOfWorkAsync(cancellationToken);
+            }
+            else
+            {
+                await context.SaveChangesAsync(cancellationToken);
+            }
         }
         catch (Exception exception) when (PersistenceExceptionClassifier.IdentifyCommandWriteFailure(exception) is { } failure)
         {

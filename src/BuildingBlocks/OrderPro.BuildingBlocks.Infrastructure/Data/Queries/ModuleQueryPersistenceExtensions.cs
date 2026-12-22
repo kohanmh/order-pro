@@ -25,7 +25,9 @@ public static class ModuleQueryPersistenceExtensions
         Assembly repositoryAssembly,
         bool scanRepositories,
         string? primaryConnectionName,
-        IReadOnlyCollection<(string QueryId, string Parameter)> normalizedSearchParameters)
+        IReadOnlyCollection<(string QueryId, string Parameter)> normalizedSearchParameters,
+        bool requireDedicatedConnection = false,
+        IReadOnlyCollection<string>? primaryQueries = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(moduleName);
         ArgumentException.ThrowIfNullOrWhiteSpace(schema);
@@ -53,6 +55,8 @@ public static class ModuleQueryPersistenceExtensions
             string.IsNullOrWhiteSpace(dedicatedConnection) ? null : new DbConnectionFactory(dedicatedConnection))
         {
             PrimaryConnectionFactory = string.IsNullOrWhiteSpace(primaryConnection) ? null : new DbConnectionFactory(primaryConnection),
+            RequireDedicatedConnection = requireDedicatedConnection,
+            PrimaryQueries = (primaryQueries ?? []).ToHashSet(StringComparer.Ordinal),
             NormalizedSearchParameters = normalizedSearchParameters.ToHashSet()
         };
         var registrations = new Dictionary<Type, Type>();
