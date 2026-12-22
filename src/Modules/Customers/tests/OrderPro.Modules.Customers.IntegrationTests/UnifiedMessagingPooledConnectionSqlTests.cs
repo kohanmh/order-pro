@@ -1,6 +1,7 @@
 using System.Data.Common;
 using MassTransit;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -55,6 +56,61 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 await sourceWorker.StopAsync(CancellationToken.None);
                 await northBus.StopAsync(CancellationToken.None);
                 await sourceBus.StopAsync(CancellationToken.None);
+                using var pool = new SqlConnection(connection.ConnectionString);
+                SqlConnection.ClearPool(pool);
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Unified_concurrent_deliveries_persist_and_process_without_source_confirmation_retry()
+    {
+        Uri rabbit = GetOutageRabbit();
+        await WithDatabaseAsync(async (owner, ct) =>
+        {
+            var connection = new SqlConnectionStringBuilder(GetOutageConnection(owner)) { Pooling = true };
+            await using ServiceProvider sourceProvider = CreateOutageProvider<UnifiedSource>(connection.ConnectionString, rabbit, "source");
+            await using ServiceProvider northProvider = CreateOutageProvider<UnifiedNorth>(connection.ConnectionString, rabbit, "north");
+            await using AsyncServiceScope sourceScope = sourceProvider.CreateAsyncScope();
+            await using AsyncServiceScope northScope = northProvider.CreateAsyncScope();
+            await CreateUnifiedFixtureAsync<UnifiedSource>(sourceScope.ServiceProvider, ct);
+            await CreateUnifiedFixtureAsync<UnifiedNorth>(northScope.ServiceProvider, ct);
+            const int messageCount = 384;
+            ITransactionalEventPublisher<UnifiedSource> publisher =
+                sourceScope.ServiceProvider.GetRequiredService<ITransactionalEventPublisher<UnifiedSource>>();
+            var options = new EventDeliveryOptions { ConfirmationMode = ConfirmationMode.None, TargetModules = ["north"] };
+            for (int index = 0; index < messageCount; index++)
+            {
+                await publisher.PublishAsync(new UnifiedProbe(Guid.NewGuid(), DateTime.UtcNow, false), options, ct);
+            }
+
+            await sourceScope.ServiceProvider.GetRequiredService<IUnifiedUnitOfWork<UnifiedSource>>().SaveChangesAsync(ct);
+            IBusControl sourceBus = sourceProvider.GetRequiredService<IBusControl>();
+            IBusControl northBus = northProvider.GetRequiredService<IBusControl>();
+            IHostedService sourceWorker = GetOutageWorker(sourceProvider);
+            IHostedService northWorker = GetOutageWorker(northProvider);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(40));
+            CancellationToken token = timeout.Token;
+            try
+            {
+                await northBus.StartAsync(token);
+                await sourceBus.StartAsync(token);
+                await northWorker.StartAsync(token);
+                await sourceWorker.StartAsync(token);
+
+                MessagingTestDb<UnifiedNorth> north = northScope.ServiceProvider.GetRequiredService<MessagingTestDb<UnifiedNorth>>();
+                await WaitUntilUnifiedAsync(async () => await north.Set<UnifiedEffect>().CountAsync(token) == messageCount, token);
+                await WaitUntilUnifiedAsync(async () => await north.Database.SqlQueryRaw<int>("""
+                    SELECT COUNT(*) AS [Value] FROM UnifiedNorth.InboxMessages WHERE Status=3
+                    """).SingleAsync(token) == messageCount, token);
+            }
+            finally
+            {
+                await sourceWorker.StopAsync(CancellationToken.None);
+                await northWorker.StopAsync(CancellationToken.None);
+                await sourceBus.StopAsync(CancellationToken.None);
+                await northBus.StopAsync(CancellationToken.None);
                 using var pool = new SqlConnection(connection.ConnectionString);
                 SqlConnection.ClearPool(pool);
             }

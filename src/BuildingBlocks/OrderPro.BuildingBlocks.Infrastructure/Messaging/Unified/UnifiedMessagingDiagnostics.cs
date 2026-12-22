@@ -11,6 +11,15 @@ internal static class UnifiedMessagingDiagnostics
 
     internal static void RecordStage(string module, string stage, long started) =>
         StageDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, new("module", module), new("stage", stage));
+    internal static readonly Counter<long> Claims = Meter.CreateCounter<long>("orderpro.messaging.claims");
+    internal static readonly Counter<long> ConfirmationRetries = Meter.CreateCounter<long>("orderpro.messaging.confirmation.retries");
+    internal static readonly Counter<long> TransportRetries = Meter.CreateCounter<long>("orderpro.messaging.transport.retries");
+    internal static readonly Counter<long> DeadLetters = Meter.CreateCounter<long>("orderpro.messaging.dead_letters");
+    internal static readonly Counter<long> LeaseReclaims = Meter.CreateCounter<long>("orderpro.messaging.lease_reclaims");
+    internal static readonly Counter<long> AcknowledgedPublishRaces = Meter.CreateCounter<long>("orderpro.messaging.confirmation.publish_races");
+    internal static readonly Counter<long> LateConfirmations = Meter.CreateCounter<long>("orderpro.messaging.confirmation.late");
+    internal static readonly Counter<long> InboxFailures = Meter.CreateCounter<long>("orderpro.messaging.inbox.failures");
+    internal static readonly Counter<long> UnhandledDomainEvents = Meter.CreateCounter<long>("orderpro.messaging.domain.unhandled");
     internal static readonly Counter<long> Duplicates = Meter.CreateCounter<long>("orderpro.messaging.inbox.duplicates");
     internal static readonly Counter<long> LeaseLost = Meter.CreateCounter<long>("orderpro.messaging.lease_lost");
     internal static readonly Counter<long> Retries = Meter.CreateCounter<long>("orderpro.messaging.retries");

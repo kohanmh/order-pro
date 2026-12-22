@@ -5,6 +5,8 @@ using MassTransit;
 using MassTransit.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Mono.Cecil;
 using Microsoft.Extensions.Options;
 using NetArchTest.Rules;
 using OrderPro.BuildingBlocks.Application;
@@ -110,12 +112,20 @@ public sealed class CustomersCompositionTests : BaseTest
     {
         string[] directPublishers =
         [
-            typeof(IEventBus).FullName!, typeof(IBus).FullName!, typeof(IPublishEndpoint).FullName!
+            typeof(IEventBus).FullName!, typeof(IBus).FullName!, typeof(IPublishEndpoint).FullName!,
+            typeof(ISendEndpointProvider).FullName!, typeof(ISendEndpoint).FullName!
         ];
-        foreach (Assembly assembly in new[] { ApplicationAssembly, PresentationAssembly })
+        foreach (Assembly assembly in new[] { ApplicationAssembly, PresentationAssembly, InfrastructureAssembly, typeof(CustomersModule).Assembly })
         {
             Types.InAssembly(assembly).Should().NotHaveDependencyOnAny(directPublishers)
                 .GetResult().ShouldBeSuccessful();
+            using var compiled = AssemblyDefinition.ReadAssembly(assembly.Location);
+            Assert.DoesNotContain(compiled.MainModule.GetMemberReferences(), member =>
+                member.DeclaringType.Namespace.StartsWith("MassTransit", StringComparison.Ordinal) && member.Name is "Publish" or "Send");
+            Assert.DoesNotContain(compiled.MainModule.GetTypeReferences(), reference =>
+                reference.Namespace.StartsWith("OrderPro.Modules.", StringComparison.Ordinal)
+                && !reference.Namespace.StartsWith(Customers, StringComparison.Ordinal)
+                && reference.Namespace.Contains(".Infrastructure", StringComparison.Ordinal));
         }
 
         Assert.DoesNotContain(ApplicationAssembly.GetReferencedAssemblies(),
@@ -136,6 +146,9 @@ public sealed class CustomersCompositionTests : BaseTest
         services.AddCustomersModule(configuration);
         Assert.Throws<InvalidOperationException>(() => services.AddCustomersInboxHandlers(PresentationAssembly, configuration));
 
+        Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IHostedService));
+        Assert.DoesNotContain(InfrastructureAssembly.GetTypes(), type => typeof(IHostedService).IsAssignableFrom(type));
+
         ServiceDescriptor publisher = Assert.Single(services, descriptor =>
             descriptor.ServiceType == typeof(ITransactionalEventPublisher<CustomersWriteModule>));
         Assert.Equal(ServiceLifetime.Scoped, publisher.Lifetime);
@@ -153,6 +166,9 @@ public sealed class CustomersCompositionTests : BaseTest
         Assert.NotSame(firstPublisher, second.ServiceProvider.GetRequiredService<ITransactionalEventPublisher<CustomersWriteModule>>());
 
         configuration[DependencyInjection.ConsumerOutboxEnabledKey] = "true";
+        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddCustomersModule(configuration));
+        configuration[DependencyInjection.ConsumerOutboxEnabledKey] = "false";
+        configuration["Customers:Messaging:TransactionalOutbox:Enabled"] = "true";
         Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddCustomersModule(configuration));
     }
 

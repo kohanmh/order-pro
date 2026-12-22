@@ -10,6 +10,7 @@ public sealed class ModuleMessagingOptions
     public int MaximumPayloadBytes { get; init; } = 262_144;
     public int OutboxWorkerCount { get; init; } = 1;
     public int InboxWorkerCount { get; init; } = 1;
+    public int FreshHeadStartSeconds { get; init; }
     public int? EnvelopePrefetchCount { get; init; }
     public int? EnvelopeConcurrentMessageLimit { get; init; }
 
@@ -18,6 +19,7 @@ public sealed class ModuleMessagingOptions
         Delivery.Validate();
         if (ConfirmationTimeoutSeconds is < 1 or > 86_400 || ConfirmationRetryLimit is < 1 or > 100
             || MaximumPayloadBytes is < 1 or > 1_048_576 || OutboxWorkerCount is < 1 or > 16 || InboxWorkerCount is < 1 or > 16
+            || FreshHeadStartSeconds is < 0 or > 60
             || EnvelopePrefetchCount is < 1 or > 1_024 || EnvelopeConcurrentMessageLimit is < 1 or > 256
             || EnvelopeConcurrentMessageLimit > EnvelopePrefetchCount)
         {

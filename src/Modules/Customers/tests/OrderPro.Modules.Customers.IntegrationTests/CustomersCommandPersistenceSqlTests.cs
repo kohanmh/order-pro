@@ -599,7 +599,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         Func<ServiceProvider, CancellationToken, Task> test,
         Action<IServiceCollection>? configure = null,
         bool useReadDatabase = false,
-        Action<ConfigurationManager>? configureSettings = null)
+        Action<ConfigurationManager>? configureSettings = null,
+        bool poolConnections = false)
     {
         string? database = Environment.GetEnvironmentVariable("ORDERPRO_READ_TEST_SQL");
         Assert.SkipWhen(string.IsNullOrWhiteSpace(database), "Requires SQL Server with permission to create a disposable database.");
@@ -607,7 +608,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         var settings = new SqlConnectionStringBuilder(database)
         {
             InitialCatalog = "OrderProCommandTest_" + Guid.NewGuid().ToString("N"),
-            Pooling = false
+            Pooling = poolConnections
         };
         using var configuration = new ConfigurationManager
         {

@@ -73,11 +73,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             }
 
             stagingSeconds = timer.Elapsed.TotalSeconds;
-            await WaitUntilUnifiedAsync(async () => await db.Database.SqlQuery<int>($"""
-                SELECT COUNT(*) AS [Value] FROM UnifiedSource.OutboxMessages
-                WHERE OccurredOnUtc>={started} AND EventKind=1 AND Status={finalState}
-                """).SingleAsync(ct) == deliveries, ct);
             await published.Completed.Task.WaitAsync(ct);
+            await WaitForBenchmarkDeliveryAsync(db, started, finalState, deliveries, ct);
         }
         finally
         {
@@ -112,6 +109,25 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             sqlTransactions = after.Transactions - before.Transactions,
             stages = samples.Summarize()
         })], ct);
+    }
+
+    private static async Task WaitForBenchmarkDeliveryAsync(MessagingTestDb<UnifiedSource> db, DateTime started,
+        int finalState, int deliveries, CancellationToken ct)
+    {
+        // Keep the measurement query out of the writers' lock order. Skipping a live lock can only delay completion.
+        await db.Database.OpenConnectionAsync(ct);
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync("SET TRANSACTION ISOLATION LEVEL READ COMMITTED;", ct);
+            await WaitUntilUnifiedAsync(async () => await db.Database.SqlQuery<int>($"""
+                SELECT COUNT(*) AS [Value] FROM UnifiedSource.OutboxMessages WITH (READPAST, READCOMMITTEDLOCK)
+                WHERE OccurredOnUtc>={started} AND EventKind=1 AND Status={finalState}
+                """).SingleAsync(ct) == deliveries, ct);
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
     }
 
     private static Task<BenchmarkSqlCounters> ReadBenchmarkSqlAsync(MessagingTestDb<UnifiedSource> db, CancellationToken ct) =>

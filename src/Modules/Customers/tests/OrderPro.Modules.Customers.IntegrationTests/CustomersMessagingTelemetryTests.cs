@@ -39,10 +39,16 @@ public sealed class CustomersMessagingTelemetryTests
         using var meter = new Meter("OrderPro.ModuleOutbox");
         Gauge<long> gauge = meter.CreateGauge<long>("orderpro.outbox.acceptance_pending");
         gauge.Record(7);
+        using var unifiedMeter = new Meter("OrderPro.ModuleMessaging");
+        Counter<long> retries = unifiedMeter.CreateCounter<long>("orderpro.messaging.acceptance_confirmation_retries");
+        retries.Add(1, new KeyValuePair<string, object?>("module", "customers"), new KeyValuePair<string, object?>("side", "destination"));
         Assert.True(metrics.ForceFlush(5_000));
         string payload = await received.Task.WaitAsync(TimeSpan.FromSeconds(8), ct);
         Assert.Contains("OrderPro.Telemetry.Test", payload, StringComparison.Ordinal);
         Assert.Contains("OrderPro.ModuleOutbox", payload, StringComparison.Ordinal);
         Assert.Contains("orderpro.outbox.acceptance_pending", payload, StringComparison.Ordinal);
+        Assert.Contains("OrderPro.ModuleMessaging", payload, StringComparison.Ordinal);
+        Assert.Contains("orderpro.messaging.acceptance_confirmation_retries", payload, StringComparison.Ordinal);
+        Assert.Contains("destination", payload, StringComparison.Ordinal);
     }
 }

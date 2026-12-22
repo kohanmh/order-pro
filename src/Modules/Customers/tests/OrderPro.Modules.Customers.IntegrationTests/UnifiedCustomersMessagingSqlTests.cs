@@ -33,6 +33,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         var rabbit = new Uri(endpoint);
         Assert.NotEmpty(rabbit.UserInfo);
         Assert.NotEqual("/", rabbit.AbsolutePath);
+        string consumerInstance = $"unified-test-{Guid.NewGuid():N}";
         using var configuration = new ConfigurationManager { [DependencyInjection.UnifiedMessagingEnabledKey] = "true" };
 
         await WithDatabaseAsync(async (provider, ct) =>
@@ -67,6 +68,10 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 {
                     await worker.StartAsync(ct);
                 }
+
+                await WaitForCustomerRegistrationAsync(customers, identityEvent.Id, token);
+                Assert.True(await customers.Set<Customer>().AnyAsync(row => row.Id == customerUser, token));
+                Assert.Equal(0, await customers.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM customers.InboxState").SingleAsync(token));
 
                 MessagingTestDb<UnifiedSource> source = scoped.GetRequiredService<MessagingTestDb<UnifiedSource>>();
                 MessagingTestDb<UnifiedNorth> north = scoped.GetRequiredService<MessagingTestDb<UnifiedNorth>>();
@@ -136,12 +141,6 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                     SELECT COUNT(*) AS [Value] FROM UnifiedSource.OutboxMessages WHERE EventId = {rolledBack}
                     """).SingleAsync(token));
 
-                await WaitUntilUnifiedAsync(() => customers.Set<Customer>().AnyAsync(row => row.Id == customerUser, token), token);
-                Assert.Equal(1, await customers.Database.SqlQuery<int>($"""
-                    SELECT COUNT(*) AS [Value] FROM customers.InboxMessages WHERE EventId = {identityEvent.Id} AND Status = 3
-                    """).SingleAsync(token));
-                Assert.Equal(0, await customers.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM customers.InboxState").SingleAsync(token));
-
                 var registered = new UserRegisteredIntegrationEvent(Guid.NewGuid(), DateTime.UtcNow, Guid.NewGuid(),
                     "fixture@example.invalid", "Integration", "Registered");
                 await bus.Publish(registered, pipe => pipe.MessageId = registered.Id, token);
@@ -172,7 +171,16 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             AddUnifiedFixture<UnifiedSouth>(services, "south");
             services.AddMassTransit(configure =>
             {
-                CustomersModule.ConfigureConsumers(configuration)(configure, "unified-test");
+                // A new SQL fixture must not drain Identity deliveries left in an earlier run's queue.
+                CustomersModule.ConfigureConsumers(configuration)(configure, consumerInstance);
+                configure.AddConfigureEndpointsCallback((name, endpoint) =>
+                {
+                    if (name.EndsWith(consumerInstance, StringComparison.Ordinal) && endpoint is IRabbitMqReceiveEndpointConfigurator rabbitEndpoint)
+                    {
+                        rabbitEndpoint.Durable = false;
+                        rabbitEndpoint.AutoDelete = true;
+                    }
+                });
                 configure.AddModuleEnvelopeConsumer<MessagingTestDb<UnifiedSource>, IUnifiedUnitOfWork<UnifiedSource>>("source", BenchmarkEnvelopeOptions());
                 configure.AddModuleEnvelopeConsumer<MessagingTestDb<UnifiedNorth>, IUnifiedUnitOfWork<UnifiedNorth>>("north", BenchmarkEnvelopeOptions());
                 configure.AddModuleEnvelopeConsumer<MessagingTestDb<UnifiedSouth>, IUnifiedUnitOfWork<UnifiedSouth>>("south", BenchmarkEnvelopeOptions());
@@ -192,7 +200,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         {
             settings[DependencyInjection.UnifiedMessagingEnabledKey] = "true";
             settings["Customers:Messaging:Unified:Delivery:PollMilliseconds"] = "75";
-        });
+        }, poolConnections: ReadBenchmarkSetting("ORDERPRO_UNIFIED_BATCH", 0) > 0);
     }
 
     private static async Task StageUnifiedProbeAsync(IServiceProvider provider, UnifiedProbe probe, ConfirmationMode mode,
@@ -210,6 +218,29 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             await transaction.CommitAsync(ct);
         }
     }
+
+    private static async Task WaitForCustomerRegistrationAsync(CustomersDbContext customers, Guid eventId, CancellationToken ct)
+    {
+        RegistrationInboxState? observation = null;
+        try
+        {
+            await WaitUntilUnifiedAsync(async () =>
+            {
+                observation = await customers.Database.SqlQuery<RegistrationInboxState>($"""
+                    SELECT CONVERT(int, Status) AS Status, AttemptCount, Error
+                    FROM customers.InboxMessages WHERE EventId = {eventId}
+                    """).SingleAsync(ct);
+                Assert.True(observation.Status != 4, $"Customer registration reached DeadLetter. {observation}");
+                return observation.Status == 3;
+            }, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested && !TestContext.Current.CancellationToken.IsCancellationRequested)
+        {
+            Assert.Fail($"Customer registration did not complete before the fixture deadline. Last Inbox state: {observation}.");
+        }
+    }
+
+    private sealed record RegistrationInboxState(int Status, int AttemptCount, string? Error);
 
     private static async Task WaitUntilUnifiedAsync(Func<Task<bool>> condition, CancellationToken ct)
     {
@@ -360,7 +391,9 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                     new IdempotencyIdentity("probe", "test", integrationEvent.Id.ToString("D")), "fixture-fingerprint", token);
                 if (!reservation.IsNew)
                 {
-                    return reservation.Conflict ? Result.Failure(Error.Conflict("Probe.Conflict", "Duplicate conflict")) : Result.Success();
+                    return reservation.State == ModuleIdempotencyStore<MessagingTestDb<TModule>>.ReservationState.Completed
+                        ? Result.Success()
+                        : Result.Failure(Error.Conflict("Probe.Conflict", "Duplicate conflict or incomplete reservation"));
                 }
 
                 db.Set<UnifiedEffect>().Add(new UnifiedEffect(integrationEvent.Id));

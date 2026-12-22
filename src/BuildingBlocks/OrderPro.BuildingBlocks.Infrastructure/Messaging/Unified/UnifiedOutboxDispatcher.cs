@@ -19,6 +19,11 @@ internal sealed class UnifiedOutboxDispatcher<TDbContext>(
     internal async Task<int> DispatchBatchAsync(CancellationToken ct)
     {
         string table = MessagingSql.Table<OutboxMessage>(db);
+        string claimHead = MessagingSql.FairClaim(table, """
+            EventKind IN (1,2) AND Status IN (0,1,3,5) AND AttemptCount < @MaxAttempts
+              AND (Status<>3 OR ConfirmationAttemptCount<@ConfirmationRetryLimit)
+              AND (LeaseUntilUtc IS NULL OR LeaseUntilUtc<=SYSUTCDATETIME())
+            """);
         int dispatched = 0;
         for (; dispatched < settings.Delivery.BatchSize; dispatched++)
         {
@@ -32,23 +37,17 @@ internal sealed class UnifiedOutboxDispatcher<TDbContext>(
                     -- A pooled session can retain Serializable from Inbox work. READPAST requires Read Committed here.
                     SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
 
-                    ;WITH next_message AS (
-                        SELECT TOP(1) * FROM {table} WITH (UPDLOCK, READPAST, READCOMMITTEDLOCK)
-                        WHERE EventKind IN (1,2) AND Status IN (0,1,3,5) AND AttemptCount < @MaxAttempts
-                          AND (Status<>3 OR ConfirmationAttemptCount<@ConfirmationRetryLimit)
-                          AND (NextAttemptAtUtc IS NULL OR NextAttemptAtUtc<=SYSUTCDATETIME())
-                          AND (LeaseUntilUtc IS NULL OR LeaseUntilUtc<=SYSUTCDATETIME())
-                        ORDER BY NextAttemptAtUtc, OccurredOnUtc, Id
-                    )
-                    UPDATE next_message SET Status=1, LeaseId=@lease,
+                    {claimHead}
+                    UPDATE delivery SET Status=1, LeaseId=@lease,
                         LeaseUntilUtc=DATEADD(second,@LeaseSeconds,SYSUTCDATETIME()),
                         LastAttemptAtUtc=SYSUTCDATETIME(), AttemptCount=AttemptCount+1,
                         ConfirmationAttemptCount=ConfirmationAttemptCount+CASE WHEN Status=3 THEN 1 ELSE 0 END
                     OUTPUT inserted.Id, inserted.EventId, inserted.Type, inserted.Content, inserted.ContractVersion,
                         inserted.EventKind, inserted.SourceModule, inserted.TargetModule, inserted.Destination, inserted.RoutingKey,
                         inserted.CorrelationId, inserted.CausationId, inserted.Headers, inserted.ConfirmationMode,
-                        inserted.ConfirmationTimeout, inserted.AttemptCount;
-                    """, new { lease, settings.Delivery.MaxAttempts, settings.Delivery.LeaseSeconds, settings.ConfirmationRetryLimit },
+                        inserted.ConfirmationTimeout, inserted.AttemptCount, deleted.Status AS PreviousStatus
+                    FROM {table} delivery INNER JOIN next_message next ON delivery.Id=next.Id;
+                    """, new { lease, settings.Delivery.MaxAttempts, settings.Delivery.LeaseSeconds, settings.ConfirmationRetryLimit, settings.FreshHeadStartSeconds },
                     cancellationToken: ct));
             }
             finally
@@ -63,6 +62,18 @@ internal sealed class UnifiedOutboxDispatcher<TDbContext>(
 
             UnifiedMessagingDiagnostics.RecordStage(routes.Module,
                 claim.EventKind == EventKind.Confirmation ? "confirmation.claim" : "outbox.claim", started);
+
+            string kind = claim.EventKind == EventKind.Confirmation ? "confirmation" : "integration";
+            UnifiedMessagingDiagnostics.Claims.Add(1, ModuleTag, new("kind", kind),
+                new("state", claim.PreviousStatus == OutboxStatus.Pending ? "new" : "retry"));
+            if (claim.PreviousStatus == OutboxStatus.Publishing)
+            {
+                UnifiedMessagingDiagnostics.LeaseReclaims.Add(1, ModuleTag, new("kind", kind));
+            }
+            else if (claim.PreviousStatus == OutboxStatus.AwaitingConfirmation)
+            {
+                UnifiedMessagingDiagnostics.ConfirmationRetries.Add(1, ModuleTag, new("side", "source"));
+            }
 
             if (Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds(settings.Delivery.LeaseSeconds - settings.Delivery.PublishTimeoutSeconds))
             {
@@ -117,7 +128,7 @@ internal sealed class UnifiedOutboxDispatcher<TDbContext>(
                     ProcessedOnUtc=CASE WHEN @failure IS NULL AND ConfirmationMode=0 THEN SYSUTCDATETIME() ELSE ProcessedOnUtc END,
                     NextAttemptAtUtc=CASE WHEN @failure IS NULL AND ConfirmationMode=1 THEN DATEADD(second,ConfirmationTimeout,SYSUTCDATETIME())
                                           WHEN @failure IS NOT NULL AND @exhausted=0 THEN DATEADD(millisecond,@delay,SYSUTCDATETIME()) END,
-                    DeadLetteredAtUtc=CASE WHEN @exhausted=1 THEN SYSUTCDATETIME() END,
+                    DeadLetteredAtUtc=CASE WHEN @exhausted=1 THEN SYSUTCDATETIME() ELSE DeadLetteredAtUtc END,
                     Error=@failure, LeaseId=NULL, LeaseUntilUtc=NULL
                 OUTPUT DATEDIFF_BIG(millisecond,inserted.OccurredOnUtc,SYSUTCDATETIME())
                 WHERE Id=@Id AND Status=1 AND LeaseId=@lease AND LeaseUntilUtc>SYSUTCDATETIME();
@@ -130,9 +141,30 @@ internal sealed class UnifiedOutboxDispatcher<TDbContext>(
                 {
                     UnifiedMessagingDiagnostics.DeliveryLatency.Record(Math.Max(duration, 0), ModuleTag);
                 }
-                else if (!exhausted)
+                else if (exhausted)
+                {
+                    UnifiedMessagingDiagnostics.DeadLetters.Add(1, ModuleTag,
+                        new("kind", claim.EventKind == EventKind.Confirmation ? "confirmation" : "integration"));
+                }
+                else
                 {
                     UnifiedMessagingDiagnostics.Retries.Add(1, ModuleTag);
+                    UnifiedMessagingDiagnostics.TransportRetries.Add(1, ModuleTag,
+                        new("kind", claim.EventKind == EventKind.Confirmation ? "confirmation" : "integration"));
+                }
+            }
+            else
+            {
+                OutboxStatus? status = await db.Database.GetDbConnection().QuerySingleOrDefaultAsync<OutboxStatus?>(
+                    new CommandDefinition($"SELECT Status FROM {table} WHERE Id=@Id", new { claim.Id }, cancellationToken: ct));
+
+                if (status == OutboxStatus.Confirmed)
+                {
+                    UnifiedMessagingDiagnostics.AcknowledgedPublishRaces.Add(1, ModuleTag);
+                }
+                else
+                {
+                    UnifiedMessagingDiagnostics.LeaseLost.Add(1, ModuleTag);
                 }
             }
         }
@@ -214,6 +246,6 @@ internal sealed class UnifiedOutboxDispatcher<TDbContext>(
     private sealed record OutboxWork(Guid Id, Guid EventId, string Type, string Content, int ContractVersion,
         EventKind EventKind, string SourceModule, string? TargetModule, string? Destination, string? RoutingKey,
         Guid? CorrelationId, Guid? CausationId, string? Headers, ConfirmationMode ConfirmationMode,
-        int ConfirmationTimeout, int AttemptCount);
+        int ConfirmationTimeout, int AttemptCount, OutboxStatus PreviousStatus);
 }
 #pragma warning restore S2077

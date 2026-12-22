@@ -11,9 +11,12 @@ internal sealed class CustomerMutationReceiptCommandRepository(CustomersDbContex
     ModuleIdempotencyStore<CustomersDbContext> idempotency, CustomersMessagingMode mode)
     : GenericCommandRepository<CustomerMutationReceipt, Guid, CustomersDbContext>(context), ICustomerMutationReceiptCommandRepository
 {
+    private const string MutationOperation = "customers-mutation";
+    private const string MutationScope = "module";
+
     async Task<CustomerMutationReceipt?> ICustomerMutationReceiptCommandRepository.GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
-        if (mode.Unified && await idempotency.FindAsync(id, cancellationToken) is { CompletedAtUtc: not null, ResourceId: not null } shared)
+        if (mode.Unified && await idempotency.FindAsync(id, MutationOperation, MutationScope, cancellationToken) is { CompletedAtUtc: not null, ResourceId: not null } shared)
         {
             return Map(shared);
         }
@@ -43,7 +46,7 @@ internal sealed class CustomerMutationReceiptCommandRepository(CustomersDbContex
         }
     }
 
-    private static IdempotencyIdentity Identity(string key) => new("customers-mutation", "module", key);
+    private static IdempotencyIdentity Identity(string key) => new(MutationOperation, MutationScope, key);
     private bool CanReadLegacy => !mode.Unified || mode.ReadLegacyReceipts;
 
     private static CustomerMutationReceipt Map(IdempotencyRecord record) =>

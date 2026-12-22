@@ -28,24 +28,41 @@ internal sealed class UnifiedMessagingMaintenance<TDbContext>(
                 settings.ConfirmationRetryLimit,
                 settings.Delivery.DeliveredRetentionHours
             };
-            await connection.ExecuteAsync(new CommandDefinition($"""
+            MaintenanceDeadLetters deadLetters = await connection.QuerySingleAsync<MaintenanceDeadLetters>(new CommandDefinition($"""
+                DECLARE @inboxDead int, @outboxDead int;
                 UPDATE TOP(@BatchSize) {inbox}
                     SET Status=4, DeadLetteredAtUtc=SYSUTCDATETIME(), Error='LeaseExhausted', LeaseId=NULL, LeaseUntilUtc=NULL
                     WHERE Status IN (0,1,2) AND AttemptCount>=@MaxAttempts
                         AND (LeaseUntilUtc IS NULL OR LeaseUntilUtc<=SYSUTCDATETIME());
+                SET @inboxDead=@@ROWCOUNT;
                 UPDATE TOP(@BatchSize) {outbox}
                     SET Status=6, DeadLetteredAtUtc=SYSUTCDATETIME(), Error='DeliveryExhausted', LeaseId=NULL, LeaseUntilUtc=NULL
                     WHERE Status IN (0,1,3,5) AND (AttemptCount>=@MaxAttempts
                         OR (Status=3 AND ConfirmationAttemptCount>=@ConfirmationRetryLimit AND NextAttemptAtUtc<=SYSUTCDATETIME()))
                         AND (LeaseUntilUtc IS NULL OR LeaseUntilUtc<=SYSUTCDATETIME());
-                DELETE TOP(@BatchSize) FROM {inbox}
-                    WHERE Status=3 AND ProcessedOnUtc<DATEADD(hour,-@DeliveredRetentionHours,SYSUTCDATETIME());
-                DELETE TOP(@BatchSize) FROM {outbox}
-                    WHERE (Status=2 AND ProcessedOnUtc<DATEADD(hour,-@DeliveredRetentionHours,SYSUTCDATETIME()))
-                       OR (Status=4 AND ConfirmedAtUtc<DATEADD(hour,-@DeliveredRetentionHours,SYSUTCDATETIME()));
+                SET @outboxDead=@@ROWCOUNT;
+                DELETE TOP(@BatchSize) accepted FROM {inbox} accepted
+                    WHERE accepted.Status=3 AND accepted.ProcessedOnUtc<DATEADD(hour,-@DeliveredRetentionHours,SYSUTCDATETIME())
+                      AND NOT EXISTS (SELECT 1 FROM {outbox} receipt
+                          WHERE receipt.EventKind=2 AND receipt.CausationId=accepted.MessageId AND receipt.Status<>2);
+                DELETE TOP(@BatchSize) delivery FROM {outbox} delivery
+                    WHERE (delivery.Status=2 AND delivery.ProcessedOnUtc<DATEADD(hour,-@DeliveredRetentionHours,SYSUTCDATETIME())
+                           AND (ISNULL(delivery.EventKind,0)<>2 OR NOT EXISTS (
+                               SELECT 1 FROM {inbox} accepted WHERE accepted.MessageId=delivery.CausationId)))
+                       OR (delivery.Status=4 AND delivery.ConfirmedAtUtc<DATEADD(hour,-@DeliveredRetentionHours,SYSUTCDATETIME()));
                 DELETE TOP(@BatchSize) FROM {receipts}
                     WHERE CompletedAtUtc IS NOT NULL AND ExpiresAtUtc<=SYSUTCDATETIME();
+                SELECT @inboxDead AS Inbox, @outboxDead AS Outbox;
                 """, parameters, cancellationToken: ct));
+            var tag = new KeyValuePair<string, object?>("module", routes.Module);
+            if (deadLetters.Inbox > 0)
+            {
+                UnifiedMessagingDiagnostics.DeadLetters.Add(deadLetters.Inbox, tag, new("kind", "inbox_exhausted"));
+            }
+            if (deadLetters.Outbox > 0)
+            {
+                UnifiedMessagingDiagnostics.DeadLetters.Add(deadLetters.Outbox, tag, new("kind", "outbox_exhausted"));
+            }
             QueueMetrics counts = await connection.QuerySingleAsync<QueueMetrics>(new CommandDefinition($"""
                 SELECT
                     (SELECT COUNT_BIG(*) FROM {inbox} WHERE Status IN (0,2)) AS InboxPending,
@@ -60,7 +77,6 @@ internal sealed class UnifiedMessagingMaintenance<TDbContext>(
                     (SELECT COALESCE(DATEDIFF_BIG(millisecond,MIN(OccurredOnUtc),SYSUTCDATETIME()),0)
                         FROM {outbox} WHERE Status=3) AS OldestUnconfirmed;
                 """, cancellationToken: ct));
-            var tag = new KeyValuePair<string, object?>("module", routes.Module);
             UnifiedMessagingDiagnostics.InboxPending.Record(counts.InboxPending, tag);
             UnifiedMessagingDiagnostics.InboxProcessing.Record(counts.InboxProcessing, tag);
             UnifiedMessagingDiagnostics.InboxFailed.Record(counts.InboxFailed, tag);
@@ -76,6 +92,8 @@ internal sealed class UnifiedMessagingMaintenance<TDbContext>(
             await db.Database.CloseConnectionAsync();
         }
     }
+
+    private sealed record MaintenanceDeadLetters(int Inbox, int Outbox);
 
     private sealed record QueueMetrics(long InboxPending, long InboxProcessing, long InboxFailed, long OutboxPending,
         long Awaiting, long Confirmed, long OutboxFailed, long OldestPending, long OldestUnconfirmed);

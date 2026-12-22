@@ -33,7 +33,10 @@ public static class ModuleMessagingRegistration
         services.AddScoped(provider => new UnifiedDomainOutboxProcessor<TDbContext, TUnitOfWork>(
             provider.GetRequiredService<TDbContext>(), provider.GetRequiredService<TUnitOfWork>(), provider, routes, settings,
             provider.GetRequiredService<ModuleInboxTransactionExecutor<TDbContext, TUnitOfWork>>()));
-        services.AddScoped<UnifiedMessagingRecovery<TDbContext>>();
+        services.AddScoped(provider => new UnifiedMessagingRecovery<TDbContext>(
+            provider.GetRequiredService<TDbContext>(), provider.GetRequiredService<TUnitOfWork>(),
+            provider.GetRequiredService<ModuleIdempotencyStore<TDbContext>>(),
+            provider.GetRequiredService<ILogger<UnifiedMessagingRecovery<TDbContext>>>()));
         services.AddScoped<ITransactionalEventPublisher<TModule>>(provider => new UnifiedEventPublisher<TModule, TDbContext>(
             provider.GetRequiredService<TDbContext>(), routes, settings));
         services.AddScoped(provider => new UnifiedInboxReceiver<TDbContext, TUnitOfWork>(

@@ -103,7 +103,12 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                         await maintenanceWorker.StopAsync(CancellationToken.None);
                     }
 
-                    await SendConfirmationDuplicatesAsync(endpoint, confirmation, token);
+                    UnifiedMessagingRecovery<MessagingTestDb<UnifiedSource>> recovery =
+                        sourceScope.ServiceProvider.GetRequiredService<UnifiedMessagingRecovery<MessagingTestDb<UnifiedSource>>>();
+                    var operation = Guid.NewGuid();
+                    Task<bool> requeue = recovery.RequeueDeadLetterAsync(original, operation, outbox: true, token);
+                    await Task.WhenAll(requeue, SendConfirmationDuplicatesAsync(endpoint, confirmation, token));
+                    Assert.False(await recovery.RequeueDeadLetterAsync(original, operation, outbox: true, token));
                 }
                 else
                 {
@@ -118,6 +123,12 @@ public sealed partial class CustomersCommandPersistenceSqlTests
 
                 pause.Release.TrySetResult();
                 await WaitForRecoveredProbeAsync(source, north, probe.Id, original, token);
+                if (deadLetter)
+                {
+                    UnifiedMessagingRecovery<MessagingTestDb<UnifiedSource>> recovery =
+                        sourceScope.ServiceProvider.GetRequiredService<UnifiedMessagingRecovery<MessagingTestDb<UnifiedSource>>>();
+                    Assert.False(await recovery.RequeueDeadLetterAsync(original, Guid.NewGuid(), outbox: true, token));
+                }
                 Assert.Equal(1, await source.Database.SqlQuery<int>($"""
                     SELECT COUNT(*) AS [Value] FROM UnifiedSource.InboxMessages
                     WHERE MessageId={confirmation.MessageId} AND Status=3

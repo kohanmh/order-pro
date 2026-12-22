@@ -21,6 +21,8 @@ internal sealed class UnifiedDomainOutboxProcessor<TDbContext, TUnitOfWork>(
     ModuleMessagingOptions settings, ModuleInboxTransactionExecutor<TDbContext, TUnitOfWork> transactions)
     where TDbContext : DbContext where TUnitOfWork : class, ICommandUnitOfWork
 {
+    private const string HandlerSavepoint = "UnifiedDomainHandlers";
+
     internal async Task ProcessAsync(CancellationToken ct)
     {
         if (routes.Domain.Count == 0)
@@ -41,6 +43,7 @@ internal sealed class UnifiedDomainOutboxProcessor<TDbContext, TUnitOfWork>(
     private async Task<bool> ProcessOneAsync(string table, CancellationToken ct)
     {
         DomainWork? row = null;
+        Exception? handlerFailure = null;
         try
         {
             await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
@@ -48,51 +51,84 @@ internal sealed class UnifiedDomainOutboxProcessor<TDbContext, TUnitOfWork>(
             DbConnection connection = db.Database.GetDbConnection();
             row = await connection.QuerySingleOrDefaultAsync<DomainWork>(new CommandDefinition($"""
                 SELECT TOP(1) Id, Type, Content, AttemptCount FROM {table} WITH (UPDLOCK, READPAST, READCOMMITTEDLOCK)
-                WHERE EventKind=0 AND Status IN (0,5) AND (NextAttemptAtUtc IS NULL OR NextAttemptAtUtc<=SYSUTCDATETIME())
+                WHERE EventKind=0 AND Status IN (0,5) AND AttemptCount < @MaxAttempts
+                    AND (NextAttemptAtUtc IS NULL OR NextAttemptAtUtc<=SYSUTCDATETIME())
                 ORDER BY NextAttemptAtUtc, OccurredOnUtc, Id
-                """, transaction: sqlTransaction, cancellationToken: ct));
+                """, new { settings.Delivery.MaxAttempts }, sqlTransaction, cancellationToken: ct));
             if (row is null)
             {
                 return false;
             }
 
-            Type contract = routes.Domain.Keys.SingleOrDefault(type => type.FullName == row.Type)
-                ?? throw new JsonException("Unknown internal domain contract.");
-            IDomainEvent payload = JsonSerializer.Deserialize(row.Content, contract, ModuleOutboxContracts.Serializer) as IDomainEvent
-                ?? throw new JsonException("Invalid internal domain event.");
-            if (payload.Id != row.Id)
+            if (transaction.SupportsSavepoints)
             {
-                throw new JsonException("Invalid internal domain event identifier.");
+                await transaction.CreateSavepointAsync(HandlerSavepoint, ct);
             }
 
-            db.SavingChanges += RejectHandlerSave;
             try
             {
-                // All handlers for this internal event stage work under one transaction.
-                foreach (Type handlerType in routes.Domain[contract])
+                Type contract = routes.Domain.Keys.SingleOrDefault(type => type.FullName == row.Type)
+                    ?? throw new JsonException("Unknown internal domain contract.");
+                IDomainEvent payload = JsonSerializer.Deserialize(row.Content, contract, ModuleOutboxContracts.Serializer) as IDomainEvent
+                    ?? throw new JsonException("Invalid internal domain event.");
+                if (payload.Id != row.Id)
                 {
-                    var handler = (IDomainEventHandler)services.GetRequiredService(handlerType);
-                    await handler.Handle(payload, ct);
+                    throw new JsonException("Invalid internal domain event identifier.");
+                }
+
+                db.SavingChanges += RejectHandlerSave;
+                try
+                {
+                    // All handlers for this internal event stage work under one transaction.
+                    foreach (Type handlerType in routes.Domain[contract])
+                    {
+                        var handler = (IDomainEventHandler)services.GetRequiredService(handlerType);
+                        await handler.Handle(payload, ct);
+                    }
+                }
+                finally
+                {
+                    db.SavingChanges -= RejectHandlerSave;
+                }
+
+                await unitOfWork.SaveChangesAsync(ct);
+                int marked = await connection.ExecuteAsync(new CommandDefinition($"""
+                    UPDATE {table}
+                    SET Status=2, ProcessedOnUtc=SYSUTCDATETIME(), NextAttemptAtUtc=NULL, Error=NULL,
+                        AttemptCount=AttemptCount+1, LastAttemptAtUtc=SYSUTCDATETIME()
+                    WHERE Id=@Id AND EventKind=0 AND Status IN (0,5) AND AttemptCount=@AttemptCount;
+                    """, new { row.Id, row.AttemptCount }, sqlTransaction, cancellationToken: ct));
+                if (marked != 1)
+                {
+                    throw new InvalidOperationException("The domain delivery lost ownership before completion.");
                 }
             }
-            finally
+            catch (Exception exception) when (!ct.IsCancellationRequested && transaction.SupportsSavepoints)
             {
-                db.SavingChanges -= RejectHandlerSave;
+                handlerFailure = exception;
+                // The claim lock was taken before the savepoint. Keep ownership while discarding handler work.
+                await transaction.RollbackToSavepointAsync(HandlerSavepoint, ct);
+                transactions.DiscardChanges();
+                await RecordFailureAsync(table, row, exception, connection, sqlTransaction, ct);
             }
 
-            await unitOfWork.SaveChangesAsync(ct);
-            await connection.ExecuteAsync(new CommandDefinition($"""
-                UPDATE {table}
-                SET Status=2, ProcessedOnUtc=SYSUTCDATETIME(), NextAttemptAtUtc=NULL, Error=NULL,
-                    AttemptCount=AttemptCount+1, LastAttemptAtUtc=SYSUTCDATETIME()
-                WHERE Id=@Id AND EventKind=0;
-                """, new { row.Id }, sqlTransaction, cancellationToken: ct));
+            ct.ThrowIfCancellationRequested();
             await transaction.CommitAsync(ct);
             return true;
         }
         catch (Exception exception) when (row is not null && !ct.IsCancellationRequested)
         {
-            await RecordFailureAsync(table, row, exception, ct);
+            // A deadlock victim or a failed connection can invalidate the transaction and its savepoint.
+            // A new guarded update can only affect the same unfinished attempt.
+            await db.Database.OpenConnectionAsync(ct);
+            try
+            {
+                await RecordFailureAsync(table, row, handlerFailure ?? exception, db.Database.GetDbConnection(), null, ct);
+            }
+            finally
+            {
+                await db.Database.CloseConnectionAsync();
+            }
             return true;
         }
         finally
@@ -101,25 +137,22 @@ internal sealed class UnifiedDomainOutboxProcessor<TDbContext, TUnitOfWork>(
         }
     }
 
-    private async Task RecordFailureAsync(string table, DomainWork row, Exception exception, CancellationToken ct)
+    private async Task RecordFailureAsync(string table, DomainWork row, Exception exception,
+        DbConnection connection, DbTransaction? transaction, CancellationToken ct)
     {
         bool exhausted = exception is JsonException || row.AttemptCount + 1 >= settings.Delivery.MaxAttempts;
-        await db.Database.OpenConnectionAsync(ct);
-        try
+        int updated = await connection.ExecuteAsync(new CommandDefinition($"""
+            UPDATE {table}
+            SET Status=CASE WHEN @exhausted=1 THEN 6 ELSE 5 END, Error=@failure,
+                AttemptCount=AttemptCount+1, LastAttemptAtUtc=SYSUTCDATETIME(),
+                DeadLetteredAtUtc=CASE WHEN @exhausted=1 THEN SYSUTCDATETIME() ELSE DeadLetteredAtUtc END,
+                NextAttemptAtUtc=CASE WHEN @exhausted=0 THEN DATEADD(millisecond,@delay,SYSUTCDATETIME()) END
+            WHERE Id=@Id AND EventKind=0 AND Status IN (0,5) AND AttemptCount=@AttemptCount;
+            """, new { row.Id, row.AttemptCount, exhausted, failure = exception.GetType().Name,
+            delay = settings.Delivery.RetryDelay(row.AttemptCount + 1) }, transaction, cancellationToken: ct));
+        if (updated == 1 && exhausted)
         {
-            await db.Database.GetDbConnection().ExecuteAsync(new CommandDefinition($"""
-                UPDATE {table}
-                SET Status=CASE WHEN @exhausted=1 THEN 6 ELSE 5 END, Error=@failure,
-                    AttemptCount=AttemptCount+1, LastAttemptAtUtc=SYSUTCDATETIME(),
-                    DeadLetteredAtUtc=CASE WHEN @exhausted=1 THEN SYSUTCDATETIME() END,
-                    NextAttemptAtUtc=CASE WHEN @exhausted=0 THEN DATEADD(millisecond,@delay,SYSUTCDATETIME()) END
-                WHERE Id=@Id AND EventKind=0 AND Status IN (0,5) AND AttemptCount=@AttemptCount;
-                """, new { row.Id, row.AttemptCount, exhausted, failure = exception.GetType().Name,
-                    delay = settings.Delivery.RetryDelay(row.AttemptCount + 1) }, cancellationToken: ct));
-        }
-        finally
-        {
-            await db.Database.CloseConnectionAsync();
+            UnifiedMessagingDiagnostics.DeadLetters.Add(1, new("module", routes.Module), new("kind", "domain"));
         }
     }
 

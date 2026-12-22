@@ -52,6 +52,10 @@ internal sealed class UnifiedDomainOutboxInterceptor<TDbContext>(ModuleMessaging
                         Status = OutboxStatus.Pending
                     });
                 }
+                else
+                {
+                    UnifiedMessagingDiagnostics.UnhandledDomainEvents.Add(1, new KeyValuePair<string, object?>("module", routes.Module));
+                }
             }
 
             entry.Entity.ClearDomainEvents();

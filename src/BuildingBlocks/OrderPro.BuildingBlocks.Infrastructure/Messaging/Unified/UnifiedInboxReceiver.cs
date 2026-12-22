@@ -64,9 +64,10 @@ internal sealed class UnifiedInboxReceiver<TDbContext, TUnitOfWork>(
             )
                 THROW 51101, 'Confirmation does not match a sent module delivery.', 1;
 
+            -- Lock the message identity's index range, including when the Inbox is empty.
             SELECT HandlerKey, EventId, SourceModule, PayloadHash, Type, ContractVersion
-            FROM {inbox} WITH (UPDLOCK, HOLDLOCK)
-            WHERE MessageId = @MessageId AND HandlerKey IS NOT NULL
+            FROM {inbox} WITH (UPDLOCK, HOLDLOCK, FORCESEEK)
+            WHERE MessageId = @MessageId AND MessageId IS NOT NULL AND HandlerKey IS NOT NULL
             """, new
             {
                 envelope.MessageId, envelope.EventId, Source = envelope.SourceModule, Target = envelope.TargetModule,
@@ -108,15 +109,24 @@ internal sealed class UnifiedInboxReceiver<TDbContext, TUnitOfWork>(
             });
         }
 
+        OutboxStatus? confirmationRecovery = null;
         if (envelope.ConfirmationMode == ConfirmationMode.InboxPersisted)
         {
             long confirmationStarted = Stopwatch.GetTimestamp();
-            await StageConfirmationAsync(envelope, transaction, ct);
+            confirmationRecovery = await StageConfirmationAsync(envelope, transaction, ct);
             UnifiedMessagingDiagnostics.RecordStage(routes.Module, "confirmation.stage", confirmationStarted);
         }
 
         await unitOfWork.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        if (confirmationRecovery == OutboxStatus.DeadLetter)
+        {
+            UnifiedMessagingDiagnostics.DeadLetters.Add(1, new("module", routes.Module), new("kind", "confirmation"));
+        }
+        else if (confirmationRecovery == OutboxStatus.RetryScheduled)
+        {
+            UnifiedMessagingDiagnostics.ConfirmationRetries.Add(1, new("module", routes.Module), new("side", "destination"));
+        }
         UnifiedMessagingDiagnostics.RecordStage(routes.Module,
             envelope.Contract == ModuleMessagingRoutes.ConfirmationContract ? "confirmation.receive" : "inbox.persist", started);
     }
@@ -154,7 +164,7 @@ internal sealed class UnifiedInboxReceiver<TDbContext, TUnitOfWork>(
         return [.. matches.Select(route => route.HandlerKey)];
     }
 
-    private async Task StageConfirmationAsync(ModuleMessageEnvelope envelope, IDbContextTransaction transaction, CancellationToken ct)
+    private async Task<OutboxStatus?> StageConfirmationAsync(ModuleMessageEnvelope envelope, IDbContextTransaction transaction, CancellationToken ct)
     {
         var receipt = new ModuleMessageEnvelope.Receipt(envelope.MessageId, envelope.EventId, envelope.SourceModule,
             routes.Module, ConfirmationMode.InboxPersisted);
@@ -162,22 +172,29 @@ internal sealed class UnifiedInboxReceiver<TDbContext, TUnitOfWork>(
             envelope.SourceModule, "confirmation");
         string table = MessagingSql.Table<OutboxMessage>(db);
         byte? existing = await db.Database.GetDbConnection().QuerySingleOrDefaultAsync<byte?>(new CommandDefinition($"""
-            SELECT Status FROM {table} WITH (UPDLOCK, HOLDLOCK) WHERE Id = @id
+            SELECT Status FROM {table} WITH (UPDLOCK, HOLDLOCK) WHERE Id = @id AND EventKind = 2
             """, new { id }, transaction.GetDbTransaction(), cancellationToken: ct));
         if (existing is not null)
         {
             if (existing == (byte)OutboxStatus.Published)
             {
-                await db.Database.GetDbConnection().ExecuteAsync(new CommandDefinition($"""
+                byte next = await db.Database.GetDbConnection().QuerySingleAsync<byte>(new CommandDefinition($"""
                     UPDATE {table}
-                    SET Status = 5, AttemptCount = 0, ConfirmationAttemptCount = ConfirmationAttemptCount + 1,
-                        NextAttemptAtUtc = SYSUTCDATETIME(), Error = NULL
+                    SET Status = CASE WHEN ConfirmationAttemptCount < @ConfirmationRetryLimit THEN 5 ELSE 6 END,
+                        AttemptCount = 0,
+                        ConfirmationAttemptCount = CASE WHEN ConfirmationAttemptCount < @ConfirmationRetryLimit
+                            THEN ConfirmationAttemptCount + 1 ELSE ConfirmationAttemptCount END,
+                        NextAttemptAtUtc = CASE WHEN ConfirmationAttemptCount < @ConfirmationRetryLimit THEN SYSUTCDATETIME() END,
+                        DeadLetteredAtUtc = CASE WHEN ConfirmationAttemptCount >= @ConfirmationRetryLimit THEN SYSUTCDATETIME()
+                            ELSE DeadLetteredAtUtc END,
+                        Error = CASE WHEN ConfirmationAttemptCount >= @ConfirmationRetryLimit THEN 'ConfirmationResendExhausted' END
+                    OUTPUT inserted.Status
                     WHERE Id = @id AND Status = 2 AND EventKind = 2
-                        AND ConfirmationAttemptCount < @ConfirmationRetryLimit
                     """, new { id, settings.ConfirmationRetryLimit }, transaction.GetDbTransaction(), cancellationToken: ct));
+                return (OutboxStatus)next;
             }
 
-            return;
+            return null;
         }
 
         db.Set<OutboxMessage>().Add(new OutboxMessage
@@ -195,6 +212,7 @@ internal sealed class UnifiedInboxReceiver<TDbContext, TUnitOfWork>(
             CausationId = envelope.MessageId,
             Status = OutboxStatus.Pending
         });
+        return null;
     }
 
     internal static ModuleMessageEnvelope.Receipt ReadReceipt(string content) =>
