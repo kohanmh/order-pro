@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.ImportStores;
 
 public sealed record ImportStoresCommand(IReadOnlyList<ImportStoreItem> Items)

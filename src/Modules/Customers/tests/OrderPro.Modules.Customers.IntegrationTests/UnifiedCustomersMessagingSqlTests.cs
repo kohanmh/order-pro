@@ -1,5 +1,4 @@
 using MassTransit;
-using System.Diagnostics;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -17,7 +16,6 @@ using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.Modules.Customers.Infrastructure;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Identity.IntegrationEvents;
 

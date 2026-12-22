@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;

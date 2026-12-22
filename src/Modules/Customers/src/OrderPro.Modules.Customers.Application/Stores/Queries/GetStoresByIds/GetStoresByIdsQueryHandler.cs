@@ -1,6 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetStoresByIds;
 
 internal sealed class GetStoresByIdsQueryHandler(IStoreQueryRepository repository)

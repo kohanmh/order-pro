@@ -18,7 +18,6 @@ using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomers;
 using OrderPro.Modules.Customers.Application.Customers.Queries.SearchCustomers;
 using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Infrastructure;
-using OrderPro.Modules.Customers.Infrastructure.Customers;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.Domain.Customers;
 

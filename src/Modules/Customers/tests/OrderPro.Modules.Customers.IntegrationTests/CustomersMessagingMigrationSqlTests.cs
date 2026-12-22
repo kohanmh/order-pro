@@ -6,7 +6,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Customers.Bootstrapper;
-using OrderPro.Modules.Customers.Infrastructure;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.IntegrationTests;

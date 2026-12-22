@@ -1,7 +1,6 @@
 using MediatR;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorsWithActivation;
-using OrderPro.Modules.Customers.Presentation;
 
 namespace OrderPro.Modules.Customers.Presentation.Stores;
 

@@ -1,6 +1,4 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Geography.Queries;
 
 namespace OrderPro.Modules.Customers.Application.Geography.Cities.Queries.GetCities;

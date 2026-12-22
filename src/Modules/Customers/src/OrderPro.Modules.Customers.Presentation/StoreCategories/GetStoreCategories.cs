@@ -1,10 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.List;
 

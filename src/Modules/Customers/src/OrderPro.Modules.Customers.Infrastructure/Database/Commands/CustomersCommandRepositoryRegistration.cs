@@ -2,7 +2,6 @@ using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 

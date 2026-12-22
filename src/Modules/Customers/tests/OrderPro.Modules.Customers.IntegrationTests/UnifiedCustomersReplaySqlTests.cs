@@ -11,7 +11,6 @@ using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.Modules.Customers.Infrastructure;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Identity.IntegrationEvents;
 

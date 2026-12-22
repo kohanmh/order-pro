@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Customers.Domain.Customers;
 

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 
 namespace OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
 

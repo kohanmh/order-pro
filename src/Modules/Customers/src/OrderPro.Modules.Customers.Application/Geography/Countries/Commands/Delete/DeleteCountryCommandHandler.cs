@@ -1,7 +1,5 @@
 using OrderPro.Modules.Customers.Domain.Countries;
 using OrderPro.Modules.Customers.Domain.Provinces;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.Geography.Countries.Commands.Delete;

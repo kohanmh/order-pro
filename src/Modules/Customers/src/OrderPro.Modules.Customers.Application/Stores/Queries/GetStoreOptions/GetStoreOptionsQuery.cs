@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreOptions;
 
 public sealed record GetStoreOptionsQuery() : IQuery<IReadOnlyList<StoreOptionResponse>>;

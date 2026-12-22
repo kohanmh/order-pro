@@ -1,11 +1,8 @@
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCategories;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCreditLedger;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomersByIds;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetIntelligenceCustomers;
-using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleCustomers;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomers;

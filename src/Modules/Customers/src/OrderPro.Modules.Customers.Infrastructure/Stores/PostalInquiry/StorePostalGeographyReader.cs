@@ -1,6 +1,5 @@
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.Stores.Commands.InquireMyStorePostalCode;
-using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Stores;
 

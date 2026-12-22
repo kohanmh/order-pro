@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Customers.Application.Geography.Provinces.Commands.Create;
 
 public sealed record CreateProvinceCommand(

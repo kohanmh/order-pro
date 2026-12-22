@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Customers.Application.Geography.Countries.Commands.Update;
 
 internal sealed class UpdateCountryCommandValidator : AbstractValidator<UpdateCountryCommand>

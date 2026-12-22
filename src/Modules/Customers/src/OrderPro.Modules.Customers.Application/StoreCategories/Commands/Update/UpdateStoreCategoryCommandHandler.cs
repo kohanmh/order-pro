@@ -1,7 +1,5 @@
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.StoreCategories;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 using OrderPro.Modules.Customers.Application.Customers.Identifiers;
 using OrderPro.Modules.Customers.Application.Integrations.Ordering;

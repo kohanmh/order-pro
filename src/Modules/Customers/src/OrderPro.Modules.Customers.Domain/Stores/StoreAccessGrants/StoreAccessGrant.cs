@@ -1,6 +1,4 @@
 using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.Modules.Customers.Domain.Stores;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Domain.Stores.StoreAccessGrants;
 

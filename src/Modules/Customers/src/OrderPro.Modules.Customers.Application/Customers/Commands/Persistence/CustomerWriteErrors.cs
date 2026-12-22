@@ -1,6 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 internal static class CustomerWriteErrors

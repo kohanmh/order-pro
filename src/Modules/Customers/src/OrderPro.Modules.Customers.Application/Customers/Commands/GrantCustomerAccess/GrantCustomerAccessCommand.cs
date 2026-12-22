@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.GrantCustomerAccess;
 
 public sealed record GrantCustomerAccessCommand(

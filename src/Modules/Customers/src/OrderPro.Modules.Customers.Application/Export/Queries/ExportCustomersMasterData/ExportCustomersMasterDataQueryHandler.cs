@@ -1,7 +1,5 @@
 using System.Globalization;
 using System.Text;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Export.Queries.ExportCustomersMasterData;
 

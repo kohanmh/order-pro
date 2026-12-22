@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetStoresByCustomerIds;
 
 public sealed record GetStoresByCustomerIdsQuery(IReadOnlyList<Guid> CustomerIds)

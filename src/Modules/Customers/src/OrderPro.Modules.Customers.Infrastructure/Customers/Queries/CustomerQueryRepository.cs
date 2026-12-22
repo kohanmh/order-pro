@@ -1,5 +1,4 @@
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.Customers.Queries;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleCustomers;
@@ -10,7 +9,6 @@ using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomers;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomersByIds;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetIntelligenceCustomers;
 using OrderPro.Modules.Customers.Application.Customers.Queries.SearchCustomers;
-using OrderPro.Modules.Customers.Domain.Customers;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Customers;
 

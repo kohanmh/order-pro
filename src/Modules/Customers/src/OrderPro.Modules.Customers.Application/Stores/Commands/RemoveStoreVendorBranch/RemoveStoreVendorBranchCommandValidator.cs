@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.RemoveStoreVendorBranch;
 
 internal sealed class RemoveStoreVendorBranchCommandValidator : AbstractValidator<RemoveStoreVendorBranchCommand>

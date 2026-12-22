@@ -1,6 +1,3 @@
-using OrderPro.Modules.Customers.Domain.CustomerCategories;
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Customers.Application.CustomerCategories.Queries.Get;
 
 internal sealed record CustomerCategoryDetailRow(

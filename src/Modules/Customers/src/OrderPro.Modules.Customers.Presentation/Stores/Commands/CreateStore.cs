@@ -3,7 +3,6 @@ using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Customers.Application.Stores.Commands.CreateStore;
 
-using OrderPro.Modules.Customers.Presentation;
 
 namespace OrderPro.Modules.Customers.Presentation.Stores;
 

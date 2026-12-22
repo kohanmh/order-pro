@@ -1,5 +1,4 @@
 using System.Text;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.Registration;
 

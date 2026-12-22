@@ -1,6 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleCustomers;
 
 internal sealed class GetAccessibleCustomersQueryHandler(ICustomerQueryRepository repository)

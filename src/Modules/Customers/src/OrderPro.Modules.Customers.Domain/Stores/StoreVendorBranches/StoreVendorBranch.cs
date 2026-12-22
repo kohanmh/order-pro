@@ -1,6 +1,3 @@
-using OrderPro.Modules.Customers.Domain.Stores;
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 
 public sealed class StoreVendorBranch : Entity<Guid>

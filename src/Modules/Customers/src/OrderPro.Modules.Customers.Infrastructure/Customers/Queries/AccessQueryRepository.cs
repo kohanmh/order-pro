@@ -3,7 +3,6 @@ using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetOrderableBranches;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetStoreAccessGrants;
-using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Customers;
 

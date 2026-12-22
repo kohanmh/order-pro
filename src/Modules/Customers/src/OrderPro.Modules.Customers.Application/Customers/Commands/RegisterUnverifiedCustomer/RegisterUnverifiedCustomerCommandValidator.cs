@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.RegisterUnverifiedCustomer;
 
 internal sealed class RegisterUnverifiedCustomerCommandValidator : AbstractValidator<RegisterUnverifiedCustomerCommand>

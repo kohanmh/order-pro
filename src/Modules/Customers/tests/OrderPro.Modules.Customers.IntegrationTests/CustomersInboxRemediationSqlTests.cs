@@ -20,10 +20,8 @@ using OrderPro.Modules.Customers.Application.Customers.Commands.RegisterUnverifi
 using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerMemberships;
-using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 
 using OrderPro.Modules.Customers.Infrastructure.Database;
-using OrderPro.Modules.Customers.Infrastructure.Inbox;
 using OrderPro.Modules.Identity.IntegrationEvents;
 using LegacyInbox = OrderPro.BuildingBlocks.Infrastructure.Inbox.InboxMessage;
 

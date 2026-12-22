@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Customers.Domain.Provinces.Cities;
 
 public interface ICityCommandRepository : IGenericCommandRepository<City, int>

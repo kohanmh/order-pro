@@ -1,6 +1,3 @@
-using OrderPro.Modules.Customers.Domain.Stores;
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Customers.Domain.Stores.StoreMethodRestrictions;
 
 public sealed class StoreMethodRestriction : Entity<Guid>

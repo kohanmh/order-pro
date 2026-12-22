@@ -1,12 +1,7 @@
 using System.Security.Claims;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Customers.Application.Customers.Commands.CreateCustomer;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 
 namespace OrderPro.Modules.Customers.Presentation.Customers;
 

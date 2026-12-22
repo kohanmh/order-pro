@@ -1,6 +1,4 @@
 using OrderPro.Modules.Customers.Domain.StoreCategories;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Customers.Application.CustomerCategories.Queries;
 

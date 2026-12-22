@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Customers.Application.Geography.Cities.Commands.Update;
 
 public sealed record UpdateCityCommand(

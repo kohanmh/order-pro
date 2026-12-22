@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 
 public sealed class CustomerMutationReceipt : Entity<Guid>

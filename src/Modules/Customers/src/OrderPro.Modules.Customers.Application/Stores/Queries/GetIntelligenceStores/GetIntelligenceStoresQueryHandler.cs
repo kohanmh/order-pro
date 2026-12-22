@@ -1,6 +1,4 @@
 using OrderPro.Modules.Customers.Domain.Stores;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetIntelligenceStores;
 

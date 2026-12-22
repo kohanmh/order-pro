@@ -1,14 +1,7 @@
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.Stores.Queries.Vendors;
 using OrderPro.Modules.Customers.Application.Stores.Queries;
-using OrderPro.Modules.Customers.Application.Stores.Queries.GetAdminStoreVendorBranches;
-using OrderPro.Modules.Customers.Application.Stores.Queries.GetAssignedVendorIdsForStore;
-using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranches;
-using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranchIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendors;
-using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorsWithActivation;
-using OrderPro.Modules.Customers.Application.Stores.Queries.IsVendorAssignedToStore;
-using OrderPro.Modules.Customers.Domain.Stores;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Stores;
 

@@ -4,7 +4,6 @@ using MediatR;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStores;
 using Microsoft.AspNetCore.Mvc;
 
-using OrderPro.Modules.Customers.Presentation;
 
 namespace OrderPro.Modules.Customers.Presentation.Stores;
 

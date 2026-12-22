@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Customers.Application.CustomerCategories.Commands.Delete;
 
 internal sealed class DeleteCustomerCategoryCommandValidator : AbstractValidator<DeleteCustomerCategoryCommand>

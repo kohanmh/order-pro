@@ -1,6 +1,3 @@
-using FluentValidation;
-using OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
-
 namespace OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Commands.Create;
 
 internal sealed class CreateVendorBranchAccessRequestCommandValidator : AbstractValidator<CreateVendorBranchAccessRequestCommand>

@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.InquireMyStorePostalCode;
 
 internal static class StorePostalCityMatcher

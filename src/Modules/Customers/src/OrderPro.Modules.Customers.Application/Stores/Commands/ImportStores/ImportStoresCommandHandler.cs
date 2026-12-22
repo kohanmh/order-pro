@@ -1,9 +1,5 @@
 using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.Modules.Customers.Domain.Stores;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Import;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 

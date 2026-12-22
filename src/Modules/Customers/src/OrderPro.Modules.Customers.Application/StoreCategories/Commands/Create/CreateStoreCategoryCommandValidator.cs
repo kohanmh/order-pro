@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Customers.Application.StoreCategories.Commands.Create;
 
 internal sealed class CreateStoreCategoryCommandValidator : AbstractValidator<CreateStoreCategoryCommand>

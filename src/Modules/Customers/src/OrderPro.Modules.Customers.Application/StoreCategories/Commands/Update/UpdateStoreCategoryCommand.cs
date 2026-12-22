@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Customers.Application.StoreCategories.Commands.Update;
 
 public sealed record UpdateStoreCategoryCommand(

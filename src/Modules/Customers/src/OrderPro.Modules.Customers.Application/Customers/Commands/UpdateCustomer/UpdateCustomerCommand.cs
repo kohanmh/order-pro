@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.UpdateCustomer;
 
 public sealed record UpdateCustomerCommand(

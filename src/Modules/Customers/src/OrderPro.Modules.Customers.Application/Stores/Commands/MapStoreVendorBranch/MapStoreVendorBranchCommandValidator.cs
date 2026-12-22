@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.MapStoreVendorBranch;
 
 internal sealed class MapStoreVendorBranchCommandValidator : AbstractValidator<MapStoreVendorBranchCommand>

@@ -1,7 +1,5 @@
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.CanAccessFinancialScope;
 

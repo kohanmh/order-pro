@@ -1,6 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Customers.Application.CustomerCategories.Queries.GetCustomerCategoriesByIds;
 
 internal sealed class GetCustomerCategoriesByIdsQueryHandler(ICategoryQueryRepository repository)

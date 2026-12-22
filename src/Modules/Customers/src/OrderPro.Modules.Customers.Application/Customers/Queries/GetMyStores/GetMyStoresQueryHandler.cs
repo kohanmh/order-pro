@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Stores.Coverage;
 using OrderPro.Modules.Pricing.PublicApi;
 using OrderPro.Modules.Customers.Application.Stores.Queries;

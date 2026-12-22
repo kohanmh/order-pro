@@ -1,6 +1,4 @@
 using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCategories;
 

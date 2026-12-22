@@ -3,7 +3,6 @@ using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.Modules.Customers.Domain.Stores.StoreAccessGrants;
 using OrderPro.Modules.Customers.Domain.Stores.StoreCategoryMemberships;
 using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Domain.Stores;
 

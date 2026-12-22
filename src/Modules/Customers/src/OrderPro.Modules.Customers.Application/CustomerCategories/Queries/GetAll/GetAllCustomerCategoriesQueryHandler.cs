@@ -1,6 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Customers.Application.CustomerCategories.Queries.GetAll;
 
 internal sealed class GetAllCustomerCategoriesQueryHandler(ICategoryQueryRepository repository)

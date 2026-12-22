@@ -2,7 +2,6 @@ using System.Reflection;
 using System.Xml.Linq;
 using Asp.Versioning;
 using MassTransit;
-using MassTransit.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;

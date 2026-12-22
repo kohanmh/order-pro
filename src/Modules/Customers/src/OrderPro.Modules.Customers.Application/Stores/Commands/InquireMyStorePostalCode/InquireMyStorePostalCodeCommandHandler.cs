@@ -1,7 +1,4 @@
 using System.Globalization;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Stores.Commands.PostalInquiry;
 using OrderPro.Modules.Customers.Application.Stores.Commands.Registration;
 using OrderPro.Modules.Customers.Domain.Customers;

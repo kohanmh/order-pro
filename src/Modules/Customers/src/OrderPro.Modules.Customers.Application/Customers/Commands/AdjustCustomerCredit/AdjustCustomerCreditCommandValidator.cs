@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.AdjustCustomerCredit;
 
 internal sealed class AdjustCustomerCreditCommandValidator : AbstractValidator<AdjustCustomerCreditCommand>

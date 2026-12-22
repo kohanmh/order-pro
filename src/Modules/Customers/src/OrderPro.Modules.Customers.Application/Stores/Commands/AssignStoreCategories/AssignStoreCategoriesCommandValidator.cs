@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.AssignStoreCategories;
 
 internal sealed class AssignStoreCategoriesCommandValidator : AbstractValidator<AssignStoreCategoriesCommand>

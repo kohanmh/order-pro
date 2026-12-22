@@ -1,4 +1,3 @@
-using OrderPro.Modules.Customers.Domain.Provinces;
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;

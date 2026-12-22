@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Customers.Application.Geography.Cities.Commands.Update;
 
 internal sealed class UpdateCityCommandValidator : AbstractValidator<UpdateCityCommand>

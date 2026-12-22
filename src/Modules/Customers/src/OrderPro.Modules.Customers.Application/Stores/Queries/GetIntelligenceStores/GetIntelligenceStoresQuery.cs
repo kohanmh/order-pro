@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetIntelligenceStores;
 
 public sealed record GetIntelligenceStoresQuery(Guid? CustomerId) : IQuery<IReadOnlyList<IntelligenceStoreResponse>>;

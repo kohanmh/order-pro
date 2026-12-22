@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Stores.Queries.Vendors;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetAssignedVendorIdsForStore;

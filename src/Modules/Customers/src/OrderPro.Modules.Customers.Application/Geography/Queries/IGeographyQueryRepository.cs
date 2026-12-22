@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.Modules.Customers.Application.Geography.Cities.Queries.GetCities;
 
 using CountryPageItem = OrderPro.Modules.Customers.Application.Geography.Countries.Queries.GetCountries.CountryResponse;

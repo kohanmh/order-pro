@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedgers;
 
 public sealed class CustomerCreditLedger : Entity<Guid>

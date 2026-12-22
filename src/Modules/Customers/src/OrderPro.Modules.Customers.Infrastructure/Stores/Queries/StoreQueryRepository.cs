@@ -10,11 +10,7 @@ using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreOptions;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStores;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoresByCustomerIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoresByIds;
-using OrderPro.Modules.Customers.Application.Stores.Queries.IsActiveStoreForCustomer;
 using OrderPro.Modules.Customers.Application.Stores.Queries.SearchStores;
-using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.Modules.Customers.Domain.StoreCategories;
-using OrderPro.Modules.Customers.Domain.Stores;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Stores;
 

@@ -1,5 +1,4 @@
 using OrderPro.Modules.Customers.Domain.Stores.StoreCategoryMemberships;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Domain.StoreCategories;
 

@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Customers.Application.Geography.Cities.Commands.Create;
 
 internal sealed class CreateCityCommandValidator : AbstractValidator<CreateCityCommand>

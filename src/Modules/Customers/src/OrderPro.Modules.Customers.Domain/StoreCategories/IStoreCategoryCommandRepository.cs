@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Customers.Domain.StoreCategories;
 
 public interface IStoreCategoryCommandRepository : IGenericCommandRepository<StoreCategory, Guid>

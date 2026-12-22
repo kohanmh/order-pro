@@ -1,16 +1,10 @@
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.Get;
 using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.GetAll;
 using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.GetCustomerCategoriesByIds;
 using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.List;
-using OrderPro.Modules.Customers.Application.Customers.Queries.ResolveCampaignUsers;
-using OrderPro.Modules.Customers.Application.Customers.Queries.ValidateCampaignCategories;
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.Get;
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetAll;
-using OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetStoreCategoriesByIds;
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.List;
-using OrderPro.Modules.Customers.Domain.CustomerCategories;
-using OrderPro.Modules.Customers.Domain.StoreCategories;
 
 namespace OrderPro.Modules.Customers.Application.CustomerCategories.Queries;
 

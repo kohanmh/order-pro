@@ -1,10 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Customers.Application.Geography.Provinces.Commands.Update;
 
 namespace OrderPro.Modules.Customers.Presentation.Geography.Provinces;

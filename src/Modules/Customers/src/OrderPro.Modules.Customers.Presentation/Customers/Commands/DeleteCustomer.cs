@@ -1,9 +1,7 @@
 using System.Security.Claims;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Customers.Application.Customers.Commands.DeleteCustomer;
-using OrderPro.Modules.Customers.Presentation;
 
 namespace OrderPro.Modules.Customers.Presentation.Customers;
 

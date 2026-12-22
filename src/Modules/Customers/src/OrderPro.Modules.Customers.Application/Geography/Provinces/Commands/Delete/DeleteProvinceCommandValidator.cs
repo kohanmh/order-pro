@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Customers.Application.Geography.Provinces.Commands.Delete;
 
 internal sealed class DeleteProvinceCommandValidator : AbstractValidator<DeleteProvinceCommand>

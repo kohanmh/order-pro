@@ -1,6 +1,4 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Integrations.Pricing;
 using OrderPro.Modules.Customers.Application.Stores.Queries.Vendors;
 

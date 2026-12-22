@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.GrantCustomerMembership;
 
 internal sealed class GrantCustomerMembershipCommandValidator : AbstractValidator<GrantCustomerMembershipCommand>

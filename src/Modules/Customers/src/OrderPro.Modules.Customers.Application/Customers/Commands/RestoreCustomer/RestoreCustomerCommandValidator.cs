@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.RestoreCustomer;
 
 internal sealed class RestoreCustomerCommandValidator : AbstractValidator<RestoreCustomerCommand>
