@@ -67,7 +67,8 @@ internal sealed class GetDeliverySlotsQueryHandler(
         if (searchTerm.Length > 0)
         {
             filtered = rows.Where(row =>
-                branches.TryGetValue(row.VendorBranchId, out PricingVendorBranchLookup? branch)
+                row.Id.ToString().Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+                || branches.TryGetValue(row.VendorBranchId, out PricingVendorBranchLookup? branch)
                 && branch.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase));
         }
 

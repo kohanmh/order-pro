@@ -13,11 +13,14 @@ internal sealed class GetCycleCounts : IEndpoint
             int pageSize,
             string? status,
             Guid? warehouseId,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<CycleCountResponse>> result =
-                await sender.Send(new GetCycleCountsQuery(page, pageSize, status, warehouseId), cancellationToken);
+                await sender.Send(
+                    new GetCycleCountsQuery(page, pageSize, status, warehouseId, searchTerm ?? string.Empty),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetWarehouses)

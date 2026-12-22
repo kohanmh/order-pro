@@ -19,12 +19,13 @@ internal sealed class GetAdminReversals : IEndpoint
             Guid? invoiceId,
             string? cursor,
             int? limit,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
 
             Result<FinancePageResponse<PaymentResponse>> result = await sender.Send(
-                new GetPaymentsQuery(invoiceId, "Reversal", cursor, limit),
+                new GetPaymentsQuery(invoiceId, "Reversal", cursor, limit, searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

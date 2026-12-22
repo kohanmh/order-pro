@@ -5,12 +5,14 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Identity;
+using OrderPro.Modules.Identity.PublicApi;
 
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetVisitorProfiles;
 
 internal sealed class GetVisitorProfilesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IUserDirectoryClient users)
+    IUserDirectoryClient users,
+    IIdentityApi identity)
     : IQueryHandler<GetVisitorProfilesQuery, PaginatedResult<VisitorProfileListItemResponse>>
 {
     public async Task<Result<PaginatedResult<VisitorProfileListItemResponse>>> Handle(
@@ -21,6 +23,20 @@ internal sealed class GetVisitorProfilesQueryHandler(
             request.Page,
             request.PageSize,
             request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
+        Guid[] matchedUserIds = [];
+        if (search is not null)
+        {
+            matchedUserIds =
+            [
+                .. (await identity.SearchUserIdsAsync(search, cancellationToken))
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+
+        bool hasUserMatch = matchedUserIds.Length > 0;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
@@ -32,14 +48,21 @@ internal sealed class GetVisitorProfilesQueryHandler(
             WHERE
                 (
                     @Search IS NULL
-                    OR @Search = ''
                     OR p.Code LIKE N'%' + @Search + N'%'
                     OR ISNULL(supervisor.Code, N'') LIKE N'%' + @Search + N'%'
                     OR ISNULL(line.Name, N'') LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), p.Id) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), p.UserId) LIKE N'%' + @Search + N'%'
+                    OR (@HasUserMatch = 1 AND p.UserId IN @UserIds)
                 )
             """;
 
-        var parameters = new { Search = term };
+        var parameters = new
+        {
+            Search = search,
+            HasUserMatch = hasUserMatch ? 1 : 0,
+            UserIds = hasUserMatch ? matchedUserIds : [Guid.Empty]
+        };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
             new CommandDefinition(
@@ -78,7 +101,9 @@ internal sealed class GetVisitorProfilesQueryHandler(
                 dataSql,
                 new
                 {
-                    Search = term,
+                    parameters.Search,
+                    parameters.HasUserMatch,
+                    parameters.UserIds,
                     Offset = (page - 1) * pageSize,
                     PageSize = pageSize
                 },

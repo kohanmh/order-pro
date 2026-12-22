@@ -36,7 +36,12 @@ public sealed class ListSearchSqlTests
     {
         Assert.Contains("@HasSearch = 0", GetReservationsSql.Filter, StringComparison.Ordinal);
         Assert.Contains("w.[Name] LIKE N'%' + @Search + N'%'", GetReservationsSql.Filter, StringComparison.Ordinal);
+        Assert.Contains("w.[Code] LIKE N'%' + @Search + N'%'", GetReservationsSql.Filter, StringComparison.Ordinal);
+        Assert.Contains("@Status IS NULL OR r.[Status] = @Status", GetReservationsSql.Filter, StringComparison.Ordinal);
         Assert.Contains("@HasProductMatch = 1 AND s.[ProductId] IN @ProductIds", GetReservationsSql.Filter, StringComparison.Ordinal);
+        Assert.Contains(GetReservationsSql.Filter, GetReservationsSql.Count, StringComparison.Ordinal);
+        Assert.Contains(GetReservationsSql.Filter, GetReservationsSql.List, StringComparison.Ordinal);
+        Assert.Contains("OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY", GetReservationsSql.List, StringComparison.Ordinal);
 
         string handler = HandlerSource(
             "Reservations",
@@ -44,6 +49,7 @@ public sealed class ListSearchSqlTests
             "GetReservations",
             "GetReservationsQueryHandler.cs");
         Assert.Contains("SearchProductIdsAsync(term", handler, StringComparison.Ordinal);
+        Assert.Contains("PagingNormalizer.Normalize", handler, StringComparison.Ordinal);
     }
 
     private static string HandlerSource(params string[] relativeParts)

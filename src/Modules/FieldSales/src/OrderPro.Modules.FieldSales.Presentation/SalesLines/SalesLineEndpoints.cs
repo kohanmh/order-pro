@@ -23,11 +23,12 @@ internal sealed class GetSalesLines : IEndpoint
             ISender sender,
             CancellationToken cancellationToken,
             int page = 1,
-            int? pageSize = 10) =>
+            int? pageSize = 10,
+            string? searchTerm = null) =>
         {
             Result<PaginatedResult<SalesLineResponse>> result =
                 await sender.Send(
-                    new GetSalesLinesQuery(page, pageSize ?? 10),
+                    new GetSalesLinesQuery(page, pageSize ?? 10, searchTerm ?? string.Empty),
                     cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

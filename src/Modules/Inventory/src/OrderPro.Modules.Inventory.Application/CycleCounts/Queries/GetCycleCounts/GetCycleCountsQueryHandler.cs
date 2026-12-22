@@ -9,9 +9,13 @@ internal sealed class GetCycleCountsQueryHandler(IDbConnectionFactory dbConnecti
         GetCycleCountsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        var filter = new { request.Status, request.WarehouseId };
+        var filter = new { request.Status, request.WarehouseId, Search = search };
 
         const string fromSql =
             """
@@ -19,6 +23,13 @@ internal sealed class GetCycleCountsQueryHandler(IDbConnectionFactory dbConnecti
             INNER JOIN [inventory].[Warehouses] AS w ON w.[Id] = c.[WarehouseId]
             WHERE (@Status IS NULL OR c.[Status] = @Status)
               AND (@WarehouseId IS NULL OR c.[WarehouseId] = @WarehouseId)
+              AND (
+                    @Search IS NULL
+                    OR c.[CountNumber] LIKE N'%' + @Search + N'%'
+                    OR c.[Status] LIKE N'%' + @Search + N'%'
+                    OR w.[Name] LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), c.[Id]) LIKE N'%' + @Search + N'%'
+                  )
             """;
 
         string countSql = $"SELECT COUNT(*) {fromSql}";
@@ -48,7 +59,14 @@ internal sealed class GetCycleCountsQueryHandler(IDbConnectionFactory dbConnecti
         List<CycleCountMapping.CountRow> rows = (await connection.QueryAsync<CycleCountMapping.CountRow>(
             new CommandDefinition(
                 listSql,
-                new { request.Status, request.WarehouseId, Offset = (page - 1) * pageSize, PageSize = pageSize },
+                new
+                {
+                    filter.Status,
+                    filter.WarehouseId,
+                    filter.Search,
+                    Offset = (page - 1) * pageSize,
+                    PageSize = pageSize
+                },
                 cancellationToken: cancellationToken))).AsList();
 
         return new PaginatedResult<CycleCountResponse>(

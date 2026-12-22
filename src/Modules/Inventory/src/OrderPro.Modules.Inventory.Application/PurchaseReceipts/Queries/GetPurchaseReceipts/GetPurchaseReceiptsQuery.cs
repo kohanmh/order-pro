@@ -6,4 +6,5 @@ public sealed record GetPurchaseReceiptsQuery(
     int Page,
     int PageSize,
     string? Status,
-    Guid? WarehouseId) : IQuery<PaginatedResult<PurchaseReceiptResponse>>;
+    Guid? WarehouseId,
+    string SearchTerm = "") : IQuery<PaginatedResult<PurchaseReceiptResponse>>;

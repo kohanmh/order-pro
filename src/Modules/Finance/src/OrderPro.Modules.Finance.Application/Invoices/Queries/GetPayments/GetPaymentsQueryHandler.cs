@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Finance.Application.Abstractions.Concurrency;
 
 namespace OrderPro.Modules.Finance.Application.Invoices.Queries.GetPayments;
@@ -13,6 +14,8 @@ internal sealed class GetPaymentsQueryHandler(IDbConnectionFactory dbConnectionF
         int limit = FinanceLimit.Clamp(request.Limit);
         Guid after = FinanceLimit.Cursor(request.Cursor);
         string? type = string.IsNullOrWhiteSpace(request.Type) ? null : request.Type.Trim();
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
         string sql =
            $"""
             SELECT TOP (@Take)
@@ -30,6 +33,15 @@ internal sealed class GetPaymentsQueryHandler(IDbConnectionFactory dbConnectionF
             WHERE p.[Id] > @After
               AND (@InvoiceId IS NULL OR p.[InvoiceId] = @InvoiceId)
               AND (@Type IS NULL OR p.[Type] = @Type)
+              AND (
+                    @Search IS NULL
+                    OR ISNULL(i.[InvoiceNumber], '') LIKE N'%' + @Search + N'%'
+                    OR p.[Type] LIKE N'%' + @Search + N'%'
+                    OR p.[Method] LIKE N'%' + @Search + N'%'
+                    OR p.[Reference] LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), p.[Id]) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), p.[InvoiceId]) LIKE N'%' + @Search + N'%'
+                  )
             ORDER BY p.[Id];
             """;
         List<PaymentResponse> rows = (await connection.QueryAsync<PaymentResponse>(new CommandDefinition(sql, new
@@ -37,7 +49,8 @@ internal sealed class GetPaymentsQueryHandler(IDbConnectionFactory dbConnectionF
             Take = limit + 1,
             After = after,
             request.InvoiceId,
-            Type = type
+            Type = type,
+            Search = search
         }, cancellationToken: cancellationToken))).AsList();
         return FinancePage.Create(rows, limit, x => x.Id);
     }

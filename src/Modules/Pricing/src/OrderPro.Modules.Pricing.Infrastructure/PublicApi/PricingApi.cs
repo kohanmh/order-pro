@@ -7,6 +7,7 @@ using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQu
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuotes;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProducts;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.LookupVendorBranches;
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.SearchVendorBranchIds;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetVendorBranchMethodRestrictions;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProductIds;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.MatchBranchCoverage;
@@ -699,6 +700,29 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
                 item.VendorName ?? string.Empty,
                 item.IsActive))
         ];
+    }
+
+    public async Task<IReadOnlyList<Guid>> SearchVendorBranchIdsAsync(
+        string searchTerm,
+        CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<Guid>> result = await sender.Send(
+            new SearchVendorBranchIdsQuery(searchTerm),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "PricingApi SearchVendorBranchIdsAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return [];
+        }
+
+        return result.Value;
     }
 
     public async Task<IReadOnlyList<PricingVendorProfile>> LookupVendorProfilesAsync(
