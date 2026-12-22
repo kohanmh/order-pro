@@ -6,6 +6,7 @@ using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Settings.Get;
 using OrderPro.Modules.Identity.Application.Users.Queries.GetUserProductCategories;
 using OrderPro.Modules.Identity.Application.Users.Queries.GetUsersByIds;
+using OrderPro.Modules.Identity.Application.Users.Queries.SearchUserIds;
 using OrderPro.Modules.Identity.PublicApi;
 
 namespace OrderPro.Modules.Identity.Infrastructure.PublicApi;
@@ -85,6 +86,29 @@ internal sealed class IdentityApi(
                         item.LastName ?? string.Empty,
                         item.Mobile ?? string.Empty);
                 });
+    }
+
+    public async Task<IReadOnlyList<Guid>> SearchUserIdsAsync(
+        string searchTerm,
+        CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<Guid>> result = await sender.Send(
+            new SearchUserIdsQuery(searchTerm),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "IdentityApi SearchUserIdsAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return [];
+        }
+
+        return result.Value;
     }
 
     public async Task<bool> GetBoolRuntimeSettingAsync(

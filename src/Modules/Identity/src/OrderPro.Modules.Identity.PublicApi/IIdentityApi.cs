@@ -22,6 +22,11 @@ public interface IIdentityApi
         Task.FromResult<IReadOnlyDictionary<Guid, IdentityUserLookup>>(
             new Dictionary<Guid, IdentityUserLookup>());
 
+    Task<IReadOnlyList<Guid>> SearchUserIdsAsync(
+        string searchTerm,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>([]);
+
     /// <summary>
     /// Reads a boolean runtime setting. Missing/invalid values return <paramref name="fallback"/>.
     /// </summary>

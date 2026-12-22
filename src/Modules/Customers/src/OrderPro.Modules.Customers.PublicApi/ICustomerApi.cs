@@ -132,6 +132,16 @@ public interface ICustomerApi
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
 
+    Task<IReadOnlyList<Guid>> SearchCustomerIdsAsync(
+        string searchTerm,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>([]);
+
+    Task<IReadOnlyList<Guid>> SearchStoreIdsAsync(
+        string searchTerm,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>([]);
+
     /// <summary>
     /// Active nearby store ids only (no names/addresses/coordinates). For aggregate analytics.
     /// </summary>

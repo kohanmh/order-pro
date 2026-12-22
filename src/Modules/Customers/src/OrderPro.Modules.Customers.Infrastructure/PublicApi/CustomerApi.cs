@@ -12,6 +12,8 @@ using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleStor
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCategories;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomersByIds;
+using OrderPro.Modules.Customers.Application.Customers.Queries.SearchCustomerIds;
+using OrderPro.Modules.Customers.Application.Stores.Queries.SearchStoreIds;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetOrderableBranches;
 using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.GetCustomerCategoriesByIds;
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetStoreCategoriesByIds;
@@ -559,6 +561,32 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
             : LogLookupFailure("GetStoreNamesAsync", result.Error);
     }
 
+    public async Task<IReadOnlyList<Guid>> SearchCustomerIdsAsync(
+        string searchTerm,
+        CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<Guid>> result = await sender.Send(
+            new SearchCustomerIdsQuery(searchTerm),
+            cancellationToken);
+
+        return result.IsSuccess
+            ? result.Value
+            : LogLookupIdsFailure("SearchCustomerIdsAsync", result.Error);
+    }
+
+    public async Task<IReadOnlyList<Guid>> SearchStoreIdsAsync(
+        string searchTerm,
+        CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<Guid>> result = await sender.Send(
+            new SearchStoreIdsQuery(searchTerm),
+            cancellationToken);
+
+        return result.IsSuccess
+            ? result.Value
+            : LogLookupIdsFailure("SearchStoreIdsAsync", result.Error);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, string>> GetCustomerCategoryNamesAsync(
         IReadOnlyList<Guid> customerCategoryIds,
         CancellationToken cancellationToken = default)
@@ -612,6 +640,20 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
         }
 
         return new Dictionary<Guid, string>();
+    }
+
+    private IReadOnlyList<Guid> LogLookupIdsFailure(string operation, Error error)
+    {
+        if (logger.IsEnabled(LogLevel.Error))
+        {
+            logger.LogError(
+                "CustomerApi {Operation} failed: {ErrorCode} - {ErrorMessage}",
+                operation,
+                error.Code,
+                error.Description);
+        }
+
+        return [];
     }
 
     private void LogStorefrontFailure(Error error)
