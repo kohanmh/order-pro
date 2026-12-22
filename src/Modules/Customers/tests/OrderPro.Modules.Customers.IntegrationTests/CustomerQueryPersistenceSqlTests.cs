@@ -79,9 +79,7 @@ public sealed class CustomerQueryPersistenceSqlTests
             settings.InitialCatalog = databaseName;
             await SeedAsync(settings.ConnectionString, ct);
             using var configuration = new ConfigurationManager();
-            configuration["ConnectionStrings:CustomersCommandDatabase"] = master.ConnectionString;
-            configuration["ConnectionStrings:CustomersReadDatabase"] = settings.ConnectionString;
-            configuration["ConnectionStrings:CustomersPrimaryQueryDatabase"] = master.ConnectionString;
+            configuration["ConnectionStrings:WriteDatabase"] = master.ConnectionString;
             configuration["Customers:ReadPersistence:CommandTimeoutSeconds"] = "1";
             var services = new ServiceCollection();
             services.AddLogging();
@@ -127,7 +125,7 @@ public sealed class CustomerQueryPersistenceSqlTests
                 scope.ServiceProvider.GetRequiredService<IDapperQueryExecutor<CustomersQueryModule>>();
             Assert.Equal(databaseName, await executor.ExecuteScalarAsync<string>(
                 "Customers.ReadRoute", "SELECT DB_NAME();", null, ct));
-            Assert.Equal("master", await executor.ExecuteScalarAsync<string>(
+            Assert.Equal(databaseName, await executor.ExecuteScalarAsync<string>(
                 "Customers.GetCurrentCustomerAccess", "SELECT DB_NAME();", null, ct));
 
             const string rawSearchText = " كِي‌ان ۱۲٣ ";

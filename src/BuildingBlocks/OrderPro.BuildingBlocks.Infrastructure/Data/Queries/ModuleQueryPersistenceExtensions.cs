@@ -15,7 +15,7 @@ public static class ModuleQueryPersistenceExtensions
         Assembly repositoryAssembly,
         bool scanRepositories = true) =>
         services.AddModuleReadPersistence<TModule>(configuration, moduleName, schema, repositoryAssembly,
-            scanRepositories, primaryConnectionName: null, normalizedSearchParameters: []);
+            scanRepositories, normalizedSearchParameters: []);
 
     public static IServiceCollection AddModuleReadPersistence<TModule>(
         this IServiceCollection services,
@@ -24,9 +24,8 @@ public static class ModuleQueryPersistenceExtensions
         string schema,
         Assembly repositoryAssembly,
         bool scanRepositories,
-        string? primaryConnectionName,
         IReadOnlyCollection<(string QueryId, string Parameter)> normalizedSearchParameters,
-        bool requireDedicatedConnection = false,
+        bool enforceSchemaOwnership = false,
         IReadOnlyCollection<string>? primaryQueries = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(moduleName);
@@ -49,13 +48,9 @@ public static class ModuleQueryPersistenceExtensions
         ArgumentOutOfRangeException.ThrowIfLessThan(timeout, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(slowQuery, 1);
 
-        string? dedicatedConnection = configuration.GetConnectionString($"{moduleName}ReadDatabase");
-        string? primaryConnection = primaryConnectionName is null ? null : configuration.GetConnectionString(primaryConnectionName);
-        var options = new ModuleQueryOptions<TModule>(moduleName, schema, timeout, slowQuery,
-            string.IsNullOrWhiteSpace(dedicatedConnection) ? null : new DbConnectionFactory(dedicatedConnection))
+        var options = new ModuleQueryOptions<TModule>(moduleName, schema, timeout, slowQuery)
         {
-            PrimaryConnectionFactory = string.IsNullOrWhiteSpace(primaryConnection) ? null : new DbConnectionFactory(primaryConnection),
-            RequireDedicatedConnection = requireDedicatedConnection,
+            EnforceSchemaOwnership = enforceSchemaOwnership,
             PrimaryQueries = (primaryQueries ?? []).ToHashSet(StringComparer.Ordinal),
             NormalizedSearchParameters = normalizedSearchParameters.ToHashSet()
         };

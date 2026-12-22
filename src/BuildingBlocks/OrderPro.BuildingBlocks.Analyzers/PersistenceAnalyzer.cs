@@ -8,12 +8,11 @@ namespace OrderPro.BuildingBlocks.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
 {
-    private const string Infrastructure = "OrderPro.Modules.Customers.Infrastructure.";
-    private const string Composition = Infrastructure + "DependencyInjection";
-    private const string Checkout = Infrastructure + "Stores.CheckoutStoreLease";
     private const string DbContext = "Microsoft.EntityFrameworkCore.DbContext";
     private const string DbConnection = "System.Data.Common.DbConnection";
     private const string DbSet = "Microsoft.EntityFrameworkCore.DbSet<TEntity>";
+    private const string ConnectionFactory = "OrderPro.BuildingBlocks.Application.Data.IDbConnectionFactory";
+    private const string ConfigurationNamespace = "Microsoft.Extensions.Configuration";
     private static readonly DiagnosticDescriptor Save = Rule("OPP001", "Direct EF save", "Save changes through the module UnitOfWork");
     private static readonly DiagnosticDescriptor Context = Rule("OPP002", "Unauthorized context", "EF context access is confined to approved persistence owners");
     private static readonly DiagnosticDescriptor Dapper = Rule("OPP003", "Direct Dapper access", "Execute query SQL through the module query executor");
@@ -30,15 +29,23 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterOperationAction(AnalyzeOperation, OperationKind.Invocation, OperationKind.MethodReference,
-            OperationKind.ObjectCreation, OperationKind.PropertyReference, OperationKind.Conversion, OperationKind.VariableDeclarator);
-        context.RegisterSymbolAction(AnalyzeSignature, SymbolKind.Field, SymbolKind.Property, SymbolKind.Method, SymbolKind.Event);
+        context.RegisterCompilationStartAction(start =>
+        {
+            var ownership = new PersistenceOwnership(start.Options.AnalyzerConfigOptionsProvider.GlobalOptions);
+            start.RegisterOperationAction(operation => AnalyzeOperation(operation, ownership), OperationKind.Invocation, OperationKind.MethodReference,
+                OperationKind.ObjectCreation, OperationKind.PropertyReference, OperationKind.Conversion, OperationKind.VariableDeclarator,
+                OperationKind.TypeOf);
+            start.RegisterSymbolAction(symbol => AnalyzeSignature(symbol, ownership),
+                SymbolKind.Field, SymbolKind.Property, SymbolKind.Method, SymbolKind.Event);
+        });
     }
 
-    private static void AnalyzeOperation(OperationAnalysisContext context)
+    private static void AnalyzeOperation(OperationAnalysisContext context, PersistenceOwnership ownership)
     {
         IOperation operation = context.Operation;
         string? owner = context.ContainingSymbol.ContainingType?.ToDisplayString();
+        bool checkout = ownership.IsCheckout(owner);
+        bool composition = ownership.IsConfigurationOwner(owner);
         IMethodSymbol? called = operation switch
         {
             IInvocationOperation call => call.TargetMethod,
@@ -54,7 +61,7 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             {
                 Report(context, Save);
             }
-            else if (ns == "Dapper" && !(owner == Checkout && name == "ExecuteScalarAsync"))
+            else if (ns == "Dapper" && !(checkout && name == "ExecuteScalarAsync"))
             {
                 Report(context, Dapper);
             }
@@ -69,20 +76,19 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             else if ((ns.StartsWith("Microsoft.EntityFrameworkCore", System.StringComparison.Ordinal)
                     || ns is "System.Data" or "System.Data.Common" or "Microsoft.Data.SqlClient" or "System.Data.SqlClient")
                 && name is "BeginTransaction" or "BeginTransactionAsync" or "UseTransaction" or "UseTransactionAsync"
-                    or "Commit" or "CommitAsync" or "Rollback" or "RollbackAsync" && owner != Checkout)
+                    or "Commit" or "CommitAsync" or "Rollback" or "RollbackAsync" && !checkout)
             {
                 Report(context, Transaction);
             }
-            else if (name == "GetConnectionString" && owner != Composition && operation is IInvocationOperation config
-                && config.Arguments.Any(argument => IsWriteCredential(argument.Value.ConstantValue)))
+            else if (IsConnectionConfiguration(method, operation) && !composition)
             {
                 Report(context, WriteQuery);
             }
-            else if (name == "AddModuleReadPersistence" && operation is IInvocationOperation registration
-                && registration.Arguments.Any(argument => argument.Parameter?.Name == "primaryConnectionName"
-                    && IsWriteCredential(argument.Value.ConstantValue)))
+            else if (ns.StartsWith("Microsoft.Extensions.DependencyInjection", System.StringComparison.Ordinal)
+                && name.StartsWith("Get", System.StringComparison.Ordinal) && !composition
+                && method.TypeArguments.Any(arg => Contains(arg, ConnectionFactory)))
             {
-                Report(context, WriteQuery);
+                Report(context, Connection);
             }
         }
 
@@ -91,24 +97,30 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             Report(context, Transaction);
         }
         else if (operation is IPropertyReferenceOperation property
-            && property.Property.ContainingNamespace.ToDisplayString() == "Microsoft.Extensions.Configuration"
-            && owner != Composition && property.Arguments.Any(argument => IsWriteCredential(argument.Value.ConstantValue)))
+            && property.Property.ContainingNamespace.ToDisplayString() == ConfigurationNamespace
+            && !composition && property.Arguments.Any(argument => IsConnectionKeyOrDynamic(argument.Value.ConstantValue)))
         {
             Report(context, WriteQuery);
         }
 
-        ITypeSymbol? type = operation is IVariableDeclaratorOperation variable ? variable.Symbol.Type : operation.Type;
-        if (IsConnectionType(type) && owner != Checkout)
+        ITypeSymbol? type = operation switch
+        {
+            IVariableDeclaratorOperation variable => variable.Symbol.Type,
+            ITypeOfOperation typeOf => typeOf.TypeOperand,
+            _ => operation.Type
+        };
+        if ((IsConnectionType(type) && !checkout)
+            || (Contains(type, ConnectionFactory) && !composition && (!checkout || operation is ITypeOfOperation)))
         {
             Report(context, Connection);
         }
-        else if ((Inherits(type, DbContext) || Contains(type, DbSet)) && !OwnsContext(owner))
+        else if ((Contains(type, DbContext) || Contains(type, DbSet)) && !ownership.OwnsContext(owner))
         {
             Report(context, Context);
         }
     }
 
-    private static void AnalyzeSignature(SymbolAnalysisContext context)
+    private static void AnalyzeSignature(SymbolAnalysisContext context, PersistenceOwnership ownership)
     {
         ISymbol symbol = context.Symbol;
         if (symbol.IsImplicitlyDeclared || symbol.ContainingType is null)
@@ -127,7 +139,7 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
         };
         foreach (ITypeSymbol type in types)
         {
-            DiagnosticDescriptor? rule = SignatureRule(type, owner);
+            DiagnosticDescriptor? rule = SignatureRule(type, owner, ownership);
             if (rule is not null)
             {
                 context.ReportDiagnostic(Diagnostic.Create(rule, symbol.Locations.FirstOrDefault()));
@@ -136,40 +148,56 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static DiagnosticDescriptor? SignatureRule(ITypeSymbol type, string owner)
+    private static DiagnosticDescriptor? SignatureRule(ITypeSymbol type, string owner, PersistenceOwnership ownership)
     {
-        if (Contains(type, DbContext) && !OwnsContext(owner))
+        if ((Contains(type, DbContext) || Contains(type, DbSet)) && !ownership.OwnsContext(owner))
         {
             return Context;
         }
 
-        if (IsConnectionType(type) && owner != Checkout)
+        if ((IsConnectionType(type) && !ownership.IsCheckout(owner))
+            || (Contains(type, ConnectionFactory) && !ownership.IsCheckout(owner) && !ownership.IsConfigurationOwner(owner)))
         {
             return Connection;
         }
 
-        bool applicationSurface = !owner.StartsWith(Infrastructure, System.StringComparison.Ordinal);
+        bool applicationSurface = !ownership.IsInfrastructure(owner);
         return applicationSurface && (Contains(type, DbSet)
             || Contains(type, "System.Linq.IQueryable<T>") || Contains(type, "System.Linq.IQueryable")
-            || Contains(type, "OrderPro.BuildingBlocks.Application.Data.IDbConnectionFactory")
             || Contains(type, "OrderPro.BuildingBlocks.Infrastructure.Data.Queries.IDapperQueryExecutor<TModule>"))
             ? Leakage : null;
     }
 
-    private static bool IsWriteCredential(Optional<object?> constant) =>
-        constant.HasValue && constant.Value is "WriteDatabase" or "CustomersCommandDatabase" or "CustomersMigrationDatabase"
-            or "ConnectionStrings:WriteDatabase" or "ConnectionStrings:CustomersCommandDatabase"
-            or "ConnectionStrings:CustomersMigrationDatabase";
+    private static bool IsConnectionConfiguration(IMethodSymbol method, IOperation operation)
+    {
+        string ns = method.ContainingNamespace.ToDisplayString();
+        if (method.ContainingType.ToDisplayString() == "OrderPro.BuildingBlocks.Infrastructure.Data.DbConnectionFactory"
+            && method.Name == "GetRequiredConnectionString")
+        {
+            return true;
+        }
+
+        if (ns == ConfigurationNamespace)
+        {
+            return method.Name == "GetConnectionString"
+                || (method.Name is "GetSection" or "GetRequiredSection" or "GetValue"
+                    && (operation is not IInvocationOperation call || call.Arguments
+                        .Where(a => a.Parameter?.Name == "key").Any(a => IsConnectionKeyOrDynamic(a.Value.ConstantValue))));
+        }
+
+        return method.ContainingType.ToDisplayString() == "System.Environment"
+            && method.Name is "GetEnvironmentVariable" or "GetEnvironmentVariables"
+            && (operation is not IInvocationOperation environment || environment.Arguments.Length == 0
+                || IsConnectionKeyOrDynamic(environment.Arguments[0].Value.ConstantValue));
+    }
+
+    private static bool IsConnectionKeyOrDynamic(Optional<object?> constant) =>
+        !constant.HasValue || (constant.Value is string key
+            && key.StartsWith("ConnectionStrings", System.StringComparison.OrdinalIgnoreCase));
 
     private static bool IsConnectionType(ITypeSymbol? type) => Contains(type, DbConnection)
         || Contains(type, "System.Data.Common.DbCommand") || Contains(type, "System.Data.IDbConnection")
         || Contains(type, "System.Data.IDbCommand");
-
-    private static bool OwnsContext(string? owner) => owner is Composition
-        or Infrastructure + "Database.CustomersDbContext"
-        or Infrastructure + "Database.Commands.CustomersUnitOfWork"
-        or Infrastructure + "Database.Commands.CustomersBulkImportSession"
-            or Infrastructure + "Database.Commands.CustomersBulkImportSession.Chunk";
 
     private static bool Contains(ITypeSymbol? type, string name) => Inherits(type, name)
         || type is INamedTypeSymbol generic && generic.OriginalDefinition.ToDisplayString()
@@ -196,4 +224,23 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
 
     private static DiagnosticDescriptor Rule(string id, string title, string message) =>
         new(id, title, message, "Persistence", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private sealed class PersistenceOwnership(AnalyzerConfigOptions options)
+    {
+        private readonly string module = Get(options, "module");
+        private readonly string configuration = Get(options, "configuration_owner");
+        private readonly string checkout = Get(options, "checkout_owner");
+        private readonly ImmutableHashSet<string> contexts = Get(options, "context_owners").Split('|')
+            .Select(name => name.Trim()).Where(name => name.Length != 0)
+            .ToImmutableHashSet(System.StringComparer.Ordinal);
+
+        internal bool IsCheckout(string? owner) => owner == checkout;
+        internal bool IsConfigurationOwner(string? owner) => owner == configuration;
+        internal bool OwnsContext(string? owner) => owner is not null && contexts.Contains(owner);
+        internal bool IsInfrastructure(string owner) =>
+            module.Length != 0 && owner.StartsWith(module + ".Infrastructure.", System.StringComparison.Ordinal);
+
+        private static string Get(AnalyzerConfigOptions config, string key) =>
+            config.TryGetValue("orderpro_persistence_" + key, out string? value) ? value.Trim() : "";
+    }
 }

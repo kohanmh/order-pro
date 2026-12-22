@@ -7,6 +7,7 @@ using OrderPro.Api.Middleware;
 using OrderPro.Api.Configurations;
 using OrderPro.BuildingBlocks.Application;
 using OrderPro.BuildingBlocks.Infrastructure;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Catalog.Infrastructure;
 using OrderPro.Modules.Customers.Bootstrapper;
@@ -64,7 +65,6 @@ builder.Services.AddApplication([
     OrderPro.Modules.DataImport.Application.AssemblyReference.Assembly
 ]);
 
-string databaseConnectionString = builder.Configuration.GetConnectionString("ReadDatabase")!;
 string redisConnectionString = builder.Configuration.GetConnectionString("Cache")!;
 string rabbitMqConnectionString = builder.Configuration.GetConnectionString("Queue")!;
 var rabbitMqSettings = new RabbitMqSettings(rabbitMqConnectionString);
@@ -78,6 +78,9 @@ if (builder.Environment.IsDevelopment() ||
     builder.Configuration.AddEnvironmentVariables();
     builder.Configuration.AddCommandLine(args);
 }
+
+string databaseConnectionString = DbConnectionFactory.GetRequiredConnectionString(builder.Configuration, "ReadDatabase");
+_ = DbConnectionFactory.GetRequiredConnectionString(builder.Configuration, "WriteDatabase");
 
 builder.Services.AddInfrastructure(
     DiagnosticsConfig.ServiceName,
@@ -136,6 +139,8 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Local-stag
 {
     app.ApplyMigrations();
 }
+
+await app.VerifyCustomersSchemaAsync(app.Lifetime.ApplicationStopping);
 
 app.UseSerilogRequestLogging();
 

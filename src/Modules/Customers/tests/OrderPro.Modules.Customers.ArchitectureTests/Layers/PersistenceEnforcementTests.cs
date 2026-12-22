@@ -46,6 +46,28 @@ public sealed class PersistenceEnforcementTests
     public void Validator_rejects_entire_batch_if_any_part_is_not_read_only(string sql) =>
         Assert.Throws<InvalidOperationException>(() => ReadOnlySqlValidator.Validate(sql));
 
+    [Theory]
+    [InlineData("WITH recent AS (SELECT Id FROM [customers].Stores) SELECT r.Id FROM recent r; SELECT Id FROM customers.Cities;", true)]
+    [InlineData("SELECT dbo.Lookup(Id) FROM customers.Stores;", false)]
+    [InlineData("SELECT customers.Lookup(Id) FROM customers.Stores;", true)]
+    [InlineData("SELECT Id FROM Stores;", false)]
+    [InlineData("SELECT Id FROM customers.Stores WHERE EXISTS (SELECT 1 FROM catalog.Products);", false)]
+    [InlineData("SELECT 1; SELECT * FROM catalog.Products;", false)]
+    [InlineData("SELECT Id FROM archive.customers.Stores;", false)]
+    [InlineData("WITH recent AS (SELECT Id FROM customers.Stores) SELECT Id FROM recent; SELECT Id FROM recent;", false)]
+    public void Validator_enforces_schema_without_treating_aliases_and_ctes_as_tables(string sql, bool allowed)
+    {
+        Exception? error = Record.Exception(() => ReadOnlySqlValidator.Validate(sql, "customers"));
+        if (allowed)
+        {
+            Assert.Null(error);
+        }
+        else
+        {
+            Assert.IsType<InvalidOperationException>(error);
+        }
+    }
+
     [Fact]
     public async Task Analyzer_uses_resolved_types_for_casts_method_groups_and_provider_leaks()
     {
@@ -66,7 +88,7 @@ public sealed class PersistenceEnforcementTests
                         Func<bool, int> saveAgain = db.SaveChanges;
                         connection.Query("SELECT 1");
                         connection.BeginTransaction();
-                        _ = config["ConnectionStrings:CustomersCommandDatabase"];
+                        _ = config["ConnectionStrings:WriteDatabase"];
                         _ = db.Database.ExecuteSqlRaw("SELECT 1");
                     }
                     public void SaveChanges() {}

@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -24,11 +26,11 @@ public sealed class CheckoutStoreLeaseSqlTests
         CancellationToken ct = TestContext.Current.CancellationToken;
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:CustomersCommandDatabase"] = database,
-            ["ConnectionStrings:CustomersPrimaryQueryDatabase"] = database
+            ["ConnectionStrings:WriteDatabase"] = database
         };
         await using ServiceProvider services = new ServiceCollection()
             .AddLogging()
+            .AddSingleton<IDbConnectionFactory>(new DbConnectionFactory(database))
             .AddSingleton<IConfiguration>(configuration)
             .AddScoped<ISender, Mediator>()
             .AddCustomersModule(configuration)

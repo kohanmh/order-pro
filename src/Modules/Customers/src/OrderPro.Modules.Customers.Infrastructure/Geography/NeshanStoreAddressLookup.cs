@@ -15,9 +15,9 @@ internal sealed class NeshanStoreAddressLookup(HttpClient client, IConfiguration
 
     public async Task<Result<string>> FindAsync(decimal latitude, decimal longitude, CancellationToken cancellationToken)
     {
-        string? key = ReadSetting("NESHAN_REVERSE_API_KEY", "Neshan:ReverseApiKey");
+        string? key = ReadSetting(configuration["NESHAN_REVERSE_API_KEY"], configuration["Neshan:ReverseApiKey"]);
         if (string.IsNullOrEmpty(key) || key.Any(char.IsWhiteSpace) ||
-            !Uri.TryCreate(ReadSetting("NESHAN_REVERSE_URL", "Neshan:ReverseUrl"), UriKind.Absolute, out Uri? endpoint) ||
+            !Uri.TryCreate(ReadSetting(configuration["NESHAN_REVERSE_URL"], configuration["Neshan:ReverseUrl"]), UriKind.Absolute, out Uri? endpoint) ||
             endpoint.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(endpoint.UserInfo))
         {
             return Result.Failure<string>(Unavailable);
@@ -57,11 +57,8 @@ internal sealed class NeshanStoreAddressLookup(HttpClient client, IConfiguration
         }
     }
 
-    private string? ReadSetting(string environmentKey, string sectionKey)
-    {
-        string? value = configuration[environmentKey]?.Trim();
-        return string.IsNullOrEmpty(value) ? configuration[sectionKey]?.Trim() : value;
-    }
+    private static string? ReadSetting(string? environmentValue, string? sectionValue) =>
+        string.IsNullOrWhiteSpace(environmentValue) ? sectionValue?.Trim() : environmentValue.Trim();
 
     private sealed record NeshanAddress([property: JsonPropertyName("formatted_address")] string? FormattedAddress);
 }

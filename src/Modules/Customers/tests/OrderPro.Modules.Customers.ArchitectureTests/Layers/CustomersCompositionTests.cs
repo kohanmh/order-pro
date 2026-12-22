@@ -141,7 +141,7 @@ public sealed class CustomersCompositionTests : BaseTest
     {
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:CustomersCommandDatabase"] = "Server=(local);Database=test;Integrated Security=true",
+            ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true",
             ["Customers:Messaging:Unified:Enabled"] = "true"
         };
         var services = new ServiceCollection();
@@ -185,7 +185,7 @@ public sealed class CustomersCompositionTests : BaseTest
     {
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:CustomersCommandDatabase"] = "Server=(local);Database=test;Integrated Security=true",
+            ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true",
             [key] = value
         };
         Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddCustomersModule(configuration));
@@ -197,7 +197,7 @@ public sealed class CustomersCompositionTests : BaseTest
     {
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:CustomersCommandDatabase"] = "Server=(local);Database=test;Integrated Security=true"
+            ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true"
         };
         var services = new ServiceCollection();
         services.AddLogging();

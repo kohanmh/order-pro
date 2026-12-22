@@ -1,25 +1,27 @@
 using System.Data;
 using Dapper;
 using OrderPro.Modules.Customers.Application.Stores.Checkout;
-using Microsoft.Data.SqlClient;
+using System.Data.Common;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Stores;
 
-internal sealed class CheckoutStoreLease(string connectionString) : IActiveStoreCheckoutLease
+internal sealed class CheckoutStoreLease(IDbConnectionFactory readConnections) : IActiveStoreCheckoutLease
 {
     public Task<Result<T>> ExecuteAsync<T>(
         Guid customerId, Guid storeId, Func<CancellationToken, Task<Result<T>>> action,
         CancellationToken cancellationToken) =>
-        ExecuteAsync(connectionString, customerId, storeId, action, cancellationToken);
+        ExecuteAsync(readConnections, customerId, storeId, action, cancellationToken);
 
     internal static async Task<Result<T>> ExecuteAsync<T>(
-        string connectionString, Guid customerId, Guid storeId,
+        IDbConnectionFactory readConnections, Guid customerId, Guid storeId,
         Func<CancellationToken, Task<Result<T>>> action, CancellationToken cancellationToken)
     {
-        await using var connection = new SqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken);
-        await using System.Data.Common.DbTransaction transaction =
+        await using DbConnection connection = await readConnections.OpenConnectionAsync(cancellationToken);
+        await DbConnectionFactory.EnsurePrimaryAsync(connection, cancellationToken);
+        await using DbTransaction transaction =
             await connection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
 
         const string sql = """

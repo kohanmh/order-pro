@@ -23,7 +23,7 @@ public sealed class CustomerExistingFileSqlTests
         string? database = Environment.GetEnvironmentVariable("ORDERPRO_COVERAGE_QA_SQL");
         Assert.SkipWhen(string.IsNullOrEmpty(database), "Requires a migrated SQL Server test database.");
         CancellationToken ct = TestContext.Current.CancellationToken;
-        using var configuration = new ConfigurationManager { ["ConnectionStrings:CustomersCommandDatabase"] = database };
+        using var configuration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = database };
         await using ServiceProvider services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IConfiguration>(configuration)

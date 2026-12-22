@@ -89,7 +89,7 @@ internal sealed class DapperQueryExecutor<TModule>(
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        ReadOnlySqlValidator.Validate(sql);
+        ReadOnlySqlValidator.Validate(sql, options.EnforceSchemaOwnership ? options.Schema : null);
         bool usePrimary = options.PrimaryQueries.Contains(queryId);
 
         using Activity? activity = Source.StartActivity(queryId, ActivityKind.Client);
@@ -102,12 +102,11 @@ internal sealed class DapperQueryExecutor<TModule>(
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            IDbConnectionFactory? factory = usePrimary ? options.PrimaryConnectionFactory : options.DedicatedConnectionFactory;
-            if (factory is null && (usePrimary || options.RequireDedicatedConnection))
+            await using DbConnection connection = await sharedReadConnections.OpenConnectionAsync(cancellationToken);
+            if (usePrimary)
             {
-                throw new InvalidOperationException("The module's selected query connection is not configured.");
+                await DbConnectionFactory.EnsurePrimaryAsync(connection, cancellationToken);
             }
-            await using DbConnection connection = await (factory ?? sharedReadConnections).OpenConnectionAsync(cancellationToken);
             var command = new CommandDefinition(
                 sql, BindParameters(queryId, parameters), commandTimeout: options.CommandTimeoutSeconds,
                 commandType: CommandType.Text, flags: CommandFlags.Buffered, cancellationToken: cancellationToken);

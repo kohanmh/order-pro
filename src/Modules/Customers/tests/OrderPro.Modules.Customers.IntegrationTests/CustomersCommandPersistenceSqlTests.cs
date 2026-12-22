@@ -199,7 +199,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             };
             bool checkoutCalled = false;
             await Assert.ThrowsAsync<SqlException>(() => CheckoutStoreLease.ExecuteAsync(
-                unavailable.ConnectionString, Guid.NewGuid(), Guid.NewGuid(), _ =>
+                new DbConnectionFactory(unavailable.ConnectionString), Guid.NewGuid(), Guid.NewGuid(), _ =>
                 {
                     checkoutCalled = true;
                     return Task.FromResult(Result.Success(1));
@@ -615,18 +615,14 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         };
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:CustomersCommandDatabase"] = settings.ConnectionString,
-            ["ConnectionStrings:CustomersPrimaryQueryDatabase"] = settings.ConnectionString
+            ["ConnectionStrings:WriteDatabase"] = settings.ConnectionString
         };
-        if (useReadDatabase)
-        {
-            configuration["ConnectionStrings:CustomersReadDatabase"] = settings.ConnectionString;
-        }
         configureSettings?.Invoke(configuration);
 
         IServiceCollection services = new ServiceCollection()
             .AddLogging()
-            .AddSingleton<IDbConnectionFactory, FailingReadConnectionFactory>()
+            .AddSingleton<IDbConnectionFactory>(_ => useReadDatabase
+                ? new DbConnectionFactory(settings.ConnectionString) : new FailingReadConnectionFactory())
             .AddSingleton<InsertOutboxMessagesInterceptor>()
             .AddSingleton<IDateTimeProvider, TestClock>()
             .AddApplication([Application.AssemblyReference.Assembly])

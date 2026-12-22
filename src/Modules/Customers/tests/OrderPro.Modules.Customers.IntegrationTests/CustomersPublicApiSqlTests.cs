@@ -61,7 +61,6 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             ICustomerStoreAccessApi access = services.GetRequiredService<ICustomerStoreAccessApi>();
             ICustomerApi legacy = services.GetRequiredService<ICustomerApi>();
             ISender sender = services.GetRequiredService<ISender>();
-            Assert.IsType<FailingReadConnectionFactory>(services.GetRequiredService<IDbConnectionFactory>());
             Assert.True((await access.CheckStoreAccessAsync(member, customer.Id, unassigned.Id, ct)).Value);
             Assert.True((await access.CheckStoreAccessAsync(restricted, customer.Id, allowed.Id, ct)).Value);
             Assert.True(await legacy.IsStoreAccessibleAsync(member, customer.Id, allowed.Id, ct));
@@ -91,7 +90,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.Equal(allowed.Id, Assert.Single((await sender.Send(new GetAccessibleStoresQuery(restricted, customer.Id), ct)).Value).Id);
             Assert.True((await legacy.EnsurePricingScopeAsync(null, null, Guid.Empty, ct)).IsSuccess);
             Assert.Equal("Customers.InvalidPricingScope", (await legacy.EnsurePricingScopeAsync(customer.Id, allowed.Id, Guid.Empty, ct)).Error.Code);
-        });
+        }, useReadDatabase: true);
 
     [Fact]
     public Task Storefront_validates_delegation_against_the_current_session_and_limits_store_scope()

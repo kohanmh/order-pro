@@ -26,10 +26,10 @@ public sealed class CustomersMessagingMigrationSqlTests
             Pooling = false
         };
         CancellationToken ct = TestContext.Current.CancellationToken;
-        using var legacyConfiguration = new ConfigurationManager { ["ConnectionStrings:CustomersCommandDatabase"] = connection.ConnectionString };
+        using var legacyConfiguration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = connection.ConnectionString };
         using var newConfiguration = new ConfigurationManager
         {
-            ["ConnectionStrings:CustomersCommandDatabase"] = connection.ConnectionString,
+            ["ConnectionStrings:WriteDatabase"] = connection.ConnectionString,
             ["Customers:Messaging:Unified:Enabled"] = "true"
         };
 

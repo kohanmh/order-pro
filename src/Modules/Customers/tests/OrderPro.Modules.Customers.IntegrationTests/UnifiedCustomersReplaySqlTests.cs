@@ -144,7 +144,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     private static IHost CreateRegistrationReplayHost(string connection, Uri rabbit, ILoggerFactory logging, string instanceId)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
-        builder.Configuration["ConnectionStrings:CustomersCommandDatabase"] = connection;
+        builder.Configuration["ConnectionStrings:WriteDatabase"] = connection;
         builder.Configuration["Customers:Messaging:Unified:Enabled"] = "true";
         builder.Configuration["Customers:Messaging:Unified:ReadLegacyReceipts"] = "false";
         builder.Configuration["Customers:Messaging:Unified:Delivery:DeliveredRetentionHours"] = "1";

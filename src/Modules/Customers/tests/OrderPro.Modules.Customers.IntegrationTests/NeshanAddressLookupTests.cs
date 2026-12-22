@@ -20,7 +20,7 @@ public sealed class NeshanAddressLookupTests
             ["NESHAN_REVERSE_URL"] = " ",
             ["Neshan:ReverseApiKey"] = "test-reverse-key",
             ["Neshan:ReverseUrl"] = "https://neshan.example.test/reverse",
-            ["ConnectionStrings:CustomersCommandDatabase"] = "Server=unused;Database=unused;Integrated Security=true;"
+            ["ConnectionStrings:WriteDatabase"] = "Server=unused;Database=unused;Integrated Security=true;"
         };
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(config);

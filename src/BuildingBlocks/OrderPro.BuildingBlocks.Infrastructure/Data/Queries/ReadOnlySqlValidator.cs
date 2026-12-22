@@ -5,7 +5,7 @@ namespace OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 
 public static class ReadOnlySqlValidator
 {
-    public static void Validate(string sql)
+    public static void Validate(string sql, string? allowedSchema = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
         var parser = new TSql170Parser(initialQuotedIdentifiers: true);
@@ -24,7 +24,6 @@ public static class ReadOnlySqlValidator
             throw InvalidQuery();
         }
 
-        var visitor = new ReadOnlyVisitor();
         foreach (TSqlStatement statement in script.Batches[0].Statements)
         {
             if (statement is not SelectStatement)
@@ -32,7 +31,7 @@ public static class ReadOnlySqlValidator
                 throw InvalidQuery();
             }
 
-            statement.Accept(visitor);
+            statement.Accept(new ReadOnlyVisitor(allowedSchema));
         }
     }
 
@@ -72,8 +71,10 @@ public static class ReadOnlySqlValidator
     private static InvalidOperationException InvalidQuery() =>
         new("Query SQL must contain only read-only SELECT statements in a single batch.");
 
-    private sealed class ReadOnlyVisitor : TSqlConcreteFragmentVisitor
+    private sealed class ReadOnlyVisitor(string? allowedSchema) : TSqlConcreteFragmentVisitor
     {
+        private readonly HashSet<string> ctes = new(StringComparer.Ordinal);
+
         public override void ExplicitVisit(SelectStatement node)
         {
             if (node.Into is not null)
@@ -81,7 +82,23 @@ public static class ReadOnlySqlValidator
                 throw InvalidQuery();
             }
 
-            base.ExplicitVisit(node);
+            if (allowedSchema is null)
+            {
+                base.ExplicitVisit(node);
+                return;
+            }
+
+            node.WithCtesAndXmlNamespaces?.Accept(this);
+            node.QueryExpression.Accept(this);
+            foreach (ComputeClause clause in node.ComputeClauses)
+            {
+                clause.Accept(this);
+            }
+
+            foreach (OptimizerHint hint in node.OptimizerHints)
+            {
+                hint.Accept(this);
+            }
         }
 
         public override void ExplicitVisit(SelectSetVariable node) => throw InvalidQuery();
@@ -92,6 +109,60 @@ public static class ReadOnlySqlValidator
         public override void ExplicitVisit(InternalOpenRowset node) => throw InvalidQuery();
         public override void ExplicitVisit(BulkOpenRowset node) => throw InvalidQuery();
         public override void ExplicitVisit(OpenRowsetCosmos node) => throw InvalidQuery();
+        public override void ExplicitVisit(AdHocTableReference node) => throw InvalidQuery();
+
+        public override void ExplicitVisit(WithCtesAndXmlNamespaces node)
+        {
+            if (allowedSchema is null)
+            {
+                base.ExplicitVisit(node);
+                return;
+            }
+
+            node.XmlNamespaces?.Accept(this);
+            foreach (CommonTableExpression cte in node.CommonTableExpressions)
+            {
+                // Recursive references may use the current name. Later CTE names are not in scope.
+                ctes.Add(cte.ExpressionName.Value);
+                cte.Accept(this);
+            }
+        }
+
+        public override void ExplicitVisit(FunctionCall node)
+        {
+            // SQL Server scalar UDFs must be schema-qualified. Unqualified calls are built-ins.
+            if (allowedSchema is not null && node.CallTarget is not null
+                && (node.CallTarget is not MultiPartIdentifierCallTarget target
+                    || target.MultiPartIdentifier.Identifiers.Count != 1
+                    || target.MultiPartIdentifier.Identifiers[0].Value != allowedSchema))
+            {
+                throw InvalidSchema();
+            }
+
+            base.ExplicitVisit(node);
+        }
+
+        public override void ExplicitVisit(SchemaObjectFunctionTableReference node)
+        {
+            if (allowedSchema is not null && node.SchemaObject.SchemaIdentifier?.Value != allowedSchema)
+            {
+                throw InvalidSchema();
+            }
+
+            base.ExplicitVisit(node);
+        }
+
+        public override void ExplicitVisit(BuiltInFunctionTableReference node)
+        {
+            if (allowedSchema is not null && !node.Name.Value.Equals("STRING_SPLIT", StringComparison.OrdinalIgnoreCase)
+                && !node.Name.Value.Equals("GENERATE_SERIES", StringComparison.OrdinalIgnoreCase))
+            {
+                throw InvalidSchema();
+            }
+
+            base.ExplicitVisit(node);
+        }
+
         public override void ExplicitVisit(SchemaObjectName node)
         {
             if (node.ServerIdentifier is not null || node.DatabaseIdentifier is not null)
@@ -99,7 +170,16 @@ public static class ReadOnlySqlValidator
                 throw InvalidQuery();
             }
 
+            if (allowedSchema is not null
+                && (node.SchemaIdentifier is null ? !ctes.Contains(node.BaseIdentifier.Value) : node.SchemaIdentifier.Value != allowedSchema))
+            {
+                throw InvalidSchema();
+            }
+
             base.ExplicitVisit(node);
         }
+
+        private static InvalidOperationException InvalidSchema() =>
+            new("Query SQL must qualify database objects with the owning module schema. Only CTEs and approved built-in functions may be unqualified.");
     }
 }

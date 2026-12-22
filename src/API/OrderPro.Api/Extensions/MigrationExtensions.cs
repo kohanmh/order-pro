@@ -1,5 +1,5 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 using OrderPro.Modules.Assistant.Infrastructure.Database;
 using OrderPro.Modules.Catalog.Infrastructure.Database;
 using OrderPro.Modules.Customers.Infrastructure.Database;
@@ -14,21 +14,30 @@ internal static class MigrationExtensions
     {
         using IServiceScope scope = app.ApplicationServices.CreateScope();
 
-        string? customersMigrationConnection = scope.ServiceProvider.GetRequiredService<IConfiguration>()
-            .GetConnectionString("CustomersMigrationDatabase");
-        if (!string.IsNullOrWhiteSpace(customersMigrationConnection))
-        {
-            DbContextOptions<CustomersDbContext> options = new DbContextOptionsBuilder<CustomersDbContext>()
-                .UseSqlServer(customersMigrationConnection,
-                    sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, "customers"))
-                .Options;
-            using var customers = new CustomersDbContext(options);
-            customers.Database.Migrate();
-        }
         ApplyMigration<IdentityDbContext>(scope);
         ApplyMigration<AssistantDbContext>(scope);
         ApplyMigration<CatalogDbContext>(scope);
         ApplyMigration<EngagementDbContext>(scope);
+    }
+
+    internal static async Task VerifyCustomersSchemaAsync(this IApplicationBuilder app, CancellationToken cancellationToken)
+    {
+        await using AsyncServiceScope scope = app.ApplicationServices.CreateAsyncScope();
+        CustomersDbContext context = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
+        IEnumerable<string> applied;
+        try
+        {
+            applied = await context.Database.GetAppliedMigrationsAsync(cancellationToken);
+        }
+        catch (DbException)
+        {
+            throw new InvalidOperationException("Customers migration history could not be read using WriteDatabase.");
+        }
+
+        if (!context.Database.GetMigrations().ToHashSet(StringComparer.Ordinal).SetEquals(applied))
+        {
+            throw new InvalidOperationException("Customers migration history does not match this application version. Apply the reviewed Customers migrations separately before starting the API.");
+        }
     }
 
     private static void ApplyMigration<TDbContext>(IServiceScope scope)

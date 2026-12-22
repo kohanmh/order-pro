@@ -7,11 +7,9 @@ internal sealed record ModuleQueryOptions<TModule>(
     string ModuleName,
     string Schema,
     int CommandTimeoutSeconds,
-    int SlowQueryMilliseconds,
-    DbConnectionFactory? DedicatedConnectionFactory)
+    int SlowQueryMilliseconds)
 {
-    public DbConnectionFactory? PrimaryConnectionFactory { get; init; }
-    public bool RequireDedicatedConnection { get; init; }
+    public bool EnforceSchemaOwnership { get; init; }
     public IReadOnlySet<string> PrimaryQueries { get; init; } = new HashSet<string>(StringComparer.Ordinal);
     public IReadOnlySet<(string QueryId, string Parameter)> NormalizedSearchParameters { get; init; } =
         new HashSet<(string, string)>();

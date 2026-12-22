@@ -1,0 +1,5 @@
+is_global = true
+orderpro_persistence_module = OrderPro.Modules.Customers
+orderpro_persistence_configuration_owner = OrderPro.Modules.Customers.Infrastructure.DependencyInjection
+orderpro_persistence_checkout_owner = OrderPro.Modules.Customers.Infrastructure.Stores.CheckoutStoreLease
+orderpro_persistence_context_owners = OrderPro.Modules.Customers.Infrastructure.DependencyInjection|OrderPro.Modules.Customers.Infrastructure.Database.CustomersDbContext|OrderPro.Modules.Customers.Infrastructure.Database.Commands.CustomersUnitOfWork|OrderPro.Modules.Customers.Infrastructure.Database.Commands.CustomersBulkImportSession|OrderPro.Modules.Customers.Infrastructure.Database.Commands.CustomersBulkImportSession.Chunk|OrderPro.Modules.Customers.Infrastructure.Database.Commands.CustomersCommandRepositoryRegistration
