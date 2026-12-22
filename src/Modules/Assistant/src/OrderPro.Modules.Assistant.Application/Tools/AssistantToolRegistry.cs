@@ -29,6 +29,7 @@ internal sealed class AssistantToolRegistry(
     IEngagementApi engagement,
     ICustomerApi customers,
     IOrderingCartApi ordering,
+    AssistantPurchaseHistoryCache purchaseHistory,
     IFinanceApi finance,
     IAssistantHttpGateway http,
     IAssistantRepository store,
@@ -266,16 +267,8 @@ internal sealed class AssistantToolRegistry(
                 ordering, scope.Bearer, scope.UserId, scope.CustomerId, scope.StoreId, 5, cancellationToken),
             "get_order_items" or "get_order_status" => await GetOrder(root, scope, cancellationToken),
             "reorder_to_cart" => await Reorder(root, scope, cancellationToken),
-            "get_typical_basket" => await Get(
-                "Assistant.Ordering",
-                TypicalBasketPath(scope, root),
-                scope.Bearer,
-                cancellationToken),
-            "get_neighbourhood_basket" => await Get(
-                "Assistant.Ordering",
-                $"v1/orders/neighbourhood-basket?customerId={scope.CustomerId}&storeId={scope.StoreId}",
-                scope.Bearer,
-                cancellationToken),
+            "get_typical_basket" => await TypicalBasketJson(scope, root, cancellationToken),
+            "get_neighbourhood_basket" => await NeighbourhoodBasketJson(scope, cancellationToken),
             "fill_cart_from_history" => await FillFromHistory(root, scope, cancellationToken),
             "fill_shelf_from_filters" => await FillShelf(root, scope, cancellationToken),
             "suggest_promoted_repeats" => await SuggestPromoted(root, scope, cancellationToken),
@@ -341,6 +334,7 @@ internal sealed class AssistantToolRegistry(
             engagement,
             customers,
             ordering,
+            purchaseHistory,
             http,
             root,
             scope,
@@ -533,9 +527,11 @@ internal sealed class AssistantToolRegistry(
         string number = ReadString(root, "order_number");
         if (Guid.TryParse(number, out Guid orderId))
         {
-            return await Get(
-                "Assistant.Ordering",
-                $"v1/orders/{orderId}?customerId={scope.CustomerId}&storeId={scope.StoreId}",
+            return await ordering.GetOrderAsync(
+                scope.UserId,
+                orderId,
+                scope.CustomerId,
+                scope.StoreId,
                 scope.Bearer,
                 cancellationToken);
         }
@@ -558,26 +554,43 @@ internal sealed class AssistantToolRegistry(
             return Result.Failure<string>(AssistantErrors.Invalid);
         }
 
-        return await http.SendAsync(
-            "Assistant.Ordering",
-            "POST",
-            $"v1/orders/{orderId}/reorder",
+        return await ordering.ReorderAsync(
+            scope.UserId,
+            orderId,
+            scope.StoreId,
+            scope.TurnId.ToString("N"),
             scope.Bearer,
-            JsonSerializer.Serialize(new { storeId = scope.StoreId, idempotencyKey = scope.TurnId.ToString("N") }),
-            cancellationToken);
+            cancellationToken: cancellationToken);
     }
 
-    private static string TypicalBasketPath(AssistantToolScope scope, JsonElement root)
+    private async Task<Result<string>> TypicalBasketJson(
+        AssistantToolScope scope,
+        JsonElement root,
+        CancellationToken cancellationToken)
     {
-        string path =
-            $"v1/orders/typical-basket?customerId={scope.CustomerId}&storeId={scope.StoreId}";
-        int? periodDays = ReadOptionalPeriodDays(root);
-        if (periodDays is int days)
-        {
-            path += $"&periodDays={days}";
-        }
+        Result<IReadOnlyList<OrderingTypicalBasketLine>> basket = await purchaseHistory.GetTypicalBasketAsync(
+            scope.UserId,
+            scope.CustomerId,
+            scope.StoreId,
+            root.ValueKind == JsonValueKind.Object ? ReadOptionalPeriodDays(root) : null,
+            cancellationToken);
+        return basket.IsFailure
+            ? Result.Failure<string>(basket.Error)
+            : JsonSerializer.Serialize(basket.Value, AssistantJson.Web);
+    }
 
-        return path;
+    private async Task<Result<string>> NeighbourhoodBasketJson(
+        AssistantToolScope scope,
+        CancellationToken cancellationToken)
+    {
+        Result<OrderingNeighbourhoodBasket> basket = await purchaseHistory.GetNeighbourhoodBasketAsync(
+            scope.UserId,
+            scope.CustomerId,
+            scope.StoreId,
+            cancellationToken);
+        return basket.IsFailure
+            ? Result.Failure<string>(basket.Error)
+            : JsonSerializer.Serialize(basket.Value, AssistantJson.Web);
     }
 
     private static int? ReadOptionalPeriodDays(JsonElement root)
@@ -612,11 +625,11 @@ internal sealed class AssistantToolRegistry(
             return Result.Failure<string>(AssistantErrors.Invalid);
         }
 
-        return await Get(
-            "Assistant.Ordering",
-            $"v1/ordering/carts/{cartId:D}/discount-suggestions",
+        return await ordering.GetCartDiscountSuggestionsAsync(
+            scope.UserId,
+            cartId,
             scope.Bearer,
-            cancellationToken);
+            cancellationToken: cancellationToken);
     }
 
     private async Task<Result<string>> FillFromHistory(
@@ -624,11 +637,7 @@ internal sealed class AssistantToolRegistry(
         AssistantToolScope scope,
         CancellationToken cancellationToken)
     {
-        Result<string> basket = await Get(
-            "Assistant.Ordering",
-            TypicalBasketPath(scope, root),
-            scope.Bearer,
-            cancellationToken);
+        Result<string> basket = await TypicalBasketJson(scope, root, cancellationToken);
         if (basket.IsFailure)
         {
             return basket;
@@ -688,11 +697,7 @@ internal sealed class AssistantToolRegistry(
         AssistantToolScope scope,
         CancellationToken cancellationToken)
     {
-        Result<string> basket = await Get(
-            "Assistant.Ordering",
-            TypicalBasketPath(scope, root),
-            scope.Bearer,
-            cancellationToken);
+        Result<string> basket = await TypicalBasketJson(scope, root, cancellationToken);
         Result<string> promotions = await Get("Assistant.Engagement", "v1/engagement/promotions", scope.Bearer, cancellationToken);
         return JsonSerializer.Serialize(new
         {
@@ -817,11 +822,7 @@ internal sealed class AssistantToolRegistry(
         AssistantToolScope scope,
         CancellationToken cancellationToken)
     {
-        Result<string> history = await Get(
-            "Assistant.Ordering",
-            $"v1/orders/typical-basket?customerId={scope.CustomerId:D}&storeId={scope.StoreId:D}",
-            scope.Bearer,
-            cancellationToken);
+        Result<string> history = await TypicalBasketJson(scope, root: default, cancellationToken);
         if (history.IsFailure)
         {
             return history;

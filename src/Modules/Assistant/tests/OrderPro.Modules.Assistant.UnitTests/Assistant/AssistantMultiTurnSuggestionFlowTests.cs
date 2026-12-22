@@ -49,6 +49,7 @@ public sealed class AssistantMultiTurnSuggestionFlowTests
             new FakeEngagementApi(),
             new FakeCustomerApi(),
             ordering,
+            new FakeOrderingPurchaseHistoryApi(),
             http,
             searchArgs.RootElement,
             scope,

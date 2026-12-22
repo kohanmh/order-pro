@@ -14,6 +14,7 @@ using OrderPro.Modules.Assistant.Infrastructure.Http;
 using OrderPro.Modules.Assistant.Infrastructure.Jobs;
 using OrderPro.Modules.Assistant.Infrastructure.Llm;
 using OrderPro.Modules.Assistant.Infrastructure.Identity;
+using OrderPro.Modules.Assistant.Application.Ordering;
 using OrderPro.Modules.Assistant.Infrastructure.Ordering;
 using OrderPro.Modules.Assistant.Infrastructure.Persistence;
 using OrderPro.Modules.Assistant.Infrastructure.Safety;
@@ -69,6 +70,7 @@ public static class AssistantModule
 
         services.AddScoped<IClaimGuard, ClaimGuard>();
         services.AddScoped<IAssistantRateLimiter, CacheAssistantRateLimiter>();
+        services.AddScoped<AssistantPurchaseHistoryCache>();
         services.AddScoped<IAssistantToolRegistry, AssistantToolRegistry>();
         services.AddScoped<IAssistantHttpGateway, HttpAssistantGateway>();
         services.AddScoped<IAssistantTurnRunner, AssistantTurnRunner>();

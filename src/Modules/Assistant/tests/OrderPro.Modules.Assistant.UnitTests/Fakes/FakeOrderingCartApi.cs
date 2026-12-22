@@ -99,6 +99,35 @@ internal sealed class FakeOrderingCartApi : IOrderingCartApi
         CancellationToken cancellationToken = default) =>
         Task.FromResult(Result.Success("""{"ok":true}"""));
 
+    public Task<Result<string>> GetOrderAsync(
+        Guid actorUserId,
+        Guid orderId,
+        Guid customerId,
+        Guid storeId,
+        string bearerToken,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Success("{}"));
+
+    public Task<Result<string>> ReorderAsync(
+        Guid actorUserId,
+        Guid orderId,
+        Guid storeId,
+        string idempotencyKey,
+        string bearerToken,
+        Guid pricingUserId = default,
+        bool isVisitorSession = false,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Success("{}"));
+
+    public Task<Result<string>> GetCartDiscountSuggestionsAsync(
+        Guid actorUserId,
+        Guid cartId,
+        string bearerToken,
+        Guid pricingUserId = default,
+        bool isVisitorSession = false,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Success("{}"));
+
     public Task<Result<string>> ConfirmCheckoutAsync(
         Guid actorUserId,
         Guid orderUserId,
