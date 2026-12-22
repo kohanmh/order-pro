@@ -21,5 +21,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\OrderPro.Modules.Ordering.Application\OrderPro.Modules.Ordering.Application.csproj" />
     <ProjectReference Include="..\..\src\OrderPro.Modules.Ordering.Domain\OrderPro.Modules.Ordering.Domain.csproj" />
+    <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Application\OrderPro.BuildingBlocks.Application.csproj" />
   </ItemGroup>
 </Project>
