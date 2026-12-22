@@ -14,4 +14,5 @@ public sealed record GetAmazingProductCandidatesQuery(
     IReadOnlyList<Guid>? BrandIds = null,
     IReadOnlyList<Guid>? VendorIds = null,
     IReadOnlyList<Guid>? CategoryIds = null,
-    string? Sort = null) : IQuery<AmazingProductCandidatesResponse>;
+    string? Sort = null,
+    Guid UserId = default) : IQuery<AmazingProductCandidatesResponse>;

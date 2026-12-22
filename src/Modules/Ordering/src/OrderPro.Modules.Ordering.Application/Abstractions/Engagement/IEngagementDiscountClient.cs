@@ -161,7 +161,8 @@ public interface IEngagementDiscountClient
         IReadOnlyList<DiscountQuoteLine> quoteLines,
         string bearer,
         CancellationToken cancellationToken,
-        Guid? paymentMethodId = null) =>
+        Guid? paymentMethodId = null,
+        Guid? storeId = null) =>
         Task.FromResult(Result.Failure<CartPricingBundle>(
             Error.Problem("Ordering.CartPricingUnavailable", "Combined cart pricing is not available.")));
 
@@ -172,7 +173,8 @@ public interface IEngagementDiscountClient
         IReadOnlyList<CartPricePreviewLine> lines,
         string bearer,
         CancellationToken cancellationToken,
-        IReadOnlyList<string>? couponCodes = null);
+        IReadOnlyList<string>? couponCodes = null,
+        Guid? storeId = null);
 
     Task<Result<CheckoutDiscountQuote>> QuoteAsync(
         Guid customerId,

@@ -211,6 +211,7 @@ public static class EngagementModule
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<EngagementDbContext>());
         services.AddScoped<IEngagementApi, EngagementApi>();
+        services.AddScoped<IDiscountEvaluationContextResolver, DiscountEvaluationContextResolver>();
         services.AddScoped<IPromotionStatusEvaluator, PromotionStatusEvaluator>();
         services.AddScoped<DiscountRepository>();
         services.AddScoped<IDiscountRepository>(static sp => sp.GetRequiredService<DiscountRepository>());

@@ -10,7 +10,10 @@ public sealed record PriceCartQuery(
     Guid? CustomerId,
     IReadOnlyList<Guid> CustomerCategoryIds,
     IReadOnlyList<Guid> StoreCategoryIds,
-    IReadOnlyList<string>? CouponCodes) : IQuery<PriceCartResponse>;
+    IReadOnlyList<string>? CouponCodes,
+    Guid? StoreId = null,
+    Guid UserId = default,
+    bool ResolveAudienceFromServer = false) : IQuery<PriceCartResponse>;
 
 public sealed record PriceCartResponse(
     IReadOnlyList<ProductPricePreviewItemResponse> Previews,

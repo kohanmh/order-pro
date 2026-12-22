@@ -35,6 +35,7 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
 {
     private readonly Dictionary<(Guid UserId, Guid CustomerId, Guid StoreId), CustomerStorefrontAudienceLookup> storefrontCache = [];
     private readonly Dictionary<Guid, IReadOnlyList<Guid>> branchIdsCache = [];
+    private readonly Dictionary<(Guid UserId, Guid CustomerId, Guid? StoreId, bool Delegated), CustomerDiscountAudienceLookup> discountAudienceCache = [];
 
     public Task<Result> EnsureRegisteredCustomerAsync(
         Guid userId,
@@ -834,6 +835,13 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
         bool delegated = false,
         CancellationToken cancellationToken = default)
     {
+        (Guid UserId, Guid CustomerId, Guid? StoreId, bool Delegated) cacheKey = (userId, customerId, storeId, delegated);
+        if (discountAudienceCache.TryGetValue(cacheKey, out CustomerDiscountAudienceLookup? cached)
+            && cached.Succeeded)
+        {
+            return cached;
+        }
+
         Result<DiscountAudienceResponse> result = await sender.Send(
             new GetDiscountAudienceQuery(userId, customerId, storeId, delegated),
             cancellationToken);
@@ -850,7 +858,7 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
         }
 
         DiscountAudienceResponse value = result.Value;
-        return new CustomerDiscountAudienceLookup(
+        var lookup = new CustomerDiscountAudienceLookup(
             true,
             new CustomerDiscountAudience(
                 value.CustomerId,
@@ -869,5 +877,7 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
                 value.CustomerAddress,
                 value.CustomerPostalCode,
                 value.StoreAddress));
+        discountAudienceCache[cacheKey] = lookup;
+        return lookup;
     }
 }

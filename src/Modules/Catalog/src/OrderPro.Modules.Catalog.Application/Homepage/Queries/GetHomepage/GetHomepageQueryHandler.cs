@@ -133,15 +133,18 @@ internal sealed class GetHomepageQueryHandler(
         var categoryMap = tree.ToDictionary(x => x.Id);
 
         var sectionProducts = new Dictionary<Guid, Guid[]>();
+        var categorySections = new List<(Guid SectionId, HashSet<Guid> Descendants)>();
+        HashSet<Guid> allDescendants = [];
         foreach (SectionRow section in sections)
         {
             CuratedRow[] links = [.. curated.Where(x => x.SectionId == section.Id).OrderBy(x => x.SortOrder)];
-            Guid[] ids;
             if (links.Length > 0)
             {
-                ids = [.. links.Select(x => x.ProductId)];
+                sectionProducts[section.Id] = IdentifierNormalizer.DistinctPreserve([.. links.Select(x => x.ProductId)]);
+                continue;
             }
-            else if (section.CategoryId.HasValue
+
+            if (section.CategoryId.HasValue
                 && categoryMap.TryGetValue(section.CategoryId.Value, out CategoryTreeRow? category))
             {
                 HashSet<Guid> descendants = CatalogProductComposer.Descendants(tree, category.Slug);
@@ -150,20 +153,49 @@ internal sealed class GetHomepageQueryHandler(
                     continue;
                 }
 
-                const string productLinkSql =
-                    """
-                    SELECT DISTINCT [ProductId]
-                    FROM [catalog].ProductCategories
-                    WHERE CategoryId IN @Ids
-                    """;
-                ids = (await connection.QueryAsync<Guid>(new CommandDefinition(productLinkSql, new { Ids = descendants.ToArray() }, cancellationToken: cancellationToken)))
-                    .AsList()
-                    .ToArray();
+                categorySections.Add((section.Id, descendants));
+                allDescendants.UnionWith(descendants);
             }
-            else
+        }
+
+        if (allDescendants.Count > 0)
+        {
+            const string productLinkSql =
+                """
+                SELECT DISTINCT [ProductId], [CategoryId]
+                FROM [catalog].ProductCategories
+                WHERE CategoryId IN @Ids
+                """;
+            List<CategoryProductRow> categoryLinks = [];
+            foreach (Guid[] categoryBatch in allDescendants.Chunk(2000))
             {
-                ids = [];
+                categoryLinks.AddRange((await connection.QueryAsync<CategoryProductRow>(
+                    new CommandDefinition(
+                        productLinkSql,
+                        new { Ids = categoryBatch },
+                        cancellationToken: cancellationToken))).AsList());
             }
+            foreach ((Guid sectionId, HashSet<Guid> descendants) in categorySections)
+            {
+                Guid[] ids =
+                [
+                    .. categoryLinks
+                        .Where(link => descendants.Contains(link.CategoryId))
+                        .Select(link => link.ProductId)
+                        .Distinct()
+                ];
+                if (ids.Length == 0)
+                {
+                    continue;
+                }
+
+                sectionProducts[sectionId] = ids;
+            }
+        }
+
+        foreach (Guid sectionId in sectionProducts.Keys.ToArray())
+        {
+            Guid[] ids = sectionProducts[sectionId];
 
             if (ids.Length == 0)
             {
@@ -175,11 +207,12 @@ internal sealed class GetHomepageQueryHandler(
                 ids = [.. ids.Where(request.VisitorProductIds.Contains)];
                 if (ids.Length == 0)
                 {
+                    sectionProducts.Remove(sectionId);
                     continue;
                 }
             }
 
-            sectionProducts[section.Id] = IdentifierNormalizer.DistinctPreserve(ids);
+            sectionProducts[sectionId] = IdentifierNormalizer.DistinctPreserve(ids);
         }
 
         if (sectionProducts.Count == 0)
@@ -364,4 +397,6 @@ internal sealed class GetHomepageQueryHandler(
     private sealed record RestrictionRow(Guid SectionId, string Kind, Guid AudienceId);
 
     private sealed record CuratedRow(Guid SectionId, Guid ProductId, int SortOrder);
+
+    private sealed record CategoryProductRow(Guid ProductId, Guid CategoryId);
 }

@@ -37,8 +37,8 @@ public sealed class DiscountAudiencePolicyScopeTests
             hasVendorScope: false);
 
         Assert.DoesNotContain("@mProduct", sql);
-        Assert.Contains("INSERT INTO @mCustomer", sql);
-        Assert.Contains("FROM @mCustomer AS m WHERE m.Id = d.Id AND m.Hit = 0", sql);
+        Assert.DoesNotContain("@mCustomer", sql);
+        Assert.DoesNotContain("DiscountCustomers", sql);
         Assert.Contains("ORDER BY d.Priority DESC, d.Id ASC", sql);
     }
 
@@ -54,9 +54,10 @@ public sealed class DiscountAudiencePolicyScopeTests
         Assert.Contains("DECLARE @tmpProduct TABLE", sql);
         Assert.Contains("INSERT INTO @mProduct", sql);
         Assert.Contains("INSERT INTO @mVendor", sql);
-        Assert.Contains("INSERT INTO @mCustomer", sql);
-        Assert.Contains("@HasCustomer = 1 AND t.CustomerId = @CustomerId", sql);
-        Assert.Contains("FROM @mCustomer AS m WHERE m.Id = d.Id AND m.Hit = 0", sql);
+        Assert.DoesNotContain("INSERT INTO @mCustomer\r\n", sql);
+        Assert.DoesNotContain("INSERT INTO @mCustomer\n", sql);
+        Assert.DoesNotContain("INSERT INTO @mCustomer ", sql);
+        Assert.DoesNotContain("DiscountCustomers", sql);
     }
 
     [Fact]

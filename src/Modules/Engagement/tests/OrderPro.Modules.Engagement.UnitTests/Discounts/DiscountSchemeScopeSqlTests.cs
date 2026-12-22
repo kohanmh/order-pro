@@ -55,7 +55,7 @@ public sealed class DiscountSchemeScopeSqlTests
 
         Assert.Contains("Hit = 0", sql);
         Assert.Contains("GROUP BY t.DiscountId", sql);
-        Assert.Contains("FROM [engagement].[DiscountCustomers] AS t", sql);
+        Assert.DoesNotContain("FROM [engagement].[DiscountCustomers] AS t", sql);
         Assert.Contains("DiscountVendors", sql);
     }
 
@@ -69,9 +69,10 @@ public sealed class DiscountSchemeScopeSqlTests
             hasVendorScope: true);
 
         Assert.Contains("OPENJSON(@ProductIdsJson)", sql);
-        Assert.Contains("@HasCustomer = 1 AND t.CustomerId = @CustomerId", sql);
-        Assert.Contains("FROM @mCustomer AS m WHERE m.Id = d.Id AND m.Hit = 0", sql);
-        Assert.Contains("INNER JOIN [engagement].[Discounts] AS running", sql);
+        Assert.DoesNotContain("@mCustomer ", sql);
+        Assert.DoesNotContain("INSERT INTO @mCustomer\r\n", sql);
+        Assert.DoesNotContain("INSERT INTO @mCustomer\n", sql);
+        Assert.DoesNotContain("FROM [engagement].[DiscountCustomers]", sql);
         Assert.DoesNotContain("AudienceScanGate", LoaderSource());
         Assert.Contains("FROM [engagement].DiscountCustomers AS dc", LoaderSource());
         Assert.Contains("WHERE dc.DiscountId IN @Ids", LoaderSource());
@@ -91,5 +92,28 @@ public sealed class DiscountSchemeScopeSqlTests
         Assert.DoesNotContain("new { Ids = candidateIds }", source);
         Assert.Contains("offset < candidateIds.Length; offset += InClauseBatchSize", source);
         Assert.Contains("new { Ids = batch }", source);
+        Assert.Contains("internal const int InClauseBatchSize = 2000;", source);
+        Assert.Contains("internal const int SqlServerMaxParameters = 2100;", source);
+        Assert.True(
+            DiscountSchemeLoader.InClauseBatchSize + DiscountSchemeLoader.InClauseReservedParameters
+            <= DiscountSchemeLoader.SqlServerMaxParameters);
+        Assert.Contains("OrderByDescending(row => row.Priority)", source);
+        Assert.DoesNotContain("Take(2000)", source);
+    }
+
+    [Fact]
+    public void Public_candidate_query_excludes_targeted_audience_before_detail_load()
+    {
+        string sql = DiscountCandidateSql.Build(
+            hasProductScope: false,
+            hasCategoryScope: false,
+            filterAudienceCategories: false,
+            hasVendorScope: false,
+            publicAudienceOnly: true);
+
+        Assert.Contains("FROM [engagement].DiscountCustomers AS t WHERE t.DiscountId = d.Id", sql);
+        Assert.Contains("FROM [engagement].DiscountCustomerCategories AS t WHERE t.DiscountId = d.Id", sql);
+        Assert.Contains("FROM [engagement].DiscountStoreCategories AS t WHERE t.DiscountId = d.Id", sql);
+        Assert.DoesNotContain("FROM [engagement].[DiscountCustomers]", sql);
     }
 }

@@ -23,7 +23,12 @@ internal sealed class GetDiscountHintsQueryHandler(
         DateTime now = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true, cancellationToken: cancellationToken);
+            await DiscountSchemeLoader.LoadRunningAsync(
+                connection,
+                now,
+                excludeRequiresCode: true,
+                scope: new DiscountSchemeScope([], [], null, [], [], [], PublicAudienceOnly: true),
+                cancellationToken: cancellationToken);
         long subtotalMinor = Math.Max(0, request.SubtotalMinorUnits);
         int quantity = Math.Max(0, request.Quantity);
         decimal subtotal = subtotalMinor / 100m;
