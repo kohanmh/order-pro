@@ -131,12 +131,18 @@ internal static class DiscountSchemeLoader
             ORDER BY d.Priority DESC, d.Id ASC;
             """;
 
-        List<DiscountDataRow> scopedRows = (await connection.QueryAsync<DiscountDataRow>(
-            new CommandDefinition(
-                scopedSql,
-                new { Ids = candidateIds },
-                cancellationToken: cancellationToken))).AsList();
-        DiscountSchemeLoadTelemetry.Current?.AddSqlCommands();
+        List<DiscountDataRow> scopedRows = [];
+        for (int offset = 0; offset < candidateIds.Length; offset += InClauseBatchSize)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Guid[] batch = [.. candidateIds.Skip(offset).Take(InClauseBatchSize)];
+            scopedRows.AddRange((await connection.QueryAsync<DiscountDataRow>(
+                new CommandDefinition(
+                    scopedSql,
+                    new { Ids = batch },
+                    cancellationToken: cancellationToken))).AsList());
+            DiscountSchemeLoadTelemetry.Current?.AddSqlCommands();
+        }
         IReadOnlyList<DiscountCandidate> attached = await AttachCandidatesAsync(
             connection,
             scopedRows,
@@ -248,6 +254,9 @@ internal static class DiscountSchemeLoader
         Guid[] customerCategoryIds = DistinctIds(scope.CustomerCategoryIds);
         Guid[] storeCategoryIds = DistinctIds(scope.StoreCategoryIds);
         Guid[] vendorIds = DistinctIds(scope.VendorIds);
+        Guid customerId = scope.CustomerId is Guid scopedCustomer && scopedCustomer != Guid.Empty
+            ? scopedCustomer
+            : Guid.Empty;
         if (DiscountSchemeLoadTelemetry.Current is { } telemetry)
         {
             telemetry.RequestedProductCount = scope.ProductIds?.Count ?? 0;
@@ -268,6 +277,8 @@ internal static class DiscountSchemeLoader
                 {
                     Now = now,
                     ExcludeRequiresCode = excludeRequiresCode ? 1 : 0,
+                    CustomerId = customerId,
+                    HasCustomer = customerId == Guid.Empty ? 0 : 1,
                     ProductIdsJson = JsonArray(productIds),
                     CategoryIdsJson = JsonArray(categoryIds),
                     CustomerCategoryIdsJson = JsonArray(customerCategoryIds),

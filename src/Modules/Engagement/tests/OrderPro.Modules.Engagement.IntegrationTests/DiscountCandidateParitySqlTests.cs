@@ -141,6 +141,35 @@ public sealed class DiscountCandidateParitySqlTests
                 [vendor, vendor],
                 filterAudience: true,
                 TestContext.Current.CancellationToken);
+
+            var customerA = Guid.NewGuid();
+            var customerB = Guid.NewGuid();
+            await InsertCustomerAsync(connection, productHit, customerA);
+            await InsertCustomerAsync(connection, categoryHit, customerB);
+            await AssertParityAsync(
+                connection,
+                now,
+                excludeRequiresCode: true,
+                [productA],
+                [category],
+                [customerCategory],
+                [storeCategory],
+                [vendor],
+                filterAudience: true,
+                TestContext.Current.CancellationToken,
+                customerA);
+            await AssertParityAsync(
+                connection,
+                now,
+                excludeRequiresCode: true,
+                [productA],
+                [category],
+                [customerCategory],
+                [storeCategory],
+                [vendor],
+                filterAudience: true,
+                TestContext.Current.CancellationToken,
+                customerId: null);
         }
         finally
         {
@@ -162,8 +191,10 @@ public sealed class DiscountCandidateParitySqlTests
         Guid[] storeCategories,
         Guid[] vendors,
         bool filterAudience,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? customerId = null)
     {
+        Guid customer = customerId is Guid id && id != Guid.Empty ? id : Guid.Empty;
         var args = new
         {
             Now = now,
@@ -172,6 +203,8 @@ public sealed class DiscountCandidateParitySqlTests
             HasCategoryScope = categories.Length > 0 ? 1 : 0,
             HasVendorScope = vendors.Length > 0 ? 1 : 0,
             FilterAudienceCategories = filterAudience ? 1 : 0,
+            HasCustomer = customer == Guid.Empty ? 0 : 1,
+            CustomerId = customer,
             ProductIdsJson = JsonSerializer.Serialize(products.Distinct()),
             CategoryIdsJson = JsonSerializer.Serialize(categories.Distinct()),
             CustomerCategoryIdsJson = JsonSerializer.Serialize(customerCategories.Distinct()),
@@ -288,6 +321,20 @@ public sealed class DiscountCandidateParitySqlTests
             table == "DiscountProducts"
                 ? $"INSERT INTO [engagement].[DiscountProducts] (Id, DiscountId, ProductId, Quantity) VALUES ('{Guid.NewGuid()}', '{discountId}', '{targetId}', 1);"
                 : $"INSERT INTO [engagement].[{table}] (Id, DiscountId, [{column}]) VALUES ('{Guid.NewGuid()}', '{discountId}', '{targetId}');");
+    }
+
+    private static async Task InsertCustomerAsync(SqlConnection connection, Guid discountId, Guid customerId)
+    {
+        await using var command = new SqlCommand(
+            """
+            INSERT INTO [engagement].DiscountCustomers (Id, DiscountId, CustomerId)
+            VALUES (@Id, @DiscountId, @CustomerId);
+            """,
+            connection);
+        command.Parameters.AddWithValue("@Id", Guid.NewGuid());
+        command.Parameters.AddWithValue("@DiscountId", discountId);
+        command.Parameters.AddWithValue("@CustomerId", customerId);
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
     }
 
     private static async Task ExecuteAsync(SqlConnection connection, string sql)
