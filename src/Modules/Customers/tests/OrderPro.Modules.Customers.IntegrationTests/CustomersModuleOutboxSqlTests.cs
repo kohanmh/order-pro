@@ -479,7 +479,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         {
             modelBuilder.HasDefaultSchema("customers");
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(CustomersDbContext).Assembly);
-            // The production DbSet names supply these table names through EF conventions.
+            // Pin table names for this historical fixture after applying the current configurations.
             modelBuilder.Entity<Country>().ToTable("Countries");
             modelBuilder.Entity<CustomerCategory>().ToTable("CustomerCategories");
             modelBuilder.Entity<Customer>().ToTable("Customers");

@@ -8,6 +8,8 @@ internal sealed class StoreCategoryConfiguration : IEntityTypeConfiguration<Stor
 {
     public void Configure(EntityTypeBuilder<StoreCategory> builder)
     {
+        builder.ToTable("StoreCategories");
+
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Name).HasMaxLength(100).IsRequired();
         builder.Property(x => x.DiscountPercent).HasColumnType("decimal(5,2)").IsRequired();

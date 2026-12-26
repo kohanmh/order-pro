@@ -8,6 +8,8 @@ internal sealed class CustomerCreditLedgerConfiguration : IEntityTypeConfigurati
 {
     public void Configure(EntityTypeBuilder<CustomerCreditLedger> builder)
     {
+        builder.ToTable("CustomerCreditLedgers");
+
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.ChangeType).HasConversion<string>().HasMaxLength(10);

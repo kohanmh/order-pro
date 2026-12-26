@@ -8,6 +8,8 @@ internal sealed class StoreVendorBranchConfiguration : IEntityTypeConfiguration<
 {
     public void Configure(EntityTypeBuilder<StoreVendorBranch> builder)
     {
+        builder.ToTable("StoreVendorBranches");
+
         builder.HasKey(x => x.Id);
         builder.Property(x => x.StoreId).IsRequired();
         builder.Property(x => x.VendorId).IsRequired();

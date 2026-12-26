@@ -8,6 +8,8 @@ internal sealed class StoreCategoryMembershipConfiguration : IEntityTypeConfigur
 {
     public void Configure(EntityTypeBuilder<StoreCategoryMembership> builder)
     {
+        builder.ToTable("StoreCategoryMemberships");
+
         builder.HasKey(x => x.Id);
         builder.Property(x => x.StoreId).IsRequired();
         builder.Property(x => x.CategoryId).IsRequired();

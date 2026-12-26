@@ -8,6 +8,8 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
 {
     public void Configure(EntityTypeBuilder<Customer> builder)
     {
+        builder.ToTable("Customers");
+
         builder.HasKey(c => c.Id);
         builder.Ignore(c => c.RemainingCredit);
         builder.Property(x => x.Code).HasMaxLength(50).IsRequired();
