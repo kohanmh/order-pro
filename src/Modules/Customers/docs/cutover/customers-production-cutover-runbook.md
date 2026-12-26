@@ -1,6 +1,14 @@
 # Runbook گذار Messaging ماژول Customers
 
-مرجع کار [Cutover #16601](https://azure.pakhshmart.com/GOL_Collection/Simorgh.Pro/_workitems/edit/16601) و [معماری #16560](https://azure.pakhshmart.com/GOL_Collection/Simorgh.Pro/_workitems/edit/16560) است. نسخهٔ گذار روی `fix/agents` از [کامیت 3b72c56d](https://azure.pakhshmart.com/GOL_Collection/Simorgh.Pro/_git/OrderPro.Service/commit/3b72c56de399fa583c81bb19d1905a02e3c83cb8) بررسی شده است. نامزد Unified-only باید از همین مبنا با Patch بازبینی‌شده ساخته و جداگانه نسخه‌گذاری شود. فایل اجرایی نهایی، SHA-256، هویت اجزای استقرار و نسخهٔ قبلی قابل بازگشت را در #16601 ثبت کنید.
+مرجع کار [Cutover #16601](https://azure.pakhshmart.com/GOL_Collection/Simorgh.Pro/_workitems/edit/16601) و [معماری #16560](https://azure.pakhshmart.com/GOL_Collection/Simorgh.Pro/_workitems/edit/16560) است. مبنای تأییدشدهٔ سورس انتشار Customers روی `fix/agents` کامیت [27387b41e6a46daf2deb665df724d65aa22bab75](https://github.com/kohanmh/order-pro/commit/27387b41e6a46daf2deb665df724d65aa22bab75) است. نسخهٔ اجرایی را از همین کامیت و بستهٔ SQL را از فایل‌های بازبینی‌شدهٔ جدول زیر تهیه کنید.
+
+| مدرک انتشار فعلی | وضعیت |
+|---|---|
+| شناسهٔ artifact اجرایی، SHA Git، SHA-256 فایل اجرایی و فایل‌های SQL بسته‌شده، و نسخهٔ قابل بازگشت | در انتظار تهیه و ثبت در #16601 |
+| شواهد Runtime، تمرین Fresh و Existing، مجوز SQL، RabbitMQ و بازیابی برای همین artifact و محیط | در انتظار اجرا و ثبت در #16601 |
+| مجوز صریح محیط، artifact، پنجره، آرشیو و تصمیم Go/No-Go | در انتظار تأیید در #16601 |
+
+تصمیم انتشار تا تکمیل این شواهد و مجوزها **NO-GO** است.
 
 ## قبل از پنجرهٔ عملیاتی
 
@@ -15,12 +23,17 @@
 - `customers-persistence-provision.sql` را با حساب DBA در مسیر Fresh یا Existing زیر اجرا کنید. پارامترهای sqlcmd شامل `CustomersDatabase`، `CustomersProvisioningMode` و `CustomersLogicalDatabaseId` هستند. GUID هویت را یک‌بار برای همان دیتابیس منطقی تعیین کنید و در اجرای مجدد حفظ کنید. پس از آماده‌شدن Schemaها و تاریخچه، `customers-persistence-permissions.sql` را با `CustomersDatabase` و `CustomersPermissionDeployment` اجرا کنید. GUID عملیات مجوز را برای Rollback نگه دارید. برای ارتقا از نسخهٔ قبلی مجوزها ابتدا Rollback بازبینی‌شده را با GUID قبلی انجام دهید.
 - `customers-persistence-permissions-verify.sql` را برای حساب‌های اختصاصی، پیش از فعال‌سازی Runtime و پس از تغییر مجوزها اجرا کنید و تطابق هویت هر اتصال را جداگانه بررسی کنید. در میزبان مشترک، نقش‌های اختصاصی Customers جایگزین نقش‌های مشترک سایر ماژول‌ها نیستند. تفکیک Query و Command برای حساب‌های مشترک در SQL اعمال می‌شود. Validator و Analyzer مالکیت ارجاع صریح در کد را بررسی می‌کنند. ارجاع داخل View، Function، Synonym یا External Table باید از طریق dependency catalog و بازبینی تعریف SQL بررسی شود. صرف نام schema یا تفاوت Connection String برای ادعای جداسازی مجوز کافی نیست.
 
-### پایگاه تازه و پایگاه موجود
+### فایل‌های بستهٔ SQL
 
-| مسیر | ترتیب آماده‌سازی |
+| فایل | کاربرد |
 |---|---|
-| Fresh | DBA پایگاه مقصد و Loginها را آماده می‌کند و Provision را با `Fresh` اجرا می‌کند. Provision مالک مستقل، Schemaهای `customers` و `customers_messaging_archive`، تاریخچهٔ خالی EF و هویت پایگاه را ایجاد می‌کند. بعد از اعطای مجوزها، Migration runner اسکریپت idempotent بازبینی‌شدهٔ جریان Customers را از `0` تا `20261222115500_CoverUnifiedInboxClaim` اجرا می‌کند. DBA در Session تأییدشدهٔ Archive Review، هفت جدول خالی را منتقل می‌کند. Migration runner سپس Migration نهایی را ثبت می‌کند. |
-| Existing | DBA تاریخچهٔ اصلی، Backup و مالکیت Schema را بررسی می‌کند. اگر Schema هنوز مالک اختصاصی ندارد، ابتدا کاربر `orderpro_customers_schema_owner` از نوع `WITHOUT LOGIN` را ایجاد کند و پس از ثبت و بررسی مجوزهای مؤثر، مالکیت `customers` را به آن منتقل کند. Provision با `Existing` تاریخچه را حفظ می‌کند و Schema آرشیو یا هویت را در صورت نبود ایجاد می‌کند. سپس مجوزها و ترتیب گذار زیر اعمال می‌شوند. |
+| [Provision](../../../../../scripts/migrations/Customers/customers-persistence-provision.sql) | آماده‌سازی `Fresh` یا `Existing` با حساب DBA |
+| [Permissions](../../../../../scripts/migrations/Customers/customers-persistence-permissions.sql) · [Verify](../../../../../scripts/migrations/Customers/customers-persistence-permissions-verify.sql) · [Rollback](../../../../../scripts/migrations/Customers/customers-persistence-permissions-rollback.sql) | اعطا، کنترل و بازگشت مجوزهای اختصاصی |
+| [جریان idempotent از 0 تا CoverUnifiedInboxClaim](../../../../../scripts/migrations/Customers/0_to_20261222115500_CoverUnifiedInboxClaim_idempotent.sql) | نصب Fresh یا تکمیل Migrationهای باقی‌ماندهٔ Existing پس از کنترل تاریخچه |
+| [Preflight](../../../../../scripts/migrations/Customers/20261221120751_CustomersMessaging_cutover_preflight.sql) · [Reconciliation](../../../../../scripts/migrations/Customers/20261221092500_UnifiedCustomersMessaging_reconciliation.sql) · [Receipt Backfill](../../../../../scripts/migrations/Customers/20261221092500_UnifiedCustomersMessaging_receipt_backfill.sql) | بررسی داده‌های تاریخی و Backfill فقط پس از تأیید |
+| [Archive Review](../../../../../scripts/migrations/Customers/20261221092500_UnifiedCustomersMessaging_archive_review.sql) · [FinalizeUnifiedCustomersMessaging](../../../../../scripts/migrations/Customers/20261226071920_FinalizeUnifiedCustomersMessaging_idempotent.sql) | انتقال هفت جدول با حساب DBA و ثبت Migration نهایی با حساب Migration |
+
+اسکریپت کامل با EF Core SQL Server از Migrationهای موجود `CustomersDbContext` و بدون Connection String تولید شده است. ۱۳ Migration را به ترتیب در `[customers].[__EFMigrationsHistory]` ثبت می‌کند و قبل از آرشیو متوقف می‌شود. در زمان اجرای مجاز، مقصد SQL را صریحاً تعیین کنید و فایل‌های دارای `GO` را با ابزار سازگار و توقف روی اولین خطا اجرا کنید.
 
 Migration runner برای DDL در Schema `customers` مجوز `CREATE TABLE` در سطح دیتابیس و مجوزهای محدود Schema را از نقش Migration می‌گیرد. مجوز آن در Schema آرشیو محدود به `VIEW DEFINITION` است تا Migration نهایی جدول‌های منتقل‌شده را ببیند. DBA انتقال جدول‌ها را انجام می‌دهد، چون SQL Server برای انتقال، `CONTROL` روی جدول مبدأ و `ALTER` روی Schema مقصد می‌خواهد. پس از انتقال، مجوزهای اشیای منتقل‌شده مطابق سیاست آرشیو بررسی شوند. [مستندات ALTER SCHEMA](https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-schema-transact-sql)
 
@@ -69,15 +82,25 @@ Migration runner برای DDL در Schema `customers` مجوز `CREATE TABLE` د
 
 ## ترتیب اجرا پس از مجوز
 
-1. نویسنده‌ها و Consumerهای ناسازگار Customers را به‌صورت هماهنگ quiesce کنید. اگر میزبان مشترک کنترل مستقل ندارد، توقف کل میزبان به مجوز عملیاتی جداگانه نیاز دارد. به پیام آماده یا unacked دست نزنید تا راهبرد مصوب backlog فعال باشد. Lease، تراکنش جاری و هر Replica را بررسی کنید.
-2. Backup و checkpoint عملیاتی بگیرید. فقط migrationهای لازم Customers را به ترتیب `__EFMigrationsHistory` اجرا کنید. فایل‌های بررسی‌شده در `scripts/migrations/Customers/` نگهداری می‌شوند. تا `20261222115500_CoverUnifiedInboxClaim` اختلاف تاریخچه و مدل را بررسی کنید. Migration نهایی پس از مرحلهٔ آرشیو اعمال می‌شود.
-3. preflight و reconciliation را اجرا کنید. Backfill با `20261221092500_UnifiedCustomersMessaging_receipt_backfill.sql` و فقط در Session اختصاصی با `ApproveCustomersReceiptBackfill=1` انجام می‌شود. مجوز Session را به اتصال عمومی منتقل نکنید. معادل بودن همهٔ رسیدهای مجاز را بررسی کنید.
-4. اگر برای آشتی‌سازی به نسخهٔ گذار نیاز است، فقط روی همان نسخه `Customers:Messaging:UseConsumerOutbox=false`، `Customers:Messaging:TransactionalOutbox:Enabled=false`، `Customers:Messaging:Unified:Enabled=true` و `Customers:Messaging:Unified:ReadLegacyReceipts=true` را همسان اعمال کنید. این کلیدها را از تنظیمات نسخهٔ نهایی و همهٔ Replicaها حذف کنید.
-5. پیام‌های واقعی مجاز v1 را مشاهده کنید. وضعیت Inbox قبل از ACK، ایجاد اثر، deduplication و Replay تاریخی را کنترل کنید. آستانه‌ها را از baseline مقصد و معیار مصوب بگیرید. افزایش backlog، سن pending/unconfirmed، Retry، DeadLetter، Lease، SQL deadlock/lock wait، اتصال‌های Pool، Rabbit ready/unacked و خطای برنامه مدنظر است.
-6. پس از تثبیت و **مجوز مستقل آرشیو**، fallback را روی همهٔ Replicaها خاموش و Replay را تأیید کنید. با Session اختصاصی `ApproveCustomersMessagingArchive=1` و در صورت نیاز مجوز مکتوب تاریخچهٔ Dormant، اسکریپت Archive Review را اجرا کنید. هر هفت جدول باید در `customers_messaging_archive` حفظ شده باشند. مقصد فعال Messaging باید فقط InboxMessages، OutboxMessages و IdempotencyRecords داشته باشد.
-7. پس از تأیید آرشیو و تطابق Receiptها، اسکریپت `20261226071920_FinalizeUnifiedCustomersMessaging_idempotent.sql` را با حساب Migration اجرا کنید. برای هر دو مسیر Fresh و Existing، DBA پیش از این گام هر هفت جدول را منتقل کرده است. ثبت شناسه در تاریخچه، وجود هفت جدول در آرشیو، سه جدول فعال و ایندکس‌های Unified را تأیید کنید. پس از استقرار و راه‌اندازی، Replay تاریخی، ثبت اثر یکتا و وضعیت backlog را دوباره بررسی کنید.
+### نصب Fresh
 
-Migration کارایی `20261222115500_CoverUnifiedInboxClaim` به‌صورت مستقل روی جریان فعلی Customers و پس از `20261221120751_IndexUnifiedOutboxClaim` قابل اعمال است. پیش از استقرار نتیجهٔ `customers.__EFMigrationsHistory` را کنترل کنید و اسکریپت idempotent هم‌نام را با حساب Migration در پنجرهٔ مصوب اجرا کنید. این Migration جدول‌های سازگاری را آرشیو نمی‌کند. پس از اجرا وجود `IX_InboxMessages_NextAttemptAtUtc_OccurredOnUtc_Id` و حذف ایندکس claim قبلی را بررسی کنید.
+1. DBA مقصد، Backup موردنیاز، خالی‌بودن Schemaهای Customers و آرشیو و سه Login را تأیید کند. Provision را با `Fresh` اجرا کند تا مالک مستقل، Schemaها، تاریخچهٔ خالی و شناسهٔ منطقی ایجاد شوند. سپس Permissions را اعمال کند.
+2. Migration runner روی پایگاه مقصد اسکریپت کامل `0` تا `20261222115500_CoverUnifiedInboxClaim` را اجرا کند. ثبت هر ۱۳ Migration، ایندکس پوششی Inbox و وضعیت خالی هفت جدول سازگاری را بررسی کنید. پیش از آرشیو، Preflight را اجرا کنید.
+3. DBA پس از مجوز مستقل، Archive Review را با `ApproveCustomersMessagingArchive=1` در Session اختصاصی اجرا کند. مسیر Fresh به Receipt Backfill نیاز ندارد. سپس مراحل مشترک نهایی‌سازی را اجرا کنید.
+
+### ارتقای Existing
+
+1. مقصد و تاریخچهٔ اصلی را با موجودی فقط‌خواندنی بررسی کنید. نویسنده‌ها و Consumerهای ناسازگار را هماهنگ متوقف کنید. Lease، تراکنش جاری، همهٔ Replicaها و وضعیت پیام‌های ready و unacked را ثبت کنید. اگر میزبان مشترک کنترل مستقل ندارد، توقف کل میزبان به مجوز جداگانه نیاز دارد. قبل از تغییر SQL، Backup و checkpoint عملیاتی بگیرید.
+2. DBA مالکیت `customers` را تأیید کند. اگر مالک اختصاصی وجود ندارد، کاربر `orderpro_customers_schema_owner` از نوع `WITHOUT LOGIN` را ایجاد کند و پس از بررسی مجوزهای مؤثر، مالکیت Schema را منتقل کند. Provision را با `Existing` اجرا کند تا تاریخچه حفظ و Schema آرشیو و هویت در صورت نبود ایجاد شوند. سپس Permissions را اعمال کند.
+3. تاریخچه را به‌عنوان پیشوند مورد انتظار جریان Customers و با مدل مقصد تطبیق دهید و در صورت اختلاف متوقف شوید. Migration runner برای مقصدی که هنوز به `20261222115500_CoverUnifiedInboxClaim` نرسیده است، اسکریپت کامل را اجرا کند. Guardهای EF مرحله‌های ثبت‌شده را رد می‌کنند. اگر فقط Migration ایندکس باقی مانده، پس از بررسی همهٔ پیش‌نیازها می‌توان از [اسکریپت مستقل CoverUnifiedInboxClaim](../../../../../scripts/migrations/Customers/20261222115500_CoverUnifiedInboxClaim_idempotent.sql) استفاده کرد. وجود `IX_InboxMessages_NextAttemptAtUtc_OccurredOnUtc_Id` و حذف ایندکس claim قبلی را تأیید کنید.
+4. Preflight و Reconciliation را اجرا کنید. Receipt Backfill فقط برای ردیف‌های مصوب و با `ApproveCustomersReceiptBackfill=1` در Session اختصاصی انجام شود. هم‌ارزی رسیدها و تصمیم برای backlog و تاریخچهٔ Dormant را ثبت کنید. اقلام حل‌نشده، تعارض هویت یا پیام‌های فاقد نگاشت، گذار را متوقف می‌کنند.
+5. توقف Replicaهای ناسازگار و حذف تنظیمات قدیمی از همهٔ Replicaهای نسخهٔ نهایی را تأیید کنید. DBA پس از **مجوز مستقل آرشیو**، Archive Review را با `ApproveCustomersMessagingArchive=1` در Session اختصاصی اجرا کند. برای تاریخچهٔ Dormant، در صورت نیاز مجوز مکتوب و `ApproveCustomersDormantDomainHistory=1` لازم است. اگر آرشیو انجام شده است، تطابق کامل هفت جدول و داده‌هایشان را تأیید کنید. سپس مراحل مشترک نهایی‌سازی را اجرا کنید.
+
+### نهایی‌سازی مشترک و شروع Runtime
+
+1. پس از تأیید انتقال هر هفت جدول به `customers_messaging_archive`، Migration runner اسکریپت Finalize را اجرا کند. ثبت `20261226071920_FinalizeUnifiedCustomersMessaging`، سه جدول فعال `InboxMessages`، `OutboxMessages` و `IdempotencyRecords`، ایندکس‌های Unified و مجوز اشیای منتقل‌شده را تأیید کنید.
+2. Verify مجوزها، شناسهٔ منطقی روی هر دو اتصال و اتصال `Strong` به Primary را بررسی کنید. قبل از فعال‌سازی، topology و ACL حساب RabbitMQ، وضعیت backlog، artifact و تنظیمات Unified را با مجوز محیط تطبیق دهید.
+3. پس از راه‌اندازی کنترل‌شده، دریافت پیام v1 مجاز، ثبت Inbox پیش از ACK، اثر یکتا و Replay تاریخی را بررسی کنید. آستانه‌های توقف را از baseline مصوب مقصد بگیرید و backlog، سن pending/unconfirmed، Retry، DeadLetter، Lease، deadlock و lock wait، Pool، RabbitMQ ready/unacked و خطاهای برنامه را پایش کنید.
 
 ## Backup، Broker و بازگشت
 
@@ -90,6 +113,8 @@ Migration کارایی `20261222115500_CoverUnifiedInboxClaim` به‌صورت �
 
 مدت قطعی را پس از اندازه‌گیری زمان quiesce و drain/hold backlog، Backup، migration/backfill، استقرار، Smoke و نقطهٔ تصمیم روی نسخهٔ نمایندهٔ دادهٔ مقصد برآورد کنید. زمان تمرین محلی برآورد محیط عملیاتی نیست.
 
-## بازتولید تمرین ایزوله
+## شواهد تاریخی و تمرین انتشار فعلی
 
-بستهٔ پیوست #16601 شامل Patch بازبینی‌شده، برنامه‌های Smoke و `isolated-rehearsal.ps1` است. در محل استخراج بسته، دو کپی از کامیت `3b72c56d` با نام‌های `candidate` و `transition` آماده کنید. Patch را فقط روی `candidate` اعمال کنید. پروژهٔ `OrderPro.Customers.FinalCandidateCheck` را از نامزد به همان مسیر در نسخهٔ گذار کپی کنید. `Program.cs` هر پروژه را با برنامهٔ Smoke همان نسخه از بسته جایگزین کنید و هر دو پروژه را در حالت Debug بسازید. از ریشهٔ Solution نسخهٔ گذار که Build شده است، `isolated-rehearsal.ps1` را فراخوانی کنید. اسکریپت پایگاه‌های LocalDB و RabbitMQ دورریختنی خودش را ایجاد می‌کند. فایل‌های Backup آزمایشی در محیط همان اجرا می‌مانند. این ابزار برای اجرای Runbook عملیاتی طراحی نشده است.
+بستهٔ تمرین ایزولهٔ قبلی در #16601 مربوط به کامیت `3b72c56d` و نسخهٔ گذار است. آن شواهد فقط برای سابقهٔ آشتی‌سازی و مقایسهٔ رفتار همان نسخه ثبت شده‌اند.
+
+برای پذیرش انتشار فعلی، مسیرهای Fresh و Existing را با artifact همین مبنای تأییدشده، SQL Server و RabbitMQ ایزوله و دادهٔ نماینده تمرین کنید. شواهد اتمیک بودن و Rollback، تحویل تکراری و Replay، رقابت Idempotency و VerificationId، قفل Checkout، دسترسی PublicApi، routing Primary، مجوزهای SQL و بازیابی SQL/Broker را با SHA-256 بسته در #16601 ثبت کنید. وضعیت این تمرین برای انتشار فعلی **در انتظار اجرا** است.
