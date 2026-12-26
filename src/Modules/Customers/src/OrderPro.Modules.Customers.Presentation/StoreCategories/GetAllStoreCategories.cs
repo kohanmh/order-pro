@@ -21,7 +21,7 @@ internal sealed class GetAllStoreCategories : IEndpoint
             }
 
             var query = new GetAllStoreCategoriesQuery(
-                request.Q ?? "",
+                string.IsNullOrWhiteSpace(request.SearchTerm) ? request.Q ?? "" : request.SearchTerm,
                 request.All,
                 request.Limit ?? 20,
                 request.Cursor);
@@ -37,6 +37,7 @@ internal sealed class GetAllStoreCategories : IEndpoint
 
     internal sealed record Request(
         string? Q = null,
+        string? SearchTerm = null,
         bool All = false,
         int? Limit = null,
         string? Cursor = null);

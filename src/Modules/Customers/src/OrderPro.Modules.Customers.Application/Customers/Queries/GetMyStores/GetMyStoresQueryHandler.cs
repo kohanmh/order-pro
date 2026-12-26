@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Stores;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -62,7 +63,7 @@ internal sealed class GetMyStoresQueryHandler(IDbConnectionFactory dbConnectionF
             }
         }
 
-        return stores.ConvertAll(store => new MyStoreResponse(
+        List<MyStoreResponse> items = stores.ConvertAll(store => new MyStoreResponse(
             store.Id, store.Name, store.Address, store.PostalCode, store.IsActive, store.Latitude, store.Longitude)
         {
             CurrentBranches = [.. visibleLinks[store.Id]
@@ -73,6 +74,23 @@ internal sealed class GetMyStoresQueryHandler(IDbConnectionFactory dbConnectionF
                 .Select(link => new MyStoreBranch(link.Id, link.Name, link.VendorName, link.IsActive))],
             Coverage = StoreCoverage.Read(store.InitialCoverage)
         });
+
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        if (term.Length == 0)
+        {
+            return items;
+        }
+
+        return items
+            .Where(store =>
+                store.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || store.Address.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || store.PostalCode.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || store.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                || store.CurrentBranches.Any(branch =>
+                    branch.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || branch.VendorName.Contains(term, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
     }
 
     private sealed record StoreListRow(

@@ -14,12 +14,17 @@ internal sealed class GetStoreCategoriesQueryHandler(IDbConnectionFactory dbConn
         GetStoreCategoriesQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string whereClause =
         """
-            WHERE (@Search IS NULL OR @Search = '' OR LOWER(sc.Name) LIKE '%' + LOWER(@Search) + '%')
+            WHERE (
+                @Search IS NULL
+                OR @Search = ''
+                OR LOWER(sc.Name) LIKE '%' + LOWER(@Search) + '%'
+                OR CONVERT(nvarchar(32), sc.DiscountPercent) LIKE '%' + @Search + '%'
+            )
         """;
         string countSql =
         $"""
@@ -30,7 +35,7 @@ internal sealed class GetStoreCategoriesQueryHandler(IDbConnectionFactory dbConn
 
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
         countSql,
-        new { Search = request.SearchTerm }, cancellationToken: cancellationToken));
+        new { Search = term }, cancellationToken: cancellationToken));
 
 
         string dataSql =
@@ -49,7 +54,7 @@ internal sealed class GetStoreCategoriesQueryHandler(IDbConnectionFactory dbConn
 
         var parameters = new
         {
-            Search = request.SearchTerm,
+            Search = term,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };

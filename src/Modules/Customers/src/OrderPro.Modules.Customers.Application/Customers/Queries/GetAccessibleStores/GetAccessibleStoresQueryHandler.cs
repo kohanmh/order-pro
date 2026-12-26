@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleStores;
@@ -13,6 +14,9 @@ internal sealed class GetAccessibleStoresQueryHandler(IDbConnectionFactory dbCon
         GetAccessibleStoresQuery request,
         CancellationToken cancellationToken)
     {
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
@@ -32,13 +36,20 @@ internal sealed class GetAccessibleStoresQueryHandler(IDbConnectionFactory dbCon
                     OR EXISTS (
                         SELECT 1 FROM [customers].StoreAccessGrants AS g
                         WHERE g.[UserId] = @UserId AND g.[StoreId] = s.[Id]))
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), s.[Id]) LIKE N'%' + @Search + N'%'
+                    OR LOWER(s.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(s.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
+                  )
             ORDER BY s.[Name];
             """;
         var parameters = new
         {
             request.UserId,
             request.CustomerId,
-            request.DelegatedStoreId
+            request.DelegatedStoreId,
+            Search = search
         };
         List<AccessibleStoreResponse> items =
             (await connection.QueryAsync<AccessibleStoreResponse>(new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))).AsList();

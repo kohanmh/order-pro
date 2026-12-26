@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
+
 namespace OrderPro.Modules.Inventory.Application.Maintenance.Queries.GetInventoryDiscrepancies;
 
 internal sealed class GetInventoryDiscrepanciesQueryHandler(
@@ -67,6 +69,19 @@ internal sealed class GetInventoryDiscrepanciesQueryHandler(
         List<InventoryDiscrepancyResponse> rows =
             (await connection.QueryAsync<InventoryDiscrepancyResponse>(
                 new CommandDefinition(sql, new { Today = today }, cancellationToken: cancellationToken))).AsList();
-        return rows;
+
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        if (term.Length == 0)
+        {
+            return rows;
+        }
+
+        return rows
+            .Where(item =>
+                (item.StockId?.ToString().Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                || item.ProductId.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                || item.WarehouseId.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (item.Reason?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false))
+            .ToList();
     }
 }

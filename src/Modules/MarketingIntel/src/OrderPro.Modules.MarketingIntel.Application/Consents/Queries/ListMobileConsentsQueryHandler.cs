@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.MarketingIntel.Domain;
 
@@ -70,7 +71,19 @@ internal sealed class ListMobileConsentsQueryHandler(IDbConnectionFactory dbConn
                 locked));
         }
 
-        return items;
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        if (term.Length == 0)
+        {
+            return items;
+        }
+
+        return items
+            .Where(item =>
+                item.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                || item.Purpose.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || item.Channel.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || item.Status.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .ToList();
     }
 
     private static MobileConsentResponse Map(ConsentSnapshot item, bool locked) =>

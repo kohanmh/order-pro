@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetStoreAccessGrants;
@@ -66,6 +67,20 @@ internal sealed class GetStoreAccessGrantsQueryHandler(IDbConnectionFactory dbCo
             .Select(x => new StoreAccessGrantStoreResponse(x.GrantId, x.StoreId, x.StoreName))
             .ToArray();
 
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        if (term.Length == 0)
+        {
+            return new StoreAccessGrantsResponse(customers, stores);
+        }
+
+        customers = [.. customers.Where(item =>
+            item.CustomerId.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+            || (item.Id?.ToString().Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+            || item.CustomerName.Contains(term, StringComparison.OrdinalIgnoreCase))];
+        stores = [.. stores.Where(item =>
+            item.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+            || item.StoreId.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+            || item.StoreName.Contains(term, StringComparison.OrdinalIgnoreCase))];
         return new StoreAccessGrantsResponse(customers, stores);
     }
 

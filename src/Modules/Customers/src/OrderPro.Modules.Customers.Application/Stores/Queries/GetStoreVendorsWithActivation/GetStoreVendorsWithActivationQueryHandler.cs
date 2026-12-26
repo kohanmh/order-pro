@@ -3,6 +3,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
 
@@ -59,6 +60,16 @@ internal sealed class GetStoreVendorsWithActivationQueryHandler(
                 activeVendorIds.Contains(vendor.Id)))
         ];
 
-        return items;
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        if (term.Length == 0)
+        {
+            return items;
+        }
+
+        return items
+            .Where(vendor =>
+                vendor.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || vendor.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
     }
 }

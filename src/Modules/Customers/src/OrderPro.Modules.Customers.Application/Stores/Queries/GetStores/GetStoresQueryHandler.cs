@@ -14,7 +14,7 @@ internal sealed class GetStoresQueryHandler(IDbConnectionFactory dbConnectionFac
         GetStoresQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
@@ -31,11 +31,12 @@ internal sealed class GetStoresQueryHandler(IDbConnectionFactory dbConnectionFac
                     OR s.Code  LIKE N'%' + @Search + N'%'
                     OR s.Phone LIKE N'%' + @Search + N'%'
                     OR c.Name  LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), s.Id) LIKE N'%' + @Search + N'%'
                 )
             """;
         var parameters = new StoreQueryParameters(
             CustomerId: request.CustomerId,
-            Search: request.SearchTerm,
+            Search: term,
             Offset: (page - 1) * pageSize,
             PageSize: pageSize);
 

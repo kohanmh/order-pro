@@ -13,11 +13,18 @@ internal sealed class GetAdminMessages : IEndpoint
             Guid? conversationId,
             string? role,
             string? toolName,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<ListedMessage>> result = await sender.Send(
-                new ListMessagesQuery(page ?? 1, pageSize ?? 50, conversationId, role, toolName),
+                new ListMessagesQuery(
+                    page ?? 1,
+                    pageSize ?? 50,
+                    conversationId,
+                    role,
+                    toolName,
+                    searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

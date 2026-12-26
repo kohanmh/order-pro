@@ -15,17 +15,35 @@ internal sealed class ListCampaignsQueryHandler(IDbConnectionFactory dbConnectio
         ListCampaignsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string fromSql =
             """
             FROM [marketingintel].[Campaigns] AS c
             LEFT JOIN [marketingintel].[Segments] AS s ON s.Id = c.SegmentId
+            WHERE (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), c.Id) LIKE N'%' + @Search + N'%'
+                    OR LOWER(c.Title) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(c.Channel) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(c.Status) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(ISNULL(s.Name, N'')) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(c.Hypothesis) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(c.KpiName) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(c.ScenarioType) LIKE N'%' + LOWER(@Search) + N'%'
+                  )
             """;
+        var parameters = new
+        {
+            Search = search,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition($"SELECT COUNT(*) {fromSql};", cancellationToken: cancellationToken));
+            new CommandDefinition($"SELECT COUNT(*) {fromSql};", parameters, cancellationToken: cancellationToken));
 
         const string dataSql =
             $"""
@@ -56,7 +74,7 @@ internal sealed class ListCampaignsQueryHandler(IDbConnectionFactory dbConnectio
         List<CampaignRow> rows = (await connection.QueryAsync<CampaignRow>(
             new CommandDefinition(
                 dataSql,
-                new { Offset = (page - 1) * pageSize, PageSize = pageSize },
+                parameters,
                 cancellationToken: cancellationToken))).AsList();
 
         List<ListedCampaign> items = [.. rows.Select(Map)];

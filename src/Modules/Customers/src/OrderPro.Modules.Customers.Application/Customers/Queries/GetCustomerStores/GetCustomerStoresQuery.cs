@@ -2,7 +2,8 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerStores;
 
-public sealed record GetCustomerStoresQuery(Guid CustomerId) : IQuery<IReadOnlyList<CustomerStoreResponse>>;
+public sealed record GetCustomerStoresQuery(Guid CustomerId, string SearchTerm = "")
+    : IQuery<IReadOnlyList<CustomerStoreResponse>>;
 
 public sealed record CustomerStoreResponse(
     Guid Id,

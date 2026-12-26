@@ -12,12 +12,13 @@ internal sealed class GetUserProductCategories : IEndpoint
     {
         app.MapUserApi().MapGet("{id:guid}/product-categories", async (
             Guid id,
+            string? searchTerm,
             HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<UserProductCategoryResponse>> result = await sender.Send(
-                new GetUserProductCategoryDetailsQuery(id, Bearer(httpContext)),
+                new GetUserProductCategoryDetailsQuery(id, Bearer(httpContext), searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         });

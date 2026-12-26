@@ -10,10 +10,10 @@ internal sealed class GetRoleUserQueryHandler(IDbConnectionFactory dbConnectionF
         GetRoleUserQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
             request.Page,
             request.PageSize,
-            string.Empty);
+            request.SearchTerm);
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
@@ -22,12 +22,29 @@ internal sealed class GetRoleUserQueryHandler(IDbConnectionFactory dbConnectionF
             FROM [identity].[UserRoles] AS ur
             INNER JOIN [identity].[Users] AS u ON u.Id = ur.UserId
             WHERE ur.[RoleId] = @RoleId
+              AND (
+                    @Search IS NULL
+                    OR @Search = ''
+                    OR LOWER(u.FirstName) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(u.LastName) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(LTRIM(RTRIM(ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, ''))))
+                        LIKE '%' + LOWER(@Search) + '%'
+                    OR CONVERT(nvarchar(36), u.Id) LIKE '%' + @Search + '%'
+                    OR (
+                        CASE u.[Status]
+                            WHEN 0 THEN N'در انتظار تایید'
+                            WHEN 1 THEN N'فعال'
+                            WHEN 2 THEN N'غیر فعال'
+                            ELSE N'Unknown'
+                        END
+                    ) LIKE N'%' + @Search + N'%'
+                  )
             """;
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
             new CommandDefinition(
                 $"SELECT COUNT(*) {fromAndWhere};",
-                new { RoleId = request.Id },
+                new { RoleId = request.Id, Search = term },
                 cancellationToken: cancellationToken));
 
         string dataSql =
@@ -51,6 +68,7 @@ internal sealed class GetRoleUserQueryHandler(IDbConnectionFactory dbConnectionF
         var parameters = new
         {
             RoleId = request.Id,
+            Search = term,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };

@@ -4,19 +4,35 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.PublicApi;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Identity;
 
 namespace OrderPro.Modules.SalesAi.Application.Briefings.Queries.GetBriefings;
 
 internal sealed class GetBriefingsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IUserDirectoryClient users) : IQueryHandler<GetBriefingsQuery, PaginatedResult<BriefingItemResponse>>
+    IUserDirectoryClient users,
+    IIdentityApi identity) : IQueryHandler<GetBriefingsQuery, PaginatedResult<BriefingItemResponse>>
 {
     public async Task<Result<PaginatedResult<BriefingItemResponse>>> Handle(
         GetBriefingsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
+        Guid[] matchedUserIds = [];
+        if (search is not null)
+        {
+            matchedUserIds =
+            [
+                .. (await identity.SearchUserIdsAsync(search, cancellationToken))
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+
+        bool hasUserMatch = matchedUserIds.Length > 0;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string fromSql =
@@ -24,6 +40,13 @@ internal sealed class GetBriefingsQueryHandler(
             FROM [salesai].Briefings AS b
             WHERE (@VisitorUserId IS NULL OR b.VisitorUserId = @VisitorUserId)
               AND (@DayStart IS NULL OR (b.BriefingDate >= @DayStart AND b.BriefingDate < @DayEnd))
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), b.Id) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), b.VisitorUserId) LIKE N'%' + @Search + N'%'
+                    OR LOWER(b.Title) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR (@HasUserMatch = 1 AND b.VisitorUserId IN @UserIds)
+                  )
             """;
         var dayStart = request.Day?.ToDateTime(TimeOnly.MinValue);
         var parameters = new
@@ -31,6 +54,9 @@ internal sealed class GetBriefingsQueryHandler(
             request.VisitorUserId,
             DayStart = dayStart,
             DayEnd = dayStart?.AddDays(1),
+            Search = search,
+            HasUserMatch = hasUserMatch ? 1 : 0,
+            UserIds = hasUserMatch ? matchedUserIds : [Guid.Empty],
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };

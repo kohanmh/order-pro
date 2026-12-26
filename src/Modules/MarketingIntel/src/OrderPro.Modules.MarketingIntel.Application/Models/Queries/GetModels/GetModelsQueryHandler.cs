@@ -14,13 +14,30 @@ internal sealed class GetModelsQueryHandler(IDbConnectionFactory dbConnectionFac
         GetModelsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string fromSql = "FROM [marketingintel].[ModelRegistries] AS m";
+        const string fromSql =
+            """
+            FROM [marketingintel].[ModelRegistries] AS m
+            WHERE (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), m.Id) LIKE N'%' + @Search + N'%'
+                    OR LOWER(m.Name) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(m.Version) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(m.Status) LIKE N'%' + LOWER(@Search) + N'%'
+                  )
+            """;
+        var parameters = new
+        {
+            Search = search,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition($"SELECT COUNT(*) {fromSql};", cancellationToken: cancellationToken));
+            new CommandDefinition($"SELECT COUNT(*) {fromSql};", parameters, cancellationToken: cancellationToken));
 
         const string dataSql =
             $"""
@@ -38,7 +55,7 @@ internal sealed class GetModelsQueryHandler(IDbConnectionFactory dbConnectionFac
         List<ModelRow> rows = (await connection.QueryAsync<ModelRow>(
             new CommandDefinition(
                 dataSql,
-                new { Offset = (page - 1) * pageSize, PageSize = pageSize },
+                parameters,
                 cancellationToken: cancellationToken))).AsList();
 
         List<ModelItemResponse> items =

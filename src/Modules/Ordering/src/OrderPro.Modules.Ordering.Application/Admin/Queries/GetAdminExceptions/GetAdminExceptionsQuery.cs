@@ -1,7 +1,6 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminExceptions;
 
-public sealed record GetAdminExceptionsQuery(int Page, int PageSize)
+public sealed record GetAdminExceptionsQuery(int Page, int PageSize, string SearchTerm = "")
     : IQuery<PaginatedResult<AdminExceptionResponse>>;

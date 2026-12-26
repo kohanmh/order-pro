@@ -27,4 +27,11 @@ internal static class JourneyTriggerLabels
             JourneyTriggerType.Vip => "مشتریان ویژه",
             _ => type.ToString()
         };
+
+    public static string[] TypesMatching(string term) =>
+        [
+            .. Enum.GetNames<JourneyTriggerType>().Where(name =>
+                name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || ToPersian(name).Contains(term, StringComparison.OrdinalIgnoreCase))
+        ];
 }

@@ -4,9 +4,10 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Catalog;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Customers;
-using OrderPro.Modules.SalesAi.Application.Opportunities;
 using OrderPro.Modules.SalesAi.Application.Opportunities.Queries.GetSalesOpportunity;
 
 namespace OrderPro.Modules.SalesAi.Application.Opportunities.Queries.GetSalesOpportunities;
@@ -14,7 +15,9 @@ namespace OrderPro.Modules.SalesAi.Application.Opportunities.Queries.GetSalesOpp
 internal sealed class GetSalesOpportunitiesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICustomerDirectoryClient customers,
-    ICatalogProductClient catalog)
+    ICatalogProductClient catalog,
+    ICustomerApi customerApi,
+    ICatalogApi catalogApi)
     : IQueryHandler<GetSalesOpportunitiesQuery, PaginatedResult<SalesOpportunityItemResponse>>
 {
     public async Task<Result<PaginatedResult<SalesOpportunityItemResponse>>> Handle(
@@ -22,6 +25,28 @@ internal sealed class GetSalesOpportunitiesQueryHandler(
         CancellationToken cancellationToken)
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
+        Guid[] matchedCustomerIds = [];
+        Guid[] matchedStoreIds = [];
+        Guid[] matchedProductIds = [];
+        string[] matchedTypes = [];
+        if (search is not null)
+        {
+            Task<IReadOnlyList<Guid>> customersTask = customerApi.SearchCustomerIdsAsync(search, cancellationToken);
+            Task<IReadOnlyList<Guid>> storesTask = customerApi.SearchStoreIdsAsync(search, cancellationToken);
+            Task<IReadOnlyList<Guid>> productsTask = catalogApi.SearchProductIdsAsync(search, includeInactive: true, cancellationToken);
+            await Task.WhenAll(customersTask, storesTask, productsTask);
+            matchedCustomerIds = [.. (await customersTask).Where(id => id != Guid.Empty).Distinct()];
+            matchedStoreIds = [.. (await storesTask).Where(id => id != Guid.Empty).Distinct()];
+            matchedProductIds = [.. (await productsTask).Where(id => id != Guid.Empty).Distinct()];
+            matchedTypes = OpportunityTypeLabels.TypesMatching(search);
+        }
+
+        bool hasCustomerMatch = matchedCustomerIds.Length > 0;
+        bool hasStoreMatch = matchedStoreIds.Length > 0;
+        bool hasProductMatch = matchedProductIds.Length > 0;
+        bool hasTypeMatch = matchedTypes.Length > 0;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string fromSql =
@@ -29,11 +54,32 @@ internal sealed class GetSalesOpportunitiesQueryHandler(
             FROM [salesai].Opportunities AS o
             WHERE (
                 @Search IS NULL
-                OR @Search = ''
-                OR LOWER(o.Title) LIKE '%' + LOWER(@Search) + '%')
+                OR CONVERT(nvarchar(36), o.Id) LIKE N'%' + @Search + N'%'
+                OR LOWER(o.Title) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(o.OpportunityType) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(o.Status) LIKE '%' + LOWER(@Search) + '%'
+                OR CONVERT(nvarchar(36), o.CustomerId) LIKE N'%' + @Search + N'%'
+                OR CONVERT(nvarchar(36), o.StoreId) LIKE N'%' + @Search + N'%'
+                OR CONVERT(nvarchar(36), o.ProductId) LIKE N'%' + @Search + N'%'
+                OR (@HasCustomerMatch = 1 AND o.CustomerId IN @CustomerIds)
+                OR (@HasStoreMatch = 1 AND o.StoreId IN @StoreIds)
+                OR (@HasProductMatch = 1 AND o.ProductId IN @ProductIds)
+                OR (@HasTypeMatch = 1 AND o.OpportunityType IN @Types)
+            )
             """;
 
-        var filter = new { Search = term };
+        var filter = new
+        {
+            Search = search,
+            HasCustomerMatch = hasCustomerMatch ? 1 : 0,
+            HasStoreMatch = hasStoreMatch ? 1 : 0,
+            HasProductMatch = hasProductMatch ? 1 : 0,
+            HasTypeMatch = hasTypeMatch ? 1 : 0,
+            CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty],
+            StoreIds = hasStoreMatch ? matchedStoreIds : [Guid.Empty],
+            ProductIds = hasProductMatch ? matchedProductIds : [Guid.Empty],
+            Types = hasTypeMatch ? matchedTypes : [string.Empty]
+        };
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {fromSql};", filter, cancellationToken: cancellationToken));
 
         const string dataSql =
@@ -55,7 +101,21 @@ internal sealed class GetSalesOpportunitiesQueryHandler(
 
         List<OpportunityRow> rows = (await connection.QueryAsync<OpportunityRow>(new CommandDefinition(
             dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
+            new
+            {
+                filter.Search,
+                filter.HasCustomerMatch,
+                filter.HasStoreMatch,
+                filter.HasProductMatch,
+                filter.HasTypeMatch,
+                filter.CustomerIds,
+                filter.StoreIds,
+                filter.ProductIds,
+                filter.Types,
+                Offset = (page - 1) * pageSize,
+                PageSize = pageSize
+            },
+            cancellationToken: cancellationToken))).AsList();
 
         Guid[] customerIds = [.. rows.Select(row => row.CustomerId).Where(id => id != Guid.Empty).Distinct()];
         Guid[] storeIds = [.. rows.Select(row => row.StoreId).Where(id => id is Guid value && value != Guid.Empty).Select(id => id!.Value).Distinct()];

@@ -1,9 +1,5 @@
 using OrderPro.Modules.Customers.Domain.Customers;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerStores;
 
@@ -30,6 +26,9 @@ internal sealed class GetCustomerStoresQueryHandler(IDbConnectionFactory dbConne
             return Result.Failure<IReadOnlyList<CustomerStoreResponse>>(CustomerErrors.NotFound(request.CustomerId));
         }
 
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
         const string sql =
             """
             SELECT
@@ -41,11 +40,21 @@ internal sealed class GetCustomerStoresQueryHandler(IDbConnectionFactory dbConne
                 IsActive
             FROM [customers].Stores
             WHERE CustomerId = @CustomerId
+              AND (
+                    @Search IS NULL
+                    OR LOWER(Name) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(Code) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(Phone) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR CONVERT(nvarchar(36), Id) LIKE N'%' + @Search + N'%'
+                  )
             ORDER BY Name, Id;
             """;
 
         List<CustomerStoreResponse> stores =
-            (await connection.QueryAsync<CustomerStoreResponse>(new CommandDefinition(sql, new { request.CustomerId }, cancellationToken: cancellationToken))).AsList();
+            (await connection.QueryAsync<CustomerStoreResponse>(new CommandDefinition(
+                sql,
+                new { request.CustomerId, Search = search },
+                cancellationToken: cancellationToken))).AsList();
 
         return stores;
     }

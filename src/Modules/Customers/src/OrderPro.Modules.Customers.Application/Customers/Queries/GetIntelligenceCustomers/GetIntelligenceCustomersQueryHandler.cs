@@ -3,6 +3,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetIntelligenceCustomers;
@@ -14,6 +15,9 @@ internal sealed class GetIntelligenceCustomersQueryHandler(IDbConnectionFactory 
         GetIntelligenceCustomersQuery request,
         CancellationToken cancellationToken)
     {
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
@@ -25,11 +29,18 @@ internal sealed class GetIntelligenceCustomersQueryHandler(IDbConnectionFactory 
                 c.IsActive,
                 (SELECT COUNT(*) FROM [customers].Stores AS s WHERE s.CustomerId = c.Id AND s.IsActive = 1) AS StoreCount
             FROM [customers].Customers AS c
+            WHERE (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), c.Id) LIKE N'%' + @Search + N'%'
+                    OR LOWER(c.Code) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(c.Name) LIKE N'%' + LOWER(@Search) + N'%'
+                  )
             ORDER BY c.Name;
             """;
 
         List<IntelligenceCustomerResponse> items =
-            (await connection.QueryAsync<IntelligenceCustomerResponse>(new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
+            (await connection.QueryAsync<IntelligenceCustomerResponse>(
+                new CommandDefinition(sql, new { Search = search }, cancellationToken: cancellationToken))).AsList();
 
         return items;
     }

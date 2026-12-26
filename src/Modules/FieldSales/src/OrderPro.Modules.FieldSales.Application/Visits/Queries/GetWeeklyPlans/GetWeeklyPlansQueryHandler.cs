@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Customers;
 using OrderPro.Modules.FieldSales.Application.Visitors;
@@ -81,6 +82,24 @@ internal sealed class GetWeeklyPlansQueryHandler(
                 row,
                 storeNames.TryGetValue(row.StoreId, out string? name) ? name : string.Empty))
         ];
+
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        if (term.Length > 0)
+        {
+            visits =
+            [
+                .. visits.Where(visit =>
+                    visit.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || visit.RouteId.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || visit.StoreId.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || visit.CustomerId.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || visit.StoreName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || visit.Status.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || visit.Outcome.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || visit.OutcomeNote.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || visit.Verification.Contains(term, StringComparison.OrdinalIgnoreCase))
+            ];
+        }
 
         int done = visits.Count(x => x.Status == "done");
         return new WeeklyPlansResponse(

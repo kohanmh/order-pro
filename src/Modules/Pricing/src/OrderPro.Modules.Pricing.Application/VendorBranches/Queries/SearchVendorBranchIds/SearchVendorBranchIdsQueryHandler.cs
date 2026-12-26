@@ -20,9 +20,12 @@ internal sealed class SearchVendorBranchIdsQueryHandler(IDbConnectionFactory dbC
             """
             SELECT TOP (200) b.[Id]
             FROM [pricing].VendorBranches AS b
+            LEFT JOIN [pricing].Vendors AS v ON v.[Id] = b.[VendorId]
             WHERE
                 LOWER(b.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
+                OR LOWER(b.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
                 OR CONVERT(nvarchar(36), b.[Id]) LIKE N'%' + @Search + N'%'
+                OR LOWER(ISNULL(v.[Name], N'')) LIKE N'%' + LOWER(@Search) + N'%'
             ORDER BY b.[Name] ASC, b.[Id] ASC;
             """;
 

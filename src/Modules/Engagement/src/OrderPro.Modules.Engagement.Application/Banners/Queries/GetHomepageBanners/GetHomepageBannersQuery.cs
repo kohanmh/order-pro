@@ -4,7 +4,8 @@ namespace OrderPro.Modules.Engagement.Application.Banners.Queries.GetHomepageBan
 
 public sealed record GetHomepageBannersQuery(
     Guid? CustomerId = null,
-    IReadOnlyList<Guid>? CustomerCategoryIds = null) : IQuery<IReadOnlyList<HomepageBannerResponse>>;
+    IReadOnlyList<Guid>? CustomerCategoryIds = null,
+    string SearchTerm = "") : IQuery<IReadOnlyList<HomepageBannerResponse>>;
 
 public sealed record HomepageBannerResponse(
     Guid Id,

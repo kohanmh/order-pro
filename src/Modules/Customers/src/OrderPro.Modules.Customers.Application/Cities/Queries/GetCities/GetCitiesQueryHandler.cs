@@ -1,9 +1,4 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Cities.Queries.GetCities;
 
@@ -27,6 +22,9 @@ internal sealed class GetCitiesQueryHandler(IDbConnectionFactory dbConnectionFac
                 @Search IS NULL
                 OR @Search = N''
                 OR LOWER(c.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
+                OR CONVERT(nvarchar(20), c.[Id]) LIKE N'%' + @Search + N'%'
+                OR LOWER(ISNULL(p.[Name], N'')) LIKE N'%' + LOWER(@Search) + N'%'
+                OR CONVERT(nvarchar(20), p.[Id]) LIKE N'%' + @Search + N'%'
               )
             """;
 

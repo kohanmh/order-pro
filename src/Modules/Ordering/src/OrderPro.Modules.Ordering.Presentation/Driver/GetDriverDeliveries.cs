@@ -9,6 +9,7 @@ internal sealed class GetDriverDeliveries : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("driver/deliveries", async (
+            string? searchTerm,
             ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
@@ -19,7 +20,7 @@ internal sealed class GetDriverDeliveries : IEndpoint
             }
 
             Result<IReadOnlyList<DeliveryAssignmentResponse>> result =
-                await sender.Send(new GetDriverDeliveriesQuery(driverId), cancellationToken);
+                await sender.Send(new GetDriverDeliveriesQuery(driverId, searchTerm ?? string.Empty), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.DriverRoutes)

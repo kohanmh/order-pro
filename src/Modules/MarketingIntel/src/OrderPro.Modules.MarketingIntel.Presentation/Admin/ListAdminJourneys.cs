@@ -15,7 +15,7 @@ internal sealed class ListAdminJourneys : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<JourneyItemResponse>> result = await sender.Send(
-                new GetJourneysQuery(request.Page, request.PageSize ?? 10),
+                new GetJourneysQuery(request.Page, request.PageSize ?? 10, request.SearchTerm ?? ""),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -28,5 +28,6 @@ internal sealed class ListAdminJourneys : IEndpoint
     {
         public int Page { get; init; } = 1;
         public int? PageSize { get; init; } = 10;
+        public string? SearchTerm { get; init; }
     }
 }

@@ -8,5 +8,6 @@ public sealed record GetMobilePromotionsQuery(
     Guid CustomerId,
     Guid StoreId,
     int Page,
-    int PageSize)
+    int PageSize,
+    string SearchTerm = "")
     : IQuery<PaginatedResult<MobilePromotionResponse>>;

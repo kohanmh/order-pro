@@ -22,7 +22,7 @@ internal sealed class GetStockMovementsQueryHandler(
         {
             matchedProductIds =
             [
-                .. (await catalog.SearchProductIdsAsync(term, cancellationToken))
+                .. (await catalog.SearchProductIdsAsync(term, includeInactive: true, cancellationToken))
                     .Where(id => id != Guid.Empty)
                     .Distinct()
             ];

@@ -1,10 +1,5 @@
 using OrderPro.Modules.Customers.Domain.Customers;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCreditLedger;
 
@@ -15,7 +10,12 @@ internal sealed class GetCustomerCreditLedgerQueryHandler(IDbConnectionFactory d
         GetCustomerCreditLedgerQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty, 20);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm,
+            20);
+        string? search = term.Length == 0 ? null : term;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
@@ -55,6 +55,15 @@ internal sealed class GetCustomerCreditLedgerQueryHandler(IDbConnectionFactory d
                     @OrderNumber IS NULL
                     OR CONVERT(nvarchar(36), l.OrderId) LIKE N'%' + @OrderNumber + N'%'
                     OR l.Description LIKE N'%' + @OrderNumber + N'%')
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), l.Id) LIKE N'%' + @Search + N'%'
+                    OR l.ChangeType LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), l.OrderId) LIKE N'%' + @Search + N'%'
+                    OR l.Description LIKE N'%' + @Search + N'%'
+                    OR l.IdempotencyKey LIKE N'%' + @Search + N'%'
+                    OR c.Name LIKE N'%' + @Search + N'%'
+                    OR c.Code LIKE N'%' + @Search + N'%')
             """;
 
         var filter = new
@@ -63,7 +72,8 @@ internal sealed class GetCustomerCreditLedgerQueryHandler(IDbConnectionFactory d
             ChangeType = changeType,
             OrderNumber = orderNumber,
             request.FromUtc,
-            request.ToUtc
+            request.ToUtc,
+            Search = search
         };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", filter, cancellationToken: cancellationToken));
@@ -100,6 +110,7 @@ internal sealed class GetCustomerCreditLedgerQueryHandler(IDbConnectionFactory d
                     filter.OrderNumber,
                     filter.FromUtc,
                     filter.ToUtc,
+                    filter.Search,
                     Offset = (page - 1) * pageSize,
                     PageSize = pageSize
                 }, cancellationToken: cancellationToken))).AsList();

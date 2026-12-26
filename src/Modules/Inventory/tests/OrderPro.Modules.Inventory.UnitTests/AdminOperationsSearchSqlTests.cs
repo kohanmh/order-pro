@@ -1,7 +1,9 @@
 using OrderPro.Modules.Inventory.Application.CycleCounts.Queries.GetCycleCounts;
 using OrderPro.Modules.Inventory.Application.Lots.Queries.GetLots;
+using OrderPro.Modules.Inventory.Application.Movements.Queries.GetInventoryOperations;
 using OrderPro.Modules.Inventory.Application.PurchaseReceipts.Queries.GetPurchaseReceipts;
 using OrderPro.Modules.Inventory.Application.Transfers.Queries.GetStockTransfers;
+using OrderPro.Modules.Inventory.Application.Warehouses.Queries.GetWarehouses;
 
 namespace OrderPro.Modules.Inventory.UnitTests;
 
@@ -14,6 +16,8 @@ public sealed class AdminOperationsSearchSqlTests
         Assert.Contains(nameof(GetPurchaseReceiptsQuery.SearchTerm), Names<GetPurchaseReceiptsQuery>());
         Assert.Contains(nameof(GetStockTransfersQuery.SearchTerm), Names<GetStockTransfersQuery>());
         Assert.Contains(nameof(GetCycleCountsQuery.SearchTerm), Names<GetCycleCountsQuery>());
+        Assert.Contains(nameof(GetInventoryOperationsQuery.SearchTerm), Names<GetInventoryOperationsQuery>());
+        Assert.Contains(nameof(GetWarehousesQuery.SearchTerm), Names<GetWarehousesQuery>());
     }
 
     [Fact]
@@ -22,10 +26,37 @@ public sealed class AdminOperationsSearchSqlTests
         string source = Source("Lots", "Queries", "GetLots", "GetLotsQueryHandler.cs");
         Assert.Contains("SearchProductIdsAsync(search", source, StringComparison.Ordinal);
         Assert.Contains("l.LotNumber LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("ISNULL(l.SupplierReference, N'') LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("ISNULL(l.QuarantineReason, N'') LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("@WarehouseId IS NULL OR l.WarehouseId = @WarehouseId", source, StringComparison.Ordinal);
         Assert.Contains("@Status IS NULL OR l.Status = @Status", source, StringComparison.Ordinal);
         Assert.Contains("@HasProductMatch = 1 AND l.ProductId IN @ProductIds", source, StringComparison.Ordinal);
         Assert.Contains("SELECT COUNT(*) {baseSql}", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Operations_search_matches_displayed_text_and_ids_with_shared_count()
+    {
+        string source = Source("Movements", "Queries", "GetInventoryOperations", "GetInventoryOperationsQueryHandler.cs");
+        Assert.Contains("PagingNormalizer.Normalize", source, StringComparison.Ordinal);
+        Assert.Contains("o.[Operation] LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("o.[IdempotencyKey] LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("CONVERT(nvarchar(36), o.[Id]) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("CONVERT(nvarchar(36), o.[ResourceId]) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("SELECT COUNT(*) {baseSql}", source, StringComparison.Ordinal);
+        Assert.Contains("ORDER BY o.[CreatedAtUtc] DESC", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Warehouses_search_keeps_name_code_and_matches_vendor_branch_ids_before_paging()
+    {
+        string source = Source("Warehouses", "Queries", "GetWarehouses", "GetWarehousesQueryHandler.cs");
+        Assert.Contains("SearchVendorBranchIdsAsync(search", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(w.Name) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(w.Code) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("@HasBranchMatch = 1 AND w.VendorBranchId IN @BranchIds", source, StringComparison.Ordinal);
+        Assert.Contains("SELECT COUNT(*) {baseSql}", source, StringComparison.Ordinal);
+        Assert.Contains("ORDER BY w.[Code] ASC, w.[Id] ASC", source, StringComparison.Ordinal);
     }
 
     [Fact]

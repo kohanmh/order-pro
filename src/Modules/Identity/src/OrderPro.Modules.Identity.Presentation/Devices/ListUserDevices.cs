@@ -13,6 +13,7 @@ internal sealed class ListUserDevices : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("auth/devices", async (
+            string? searchTerm,
             ClaimsPrincipal claims,
             HttpRequest httpRequest,
             ISender sender,
@@ -24,7 +25,7 @@ internal sealed class ListUserDevices : IEndpoint
             }
 
             Result<UserDeviceList> result = await sender.Send(
-                new ListUserDevicesQuery(claims.GetUserId(), AppClientMapping.FromAuthClientId(clientId)),
+                new ListUserDevicesQuery(claims.GetUserId(), AppClientMapping.FromAuthClientId(clientId), searchTerm ?? ""),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

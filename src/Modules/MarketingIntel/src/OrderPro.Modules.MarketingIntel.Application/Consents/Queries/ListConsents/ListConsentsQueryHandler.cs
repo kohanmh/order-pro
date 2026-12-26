@@ -4,25 +4,62 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.PublicApi;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Identity;
 
 namespace OrderPro.Modules.MarketingIntel.Application.Consents.Queries.ListConsents;
 
 internal sealed class ListConsentsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IUserDirectoryClient users) : IQueryHandler<ListConsentsQuery, PaginatedResult<ListedConsent>>
+    IUserDirectoryClient users,
+    IIdentityApi identity) : IQueryHandler<ListConsentsQuery, PaginatedResult<ListedConsent>>
 {
     public async Task<Result<PaginatedResult<ListedConsent>>> Handle(
         ListConsentsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
+        Guid[] matchedUserIds = [];
+        if (search is not null)
+        {
+            matchedUserIds =
+            [
+                .. (await identity.SearchUserIdsAsync(search, cancellationToken))
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+
+        bool hasUserMatch = matchedUserIds.Length > 0;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string fromSql = "FROM [marketingintel].[ConsentRecords] AS c";
+        const string fromSql =
+            """
+            FROM [marketingintel].[ConsentRecords] AS c
+            WHERE (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), c.Id) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), c.UserId) LIKE N'%' + @Search + N'%'
+                    OR LOWER(c.Destination) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(c.Purpose) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(c.Channel) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(c.Decision) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR (@HasUserMatch = 1 AND c.UserId IN @UserIds)
+                  )
+            """;
+        var parameters = new
+        {
+            Search = search,
+            HasUserMatch = hasUserMatch ? 1 : 0,
+            UserIds = hasUserMatch ? matchedUserIds : [Guid.Empty],
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition($"SELECT COUNT(*) {fromSql};", cancellationToken: cancellationToken));
+            new CommandDefinition($"SELECT COUNT(*) {fromSql};", parameters, cancellationToken: cancellationToken));
 
         const string dataSql =
             $"""
@@ -44,7 +81,7 @@ internal sealed class ListConsentsQueryHandler(
         List<ConsentRow> rows = (await connection.QueryAsync<ConsentRow>(
             new CommandDefinition(
                 dataSql,
-                new { Offset = (page - 1) * pageSize, PageSize = pageSize },
+                parameters,
                 cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyDictionary<Guid, string> userNames = await users.GetUserNamesAsync(

@@ -3,6 +3,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetIntelligenceStores;
@@ -14,6 +15,9 @@ internal sealed class GetIntelligenceStoresQueryHandler(IDbConnectionFactory dbC
         GetIntelligenceStoresQuery request,
         CancellationToken cancellationToken)
     {
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
@@ -26,12 +30,20 @@ internal sealed class GetIntelligenceStoresQueryHandler(IDbConnectionFactory dbC
                 s.CityId,
                 s.IsActive
             FROM [customers].Stores AS s
-            WHERE @CustomerId IS NULL OR s.CustomerId = @CustomerId
+            WHERE (@CustomerId IS NULL OR s.CustomerId = @CustomerId)
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), s.Id) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), s.CustomerId) LIKE N'%' + @Search + N'%'
+                    OR LOWER(s.Code) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(s.Name) LIKE N'%' + LOWER(@Search) + N'%'
+                  )
             ORDER BY s.Name;
             """;
 
         List<IntelligenceStoreResponse> items =
-            (await connection.QueryAsync<IntelligenceStoreResponse>(new CommandDefinition(sql, new { request.CustomerId }, cancellationToken: cancellationToken))).AsList();
+            (await connection.QueryAsync<IntelligenceStoreResponse>(
+                new CommandDefinition(sql, new { request.CustomerId, Search = search }, cancellationToken: cancellationToken))).AsList();
 
         return items;
     }

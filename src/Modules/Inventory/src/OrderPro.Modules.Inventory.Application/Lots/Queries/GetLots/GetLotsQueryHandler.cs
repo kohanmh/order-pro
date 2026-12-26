@@ -23,7 +23,7 @@ internal sealed class GetLotsQueryHandler(
         {
             matchedProductIds =
             [
-                .. (await catalog.SearchProductIdsAsync(search, cancellationToken))
+                .. (await catalog.SearchProductIdsAsync(search, includeInactive: true, cancellationToken))
                     .Where(id => id != Guid.Empty)
                     .Distinct()
             ];
@@ -44,6 +44,8 @@ internal sealed class GetLotsQueryHandler(
                     OR l.LotNumber LIKE N'%' + @Search + N'%'
                     OR l.Status LIKE N'%' + @Search + N'%'
                     OR ISNULL(w.Name, N'') LIKE N'%' + @Search + N'%'
+                    OR ISNULL(l.SupplierReference, N'') LIKE N'%' + @Search + N'%'
+                    OR ISNULL(l.QuarantineReason, N'') LIKE N'%' + @Search + N'%'
                     OR CONVERT(nvarchar(36), l.Id) LIKE N'%' + @Search + N'%'
                     OR (@HasProductMatch = 1 AND l.ProductId IN @ProductIds)
                   )

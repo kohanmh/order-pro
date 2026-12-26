@@ -10,11 +10,12 @@ internal sealed class GetUserRoles : IEndpoint
     {
         app.MapUserApi().MapGet("{id:guid}/user-roles", async (
             Guid id,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<UserRoleResponse>> result =
-                await sender.Send(new GetUserRolesQuery(id), cancellationToken);
+                await sender.Send(new GetUserRolesQuery(id, searchTerm ?? ""), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

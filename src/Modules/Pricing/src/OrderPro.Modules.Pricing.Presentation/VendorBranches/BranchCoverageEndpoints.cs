@@ -17,9 +17,11 @@ internal sealed class BranchCoverageEndpoints : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         const string path = "pricing/admin/branches/{id:guid}/coverage";
-        app.MapGet(path, async (Guid id, ISender sender, CancellationToken ct) =>
+        app.MapGet(path, async (Guid id, string? searchTerm, ISender sender, CancellationToken ct) =>
         {
-            Result<IReadOnlyList<BranchCoverageResponse>> result = await sender.Send(new GetBranchCoverageQuery(id), ct);
+            Result<IReadOnlyList<BranchCoverageResponse>> result = await sender.Send(
+                new GetBranchCoverageQuery(id, searchTerm ?? string.Empty),
+                ct);
             return result.Match(Results.Ok, ApiResults.Problem);
         }).RequireAuthorization(Permissions.ReadVendorBranches).HasApiVersion(ApiVersions.V1).WithTags(Tags.VendorBranches);
 

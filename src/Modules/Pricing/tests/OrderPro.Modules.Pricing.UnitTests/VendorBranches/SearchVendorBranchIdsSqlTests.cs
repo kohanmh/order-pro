@@ -8,7 +8,9 @@ public sealed class SearchVendorBranchIdsSqlTests
         string source = HandlerSource();
         Assert.Contains("PagingNormalizer.Normalize", source, StringComparison.Ordinal);
         Assert.Contains("LOWER(b.[Name]) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(b.[Code]) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("CONVERT(nvarchar(36), b.[Id]) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(ISNULL(v.[Name], N'')) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("SELECT TOP (200)", source, StringComparison.Ordinal);
     }
 

@@ -1,9 +1,4 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Provinces.Queries.GetProvinces;
 
@@ -27,6 +22,9 @@ internal sealed class GetProvincesQueryHandler(IDbConnectionFactory dbConnection
                 OR @Search = N''
                 OR LOWER(p.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
                 OR LOWER(p.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
+                OR CONVERT(nvarchar(20), p.[Id]) LIKE N'%' + @Search + N'%'
+                OR LOWER(ISNULL(c.[Name], N'')) LIKE N'%' + LOWER(@Search) + N'%'
+                OR CONVERT(nvarchar(20), c.[Id]) LIKE N'%' + @Search + N'%'
               )
             """;
 

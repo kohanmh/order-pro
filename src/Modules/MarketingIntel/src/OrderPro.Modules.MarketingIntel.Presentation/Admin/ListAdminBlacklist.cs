@@ -14,7 +14,7 @@ internal sealed class ListAdminBlacklist : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<ListedBlacklist>> result = await sender.Send(
-                new ListBlacklistQuery(request.Page, request.PageSize ?? 10),
+                new ListBlacklistQuery(request.Page, request.PageSize ?? 10, request.SearchTerm ?? ""),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -27,5 +27,6 @@ internal sealed class ListAdminBlacklist : IEndpoint
     {
         public int Page { get; init; } = 1;
         public int? PageSize { get; init; } = 10;
+        public string? SearchTerm { get; init; }
     }
 }

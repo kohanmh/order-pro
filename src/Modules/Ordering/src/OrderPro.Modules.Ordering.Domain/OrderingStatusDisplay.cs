@@ -166,4 +166,57 @@ public static class OrderingStatusDisplay
         };
 
     public static string UnknownNumeric(int status) => status.ToString(CultureInfo.InvariantCulture);
+
+    public static string[] OrderExceptionStatusesMatching(string search) =>
+        Matching(search, Enum.GetValues<OrderExceptionStatus>().Select(status => (status.ToString(), OrderException(status))));
+
+    public static string[] RouteStopStatusesMatching(string search) =>
+        Matching(search, Enum.GetValues<RouteStopStatus>().Select(status => (status.ToString(), RouteStop(status))));
+
+    public static string[] SubstitutionStatusesMatching(string search) =>
+        Matching(search, Enum.GetValues<SubstitutionStatus>().Select(status => (status.ToString(), Substitution(status))));
+
+    public static string[] ShipmentStatusesMatching(string search) =>
+        Matching(search, Enum.GetValues<ShipmentStatus>().Select(status => (status.ToString(), Shipment(status))));
+
+    public static string[] VendorOrderStatusesMatching(string search) =>
+        Matching(search, Enum.GetValues<VendorOrderStatus>().Select(status => (status.ToString(), VendorOrder(status))));
+
+    public static string[] DeliveryStatusesMatching(string search) =>
+        Matching(search, Enum.GetValues<DeliveryStatus>().Select(status => (status.ToString(), Delivery(status))));
+
+    public static string[] DriverLiabilityStatusesMatching(string search) =>
+        Matching(search, Enum.GetValues<DriverLiabilityStatus>().Select(status => (status.ToString(), DriverLiability(status))));
+
+    public static string[] DriverLiabilityReasonsMatching(string search) =>
+        Matching(search, Enum.GetValues<DriverLiabilityReasonValue>().Select(reason => (reason.ToString(), DriverLiabilityReason(reason))));
+
+    public static string[] ReturnRequestStatusesMatching(string search) =>
+        Matching(
+            search,
+            [
+                ("requested", ReturnRequest("requested")),
+                ("approved", ReturnRequest("approved")),
+                ("rejected", ReturnRequest("rejected")),
+                ("received", ReturnRequest("received")),
+                ("refund_requested", ReturnRequest("refund_requested"))
+            ]);
+
+    private static string[] Matching(string search, IEnumerable<(string Stored, string Display)> labels)
+    {
+        if (string.IsNullOrWhiteSpace(search))
+        {
+            return [];
+        }
+
+        return
+        [
+            .. labels
+                .Where(label =>
+                    label.Display.Contains(search, StringComparison.OrdinalIgnoreCase)
+                    || label.Stored.Contains(search, StringComparison.OrdinalIgnoreCase))
+                .Select(label => label.Stored)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+        ];
+    }
 }

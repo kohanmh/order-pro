@@ -17,11 +17,12 @@ internal sealed class GetAdminDeliveries : IEndpoint
             string? correlationId,
             DateTime? fromUtc,
             DateTime? toUtc,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<DeliveryAdminResponse>> result = await sender.Send(
-                new GetAdminDeliveriesQuery(page ?? 1, pageSize ?? 50, channel, status, correlationId, fromUtc, toUtc),
+                new GetAdminDeliveriesQuery(page ?? 1, pageSize ?? 50, channel, status, correlationId, fromUtc, toUtc, searchTerm ?? ""),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

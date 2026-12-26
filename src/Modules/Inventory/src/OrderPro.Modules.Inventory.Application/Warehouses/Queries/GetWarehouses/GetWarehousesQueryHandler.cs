@@ -16,6 +16,20 @@ internal sealed class GetWarehousesQueryHandler(
             request.Page,
             request.PageSize,
             request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
+        Guid[] matchedBranchIds = [];
+        if (search is not null)
+        {
+            matchedBranchIds =
+            [
+                .. (await pricingApi.SearchVendorBranchIdsAsync(search, cancellationToken))
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+
+        bool hasBranchMatch = matchedBranchIds.Length > 0;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
@@ -23,16 +37,24 @@ internal sealed class GetWarehousesQueryHandler(
             FROM [inventory].Warehouses AS w
             WHERE (
                 @Search IS NULL
-                OR @Search = N''
                 OR LOWER(w.Name) LIKE N'%' + LOWER(@Search) + N'%'
                 OR LOWER(w.Code) LIKE N'%' + LOWER(@Search) + N'%'
+                OR CONVERT(nvarchar(36), w.Id) LIKE N'%' + @Search + N'%'
+                OR (@HasBranchMatch = 1 AND w.VendorBranchId IN @BranchIds)
             )
             """;
+
+        var filter = new
+        {
+            Search = search,
+            HasBranchMatch = hasBranchMatch ? 1 : 0,
+            BranchIds = hasBranchMatch ? matchedBranchIds : [Guid.Empty]
+        };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
             new CommandDefinition(
                 $"SELECT COUNT(*) {baseSql};",
-                new { Search = term },
+                filter,
                 cancellationToken: cancellationToken));
 
         string dataSql =
@@ -57,7 +79,14 @@ internal sealed class GetWarehousesQueryHandler(
         List<WarehouseListRow> rows = (await connection.QueryAsync<WarehouseListRow>(
             new CommandDefinition(
                 dataSql,
-                new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize },
+                new
+                {
+                    filter.Search,
+                    filter.HasBranchMatch,
+                    filter.BranchIds,
+                    Offset = (page - 1) * pageSize,
+                    PageSize = pageSize
+                },
                 cancellationToken: cancellationToken)))
             .AsList();
 

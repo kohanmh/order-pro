@@ -355,6 +355,9 @@ public sealed class AssistantTurnRunnerControlledModelTests
             Guid? storeId,
             ConversationStatus? status,
             string? searchTerm,
+            IReadOnlyCollection<Guid> matchedCustomerIds,
+            IReadOnlyCollection<Guid> matchedUserIds,
+            IReadOnlyCollection<Guid> matchedStoreIds,
             CancellationToken cancellationToken) =>
             Task.FromResult<(IReadOnlyList<Conversation>, int)>(([], 0));
 
@@ -364,6 +367,10 @@ public sealed class AssistantTurnRunnerControlledModelTests
             Guid? customerId,
             Guid? storeId,
             MemoryStatus? status,
+            string? searchTerm,
+            IReadOnlyCollection<Guid> matchedCustomerIds,
+            IReadOnlyCollection<Guid> matchedStoreIds,
+            IReadOnlyCollection<Guid> matchedUserIds,
             CancellationToken cancellationToken) =>
             Task.FromResult<(IReadOnlyList<CustomerMemory>, int)>(([], 0));
 
@@ -382,6 +389,7 @@ public sealed class AssistantTurnRunnerControlledModelTests
             Guid? conversationId,
             MessageRole? role,
             string? toolName,
+            string? searchTerm,
             CancellationToken cancellationToken) =>
             Task.FromResult<(IReadOnlyList<ConversationMessage>, int)>(([], 0));
 

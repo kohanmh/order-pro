@@ -7,4 +7,5 @@ public sealed record GetWishlistQuery(
     Guid CustomerId,
     Guid StoreId,
     Guid? VisitorVendorBranchId = null,
-    IReadOnlySet<Guid>? VisitorProductIds = null) : IQuery<IReadOnlyList<ProductCardResponse>>;
+    IReadOnlySet<Guid>? VisitorProductIds = null,
+    string SearchTerm = "") : IQuery<IReadOnlyList<ProductCardResponse>>;

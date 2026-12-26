@@ -12,12 +12,13 @@ internal sealed class GetMobileMemories : IEndpoint
         app.MapGet("mobile/assistant/memories", async (
             Guid customerId,
             Guid storeId,
+            string? searchTerm,
             ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<AssistantChatMemory>> result = await sender.Send(
-                new ListCustomerMemoriesQuery(claims.GetUserId(), customerId, storeId),
+                new ListCustomerMemoriesQuery(claims.GetUserId(), customerId, storeId, searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

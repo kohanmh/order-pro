@@ -1,5 +1,7 @@
+using OrderPro.Modules.Inventory.Application.Maintenance.Queries.GetInventoryDiscrepancies;
 using OrderPro.Modules.Inventory.Application.Movements.Queries.GetStockMovements;
 using OrderPro.Modules.Inventory.Application.Reservations.Queries.GetReservations;
+using OrderPro.Modules.Inventory.Application.Intelligence.Queries.GetIntelligenceStocks;
 
 namespace OrderPro.Modules.Inventory.UnitTests;
 
@@ -50,6 +52,44 @@ public sealed class ListSearchSqlTests
             "GetReservationsQueryHandler.cs");
         Assert.Contains("SearchProductIdsAsync(term", handler, StringComparison.Ordinal);
         Assert.Contains("PagingNormalizer.Normalize", handler, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Discrepancies_search_ids_and_reason_after_the_existing_query()
+    {
+        string handler = HandlerSource(
+            "Maintenance",
+            "Queries",
+            "GetInventoryDiscrepancies",
+            "GetInventoryDiscrepanciesQueryHandler.cs");
+        Assert.Contains(
+            nameof(GetInventoryDiscrepanciesQuery.SearchTerm),
+            typeof(GetInventoryDiscrepanciesQuery).GetProperties().Select(property => property.Name));
+        Assert.Contains("PagingNormalizer.Normalize", handler, StringComparison.Ordinal);
+        Assert.Contains("item.ProductId.ToString().Contains(term", handler, StringComparison.Ordinal);
+        Assert.Contains("item.WarehouseId.ToString().Contains(term", handler, StringComparison.Ordinal);
+        Assert.Contains("item.Reason?.Contains(term", handler, StringComparison.Ordinal);
+        Assert.Contains("term.Length == 0", handler, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Intelligence_stocks_search_before_the_existing_cap()
+    {
+        Assert.Contains(
+            nameof(GetIntelligenceStocksQuery.SearchTerm),
+            typeof(GetIntelligenceStocksQuery).GetProperties().Select(property => property.Name));
+
+        string stocks = HandlerSource(
+            "Intelligence",
+            "Queries",
+            "GetIntelligenceStocks",
+            "GetIntelligenceStocksQueryHandler.cs");
+
+        Assert.Contains("@WarehouseId IS NULL OR s.WarehouseId = @WarehouseId", stocks, StringComparison.Ordinal);
+        Assert.Contains("@ProductId IS NULL OR s.ProductId = @ProductId", stocks, StringComparison.Ordinal);
+        Assert.Contains("SearchProductIdsAsync(term, includeInactive: true", stocks, StringComparison.Ordinal);
+        Assert.Contains("LOWER(w.Name) LIKE N'%' + LOWER(@Search) + N'%'", stocks, StringComparison.Ordinal);
+        Assert.Contains("@HasSearch = 0", stocks, StringComparison.Ordinal);
     }
 
     private static string HandlerSource(params string[] relativeParts)

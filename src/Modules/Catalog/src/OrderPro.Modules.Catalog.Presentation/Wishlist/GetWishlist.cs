@@ -17,6 +17,7 @@ internal sealed class GetWishlist : IEndpoint
         app.MapGet("catalog/wishlist", async (
             Guid? customerId,
             Guid? storeId,
+            string? searchTerm,
             ClaimsPrincipal claims,
             IFieldSalesApi fieldSalesApi,
             IPricingApi pricingApi,
@@ -51,7 +52,8 @@ internal sealed class GetWishlist : IEndpoint
                 VisitorVendorBranchId: visitorScope.Value?.VendorBranchId,
                 VisitorProductIds: visitorScope.Value is { Restricted: true } restricted
                     ? restricted.ProductIds
-                    : null);
+                    : null,
+                SearchTerm: searchTerm ?? string.Empty);
 
             Result<IReadOnlyList<ProductCardResponse>> result =
                 await sender.Send(query, cancellationToken);

@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 namespace OrderPro.Modules.Engagement.Application.Banners.Queries.GetHomepageBanners;
@@ -17,6 +18,9 @@ internal sealed class GetHomepageBannersQueryHandler(
         GetHomepageBannersQuery request,
         CancellationToken cancellationToken)
     {
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         Guid customerId = request.CustomerId ?? Guid.Empty;
         Guid[] customerCategoryIds = request.CustomerCategoryIds?
@@ -49,6 +53,12 @@ internal sealed class GetHomepageBannersQueryHandler(
                         SELECT 1 FROM [engagement].BannerCustomerCategories AS bcc
                         WHERE bcc.BannerId = b.Id AND bcc.CustomerCategoryId IN @CustomerCategoryIds))
               )
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), b.Id) LIKE N'%' + @Search + N'%'
+                    OR LOWER(b.Title) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(b.TargetPath) LIKE N'%' + LOWER(@Search) + N'%'
+                  )
             ORDER BY b.SortOrder ASC, b.CreatedAtUtc DESC;
             """;
 
@@ -60,7 +70,8 @@ internal sealed class GetHomepageBannersQueryHandler(
                 CustomerId = customerId,
                 HasAudienceContext = customerId != Guid.Empty || customerCategoryIds.Length > 0 ? 1 : 0,
                 HasCustomerCategories = customerCategoryIds.Length > 0 ? 1 : 0,
-                CustomerCategoryIds = customerCategoryIds.Length > 0 ? customerCategoryIds : [Guid.Empty]
+                CustomerCategoryIds = customerCategoryIds.Length > 0 ? customerCategoryIds : [Guid.Empty],
+                Search = search
             }, cancellationToken: cancellationToken))).AsList();
 
         HomepageBannerResponse[] items = rows

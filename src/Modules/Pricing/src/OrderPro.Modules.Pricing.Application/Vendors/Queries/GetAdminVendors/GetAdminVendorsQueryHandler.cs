@@ -29,6 +29,7 @@ internal sealed class GetAdminVendorsQueryHandler(
                     OR v.Name LIKE '%' + @Search + '%'
                     OR v.Code LIKE '%' + @Search + '%'
                     OR v.EconomicCode LIKE '%' + @Search + '%'
+                    OR v.Phone LIKE '%' + @Search + '%'
                 )
             """;
 

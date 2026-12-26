@@ -8,11 +8,12 @@ internal sealed class GetIntelligenceOrders : IEndpoint
     {
         app.MapGet("ordering/intelligence/orders", async (
             Guid? customerId,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<IntelligenceOrderResponse>> result =
-                await sender.Send(new GetIntelligenceOrdersQuery(customerId), cancellationToken);
+                await sender.Send(new GetIntelligenceOrdersQuery(customerId, searchTerm ?? string.Empty), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetOrders)

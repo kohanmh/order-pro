@@ -1,7 +1,4 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Domain.Conversations;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Identity.PublicApi;
@@ -23,6 +20,22 @@ internal sealed class ListConversationsQueryHandler(
             request.Page,
             request.PageSize,
             request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
+        Guid[] matchedCustomerIds = [];
+        Guid[] matchedUserIds = [];
+        Guid[] matchedStoreIds = [];
+        if (search is not null)
+        {
+            Task<IReadOnlyList<Guid>> customersTask = customers.SearchCustomerIdsAsync(search, cancellationToken);
+            Task<IReadOnlyList<Guid>> usersTask = identity.SearchUserIdsAsync(search, cancellationToken);
+            Task<IReadOnlyList<Guid>> storesTask = customers.SearchStoreIdsAsync(search, cancellationToken);
+            await Task.WhenAll(customersTask, usersTask, storesTask);
+            matchedCustomerIds = [.. (await customersTask).Where(id => id != Guid.Empty).Distinct()];
+            matchedUserIds = [.. (await usersTask).Where(id => id != Guid.Empty).Distinct()];
+            matchedStoreIds = [.. (await storesTask).Where(id => id != Guid.Empty).Distinct()];
+        }
+
         (IReadOnlyList<Conversation> items, int total) = await store.SearchConversationsAsync(
             page,
             pageSize,
@@ -30,7 +43,10 @@ internal sealed class ListConversationsQueryHandler(
             customerId: null,
             storeId: null,
             status,
-            term.Length == 0 ? null : term,
+            search,
+            matchedCustomerIds,
+            matchedUserIds,
+            matchedStoreIds,
             cancellationToken);
 
         Guid[] customerIds = [.. items.Select(item => item.CustomerId)];

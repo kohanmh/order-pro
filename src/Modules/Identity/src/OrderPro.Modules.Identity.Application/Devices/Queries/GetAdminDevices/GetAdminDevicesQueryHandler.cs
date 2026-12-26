@@ -17,7 +17,7 @@ internal sealed class GetAdminDevicesQueryHandler(IDbConnectionFactory dbConnect
         Guid? userId = request.UserId is Guid id && id != Guid.Empty ? id : null;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
-            """
+            $"""
             FROM [identity].Devices AS d
             LEFT JOIN [identity].Users AS u ON u.Id = d.UserId
             WHERE
@@ -25,7 +25,7 @@ internal sealed class GetAdminDevicesQueryHandler(IDbConnectionFactory dbConnect
                 AND (
                     @Search IS NULL
                     OR @Search = ''
-                    OR LOWER(ISNULL(d.DeviceName, '')) LIKE '%' + LOWER(@Search) + '%'
+                    OR {DeviceDisplayName.DeviceListSearchSql}
                     OR LOWER(ISNULL(d.DeviceModel, '')) LIKE '%' + LOWER(@Search) + '%'
                     OR LOWER(ISNULL(d.Platform, '')) LIKE '%' + LOWER(@Search) + '%'
                     OR LOWER(ISNULL(d.AppClient, '')) LIKE '%' + LOWER(@Search) + '%'
@@ -38,6 +38,7 @@ internal sealed class GetAdminDevicesQueryHandler(IDbConnectionFactory dbConnect
                     OR LOWER(LTRIM(RTRIM(ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, ''))))
                         LIKE '%' + LOWER(@Search) + '%'
                     OR CONVERT(nvarchar(36), d.UserId) LIKE '%' + @Search + '%'
+                    OR CONVERT(nvarchar(36), d.Id) LIKE '%' + @Search + '%'
                 )
             """;
 

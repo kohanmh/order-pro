@@ -19,11 +19,12 @@ internal sealed class GetAdminWalletTopUps : IEndpoint
             string? status,
             int? page,
             int? pageSize,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<WalletTopUpResponse>> result = await sender.Send(
-                new GetWalletTopUpsQuery(status, page ?? 1, pageSize ?? 20),
+                new GetWalletTopUpsQuery(status, page ?? 1, pageSize ?? 20, searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

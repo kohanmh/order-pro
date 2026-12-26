@@ -7,4 +7,5 @@ public sealed record ListMemoriesQuery(
     int PageSize,
     Guid? CustomerId,
     Guid? StoreId,
-    string? Status) : IQuery<PaginatedResult<ListedMemory>>;
+    string? Status,
+    string SearchTerm = "") : IQuery<PaginatedResult<ListedMemory>>;

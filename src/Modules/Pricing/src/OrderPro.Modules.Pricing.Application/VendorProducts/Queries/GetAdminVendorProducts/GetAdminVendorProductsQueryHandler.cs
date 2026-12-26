@@ -20,7 +20,7 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
         {
             matchedProductIds =
             [
-                .. (await catalogApi.SearchProductIdsAsync(term, cancellationToken))
+                .. (await catalogApi.SearchProductIdsAsync(term, includeInactive: true, cancellationToken))
                     .Where(productId => productId != Guid.Empty)
                     .Distinct()
             ];
@@ -43,6 +43,8 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
                     @HasSearch = 0
                     OR p.VendorSku LIKE '%' + @Search + '%'
                     OR CONVERT(nvarchar(36), p.ProductId) LIKE '%' + @Search + '%'
+                    OR LOWER(ISNULL(v.Name, '')) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(ISNULL(b.Name, '')) LIKE '%' + LOWER(@Search) + '%'
                     OR (@HasProductMatch = 1 AND p.ProductId IN @ProductIds)
                 )
             """;

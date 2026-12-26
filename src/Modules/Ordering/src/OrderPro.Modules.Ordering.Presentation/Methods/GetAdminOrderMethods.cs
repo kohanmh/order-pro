@@ -9,11 +9,14 @@ internal sealed class GetAdminOrderMethods : IEndpoint
     {
         app.MapGet("ordering/admin/methods/{kind}", async (
             string kind,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<OrderMethodResponse>> result =
-                await sender.Send(new GetOrderMethodsQuery(kind, false), cancellationToken);
+                await sender.Send(
+                    new GetOrderMethodsQuery(kind, false, searchTerm ?? string.Empty),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetOrders)

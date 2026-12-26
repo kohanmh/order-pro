@@ -9,11 +9,12 @@ internal sealed class ListAdminWebhooks : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("intelligence/admin/webhooks", async (
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<ListedWebhook>> result = await sender.Send(
-                new ListWebhooksQuery(),
+                new ListWebhooksQuery(searchTerm ?? ""),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

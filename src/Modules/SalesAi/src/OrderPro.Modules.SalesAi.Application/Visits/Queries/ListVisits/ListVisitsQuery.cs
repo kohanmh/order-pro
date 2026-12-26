@@ -8,4 +8,5 @@ public sealed record ListVisitsQuery(
     int PageSize,
     Guid? VisitorUserId = null,
     Guid? CustomerId = null,
-    Guid? StoreId = null) : IQuery<PaginatedResult<ListedVisit>>;
+    Guid? StoreId = null,
+    string SearchTerm = "") : IQuery<PaginatedResult<ListedVisit>>;

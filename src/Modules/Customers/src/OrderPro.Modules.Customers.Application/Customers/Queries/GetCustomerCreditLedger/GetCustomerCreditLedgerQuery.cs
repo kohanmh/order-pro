@@ -10,7 +10,8 @@ public sealed record GetCustomerCreditLedgerQuery(
     string? ChangeType = null,
     string? OrderNumber = null,
     DateTime? FromUtc = null,
-    DateTime? ToUtc = null) : IQuery<PaginatedResult<CustomerCreditLedgerResponse>>;
+    DateTime? ToUtc = null,
+    string SearchTerm = "") : IQuery<PaginatedResult<CustomerCreditLedgerResponse>>;
 
 public sealed record CustomerCreditLedgerResponse(
     Guid Id,
