@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.Export.Queries;
 using OrderPro.Modules.Customers.Application.Export.Queries.ExportCustomersMasterData;
@@ -11,7 +12,7 @@ internal sealed class ExportQueryRepository(IDapperQueryExecutor<CustomersQueryM
         const string sql =
             "SELECT Code, Name, IsActive FROM [customers].Countries ORDER BY Code;";
 
-        return executor.QueryAsync<CountryExportRow>("Customers.GetCountriesForExport", sql, null, cancellationToken);
+        return executor.QueryAsync<CountryExportRow>(QueryConsistency.Eventual, "Customers.GetCountriesForExport", sql, null, cancellationToken);
     }
 
     public Task<IReadOnlyList<ProvinceExportRow>> GetProvincesForExportAsync(CancellationToken cancellationToken)
@@ -24,7 +25,7 @@ internal sealed class ExportQueryRepository(IDapperQueryExecutor<CustomersQueryM
             ORDER BY c.Code, p.Code;
             """;
 
-        return executor.QueryAsync<ProvinceExportRow>("Customers.GetProvincesForExport", sql, null, cancellationToken);
+        return executor.QueryAsync<ProvinceExportRow>(QueryConsistency.Eventual, "Customers.GetProvincesForExport", sql, null, cancellationToken);
     }
 
     public Task<IReadOnlyList<CityExportRow>> GetCitiesForExportAsync(CancellationToken cancellationToken)
@@ -37,7 +38,7 @@ internal sealed class ExportQueryRepository(IDapperQueryExecutor<CustomersQueryM
             ORDER BY p.Code, ci.Code;
             """;
 
-        return executor.QueryAsync<CityExportRow>("Customers.GetCitiesForExport", sql, null, cancellationToken);
+        return executor.QueryAsync<CityExportRow>(QueryConsistency.Eventual, "Customers.GetCitiesForExport", sql, null, cancellationToken);
     }
 
     public Task<IReadOnlyList<CustomerCategoryExportRow>> GetCustomerCategoriesForExportAsync(CancellationToken cancellationToken)
@@ -45,7 +46,7 @@ internal sealed class ExportQueryRepository(IDapperQueryExecutor<CustomersQueryM
         const string sql =
             "SELECT Slug, Name, Color, SortOrder, IsActive FROM [customers].CustomerCategories ORDER BY SortOrder, Name;";
 
-        return executor.QueryAsync<CustomerCategoryExportRow>("Customers.GetCustomerCategoriesForExport", sql, null, cancellationToken);
+        return executor.QueryAsync<CustomerCategoryExportRow>(QueryConsistency.Eventual, "Customers.GetCustomerCategoriesForExport", sql, null, cancellationToken);
     }
 
     public Task<IReadOnlyList<StoreCategoryExportRow>> GetStoreCategoriesForExportAsync(CancellationToken cancellationToken)
@@ -53,7 +54,7 @@ internal sealed class ExportQueryRepository(IDapperQueryExecutor<CustomersQueryM
         const string sql =
             "SELECT Name, DiscountPercent, IsDefault, SortOrder FROM [customers].StoreCategories ORDER BY SortOrder, Name;";
 
-        return executor.QueryAsync<StoreCategoryExportRow>("Customers.GetStoreCategoriesForExport", sql, null, cancellationToken);
+        return executor.QueryAsync<StoreCategoryExportRow>(QueryConsistency.Eventual, "Customers.GetStoreCategoriesForExport", sql, null, cancellationToken);
     }
 
     public Task<IReadOnlyList<CustomerExportRow>> GetCustomersForExportAsync(CancellationToken cancellationToken)
@@ -66,7 +67,7 @@ internal sealed class ExportQueryRepository(IDapperQueryExecutor<CustomersQueryM
             ORDER BY Code;
             """;
 
-        return executor.QueryAsync<CustomerExportRow>("Customers.GetCustomersForExport", sql, null, cancellationToken);
+        return executor.QueryAsync<CustomerExportRow>(QueryConsistency.Eventual, "Customers.GetCustomersForExport", sql, null, cancellationToken);
     }
 
     public Task<IReadOnlyList<StoreExportRow>> GetStoresForExportAsync(CancellationToken cancellationToken)
@@ -80,7 +81,7 @@ internal sealed class ExportQueryRepository(IDapperQueryExecutor<CustomersQueryM
             ORDER BY c.Code, s.Code;
             """;
 
-        return executor.QueryAsync<StoreExportRow>("Customers.GetStoresForExport", sql, null, cancellationToken);
+        return executor.QueryAsync<StoreExportRow>(QueryConsistency.Eventual, "Customers.GetStoresForExport", sql, null, cancellationToken);
     }
 
     public Task<IReadOnlyList<StoreVendorBranchExportRow>> GetStoreVendorBranchesForExportAsync(CancellationToken cancellationToken)
@@ -96,6 +97,6 @@ internal sealed class ExportQueryRepository(IDapperQueryExecutor<CustomersQueryM
             ORDER BY s.Code;
             """;
 
-        return executor.QueryAsync<StoreVendorBranchExportRow>("Customers.GetStoreVendorBranchesForExport", sql, null, cancellationToken);
+        return executor.QueryAsync<StoreVendorBranchExportRow>(QueryConsistency.Eventual, "Customers.GetStoreVendorBranchesForExport", sql, null, cancellationToken);
     }
 }

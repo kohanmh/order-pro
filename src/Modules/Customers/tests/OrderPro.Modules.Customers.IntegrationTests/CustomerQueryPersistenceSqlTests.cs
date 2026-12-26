@@ -126,9 +126,11 @@ public sealed class CustomerQueryPersistenceSqlTests
             IDapperQueryExecutor<CustomersQueryModule> executor =
                 scope.ServiceProvider.GetRequiredService<IDapperQueryExecutor<CustomersQueryModule>>();
             Assert.Equal(databaseName, await executor.ExecuteScalarAsync<string>(
-                "Customers.ReadRoute", "SELECT DB_NAME();", null, ct));
+                QueryConsistency.Eventual, "Customers.ReadRoute", "SELECT DB_NAME();", null, ct));
             Assert.Equal(databaseName, await executor.ExecuteScalarAsync<string>(
-                "Customers.GetCurrentCustomerAccess", "SELECT DB_NAME();", null, ct));
+                QueryConsistency.Strong, "Customers.GetCurrentCustomerAccess", "SELECT DB_NAME();", null, ct));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => executor.ExecuteScalarAsync<int>(
+                default, "Customers.UnknownConsistency", "SELECT 1;", null, ct));
 
             const string rawSearchText = " كِي‌ان ۱۲٣ ";
             var named = new Dictionary<string, object?>
@@ -138,21 +140,21 @@ public sealed class CustomerQueryPersistenceSqlTests
             };
             const string normalizationQueryId = "Customers.GetVendorBranchAccessRequests";
             Assert.Equal("کیان123", await executor.ExecuteScalarAsync<string>(
-                normalizationQueryId, "SELECT @StoreName;", named, ct));
+                QueryConsistency.Eventual, normalizationQueryId, "SELECT @StoreName;", named, ct));
             Assert.Equal(rawSearchText, await executor.ExecuteScalarAsync<string>(
-                normalizationQueryId, "SELECT @ExactCode;", named, ct));
+                QueryConsistency.Eventual, normalizationQueryId, "SELECT @ExactCode;", named, ct));
             await Assert.ThrowsAsync<InvalidOperationException>(() => executor.ExecuteScalarAsync<string>(
-                "Customers.UnapprovedSearch", "SELECT @StoreName;", named, ct));
+                QueryConsistency.Eventual, "Customers.UnapprovedSearch", "SELECT @StoreName;", named, ct));
             named["ExactCode"] = new QuerySearchTerm(rawSearchText);
             await Assert.ThrowsAsync<InvalidOperationException>(() => executor.ExecuteScalarAsync<string>(
-                normalizationQueryId, "SELECT @ExactCode;", named, ct));
+                QueryConsistency.Eventual, normalizationQueryId, "SELECT @ExactCode;", named, ct));
             Assert.Equal(2, await executor.ExecuteScalarAsync<int>(
-                "Customers.Scalar", "SELECT COUNT(*) FROM [customers].Customers WHERE IsDeleted = 0;", null, ct));
+                QueryConsistency.Eventual, "Customers.Scalar", "SELECT COUNT(*) FROM [customers].Customers WHERE IsDeleted = 0;", null, ct));
             await using DbConnection readOnlyConnection = await new TestReadConnectionFactory(settings.ConnectionString).OpenConnectionAsync(ct);
             Assert.Equal(0, await readOnlyConnection.ExecuteScalarAsync<int>(new CommandDefinition(
                 "SELECT HAS_PERMS_BY_NAME(N'customers.Customers', N'OBJECT', N'UPDATE');", cancellationToken: ct)));
             await Assert.ThrowsAsync<ArgumentException>(() => executor.ExecuteScalarAsync<int>(
-                "Catalog.WrongOwner", "SELECT 1;", null, ct));
+                QueryConsistency.Eventual, "Catalog.WrongOwner", "SELECT 1;", null, ct));
             SqlException forbidden = await Assert.ThrowsAsync<SqlException>(() => readOnlyConnection.QueryAsync<int>(
                 new CommandDefinition("SELECT Id FROM [other].Items;", cancellationToken: ct)));
             Assert.Equal(229, forbidden.Number);
@@ -183,7 +185,7 @@ public sealed class CustomerQueryPersistenceSqlTests
                 "UPDATE [customers].Customers SET Code = Code WHERE Id = @First;",
                 new { First }, transaction, cancellationToken: ct));
             SqlException timeout = await Assert.ThrowsAsync<SqlException>(() => executor.QueryAsync<Guid>(
-                "Customers.Timeout", "SELECT Id FROM [customers].Customers WITH (READCOMMITTEDLOCK) WHERE Id = @First;", new { First }, ct));
+                QueryConsistency.Eventual, "Customers.Timeout", "SELECT Id FROM [customers].Customers WITH (READCOMMITTEDLOCK) WHERE Id = @First;", new { First }, ct));
             Assert.Equal(PersistenceFailure.Timeout, PersistenceExceptionClassifier.Classify(timeout).Kind);
             Assert.NotNull(timeoutActivity);
             Assert.Equal("Timeout", timeoutActivity.GetTagItem("orderpro.query.failure"));
@@ -191,7 +193,7 @@ public sealed class CustomerQueryPersistenceSqlTests
             using var inFlight = CancellationTokenSource.CreateLinkedTokenSource(ct);
             inFlight.CancelAfter(TimeSpan.FromMilliseconds(150));
             Exception? cancellation = await Record.ExceptionAsync(() => executor.QueryMappedAsync<int, int, int>(
-                "Customers.CancelMapped", "SELECT 1 AS Id, 2 AS Id FROM [customers].Customers WITH (READCOMMITTEDLOCK) WHERE Id = @First;",
+                QueryConsistency.Eventual, "Customers.CancelMapped", "SELECT 1 AS Id, 2 AS Id FROM [customers].Customers WITH (READCOMMITTEDLOCK) WHERE Id = @First;",
                 new { First }, static (first, second) => first + second, "Id", inFlight.Token));
             Assert.True(inFlight.IsCancellationRequested);
             Assert.True(cancellation is OperationCanceledException or SqlException { Number: 0 }, cancellation?.Message);
@@ -200,7 +202,16 @@ public sealed class CustomerQueryPersistenceSqlTests
             using var canceled = new CancellationTokenSource();
             await canceled.CancelAsync();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => executor.QueryAsync<int>(
-                "Customers.Cancel", "SELECT 1;", null, canceled.Token));
+                QueryConsistency.Eventual, "Customers.Cancel", "SELECT 1;", null, canceled.Token));
+
+            await blocker.CloseAsync();
+            await master.ExecuteAsync(new CommandDefinition($"ALTER DATABASE [{databaseName}] SET READ_ONLY;", cancellationToken: ct));
+            Assert.Equal(1, await executor.ExecuteScalarAsync<int>(
+                QueryConsistency.Eventual, "Customers.EventualOnReadOnly", "SELECT 1;", null, ct));
+            InvalidOperationException primaryRequired = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => executor.ExecuteScalarAsync<int>(
+                    QueryConsistency.Strong, "Customers.StrongOnReadOnly", "SELECT 1;", null, ct));
+            Assert.Contains("primary database", primaryRequired.Message, StringComparison.Ordinal);
         }
         finally
         {

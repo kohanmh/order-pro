@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.Customers.Queries;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleCustomers;
@@ -43,7 +44,7 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
             """;
 
         CustomerDetailsRow? row = await executor.QuerySingleOrDefaultAsync<CustomerDetailsRow>(
-            "Customers.GetCustomer", sql, new { CustomerId = customerId }, cancellationToken);
+            QueryConsistency.Strong, "Customers.GetCustomer", sql, new { CustomerId = customerId }, cancellationToken);
         if (row is null)
         {
             return null;
@@ -92,7 +93,7 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
             """;
 
         return executor.QueryAsync<AccessibleCustomerResponse>(
-            "Customers.GetAccessibleCustomers", sql, new { UserId = userId }, cancellationToken);
+            QueryConsistency.Strong, "Customers.GetAccessibleCustomers", sql, new { UserId = userId }, cancellationToken);
     }
 
     public async Task<PaginatedResult<CustomerItemResponse>> GetPageAsync(
@@ -166,7 +167,7 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
             filter.PageSize
         };
         (int totalCount, IReadOnlyList<CustomerItemResponse> items) = await executor.QueryPageAsync<CustomerItemResponse>(
-            "Customers.GetCustomers", sql, parameters, cancellationToken);
+            QueryConsistency.Eventual, "Customers.GetCustomers", sql, parameters, cancellationToken);
 
         return new PaginatedResult<CustomerItemResponse>([.. items], filter.Page, filter.PageSize, totalCount);
     }
@@ -207,7 +208,7 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
             Take = all ? 100 : limit + 1
         };
         IReadOnlyList<CustomerSearchRow> rows = await executor.QueryAsync<CustomerSearchRow>(
-            "Customers.SearchCustomers", sql, parameters, cancellationToken);
+            QueryConsistency.Eventual, "Customers.SearchCustomers", sql, parameters, cancellationToken);
         List<CustomerSearchRow> items = [.. rows];
 
         if (all)
@@ -264,7 +265,7 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
             WHERE c.Id IN @Ids;
             """;
 
-        return executor.QueryAsync<CustomerNameResponse>("Customers.GetCustomersByIds", sql, new { Ids = ids }, cancellationToken);
+        return executor.QueryAsync<CustomerNameResponse>(QueryConsistency.Eventual, "Customers.GetCustomersByIds", sql, new { Ids = ids }, cancellationToken);
     }
 
     public Task<IReadOnlyList<IntelligenceCustomerResponse>> GetIntelligenceCustomersAsync(CancellationToken cancellationToken)
@@ -281,7 +282,7 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
             ORDER BY c.Name;
             """;
 
-        return executor.QueryAsync<IntelligenceCustomerResponse>("Customers.GetIntelligenceCustomers", sql, null, cancellationToken);
+        return executor.QueryAsync<IntelligenceCustomerResponse>(QueryConsistency.Eventual, "Customers.GetIntelligenceCustomers", sql, null, cancellationToken);
     }
 
     public Task<IntelligenceCustomerResponse?> GetIntelligenceCustomerAsync(Guid customerId, CancellationToken cancellationToken)
@@ -298,7 +299,7 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
             WHERE c.Id = @CustomerId;
             """;
 
-        return executor.QuerySingleOrDefaultAsync<IntelligenceCustomerResponse>("Customers.GetIntelligenceCustomer", sql, new { CustomerId = customerId }, cancellationToken);
+        return executor.QuerySingleOrDefaultAsync<IntelligenceCustomerResponse>(QueryConsistency.Eventual, "Customers.GetIntelligenceCustomer", sql, new { CustomerId = customerId }, cancellationToken);
     }
 
     public Task<bool> CustomerExistsAsync(Guid customerId, CancellationToken cancellationToken)
@@ -310,7 +311,7 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
             ) THEN 1 ELSE 0 END AS bit);
             """;
 
-        return executor.ExecuteScalarAsync<bool>("Customers.CustomerExists", sql, new { CustomerId = customerId }, cancellationToken);
+        return executor.ExecuteScalarAsync<bool>(QueryConsistency.Strong, "Customers.CustomerExists", sql, new { CustomerId = customerId }, cancellationToken);
     }
 
     public Task<IReadOnlyList<CustomerCategoryResponse>> GetAssignedCustomerCategoriesAsync(Guid customerId, CancellationToken cancellationToken)
@@ -327,7 +328,7 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
             ORDER BY cc.[Name] ASC, cc.[Id] ASC;
             """;
 
-        return executor.QueryAsync<CustomerCategoryResponse>("Customers.GetAssignedCustomerCategories", sql, new { CustomerId = customerId }, cancellationToken);
+        return executor.QueryAsync<CustomerCategoryResponse>(QueryConsistency.Strong, "Customers.GetAssignedCustomerCategories", sql, new { CustomerId = customerId }, cancellationToken);
     }
 
     public Task<(int TotalCount, IReadOnlyList<CustomerCreditLedgerResponse> Items)> GetCustomerCreditLedgerPageAsync(Guid? customerId, string? changeType, string? orderNumber, DateTime? fromUtc, DateTime? toUtc, int page, int pageSize, CancellationToken cancellationToken)
@@ -371,7 +372,7 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
 
         var parameters = new { CustomerId = customerId, ChangeType = changeType, OrderNumber = orderNumber, FromUtc = fromUtc, ToUtc = toUtc, Offset = (page - 1L) * pageSize, PageSize = pageSize };
         const string sql = $"SELECT COUNT(*) {baseSql};{dataSql}";
-        return executor.QueryPageAsync<CustomerCreditLedgerResponse>("Customers.GetCustomerCreditLedgerPage", sql, parameters, cancellationToken);
+        return executor.QueryPageAsync<CustomerCreditLedgerResponse>(QueryConsistency.Strong, "Customers.GetCustomerCreditLedgerPage", sql, parameters, cancellationToken);
     }
 
     public Task<bool> CustomerExistsForCreditLedgerAsync(Guid customerId, CancellationToken cancellationToken)
@@ -383,6 +384,6 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
                 WHERE Id = @CustomerId AND IsDeleted = 0) THEN 1 ELSE 0 END;
             """;
 
-        return executor.ExecuteScalarAsync<bool>("Customers.CustomerExistsForCreditLedger", sql, new { CustomerId = customerId }, cancellationToken);
+        return executor.ExecuteScalarAsync<bool>(QueryConsistency.Strong, "Customers.CustomerExistsForCreditLedger", sql, new { CustomerId = customerId }, cancellationToken);
     }
 }

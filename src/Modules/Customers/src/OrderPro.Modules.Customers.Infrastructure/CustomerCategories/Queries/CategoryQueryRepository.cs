@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.CustomerCategories.Queries;
 using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.Get;
@@ -29,7 +30,7 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
             WHERE Id = @Id
             """;
 
-        return executor.QuerySingleOrDefaultAsync<CustomerCategoryDetailRow>("Customers.GetCustomerCategory", sql, new { Id = id }, cancellationToken);
+        return executor.QuerySingleOrDefaultAsync<CustomerCategoryDetailRow>(QueryConsistency.Eventual, "Customers.GetCustomerCategory", sql, new { Id = id }, cancellationToken);
     }
 
     public Task<IReadOnlyList<CustomerCategoryLookupResponse>> GetAllCustomerCategoriesAsync(
@@ -46,7 +47,7 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
             ORDER BY cc.Name ASC;
             """;
 
-        return executor.QueryAsync<CustomerCategoryLookupResponse>("Customers.GetAllCustomerCategories", sql, new { OnlyActive = onlyActive ? 1 : 0 }, cancellationToken);
+        return executor.QueryAsync<CustomerCategoryLookupResponse>(QueryConsistency.Eventual, "Customers.GetAllCustomerCategories", sql, new { OnlyActive = onlyActive ? 1 : 0 }, cancellationToken);
     }
 
     public Task<IReadOnlyList<CategoryNameResponse>> GetCustomerCategoriesByIdsAsync(
@@ -60,7 +61,7 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
             WHERE cc.Id IN @Ids;
             """;
 
-        return executor.QueryAsync<CategoryNameResponse>("Customers.GetCustomerCategoriesByIds", sql, new { Ids = ids }, cancellationToken);
+        return executor.QueryAsync<CategoryNameResponse>(QueryConsistency.Eventual, "Customers.GetCustomerCategoriesByIds", sql, new { Ids = ids }, cancellationToken);
     }
 
     public Task<IReadOnlyList<CategoryNameResponse>> GetStoreCategoriesByIdsAsync(
@@ -74,7 +75,7 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
             WHERE sc.Id IN @Ids;
             """;
 
-        return executor.QueryAsync<CategoryNameResponse>("Customers.GetStoreCategoriesByIds", sql, new { Ids = ids }, cancellationToken);
+        return executor.QueryAsync<CategoryNameResponse>(QueryConsistency.Eventual, "Customers.GetStoreCategoriesByIds", sql, new { Ids = ids }, cancellationToken);
     }
 
     public Task<IReadOnlyList<StoreCategorySearchRow>> SearchStoreCategoriesAsync(
@@ -107,7 +108,7 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
             FETCH NEXT @Take ROWS ONLY;
             """;
 
-        return executor.QueryAsync<StoreCategorySearchRow>("Customers.SearchStoreCategories", sql, new { Search = search, CreatedAt = createdAt, Id = id, Take = take }, cancellationToken);
+        return executor.QueryAsync<StoreCategorySearchRow>(QueryConsistency.Eventual, "Customers.SearchStoreCategories", sql, new { Search = search, CreatedAt = createdAt, Id = id, Take = take }, cancellationToken);
     }
 
     public Task<StoreCategoryDetailRow?> GetStoreCategoryAsync(Guid id, CancellationToken cancellationToken)
@@ -119,7 +120,7 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
             WHERE Id = @Id
             """;
 
-        return executor.QuerySingleOrDefaultAsync<StoreCategoryDetailRow>("Customers.GetStoreCategory", sql, new { Id = id }, cancellationToken);
+        return executor.QuerySingleOrDefaultAsync<StoreCategoryDetailRow>(QueryConsistency.Eventual, "Customers.GetStoreCategory", sql, new { Id = id }, cancellationToken);
     }
 
     public Task<IReadOnlyList<StoreCategoryRestrictionRow>> GetStoreCategoryRestrictionsAsync(Guid id, CancellationToken cancellationToken)
@@ -131,7 +132,7 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
             WHERE Scope = @Scope AND ScopeId = @Id
             """;
 
-        return executor.QueryAsync<StoreCategoryRestrictionRow>("Customers.GetStoreCategoryRestrictions", sql, new { Scope = "StoreCategory", Id = id }, cancellationToken);
+        return executor.QueryAsync<StoreCategoryRestrictionRow>(QueryConsistency.Eventual, "Customers.GetStoreCategoryRestrictions", sql, new { Scope = "StoreCategory", Id = id }, cancellationToken);
     }
 
     public Task<(int TotalCount, IReadOnlyList<CustomerCategoryListRow> Items)> GetCustomerCategoryPageAsync(
@@ -166,7 +167,7 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
 
         var parameters = new { Search = search, Offset = (page - 1L) * pageSize, PageSize = pageSize };
         const string sql = $"SELECT COUNT(*) {baseSql};{dataSql}";
-        return executor.QueryPageAsync<CustomerCategoryListRow>("Customers.GetCustomerCategoryPage", sql, parameters, cancellationToken);
+        return executor.QueryPageAsync<CustomerCategoryListRow>(QueryConsistency.Eventual, "Customers.GetCustomerCategoryPage", sql, parameters, cancellationToken);
     }
 
     public Task<(int TotalCount, IReadOnlyList<StoreCategoryItemResponse> Items)> GetStoreCategoryPageAsync(
@@ -196,7 +197,7 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
 
         var parameters = new { Search = search, Offset = (page - 1L) * pageSize, PageSize = pageSize };
         const string sql = $"SELECT COUNT(sc.Id) FROM customers.StoreCategories AS sc {whereClause};{dataSql}";
-        return executor.QueryPageAsync<StoreCategoryItemResponse>("Customers.GetStoreCategoryPage", sql, parameters, cancellationToken);
+        return executor.QueryPageAsync<StoreCategoryItemResponse>(QueryConsistency.Eventual, "Customers.GetStoreCategoryPage", sql, parameters, cancellationToken);
     }
 
     public Task<IReadOnlyList<Guid>> GetCustomerCampaignUsersAsync(Guid[] ids, CancellationToken cancellationToken)
@@ -216,7 +217,7 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
               AND cc.IsActive = 1
             """;
 
-        return executor.QueryAsync<Guid>("Customers.GetCustomerCampaignUsers", sql, new { Ids = ids }, cancellationToken);
+        return executor.QueryAsync<Guid>(QueryConsistency.Strong, "Customers.GetCustomerCampaignUsers", sql, new { Ids = ids }, cancellationToken);
     }
 
     public Task<IReadOnlyList<Guid>> GetStoreCampaignUsersAsync(Guid[] ids, CancellationToken cancellationToken)
@@ -237,7 +238,7 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
               AND s.IsActive = 1
             """;
 
-        return executor.QueryAsync<Guid>("Customers.GetStoreCampaignUsers", sql, new { Ids = ids }, cancellationToken);
+        return executor.QueryAsync<Guid>(QueryConsistency.Strong, "Customers.GetStoreCampaignUsers", sql, new { Ids = ids }, cancellationToken);
     }
 
     public Task<IReadOnlyList<Guid>> GetActiveCustomerCampaignCategoryIdsAsync(Guid[] ids, CancellationToken cancellationToken)
@@ -245,7 +246,7 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
         const string sql =
             "SELECT Id FROM [customers].CustomerCategories WHERE IsActive = 1 AND Id IN @Ids;";
 
-        return executor.QueryAsync<Guid>("Customers.GetActiveCustomerCampaignCategoryIds", sql, new { Ids = ids }, cancellationToken);
+        return executor.QueryAsync<Guid>(QueryConsistency.Strong, "Customers.GetActiveCustomerCampaignCategoryIds", sql, new { Ids = ids }, cancellationToken);
     }
 
     public Task<IReadOnlyList<Guid>> GetExistingStoreCampaignCategoryIdsAsync(Guid[] ids, CancellationToken cancellationToken)
@@ -253,6 +254,6 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
         const string sql =
             "SELECT Id FROM [customers].StoreCategories WHERE Id IN @Ids;";
 
-        return executor.QueryAsync<Guid>("Customers.GetExistingStoreCampaignCategoryIds", sql, new { Ids = ids }, cancellationToken);
+        return executor.QueryAsync<Guid>(QueryConsistency.Strong, "Customers.GetExistingStoreCampaignCategoryIds", sql, new { Ids = ids }, cancellationToken);
     }
 }

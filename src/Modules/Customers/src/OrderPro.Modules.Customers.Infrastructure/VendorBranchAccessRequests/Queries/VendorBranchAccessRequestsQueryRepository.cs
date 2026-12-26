@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Queries;
 using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Queries.GetVendorBranchAccessRequests;
@@ -17,7 +18,7 @@ internal sealed class VendorBranchAccessRequestsQueryRepository(IDapperQueryExec
             ORDER BY [RequestedAtUtc] DESC, [Id] DESC;
             """;
 
-        return executor.QuerySingleOrDefaultAsync<int?>("Customers.GetLatestVendorBranchAccessRequestStatus", sql, new { CustomerId = customerId, StoreId = storeId, VendorId = vendorId }, cancellationToken);
+        return executor.QuerySingleOrDefaultAsync<int?>(QueryConsistency.Strong, "Customers.GetLatestVendorBranchAccessRequestStatus", sql, new { CustomerId = customerId, StoreId = storeId, VendorId = vendorId }, cancellationToken);
     }
 
     public async Task<(int TotalCount, IReadOnlyList<VendorBranchAccessRequestRow> Items)> GetVendorBranchAccessRequestsAsync(int? status, string? tagCode, string storeName, string? vendorIds, bool useContains, bool paginated, int page, int pageSize, CancellationToken cancellationToken)
@@ -67,11 +68,11 @@ internal sealed class VendorBranchAccessRequestsQueryRepository(IDapperQueryExec
         if (paginated)
         {
             const string pageSql = $"SELECT COUNT(*) {fromSql};{dataSql} OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;";
-            return await executor.QueryPageAsync<VendorBranchAccessRequestRow>(queryId, pageSql, parameters, cancellationToken);
+            return await executor.QueryPageAsync<VendorBranchAccessRequestRow>(QueryConsistency.Eventual, queryId, pageSql, parameters, cancellationToken);
         }
 
         IReadOnlyList<VendorBranchAccessRequestRow> items = await executor.QueryAsync<VendorBranchAccessRequestRow>(
-            queryId, dataSql, parameters, cancellationToken);
+            QueryConsistency.Eventual, queryId, dataSql, parameters, cancellationToken);
         return (items.Count, items);
     }
 }

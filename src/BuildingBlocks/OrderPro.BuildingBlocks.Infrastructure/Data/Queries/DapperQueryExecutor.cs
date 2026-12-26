@@ -11,43 +11,65 @@ namespace OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 internal sealed class DapperQueryExecutor<TModule>(
     IDbConnectionFactory sharedReadConnections,
     ModuleQueryOptions<TModule> options,
-    ILogger<DapperQueryExecutor<TModule>> logger) : IDapperQueryExecutor<TModule>
+    ILogger<DapperQueryExecutor<TModule>> logger,
+    (string QueryId, string Sql)? readTransactionQuery) : IDapperQueryExecutor<TModule>, IReadTransactionExecutor<TModule>
 {
     private static readonly ActivitySource Source = new("OrderPro.ReadPersistence");
 
     public Task<IReadOnlyList<T>> QueryAsync<T>(
-        string queryId, string sql, object? parameters, CancellationToken cancellationToken) =>
-        RunAsync<IReadOnlyList<T>>(queryId, sql, parameters,
+        QueryConsistency consistency, string queryId, string sql, object? parameters, CancellationToken cancellationToken) =>
+        RunAsync<IReadOnlyList<T>>(consistency, queryId, sql, parameters,
             static async (connection, command) => (await connection.QueryAsync<T>(command)).AsList(),
             static items => items.Count, cancellationToken);
 
     public Task<T?> QuerySingleOrDefaultAsync<T>(
-        string queryId, string sql, object? parameters, CancellationToken cancellationToken) =>
-        RunAsync(queryId, sql, parameters,
+        QueryConsistency consistency, string queryId, string sql, object? parameters, CancellationToken cancellationToken) =>
+        RunAsync(consistency, queryId, sql, parameters,
             static (connection, command) => connection.QuerySingleOrDefaultAsync<T>(command), null, cancellationToken);
 
     public Task<T> QuerySingleAsync<T>(
-        string queryId, string sql, object? parameters, CancellationToken cancellationToken) =>
-        RunAsync(queryId, sql, parameters,
+        QueryConsistency consistency, string queryId, string sql, object? parameters, CancellationToken cancellationToken) =>
+        RunAsync(consistency, queryId, sql, parameters,
             static (connection, command) => connection.QuerySingleAsync<T>(command), null, cancellationToken);
 
     public Task<T> ExecuteScalarAsync<T>(
-        string queryId, string sql, object? parameters, CancellationToken cancellationToken) =>
-        RunAsync(queryId, sql, parameters,
+        QueryConsistency consistency, string queryId, string sql, object? parameters, CancellationToken cancellationToken) =>
+        RunAsync(consistency, queryId, sql, parameters,
             static async (connection, command) => (await connection.ExecuteScalarAsync<T>(command))!, null, cancellationToken);
 
+    Task<TResult> IReadTransactionExecutor<TModule>.ExecuteAsync<TValue, TResult>(
+        object parameters,
+        Func<TValue, CancellationToken, Task<TResult>> continuation,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(continuation);
+        (string queryId, string sql) = readTransactionQuery
+            ?? throw new InvalidOperationException("No read transaction query is registered for this module.");
+
+        return RunAsync(QueryConsistency.Strong, queryId, sql, parameters, async (connection, command) =>
+        {
+            // Disposing the uncommitted SQL Server transaction rolls it back on every exit.
+            await using DbTransaction transaction =
+                await connection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            var lockedRead = new CommandDefinition(command.CommandText, command.Parameters, transaction,
+                command.CommandTimeout, CommandType.Text, cancellationToken: cancellationToken);
+            TValue value = (await connection.ExecuteScalarAsync<TValue>(lockedRead))!;
+            return await continuation(value, cancellationToken);
+        }, null, cancellationToken, transactionalRead: true);
+    }
+
     public Task<IReadOnlyList<TResult>> QueryMappedAsync<TFirst, TSecond, TResult>(
-        string queryId, string sql, object? parameters, Func<TFirst, TSecond, TResult> map,
+        QueryConsistency consistency, string queryId, string sql, object? parameters, Func<TFirst, TSecond, TResult> map,
         string splitOn, CancellationToken cancellationToken) =>
-        RunAsync<IReadOnlyList<TResult>>(queryId, sql, parameters,
+        RunAsync<IReadOnlyList<TResult>>(consistency, queryId, sql, parameters,
             async (connection, command) => (await connection.QueryAsync(command, map, splitOn)).AsList(),
             static items => items.Count, cancellationToken);
 
     public Task<(THeader? Header, IReadOnlyList<TChild> Children, IReadOnlyList<TRelated> Related)>
         QueryDetailAsync<THeader, TChild, TRelated>(
-            string queryId, string sql, object? parameters, CancellationToken cancellationToken)
+            QueryConsistency consistency, string queryId, string sql, object? parameters, CancellationToken cancellationToken)
         where THeader : class =>
-        RunAsync<(THeader? Header, IReadOnlyList<TChild> Children, IReadOnlyList<TRelated> Related)>(queryId, sql, parameters,
+        RunAsync<(THeader? Header, IReadOnlyList<TChild> Children, IReadOnlyList<TRelated> Related)>(consistency, queryId, sql, parameters,
             static async (connection, command) =>
             {
                 await using SqlMapper.GridReader reader = await connection.QueryMultipleAsync(command);
@@ -63,8 +85,8 @@ internal sealed class DapperQueryExecutor<TModule>(
             cancellationToken);
 
     public Task<(int TotalCount, IReadOnlyList<T> Items)> QueryPageAsync<T>(
-        string queryId, string sql, object? parameters, CancellationToken cancellationToken) =>
-        RunAsync<(int TotalCount, IReadOnlyList<T> Items)>(queryId, sql, parameters,
+        QueryConsistency consistency, string queryId, string sql, object? parameters, CancellationToken cancellationToken) =>
+        RunAsync<(int TotalCount, IReadOnlyList<T> Items)>(consistency, queryId, sql, parameters,
             static async (connection, command) =>
             {
                 await using SqlMapper.GridReader reader = await connection.QueryMultipleAsync(command);
@@ -74,12 +96,14 @@ internal sealed class DapperQueryExecutor<TModule>(
             static page => page.Items.Count, cancellationToken);
 
     private async Task<T> RunAsync<T>(
+        QueryConsistency consistency,
         string queryId,
         string sql,
         object? parameters,
         Func<DbConnection, CommandDefinition, Task<T>> execute,
         Func<T, int>? rowCount,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool transactionalRead = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
         ArgumentException.ThrowIfNullOrWhiteSpace(queryId);
@@ -89,26 +113,34 @@ internal sealed class DapperQueryExecutor<TModule>(
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        ReadOnlySqlValidator.Validate(sql, options.EnforceSchemaOwnership ? options.Schema : null);
-        bool usePrimary = options.PrimaryQueries.Contains(queryId);
+        ReadOnlySqlValidator.Validate(sql, transactionalRead || options.EnforceSchemaOwnership ? options.Schema : null);
+        bool usePrimary = consistency switch
+        {
+            QueryConsistency.Eventual => false,
+            QueryConsistency.Strong => true,
+            _ => throw new ArgumentOutOfRangeException(nameof(consistency))
+        };
+        int commandTimeout = transactionalRead ? 10 : options.CommandTimeoutSeconds;
 
         using Activity? activity = Source.StartActivity(queryId, ActivityKind.Client);
         activity?.SetTag("orderpro.module", options.ModuleName);
         activity?.SetTag("orderpro.schema", options.Schema);
-        activity?.SetTag("orderpro.query.timeout_seconds", options.CommandTimeoutSeconds);
+        activity?.SetTag("orderpro.query.timeout_seconds", commandTimeout);
         activity?.SetTag("orderpro.query.target", usePrimary ? "primary" : "read");
         long start = Stopwatch.GetTimestamp();
         T result;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await using DbConnection connection = await sharedReadConnections.OpenConnectionAsync(cancellationToken);
+            await using DbConnection connection = usePrimary && sharedReadConnections is DbConnectionFactory sqlConnections
+                ? await sqlConnections.OpenPrimaryReadConnectionAsync(cancellationToken)
+                : await sharedReadConnections.OpenConnectionAsync(cancellationToken);
             if (usePrimary)
             {
                 await DbConnectionFactory.EnsurePrimaryAsync(connection, cancellationToken);
             }
             var command = new CommandDefinition(
-                sql, BindParameters(queryId, parameters), commandTimeout: options.CommandTimeoutSeconds,
+                sql, BindParameters(queryId, parameters), commandTimeout: commandTimeout,
                 commandType: CommandType.Text, flags: CommandFlags.Buffered, cancellationToken: cancellationToken);
             result = await execute(connection, command);
         }

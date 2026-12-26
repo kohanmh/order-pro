@@ -3,6 +3,7 @@ using System.Xml.Linq;
 using Asp.Versioning;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -25,6 +26,7 @@ using OrderPro.Modules.Customers.ArchitectureTests.Abstractions;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Infrastructure;
+using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Identity.IntegrationEvents;
 using Quartz;
@@ -181,6 +183,24 @@ public sealed class CustomersCompositionTests : BaseTest
     }
 
     [Fact]
+    public void Runtime_model_maps_only_unified_messaging_tables_in_the_customers_schema()
+    {
+        DbContextOptions<CustomersDbContext> options = new DbContextOptionsBuilder<CustomersDbContext>()
+            .UseSqlServer("Server=unused;Database=test;Integrated Security=true").Options;
+        using var context = new CustomersDbContext(options);
+        ITable[] tables = [.. context.Model.GetRelationalModel().Tables];
+        Assert.All(tables, table => Assert.Equal("customers", table.Schema));
+        foreach (string active in new[] { "InboxMessages", "OutboxMessages", "IdempotencyRecords" })
+        {
+            Assert.Single(tables, table => table.Name == active);
+        }
+
+        string[] retired = ["InboxMessageConsumers", "InboxState", "OutboxMessage", "OutboxMessageConsumers",
+            "OutboxState", "CustomerMutationReceipts"];
+        Assert.DoesNotContain(tables, table => retired.Contains(table.Name, StringComparer.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void Unified_messaging_uses_one_scoped_module_publisher_and_excludes_older_workers()
     {
         using var configuration = new ConfigurationManager
@@ -307,6 +327,12 @@ public sealed class CustomersCompositionTests : BaseTest
         IDapperQueryExecutor<CustomersQueryModule> executor = first.ServiceProvider.GetRequiredService<IDapperQueryExecutor<CustomersQueryModule>>();
         Assert.Same(executor, first.ServiceProvider.GetRequiredService<IDapperQueryExecutor<CustomersQueryModule>>());
         Assert.NotSame(executor, second.ServiceProvider.GetRequiredService<IDapperQueryExecutor<CustomersQueryModule>>());
+        Assert.Same(executor, first.ServiceProvider.GetRequiredService<IReadTransactionExecutor<CustomersQueryModule>>());
+        Assert.NotSame(executor, second.ServiceProvider.GetRequiredService<IReadTransactionExecutor<CustomersQueryModule>>());
+        Assert.Null(first.ServiceProvider.GetService<IReadTransactionExecutor<CustomersWriteModule>>());
+        Type lease = Assert.Single(InfrastructureAssembly.GetTypes(), type => type.Name == "CheckoutStoreLease");
+        ParameterInfo dependency = Assert.Single(Assert.Single(lease.GetConstructors()).GetParameters());
+        Assert.Equal(typeof(IReadTransactionExecutor<CustomersQueryModule>), dependency.ParameterType);
 
         Type[] endpointTypes = [.. PresentationAssembly.GetTypes().Where(type => !type.IsAbstract && type.IsAssignableTo(typeof(IEndpoint)))];
         Assert.NotEmpty(endpointTypes);

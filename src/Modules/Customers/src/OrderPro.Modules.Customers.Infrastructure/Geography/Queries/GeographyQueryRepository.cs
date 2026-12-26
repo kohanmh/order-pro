@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.Geography.Queries;
 using OrderPro.Modules.Customers.Application.Geography.Cities.Queries.GetCities;
@@ -43,7 +44,7 @@ internal sealed class GeographyQueryRepository(IDapperQueryExecutor<CustomersQue
 
         var parameters = new { Search = search, Offset = (page - 1L) * pageSize, PageSize = pageSize };
         const string sql = $"SELECT COUNT(*) {baseSql};{dataSql}";
-        return executor.QueryPageAsync<CountryPageItem>("Customers.GetCountryPage", sql, parameters, cancellationToken);
+        return executor.QueryPageAsync<CountryPageItem>(QueryConsistency.Eventual, "Customers.GetCountryPage", sql, parameters, cancellationToken);
     }
 
     public async Task<(int TotalCount, IReadOnlyList<CityResponse> Items)> GetCityPageAsync(
@@ -82,9 +83,9 @@ internal sealed class GeographyQueryRepository(IDapperQueryExecutor<CustomersQue
 
         var parameters = new { CountryId = countryId, ProvinceId = provinceId, Search = search, Offset = (page - 1L) * pageSize, PageSize = pageSize };
         int totalCount = await executor.ExecuteScalarAsync<int>(
-            "Customers.GetCityPage", $"SELECT COUNT(*) {baseSql};", parameters, cancellationToken);
+            QueryConsistency.Eventual, "Customers.GetCityPage", $"SELECT COUNT(*) {baseSql};", parameters, cancellationToken);
         IReadOnlyList<CityResponse> items = await executor.QueryMappedAsync<CityResponse, CityProvince, CityResponse>(
-            "Customers.GetCityPage", dataSql, parameters,
+            QueryConsistency.Eventual, "Customers.GetCityPage", dataSql, parameters,
             static (city, province) => new CityResponse
             {
                 Id = city.Id,
@@ -131,9 +132,9 @@ internal sealed class GeographyQueryRepository(IDapperQueryExecutor<CustomersQue
 
         var parameters = new { CountryId = countryId, Search = search, Offset = (page - 1L) * pageSize, PageSize = pageSize };
         int totalCount = await executor.ExecuteScalarAsync<int>(
-            "Customers.GetProvincePage", $"SELECT COUNT(*) {baseSql};", parameters, cancellationToken);
+            QueryConsistency.Eventual, "Customers.GetProvincePage", $"SELECT COUNT(*) {baseSql};", parameters, cancellationToken);
         IReadOnlyList<ProvincePageItem> items = await executor.QueryMappedAsync<ProvincePageItem, ProvinceCountry, ProvincePageItem>(
-            "Customers.GetProvincePage", dataSql, parameters,
+            QueryConsistency.Eventual, "Customers.GetProvincePage", dataSql, parameters,
             static (province, country) => new ProvincePageItem
             {
                 Id = province.Id,

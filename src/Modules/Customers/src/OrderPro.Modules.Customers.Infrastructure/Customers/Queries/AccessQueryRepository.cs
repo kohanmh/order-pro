@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
@@ -9,7 +10,7 @@ namespace OrderPro.Modules.Customers.Infrastructure.Customers;
 internal sealed class AccessQueryRepository(IDapperQueryExecutor<CustomersQueryModule> executor) : IAccessQueryRepository
 {
     public Task<bool> IsMemberAsync(Guid userId, Guid customerId, CancellationToken cancellationToken) =>
-        executor.ExecuteScalarAsync<bool>("Customers.IsMember", """
+        executor.ExecuteScalarAsync<bool>(QueryConsistency.Strong, "Customers.IsMember", """
             SELECT CAST(CASE WHEN EXISTS (
                 SELECT 1 FROM [customers].CustomerMemberships WHERE UserId = @UserId AND CustomerId = @CustomerId
             ) THEN 1 ELSE 0 END AS bit);
@@ -34,12 +35,12 @@ internal sealed class AccessQueryRepository(IDapperQueryExecutor<CustomersQueryM
             ) THEN 1 ELSE 0 END AS bit);
             """;
 
-        return executor.ExecuteScalarAsync<bool>("Customers.CanAccessStoreOrderHistory", sql, new { UserId = userId, CustomerId = customerId, StoreId = storeId }, cancellationToken);
+        return executor.ExecuteScalarAsync<bool>(QueryConsistency.Strong, "Customers.CanAccessStoreOrderHistory", sql, new { UserId = userId, CustomerId = customerId, StoreId = storeId }, cancellationToken);
     }
 
     public Task<CustomerAccessState?> GetCurrentCustomerAccessAsync(
         Guid? userId, Guid customerId, CancellationToken cancellationToken) =>
-        executor.QuerySingleOrDefaultAsync<CustomerAccessState>("Customers.GetCurrentCustomerAccess", """
+        executor.QuerySingleOrDefaultAsync<CustomerAccessState>(QueryConsistency.Strong, "Customers.GetCurrentCustomerAccess", """
             SELECT c.IsActive, c.IsDeleted,
                 CAST(CASE WHEN EXISTS (SELECT 1 FROM [customers].CustomerMemberships AS m
                     WHERE m.UserId = @UserId AND m.CustomerId = c.Id) THEN 1 ELSE 0 END AS bit) AS IsMember,
@@ -50,7 +51,7 @@ internal sealed class AccessQueryRepository(IDapperQueryExecutor<CustomersQueryM
 
     public Task<IReadOnlyList<StoreAccessState>> GetCurrentStoresAsync(
         Guid? userId, Guid customerId, Guid? storeId, CancellationToken cancellationToken) =>
-        executor.QueryAsync<StoreAccessState>("Customers.GetCurrentStores", """
+        executor.QueryAsync<StoreAccessState>(QueryConsistency.Strong, "Customers.GetCurrentStores", """
             SELECT s.Id, s.CustomerId, s.Name, s.Code, s.IsActive,
                 CAST(CASE WHEN EXISTS (SELECT 1 FROM [customers].StoreAccessGrants AS g
                     WHERE g.UserId = @UserId AND g.CustomerId = @CustomerId AND g.StoreId = s.Id)
@@ -90,7 +91,7 @@ internal sealed class AccessQueryRepository(IDapperQueryExecutor<CustomersQueryM
             ORDER BY c.Name, c.Id, s.Name, g.Id;
             """;
 
-        return executor.QueryAsync<StoreAccessGrantRow>("Customers.GetStoreAccessGrants", sql, new { UserId = userId }, cancellationToken);
+        return executor.QueryAsync<StoreAccessGrantRow>(QueryConsistency.Strong, "Customers.GetStoreAccessGrants", sql, new { UserId = userId }, cancellationToken);
     }
 
     public Task<DiscountCustomerRow?> GetDiscountCustomerAsync(Guid customerId, CancellationToken cancellationToken)
@@ -102,7 +103,7 @@ internal sealed class AccessQueryRepository(IDapperQueryExecutor<CustomersQueryM
             WHERE Id = @CustomerId;
             """;
 
-        return executor.QuerySingleOrDefaultAsync<DiscountCustomerRow>("Customers.GetDiscountCustomer", sql, new { CustomerId = customerId }, cancellationToken);
+        return executor.QuerySingleOrDefaultAsync<DiscountCustomerRow>(QueryConsistency.Strong, "Customers.GetDiscountCustomer", sql, new { CustomerId = customerId }, cancellationToken);
     }
 
     public Task<DiscountStoreRow?> GetDiscountStoreAsync(Guid storeId, CancellationToken cancellationToken)
@@ -114,7 +115,7 @@ internal sealed class AccessQueryRepository(IDapperQueryExecutor<CustomersQueryM
             WHERE Id = @StoreId;
             """;
 
-        return executor.QuerySingleOrDefaultAsync<DiscountStoreRow>("Customers.GetDiscountStore", sql, new { StoreId = storeId }, cancellationToken);
+        return executor.QuerySingleOrDefaultAsync<DiscountStoreRow>(QueryConsistency.Strong, "Customers.GetDiscountStore", sql, new { StoreId = storeId }, cancellationToken);
     }
 
     public Task<IReadOnlyList<Guid>> GetDiscountCustomerCategoryIdsAsync(Guid customerId, CancellationToken cancellationToken)
@@ -127,7 +128,7 @@ internal sealed class AccessQueryRepository(IDapperQueryExecutor<CustomersQueryM
             ORDER BY CategoryId;
             """;
 
-        return executor.QueryAsync<Guid>("Customers.GetDiscountCustomerCategoryIds", sql, new { CustomerId = customerId }, cancellationToken);
+        return executor.QueryAsync<Guid>(QueryConsistency.Strong, "Customers.GetDiscountCustomerCategoryIds", sql, new { CustomerId = customerId }, cancellationToken);
     }
 
     public Task<IReadOnlyList<Guid>> GetDiscountStoreCategoryIdsAsync(Guid storeId, CancellationToken cancellationToken)
@@ -140,7 +141,7 @@ internal sealed class AccessQueryRepository(IDapperQueryExecutor<CustomersQueryM
             ORDER BY CategoryId;
             """;
 
-        return executor.QueryAsync<Guid>("Customers.GetDiscountStoreCategoryIds", sql, new { StoreId = storeId }, cancellationToken);
+        return executor.QueryAsync<Guid>(QueryConsistency.Strong, "Customers.GetDiscountStoreCategoryIds", sql, new { StoreId = storeId }, cancellationToken);
     }
 
     public Task<IReadOnlyList<DiscountRestrictionRow>> GetDiscountStoreRestrictionsAsync(
@@ -156,7 +157,7 @@ internal sealed class AccessQueryRepository(IDapperQueryExecutor<CustomersQueryM
                OR (@HasCategories = 1 AND Scope = N'StoreCategory' AND ScopeId IN @StoreCategories);
             """;
 
-        return executor.QueryAsync<DiscountRestrictionRow>("Customers.GetDiscountStoreRestrictions", sql, new { StoreId = storeId, HasCategories = storeCategories.Length > 0 ? 1 : 0, StoreCategories = storeCategories.Length == 0 ? new[] { Guid.Empty } : storeCategories }, cancellationToken);
+        return executor.QueryAsync<DiscountRestrictionRow>(QueryConsistency.Strong, "Customers.GetDiscountStoreRestrictions", sql, new { StoreId = storeId, HasCategories = storeCategories.Length > 0 ? 1 : 0, StoreCategories = storeCategories.Length == 0 ? new[] { Guid.Empty } : storeCategories }, cancellationToken);
     }
 
     public Task<IReadOnlyList<OrderableBranchRow>> GetOrderableBranchLinksAsync(Guid storeId, CancellationToken cancellationToken)
@@ -169,7 +170,7 @@ internal sealed class AccessQueryRepository(IDapperQueryExecutor<CustomersQueryM
             ORDER BY VendorBranchId;
             """;
 
-        return executor.QueryAsync<OrderableBranchRow>("Customers.GetOrderableBranchLinks", sql, new { StoreId = storeId }, cancellationToken);
+        return executor.QueryAsync<OrderableBranchRow>(QueryConsistency.Strong, "Customers.GetOrderableBranchLinks", sql, new { StoreId = storeId }, cancellationToken);
     }
 
 }

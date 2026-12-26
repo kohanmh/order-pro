@@ -12,6 +12,11 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
     private const string DbConnection = "System.Data.Common.DbConnection";
     private const string DbSet = "Microsoft.EntityFrameworkCore.DbSet<TEntity>";
     private const string ConnectionFactory = "OrderPro.BuildingBlocks.Application.Data.IDbConnectionFactory";
+    private const string QueryExecutor = "OrderPro.BuildingBlocks.Infrastructure.Data.Queries.IDapperQueryExecutor<TModule>";
+    private const string ReadTransactionExecutor = "OrderPro.BuildingBlocks.Application.Data.IReadTransactionExecutor<TModule>";
+    private const string WriteTransactionExecutor = "OrderPro.BuildingBlocks.Application.Data.ITransactionExecutor<TUnitOfWork>";
+    private const string QueryPolicy = "OrderPro.BuildingBlocks.Application.Data.QueryConsistency";
+    private const string IdempotencyStore = "OrderPro.BuildingBlocks.Application.Idempotency.IBusinessIdempotencyStore";
     private const string ConfigurationNamespace = "Microsoft.Extensions.Configuration";
     private static readonly DiagnosticDescriptor Save = Rule("OPP001", "Direct EF save", "Save changes through the module UnitOfWork");
     private static readonly DiagnosticDescriptor Context = Rule("OPP002", "Unauthorized context", "EF context access is confined to approved persistence owners");
@@ -21,9 +26,14 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor EfWrite = Rule("OPP006", "Direct EF write", "EF bulk writes and raw SQL are forbidden in module use cases and repositories");
     private static readonly DiagnosticDescriptor Transaction = Rule("OPP007", "Unauthorized transaction", "Use the approved transaction owner");
     private static readonly DiagnosticDescriptor Leakage = Rule("OPP008", "Persistence abstraction leaks", "Do not expose provider types or IQueryable through module application contracts");
+    private static readonly DiagnosticDescriptor Consistency = Rule("OPP009", "Query consistency policy required", "Pass QueryConsistency.Eventual or QueryConsistency.Strong explicitly to the module query executor");
+    private static readonly DiagnosticDescriptor Idempotency = Rule("OPP010", "Module idempotency boundary required", "Use IBusinessIdempotencyStore<TModule> with the owning module's Application marker");
+    private static readonly DiagnosticDescriptor ModuleBoundary = Rule("OPP011", "Cross-module implementation dependency", "Use the owning module's PublicApi or IntegrationEvents contract instead of its implementation");
+    private static readonly DiagnosticDescriptor LegacyMessaging = Rule("OPP012", "Legacy messaging setup", "Use the shared Unified messaging registration and model mapping");
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-        [Save, Context, Dapper, Connection, WriteQuery, EfWrite, Transaction, Leakage];
+        [Save, Context, Dapper, Connection, WriteQuery, EfWrite, Transaction, Leakage,
+            Consistency, Idempotency, ModuleBoundary, LegacyMessaging];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -37,6 +47,10 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
                 OperationKind.TypeOf);
             start.RegisterSymbolAction(symbol => AnalyzeSignature(symbol, ownership),
                 SymbolKind.Field, SymbolKind.Property, SymbolKind.Method, SymbolKind.Event);
+            if (ownership.IsEnabled)
+            {
+                start.RegisterSymbolAction(symbol => AnalyzeType(symbol, ownership), SymbolKind.NamedType);
+            }
         });
     }
 
@@ -44,7 +58,6 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
     {
         IOperation operation = context.Operation;
         string? owner = context.ContainingSymbol.ContainingType?.ToDisplayString();
-        bool checkout = ownership.IsCheckout(owner);
         bool composition = ownership.IsConfigurationOwner(owner);
         IMethodSymbol? called = operation switch
         {
@@ -57,11 +70,24 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             IMethodSymbol method = called.ReducedFrom ?? called;
             string ns = method.ContainingNamespace.ToDisplayString();
             string name = method.Name;
-            if (Inherits(method.ContainingType, DbContext) && name is "SaveChanges" or "SaveChangesAsync")
+            if (ownership.IsEnabled && ownership.IsForeignImplementation(method.ContainingType))
+            {
+                Report(context, ModuleBoundary);
+            }
+            else if (ownership.IsEnabled && Inherits(method.ContainingType, QueryExecutor)
+                && !HasExplicitQueryPolicy(operation))
+            {
+                Report(context, Consistency);
+            }
+            else if (ownership.IsEnabled && IsLegacyMessagingSetup(method))
+            {
+                Report(context, LegacyMessaging);
+            }
+            else if (Inherits(method.ContainingType, DbContext) && name is "SaveChanges" or "SaveChangesAsync")
             {
                 Report(context, Save);
             }
-            else if (ns == "Dapper" && !(checkout && name == "ExecuteScalarAsync"))
+            else if (ns == "Dapper")
             {
                 Report(context, Dapper);
             }
@@ -76,7 +102,8 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             else if ((ns.StartsWith("Microsoft.EntityFrameworkCore", System.StringComparison.Ordinal)
                     || ns is "System.Data" or "System.Data.Common" or "Microsoft.Data.SqlClient" or "System.Data.SqlClient")
                 && name is "BeginTransaction" or "BeginTransactionAsync" or "UseTransaction" or "UseTransactionAsync"
-                    or "Commit" or "CommitAsync" or "Rollback" or "RollbackAsync" && !checkout)
+                    or "Commit" or "CommitAsync" or "Rollback" or "RollbackAsync"
+                    or "CommitTransaction" or "CommitTransactionAsync" or "RollbackTransaction" or "RollbackTransactionAsync")
             {
                 Report(context, Transaction);
             }
@@ -86,7 +113,7 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             }
             else if (ns.StartsWith("Microsoft.Extensions.DependencyInjection", System.StringComparison.Ordinal)
                 && name.StartsWith("Get", System.StringComparison.Ordinal) && !composition
-                && method.TypeArguments.Any(arg => Contains(arg, ConnectionFactory)))
+                && method.TypeArguments.Any(IsConnectionFactory))
             {
                 Report(context, Connection);
             }
@@ -109,14 +136,60 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             ITypeOfOperation typeOf => typeOf.TypeOperand,
             _ => operation.Type
         };
-        if ((IsConnectionType(type) && !checkout)
-            || (Contains(type, ConnectionFactory) && !composition && (!checkout || operation is ITypeOfOperation)))
+        if (ownership.IsEnabled && (ownership.HasInvalidIdempotencyStore(type)
+            || called?.TypeArguments.Any(ownership.HasInvalidIdempotencyStore) == true))
+        {
+            Report(context, Idempotency);
+        }
+        else if (ownership.IsEnabled && (ownership.IsForeignImplementation(type)
+            || called?.TypeArguments.Any(ownership.IsForeignImplementation) == true))
+        {
+            Report(context, ModuleBoundary);
+        }
+        else if (IsConnectionType(type) || (IsConnectionFactory(type) && !composition))
         {
             Report(context, Connection);
         }
         else if ((Contains(type, DbContext) || Contains(type, DbSet)) && !ownership.OwnsContext(owner))
         {
             Report(context, Context);
+        }
+    }
+
+    private static bool HasExplicitQueryPolicy(IOperation operation) =>
+        operation is IInvocationOperation invocation && invocation.Arguments.Any(argument =>
+            !argument.IsImplicit
+            && argument.Parameter?.Type.ToDisplayString() == QueryPolicy
+            && argument.Value is IFieldReferenceOperation field
+            && field.Field.ContainingType.ToDisplayString() == QueryPolicy
+            && field.Field.Name is "Strong" or "Eventual");
+
+    private static bool IsLegacyMessagingSetup(IMethodSymbol method) =>
+        method.ContainingType.ToDisplayString() is
+            "OrderPro.BuildingBlocks.Infrastructure.Messaging.Inbox.ModuleInboxRegistration"
+            or "OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox.ModuleOutboxRegistration"
+        || (method.ContainingNamespace.ToDisplayString().StartsWith("MassTransit", System.StringComparison.Ordinal)
+            && method.Name is "AddEntityFrameworkOutbox" or "UseEntityFrameworkOutbox");
+
+    private static void AnalyzeType(SymbolAnalysisContext context, PersistenceOwnership ownership)
+    {
+        var type = (INamedTypeSymbol)context.Symbol;
+        if (type.Interfaces.Any(contract => Inherits(contract, QueryExecutor)))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(Dapper, type.Locations.FirstOrDefault()));
+        }
+        else if (type.Interfaces.Any(contract =>
+            Inherits(contract, ReadTransactionExecutor) || Inherits(contract, WriteTransactionExecutor)))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(Transaction, type.Locations.FirstOrDefault()));
+        }
+        else if (type.Interfaces.Any(ownership.HasInvalidIdempotencyStore))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(Idempotency, type.Locations.FirstOrDefault()));
+        }
+        else if (ownership.IsForeignImplementation(type.BaseType) || type.Interfaces.Any(ownership.IsForeignImplementation))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(ModuleBoundary, type.Locations.FirstOrDefault()));
         }
     }
 
@@ -150,13 +223,22 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
 
     private static DiagnosticDescriptor? SignatureRule(ITypeSymbol type, string owner, PersistenceOwnership ownership)
     {
+        if (ownership.IsEnabled && ownership.HasInvalidIdempotencyStore(type))
+        {
+            return Idempotency;
+        }
+
+        if (ownership.IsEnabled && ownership.IsForeignImplementation(type))
+        {
+            return ModuleBoundary;
+        }
+
         if ((Contains(type, DbContext) || Contains(type, DbSet)) && !ownership.OwnsContext(owner))
         {
             return Context;
         }
 
-        if ((IsConnectionType(type) && !ownership.IsCheckout(owner))
-            || (Contains(type, ConnectionFactory) && !ownership.IsCheckout(owner) && !ownership.IsConfigurationOwner(owner)))
+        if (IsConnectionType(type) || (IsConnectionFactory(type) && !ownership.IsConfigurationOwner(owner)))
         {
             return Connection;
         }
@@ -164,7 +246,8 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
         bool applicationSurface = !ownership.IsInfrastructure(owner);
         return applicationSurface && (Contains(type, DbSet)
             || Contains(type, "System.Linq.IQueryable<T>") || Contains(type, "System.Linq.IQueryable")
-            || Contains(type, "OrderPro.BuildingBlocks.Infrastructure.Data.Queries.IDapperQueryExecutor<TModule>"))
+            || Contains(type, ReadTransactionExecutor)
+            || Contains(type, QueryExecutor))
             ? Leakage : null;
     }
 
@@ -197,7 +280,11 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
 
     private static bool IsConnectionType(ITypeSymbol? type) => Contains(type, DbConnection)
         || Contains(type, "System.Data.Common.DbCommand") || Contains(type, "System.Data.IDbConnection")
-        || Contains(type, "System.Data.IDbCommand");
+        || Contains(type, "System.Data.IDbCommand") || Contains(type, "System.Data.Common.DbTransaction")
+        || Contains(type, "System.Data.IDbTransaction");
+
+    private static bool IsConnectionFactory(ITypeSymbol? type) => Contains(type, ConnectionFactory)
+        || type is INamedTypeSymbol named && named.AllInterfaces.Any(contract => Inherits(contract, ConnectionFactory));
 
     private static bool Contains(ITypeSymbol? type, string name) => Inherits(type, name)
         || type is INamedTypeSymbol generic && generic.OriginalDefinition.ToDisplayString()
@@ -229,16 +316,48 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
     {
         private readonly string module = Get(options, "module");
         private readonly string configuration = Get(options, "configuration_owner");
-        private readonly string checkout = Get(options, "checkout_owner");
         private readonly ImmutableHashSet<string> contexts = Get(options, "context_owners").Split('|')
             .Select(name => name.Trim()).Where(name => name.Length != 0)
             .ToImmutableHashSet(System.StringComparer.Ordinal);
 
-        internal bool IsCheckout(string? owner) => owner == checkout;
         internal bool IsConfigurationOwner(string? owner) => owner == configuration;
+        internal bool IsEnabled => module.Length != 0;
         internal bool OwnsContext(string? owner) => owner is not null && contexts.Contains(owner);
         internal bool IsInfrastructure(string owner) =>
             module.Length != 0 && owner.StartsWith(module + ".Infrastructure.", System.StringComparison.Ordinal);
+
+        internal bool HasInvalidIdempotencyStore(ITypeSymbol? type) => type switch
+        {
+            IArrayTypeSymbol array => HasInvalidIdempotencyStore(array.ElementType),
+            INamedTypeSymbol named => named.OriginalDefinition.ToDisplayString() switch
+            {
+                IdempotencyStore => true,
+                IdempotencyStore + "<TModule>" => named.TypeArguments[0].ContainingAssembly?.Name != module + ".Application",
+                _ => named.TypeArguments.Any(HasInvalidIdempotencyStore)
+            },
+            _ => false
+        };
+
+        internal bool IsForeignImplementation(ITypeSymbol? type)
+        {
+            if (type is IArrayTypeSymbol array)
+            {
+                return IsForeignImplementation(array.ElementType);
+            }
+
+            if (type is not INamedTypeSymbol named)
+            {
+                return false;
+            }
+
+            string? assembly = named.ContainingAssembly?.Name;
+            return (assembly is not null
+                && assembly.StartsWith("OrderPro.Modules.", System.StringComparison.Ordinal)
+                && !assembly.StartsWith(module + ".", System.StringComparison.Ordinal)
+                && !assembly.EndsWith(".PublicApi", System.StringComparison.Ordinal)
+                && !assembly.EndsWith(".IntegrationEvents", System.StringComparison.Ordinal))
+                || named.TypeArguments.Any(IsForeignImplementation);
+        }
 
         private static string Get(AnalyzerConfigOptions config, string key) =>
             config.TryGetValue("orderpro_persistence_" + key, out string? value) ? value.Trim() : "";

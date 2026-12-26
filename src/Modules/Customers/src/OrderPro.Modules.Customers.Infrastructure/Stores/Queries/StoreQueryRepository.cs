@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.Stores.Queries;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerStores;
@@ -26,7 +27,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             ORDER BY s.Name;
             """;
 
-        return executor.QueryAsync<StoreOptionResponse>("Customers.GetStoreOptions", sql, null, cancellationToken);
+        return executor.QueryAsync<StoreOptionResponse>(QueryConsistency.Eventual, "Customers.GetStoreOptions", sql, null, cancellationToken);
     }
 
     public Task<IReadOnlyList<StoreNameByCustomerRow>> GetStoresByCustomerIdsAsync(
@@ -41,7 +42,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             ORDER BY s.Name, s.Id;
             """;
 
-        return executor.QueryAsync<StoreNameByCustomerRow>("Customers.GetStoresByCustomerIds", sql, new { CustomerIds = customerIds }, cancellationToken);
+        return executor.QueryAsync<StoreNameByCustomerRow>(QueryConsistency.Eventual, "Customers.GetStoresByCustomerIds", sql, new { CustomerIds = customerIds }, cancellationToken);
     }
 
     public Task<IReadOnlyList<StoreNameResponse>> GetStoresByIdsAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken)
@@ -53,7 +54,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             WHERE s.Id IN @Ids;
             """;
 
-        return executor.QueryAsync<StoreNameResponse>("Customers.GetStoresByIds", sql, new { Ids = ids }, cancellationToken);
+        return executor.QueryAsync<StoreNameResponse>(QueryConsistency.Eventual, "Customers.GetStoresByIds", sql, new { Ids = ids }, cancellationToken);
     }
 
     public Task<bool> IsActiveStoreForCustomerAsync(Guid customerId, Guid storeId, CancellationToken cancellationToken)
@@ -69,7 +70,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             ) THEN 1 ELSE 0 END;
             """;
 
-        return executor.ExecuteScalarAsync<bool>("Customers.IsActiveStoreForCustomer", sql, new { CustomerId = customerId, StoreId = storeId }, cancellationToken);
+        return executor.ExecuteScalarAsync<bool>(QueryConsistency.Strong, "Customers.IsActiveStoreForCustomer", sql, new { CustomerId = customerId, StoreId = storeId }, cancellationToken);
     }
 
     public Task<IReadOnlyList<IntelligenceStoreResponse>> GetIntelligenceStoresAsync(Guid? customerId, CancellationToken cancellationToken)
@@ -88,7 +89,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             ORDER BY s.Name;
             """;
 
-        return executor.QueryAsync<IntelligenceStoreResponse>("Customers.GetIntelligenceStores", sql, new { CustomerId = customerId }, cancellationToken);
+        return executor.QueryAsync<IntelligenceStoreResponse>(QueryConsistency.Eventual, "Customers.GetIntelligenceStores", sql, new { CustomerId = customerId }, cancellationToken);
     }
 
     public Task<IntelligenceStoreResponse?> GetIntelligenceStoreAsync(Guid storeId, CancellationToken cancellationToken)
@@ -100,7 +101,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             WHERE s.Id = @StoreId;
             """;
 
-        return executor.QuerySingleOrDefaultAsync<IntelligenceStoreResponse>("Customers.GetIntelligenceStore", sql, new { StoreId = storeId }, cancellationToken);
+        return executor.QuerySingleOrDefaultAsync<IntelligenceStoreResponse>(QueryConsistency.Eventual, "Customers.GetIntelligenceStore", sql, new { StoreId = storeId }, cancellationToken);
     }
 
     public Task<IReadOnlyList<StoreSearchRow>> SearchStoresAsync(
@@ -138,7 +139,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             FETCH NEXT @Take ROWS ONLY;
             """;
 
-        return executor.QueryAsync<StoreSearchRow>("Customers.SearchStores", sql, new { CustomerId = customerId, Search = search, CreatedAt = createdAt, Id = id, Take = take }, cancellationToken);
+        return executor.QueryAsync<StoreSearchRow>(QueryConsistency.Eventual, "Customers.SearchStores", sql, new { CustomerId = customerId, Search = search, CreatedAt = createdAt, Id = id, Take = take }, cancellationToken);
     }
 
     public Task<bool> ExistsForCustomerLookupAsync(Guid customerId, CancellationToken cancellationToken)
@@ -151,7 +152,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
                 WHERE Id = @CustomerId) THEN 1 ELSE 0 END;
             """;
 
-        return executor.ExecuteScalarAsync<bool>("Customers.ExistsForCustomerLookup", sql, new { CustomerId = customerId }, cancellationToken);
+        return executor.ExecuteScalarAsync<bool>(QueryConsistency.Eventual, "Customers.ExistsForCustomerLookup", sql, new { CustomerId = customerId }, cancellationToken);
     }
 
     public Task<IReadOnlyList<CustomerStoreResponse>> GetCustomerStoresAsync(Guid customerId, CancellationToken cancellationToken)
@@ -170,7 +171,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             ORDER BY Name, Id;
             """;
 
-        return executor.QueryAsync<CustomerStoreResponse>("Customers.GetCustomerStores", sql, new { CustomerId = customerId }, cancellationToken);
+        return executor.QueryAsync<CustomerStoreResponse>(QueryConsistency.Eventual, "Customers.GetCustomerStores", sql, new { CustomerId = customerId }, cancellationToken);
     }
 
     public Task<bool> StoreExistsForCategoriesAsync(Guid storeId, CancellationToken cancellationToken)
@@ -182,7 +183,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             ) THEN 1 ELSE 0 END AS bit);
             """;
 
-        return executor.ExecuteScalarAsync<bool>("Customers.StoreExistsForCategories", sql, new { StoreId = storeId }, cancellationToken);
+        return executor.ExecuteScalarAsync<bool>(QueryConsistency.Strong, "Customers.StoreExistsForCategories", sql, new { StoreId = storeId }, cancellationToken);
     }
 
     public Task<IReadOnlyList<StoreCategoryResponse>> GetAssignedStoreCategoriesAsync(Guid storeId, CancellationToken cancellationToken)
@@ -198,7 +199,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             ORDER BY sc.[Name] ASC;
             """;
 
-        return executor.QueryAsync<StoreCategoryResponse>("Customers.GetAssignedStoreCategories", sql, new { StoreId = storeId }, cancellationToken);
+        return executor.QueryAsync<StoreCategoryResponse>(QueryConsistency.Strong, "Customers.GetAssignedStoreCategories", sql, new { StoreId = storeId }, cancellationToken);
     }
 
     public Task<StoreOriginCoordinates?> GetStoreCoordinatesAsync(Guid originStoreId, CancellationToken cancellationToken)
@@ -213,7 +214,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
               AND s.Longitude IS NOT NULL;
             """;
 
-        return executor.QuerySingleOrDefaultAsync<StoreOriginCoordinates>("Customers.GetStoreCoordinates", sql, new { OriginStoreId = originStoreId }, cancellationToken);
+        return executor.QuerySingleOrDefaultAsync<StoreOriginCoordinates>(QueryConsistency.Strong, "Customers.GetStoreCoordinates", sql, new { OriginStoreId = originStoreId }, cancellationToken);
     }
 
     public Task<IReadOnlyList<NearbyStoreCandidate>> FindNearbyStoreCandidatesAsync(
@@ -240,7 +241,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
               AND s.Longitude BETWEEN @MinLon AND @MaxLon;
             """;
 
-        return executor.QueryAsync<NearbyStoreCandidate>("Customers.FindNearbyStoreCandidates", sql, new { OriginStoreId = originStoreId, MaxCandidates = maxCandidates, MinLat = minLat, MaxLat = maxLat, MinLon = minLon, MaxLon = maxLon }, cancellationToken);
+        return executor.QueryAsync<NearbyStoreCandidate>(QueryConsistency.Strong, "Customers.FindNearbyStoreCandidates", sql, new { OriginStoreId = originStoreId, MaxCandidates = maxCandidates, MinLat = minLat, MaxLat = maxLat, MinLon = minLon, MaxLon = maxLon }, cancellationToken);
     }
 
     public Task<IReadOnlyList<MyStoreRow>> GetMyStoresAsync(Guid userId, Guid customerId, CancellationToken cancellationToken)
@@ -264,7 +265,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             ORDER BY s.IsActive DESC, s.Name, s.Id;
             """;
 
-        return executor.QueryAsync<MyStoreRow>("Customers.GetMyStores", sql, new { UserId = userId, CustomerId = customerId }, cancellationToken);
+        return executor.QueryAsync<MyStoreRow>(QueryConsistency.Strong, "Customers.GetMyStores", sql, new { UserId = userId, CustomerId = customerId }, cancellationToken);
     }
 
     public Task<IReadOnlyList<MyStoreBranchLinkRow>> GetMyStoreBranchLinksAsync(Guid customerId, CancellationToken cancellationToken)
@@ -277,7 +278,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             WHERE s.CustomerId = @CustomerId;
             """;
 
-        return executor.QueryAsync<MyStoreBranchLinkRow>("Customers.GetMyStoreBranchLinks", sql, new { CustomerId = customerId }, cancellationToken);
+        return executor.QueryAsync<MyStoreBranchLinkRow>(QueryConsistency.Strong, "Customers.GetMyStoreBranchLinks", sql, new { CustomerId = customerId }, cancellationToken);
     }
 
     public Task<(int TotalCount, IReadOnlyList<StoreItemResponse> Items)> GetStorePageAsync(
@@ -321,7 +322,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
 
         var parameters = new { CustomerId = customerId, Search = search, Offset = (page - 1L) * pageSize, PageSize = pageSize };
         const string sql = $"SELECT COUNT(*) {baseSql};{dataSql}";
-        return executor.QueryPageAsync<StoreItemResponse>("Customers.GetStorePage", sql, parameters, cancellationToken);
+        return executor.QueryPageAsync<StoreItemResponse>(QueryConsistency.Eventual, "Customers.GetStorePage", sql, parameters, cancellationToken);
     }
 
     public Task<(StoreDetailRow? Store, IReadOnlyList<StoreAssignedCategoryResponse> Categories, IReadOnlyList<StoreMethodRestrictionRow> Restrictions)> GetStoreAsync(
@@ -380,6 +381,6 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             """;
 
         return executor.QueryDetailAsync<StoreDetailRow, StoreAssignedCategoryResponse, StoreMethodRestrictionRow>(
-            "Customers.GetStore", sql, new { StoreId = storeId }, cancellationToken);
+            QueryConsistency.Eventual, "Customers.GetStore", sql, new { StoreId = storeId }, cancellationToken);
     }
 }

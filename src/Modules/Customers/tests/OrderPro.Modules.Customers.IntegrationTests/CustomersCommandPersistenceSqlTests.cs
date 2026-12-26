@@ -53,7 +53,7 @@ using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Customers.Infrastructure;
 using OrderPro.Modules.Customers.Infrastructure.Database;
-using OrderPro.Modules.Customers.Infrastructure.Stores;
+using ICustomerCheckoutApi = OrderPro.Modules.Customers.PublicApi.ICustomerCheckoutApi;
 using OrderPro.Modules.Identity.IntegrationEvents;
 using OrderPro.Modules.Pricing.PublicApi;
 
@@ -193,20 +193,24 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         await WithDatabaseAsync(async (provider, ct) =>
         {
             await using AsyncServiceScope scope = provider.CreateAsyncScope();
-            CustomersDbContext context = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
-            var unavailable = new SqlConnectionStringBuilder(context.Database.GetConnectionString())
-            {
-                InitialCatalog = "OrderProUnavailable_" + Guid.NewGuid().ToString("N")
-            };
+            ICustomerCheckoutApi checkout = scope.ServiceProvider.GetRequiredService<ICustomerCheckoutApi>();
             bool checkoutCalled = false;
-            await Assert.ThrowsAsync<SqlException>(() => CheckoutStoreLease.ExecuteAsync(
-                new DbConnectionFactory(unavailable.ConnectionString), Guid.NewGuid(), Guid.NewGuid(), _ =>
+            await Assert.ThrowsAsync<SqlException>(() => checkout.WithActiveStoreAsync(
+                Guid.NewGuid(), Guid.NewGuid(), _ =>
                 {
                     checkoutCalled = true;
                     return Task.FromResult(Result.Success(1));
                 }, ct));
             Assert.False(checkoutCalled);
-        });
+        }, services => services.AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersQueryModule), (provider, _) =>
+        {
+            CustomersDbContext context = provider.GetRequiredService<CustomersDbContext>();
+            var unavailable = new SqlConnectionStringBuilder(context.Database.GetConnectionString())
+            {
+                InitialCatalog = "OrderProUnavailable_" + Guid.NewGuid().ToString("N")
+            };
+            return new DbConnectionFactory(unavailable.ConnectionString);
+        }));
     }
 
     [Theory]

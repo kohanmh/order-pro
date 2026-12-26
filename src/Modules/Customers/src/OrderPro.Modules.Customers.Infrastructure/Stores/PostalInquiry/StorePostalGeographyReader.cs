@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.Stores.Commands.InquireMyStorePostalCode;
 
@@ -17,11 +18,11 @@ internal sealed class StorePostalGeographyReader(IDapperQueryExecutor<CustomersQ
         }
 
         IReadOnlyList<StorePostalCityMatcher.ProvinceRow> provinces = await executor.QueryAsync<StorePostalCityMatcher.ProvinceRow>(
-            "Customers.PostalProvinces", "SELECT Id, Name FROM [customers].Provinces WHERE IsActive = 1;",
+            QueryConsistency.Strong, "Customers.PostalProvinces", "SELECT Id, Name FROM [customers].Provinces WHERE IsActive = 1;",
             null, cancellationToken);
 
         IReadOnlyList<StorePostalCityMatcher.CityRow> cities = await executor.QueryAsync<StorePostalCityMatcher.CityRow>(
-            "Customers.PostalCities", "SELECT Id, ProvinceId, Name FROM [customers].Cities WHERE IsActive = 1;",
+            QueryConsistency.Strong, "Customers.PostalCities", "SELECT Id, ProvinceId, Name FROM [customers].Cities WHERE IsActive = 1;",
             null, cancellationToken);
 
         return StorePostalCityMatcher.MatchCityId(provinces, cities, provinceName, localityName);

@@ -26,9 +26,9 @@ public static class ModuleQueryPersistenceExtensions
         bool scanRepositories,
         IReadOnlyCollection<(string QueryId, string Parameter)> normalizedSearchParameters,
         bool enforceSchemaOwnership = false,
-        IReadOnlyCollection<string>? primaryQueries = null,
         IDbConnectionFactory? readConnections = null,
-        bool useKeyedReadConnection = false)
+        bool useKeyedReadConnection = false,
+        (string QueryId, string Sql)? readTransactionQuery = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(moduleName);
         ArgumentException.ThrowIfNullOrWhiteSpace(schema);
@@ -53,7 +53,6 @@ public static class ModuleQueryPersistenceExtensions
         var options = new ModuleQueryOptions<TModule>(moduleName, schema, timeout, slowQuery)
         {
             EnforceSchemaOwnership = enforceSchemaOwnership,
-            PrimaryQueries = (primaryQueries ?? []).ToHashSet(StringComparer.Ordinal),
             NormalizedSearchParameters = normalizedSearchParameters.ToHashSet()
         };
         var registrations = new Dictionary<Type, Type>();
@@ -82,13 +81,35 @@ public static class ModuleQueryPersistenceExtensions
             throw new InvalidOperationException($"Read persistence is already registered for {moduleName}.");
         }
 
+        if (readTransactionQuery is { } leaseQuery)
+        {
+            if (!useKeyedReadConnection || services.Any(descriptor => descriptor.ServiceType == typeof(IReadTransactionExecutor<TModule>)))
+            {
+                throw new InvalidOperationException($"Read transactions for {moduleName} require a dedicated keyed read connection and a single registration.");
+            }
+
+            if (string.IsNullOrWhiteSpace(leaseQuery.QueryId) || !leaseQuery.QueryId.StartsWith(moduleName + ".", StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Query ID must start with the owning module name.", nameof(readTransactionQuery));
+            }
+
+            ReadOnlySqlValidator.Validate(leaseQuery.Sql, schema);
+        }
+
         services.AddSingleton(options);
-        services.AddScoped<IDapperQueryExecutor<TModule>>(provider => new DapperQueryExecutor<TModule>(
+        services.AddScoped(provider => new DapperQueryExecutor<TModule>(
             useKeyedReadConnection
                 ? provider.GetRequiredKeyedService<IDbConnectionFactory>(typeof(TModule))
                 : readConnections ?? provider.GetRequiredService<IDbConnectionFactory>(),
             options,
-            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<DapperQueryExecutor<TModule>>>()));
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<DapperQueryExecutor<TModule>>>(),
+            readTransactionQuery));
+        services.AddScoped<IDapperQueryExecutor<TModule>>(provider => provider.GetRequiredService<DapperQueryExecutor<TModule>>());
+        if (readTransactionQuery.HasValue)
+        {
+            services.AddScoped<IReadTransactionExecutor<TModule>>(provider => provider.GetRequiredService<DapperQueryExecutor<TModule>>());
+        }
+
         foreach ((Type contract, Type implementation) in registrations)
         {
             services.AddScoped(contract, implementation);

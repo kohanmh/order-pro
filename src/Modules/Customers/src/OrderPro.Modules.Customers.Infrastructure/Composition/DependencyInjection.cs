@@ -91,14 +91,12 @@ public static class DependencyInjection
             scanRepositories: true,
             normalizedSearchParameters: [("Customers.GetVendorBranchAccessRequests", "StoreName")],
             enforceSchemaOwnership: true,
-            primaryQueries: ["Customers.GetCurrentCustomerAccess", "Customers.GetCurrentStores", "Customers.IsMember",
-                "Customers.PostalProvinces", "Customers.PostalCities"],
-            useKeyedReadConnection: true);
+            useKeyedReadConnection: true,
+            readTransactionQuery: ("Customers.CheckoutStoreEligibility", CheckoutStoreLease.EligibilitySql));
         services.AddCustomersCommandRepositories();
         services.AddModuleBusinessIdempotency<CustomersWriteModule, CustomersDbContext>();
         services.AddScoped<IStoreDelegationScope, VisitorStoreDelegationScope>();
-        services.AddScoped<IActiveStoreCheckoutLease>(provider => new CheckoutStoreLease(
-            provider.GetRequiredKeyedService<IDbConnectionFactory>(typeof(CustomersQueryModule))));
+        services.AddScoped<IActiveStoreCheckoutLease, CheckoutStoreLease>();
         services.AddSingleton<IMyStorePostalInquiryStore, CachedMyStorePostalInquiryStore>();
         services.Configure<MyStorePostalInquiryOptions>(configuration.GetSection(MyStorePostalInquiryOptions.SectionName));
         services.AddSingleton<IMyStorePostalInquirySettings, MyStorePostalInquirySettings>();

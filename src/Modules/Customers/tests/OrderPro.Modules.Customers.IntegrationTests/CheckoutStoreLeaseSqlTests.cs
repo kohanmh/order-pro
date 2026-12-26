@@ -39,10 +39,11 @@ public sealed class CheckoutStoreLeaseSqlTests
             .AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersQueryModule), (_, _) => new DbConnectionFactory(database))
             .BuildServiceProvider();
         await using AsyncServiceScope scope = services.CreateAsyncScope();
-        Task<Result<int>> WithLease(Guid customerId, Guid storeId, Func<CancellationToken, Task<Result<int>>> action) =>
+        Task<Result<int>> WithLease(Guid customerId, Guid storeId, Func<CancellationToken, Task<Result<int>>> action,
+            CancellationToken token) =>
             useTypedContract
-                ? scope.ServiceProvider.GetRequiredService<ICustomerCheckoutApi>().WithActiveStoreAsync(customerId, storeId, action, ct)
-                : scope.ServiceProvider.GetRequiredService<ICustomerApi>().WithActiveStoreAsync(customerId, storeId, action, ct);
+                ? scope.ServiceProvider.GetRequiredService<ICustomerCheckoutApi>().WithActiveStoreAsync(customerId, storeId, action, token)
+                : scope.ServiceProvider.GetRequiredService<ICustomerApi>().WithActiveStoreAsync(customerId, storeId, action, token);
 
         DbContextOptions<CustomersDbContext> options = new DbContextOptionsBuilder<CustomersDbContext>()
             .UseSqlServer(database).Options;
@@ -59,12 +60,24 @@ public sealed class CheckoutStoreLeaseSqlTests
         var proceed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
+            var checkoutFailure = new InvalidOperationException("Checkout failed.");
+            Assert.Same(checkoutFailure, await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                WithLease(customer.Id, store.Id, _ => throw checkoutFailure, ct)));
+
+            using var interrupted = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => WithLease(customer.Id, store.Id, async token =>
+            {
+                await interrupted.CancelAsync();
+                token.ThrowIfCancellationRequested();
+                return Result.Success(0);
+            }, interrupted.Token));
+
             Task<Result<int>> checkout = WithLease(customer.Id, store.Id, async token =>
             {
                 entered.SetResult();
                 await proceed.Task.WaitAsync(token);
                 return Result.Success(1);
-            });
+            }, ct);
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
 
             Task<int> deactivate = writer.Set<Store>().Where(row => row.Id == store.Id)
@@ -83,7 +96,7 @@ public sealed class CheckoutStoreLeaseSqlTests
             Assert.Equal(1, await deactivate);
 
             Result<int> after = await WithLease(customer.Id, store.Id,
-                _ => throw new InvalidOperationException("The order continuation must not run."));
+                _ => throw new InvalidOperationException("The order continuation must not run."), ct);
             Assert.Equal("Stores.Inactive", after.Error.Code);
         }
         finally

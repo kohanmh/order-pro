@@ -10,7 +10,6 @@ internal sealed record ModuleQueryOptions<TModule>(
     int SlowQueryMilliseconds)
 {
     public bool EnforceSchemaOwnership { get; init; }
-    public IReadOnlySet<string> PrimaryQueries { get; init; } = new HashSet<string>(StringComparer.Ordinal);
     public IReadOnlySet<(string QueryId, string Parameter)> NormalizedSearchParameters { get; init; } =
         new HashSet<(string, string)>();
 }

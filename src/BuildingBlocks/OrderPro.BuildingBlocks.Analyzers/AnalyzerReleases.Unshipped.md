@@ -10,3 +10,7 @@ OPP005 | Persistence | Error | Write credential in query path
 OPP006 | Persistence | Error | Direct EF bulk write or raw SQL
 OPP007 | Persistence | Error | Unauthorized transaction
 OPP008 | Persistence | Error | Persistence abstraction leaks
+OPP009 | Persistence | Error | Explicit typed query consistency policy
+OPP010 | Persistence | Error | Owning module idempotency contract
+OPP011 | Persistence | Error | Cross-module implementation dependency
+OPP012 | Persistence | Error | Legacy messaging setup

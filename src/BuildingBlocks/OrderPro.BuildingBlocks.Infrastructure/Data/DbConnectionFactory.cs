@@ -81,7 +81,23 @@ public sealed class DbConnectionFactory(string connectionString) : IDbConnection
         }
     }
 
-    public async ValueTask<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default)
+    public ValueTask<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default) =>
+        OpenAsync(connectionString, cancellationToken);
+
+    internal ValueTask<DbConnection> OpenPrimaryReadConnectionAsync(CancellationToken cancellationToken)
+    {
+        var settings = new SqlConnectionStringBuilder(connectionString);
+        if (settings.ApplicationIntent == ApplicationIntent.ReadOnly)
+        {
+            // ReadWrite is the listener routing intent. The original read-only login still controls permissions.
+            settings.ApplicationIntent = ApplicationIntent.ReadWrite;
+            return OpenAsync(settings.ConnectionString, cancellationToken);
+        }
+
+        return OpenConnectionAsync(cancellationToken);
+    }
+
+    private static async ValueTask<DbConnection> OpenAsync(string connectionString, CancellationToken cancellationToken)
     {
         var connection = new SqlConnection(connectionString);
 

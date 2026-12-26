@@ -1,5 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Mono.Cecil;
+using Mono.Cecil.Cil;
 using NetArchTest.Rules;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -11,6 +13,77 @@ namespace OrderPro.Modules.Customers.ArchitectureTests.Application;
 
 public sealed class CustomerQueryPersistenceTests : BaseTest
 {
+    [Fact]
+    public void Executor_requires_a_consistency_policy_for_every_query()
+    {
+        MethodInfo[] methods = typeof(IDapperQueryExecutor<CustomersQueryModule>).GetMethods();
+        Assert.NotEmpty(methods);
+        Assert.All(methods, method =>
+        {
+            ParameterInfo policy = method.GetParameters()[0];
+            Assert.Equal(typeof(QueryConsistency), policy.ParameterType);
+            Assert.False(policy.IsOptional);
+        });
+    }
+
+    [Fact]
+    public void Sensitive_repository_reads_require_primary()
+    {
+        string[] strongQueryIds =
+        [
+            "Customers.CanAccessStoreOrderHistory",
+            "Customers.CustomerExists",
+            "Customers.CustomerExistsForCreditLedger",
+            "Customers.FindNearbyStoreCandidates",
+            "Customers.GetAccessibleCustomers",
+            "Customers.GetActiveCustomerCampaignCategoryIds",
+            "Customers.GetActiveStoreVendorIds",
+            "Customers.GetAssignedCustomerCategories",
+            "Customers.GetAssignedStoreCategories",
+            "Customers.GetAssignedVendorIdsForStore",
+            "Customers.GetCurrentCustomerAccess",
+            "Customers.GetCurrentStores",
+            "Customers.GetCustomer",
+            "Customers.GetCustomerCampaignUsers",
+            "Customers.GetCustomerCreditLedgerPage",
+            "Customers.GetDiscountCustomer",
+            "Customers.GetDiscountCustomerCategoryIds",
+            "Customers.GetDiscountStore",
+            "Customers.GetDiscountStoreCategoryIds",
+            "Customers.GetDiscountStoreRestrictions",
+            "Customers.GetExistingStoreCampaignCategoryIds",
+            "Customers.GetLatestVendorBranchAccessRequestStatus",
+            "Customers.GetMyStoreBranchLinks",
+            "Customers.GetMyStores",
+            "Customers.GetOrderableBranchLinks",
+            "Customers.GetStoreAccessGrants",
+            "Customers.GetStoreCampaignUsers",
+            "Customers.GetStoreCoordinates",
+            "Customers.GetStoreVendorBranches",
+            "Customers.GetStoreVendorBranchIds",
+            "Customers.IsActiveStoreForCustomer",
+            "Customers.IsMember",
+            "Customers.IsVendorAssignedToStore",
+            "Customers.PostalCities",
+            "Customers.PostalProvinces",
+            "Customers.StoreExists",
+            "Customers.StoreExistsForCategories",
+        ];
+        using var module = ModuleDefinition.ReadModule(InfrastructureAssembly.Location);
+        ILookup<string, Instruction> queryArguments = module.GetTypes().SelectMany(type => type.Methods)
+            .Where(method => method.HasBody)
+            .SelectMany(method => method.Body.Instructions)
+            .Where(instruction => instruction.OpCode == OpCodes.Ldstr)
+            .ToLookup(instruction => (string)instruction.Operand, StringComparer.Ordinal);
+
+        foreach (string queryId in strongQueryIds)
+        {
+            Assert.True(queryArguments.Contains(queryId), queryId);
+            Assert.All(queryArguments[queryId], argument =>
+                Assert.True(argument.Previous?.OpCode == OpCodes.Ldc_I4_2, queryId));
+        }
+    }
+
     [Fact]
     public void Query_handlers_have_no_direct_database_dependencies()
     {
