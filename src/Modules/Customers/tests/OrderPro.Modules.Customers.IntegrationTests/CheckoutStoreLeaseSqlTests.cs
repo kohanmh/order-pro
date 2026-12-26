@@ -9,6 +9,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Bootstrapper;
+using OrderPro.Modules.Customers.Infrastructure;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.PublicApi;
 
@@ -26,14 +27,15 @@ public sealed class CheckoutStoreLeaseSqlTests
         CancellationToken ct = TestContext.Current.CancellationToken;
         using var configuration = new ConfigurationManager
         {
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
             ["ConnectionStrings:WriteDatabase"] = database
         };
         await using ServiceProvider services = new ServiceCollection()
             .AddLogging()
-            .AddSingleton<IDbConnectionFactory>(new DbConnectionFactory(database))
             .AddSingleton<IConfiguration>(configuration)
             .AddScoped<ISender, Mediator>()
             .AddCustomersModule(configuration)
+            .AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersQueryModule), (_, _) => new DbConnectionFactory(database))
             .BuildServiceProvider();
         await using AsyncServiceScope scope = services.CreateAsyncScope();
         Task<Result<int>> WithLease(Guid customerId, Guid storeId, Func<CancellationToken, Task<Result<int>>> action) =>

@@ -7,6 +7,40 @@ namespace OrderPro.BuildingBlocks.Infrastructure.Data;
 
 public sealed class DbConnectionFactory(string connectionString) : IDbConnectionFactory
 {
+    public static (string Read, string Write) GetRequiredIsolatedConnectionStrings(IConfiguration configuration)
+    {
+        string read = GetRequiredConnectionString(configuration, "ReadDatabase");
+        string write = GetRequiredConnectionString(configuration, "WriteDatabase");
+        var readSettings = new SqlConnectionStringBuilder(read);
+        var writeSettings = new SqlConnectionStringBuilder(write);
+
+        if (string.IsNullOrWhiteSpace(readSettings.InitialCatalog) || !HasSqlLogin(readSettings))
+        {
+            throw new InvalidOperationException("ConnectionStrings:ReadDatabase requires an explicit database and a dedicated SQL login.");
+        }
+
+        bool integratedWrite = writeSettings.IntegratedSecurity
+            && writeSettings.Authentication == SqlAuthenticationMethod.NotSpecified
+            && string.IsNullOrWhiteSpace(writeSettings.UserID) && string.IsNullOrEmpty(writeSettings.Password);
+        if (string.IsNullOrWhiteSpace(writeSettings.InitialCatalog) || writeSettings.ApplicationIntent == ApplicationIntent.ReadOnly
+            || (!integratedWrite && !HasSqlLogin(writeSettings)))
+        {
+            throw new InvalidOperationException("ConnectionStrings:WriteDatabase requires an explicit writable database and SQL login or Windows authentication.");
+        }
+
+        if (!integratedWrite && string.Equals(readSettings.UserID, writeSettings.UserID, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("ReadDatabase and WriteDatabase must use different logins.");
+        }
+
+        return (read, write);
+
+        static bool HasSqlLogin(SqlConnectionStringBuilder settings) =>
+            !settings.IntegratedSecurity
+            && settings.Authentication is SqlAuthenticationMethod.NotSpecified or SqlAuthenticationMethod.SqlPassword
+            && !string.IsNullOrWhiteSpace(settings.UserID) && !string.IsNullOrEmpty(settings.Password);
+    }
+
     public static string GetRequiredConnectionString(IConfiguration configuration, string name)
     {
         string? value = configuration.GetConnectionString(name);

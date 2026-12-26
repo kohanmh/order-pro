@@ -14,6 +14,7 @@ using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerMemberships;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreAccessGrants;
+using OrderPro.Modules.Customers.Infrastructure;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.PublicApi;
 
@@ -177,7 +178,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             SqlException legacyFailure = await Assert.ThrowsAsync<SqlException>(() => legacy.GetCustomerNamesAsync(ids, ct));
             Assert.Equal(208, newFailure.Number);
             Assert.Equal(208, legacyFailure.Number);
-        }, services => services.AddSingleton<IDbConnectionFactory, EmptySqlReadDatabase>());
+        }, services => services.AddKeyedScoped<IDbConnectionFactory, EmptySqlReadDatabase>(typeof(CustomersQueryModule)));
 
     private sealed class VisitorSessionCache : ICacheService
     {

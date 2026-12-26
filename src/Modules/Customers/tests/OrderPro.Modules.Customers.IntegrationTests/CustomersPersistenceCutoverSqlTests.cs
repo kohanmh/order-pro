@@ -1,6 +1,8 @@
 using MassTransit;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -26,7 +28,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             await using AsyncServiceScope scope = owner.CreateAsyncScope();
             CustomersDbContext db = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
             await db.Database.EnsureDeletedAsync(ct);
-            await db.Database.MigrateAsync(ct);
+            await db.GetService<IMigrator>().MigrateAsync("20261222115500_CoverUnifiedInboxClaim", ct);
             var checkpoint = Guid.NewGuid();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO customers.OutboxState (OutboxId, LockId, Created)

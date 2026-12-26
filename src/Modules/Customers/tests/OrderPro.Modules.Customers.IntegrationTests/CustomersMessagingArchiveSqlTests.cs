@@ -1,6 +1,8 @@
 using MediatR;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
@@ -21,7 +23,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             CustomersDbContext db = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
             // EnsureCreated does not exercise migrations. Recreate only this disposable database via the full stream.
             await db.Database.EnsureDeletedAsync(ct);
-            await db.Database.MigrateAsync(ct);
+            await db.GetService<IMigrator>().MigrateAsync("20261222115500_CoverUnifiedInboxClaim", ct);
             await db.Database.OpenConnectionAsync(ct);
             try
             {
@@ -79,6 +81,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 await db.Database.ExecuteSqlRawAsync("EXEC sys.sp_set_session_context N'ApproveCustomersDormantDomainHistory', 1;", ct);
                 await ExecuteMessagingSqlAsync(db, archive, ct);
                 await ExecuteMessagingSqlAsync(db, archive, ct);
+                await db.Database.MigrateAsync(ct);
 
                 string[] active = [.. await db.Database.SqlQueryRaw<string>("""
                     SELECT name AS Value FROM sys.tables

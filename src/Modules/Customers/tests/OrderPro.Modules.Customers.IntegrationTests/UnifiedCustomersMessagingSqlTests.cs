@@ -75,7 +75,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
 
                 await WaitForCustomerRegistrationAsync(customers, identityEvent.Id, token);
                 Assert.True(await customers.Set<Customer>().AnyAsync(row => row.Id == customerUser, token));
-                Assert.Equal(0, await customers.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM customers.InboxState").SingleAsync(token));
+                Assert.Equal(0, await customers.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sys.tables WHERE object_id = OBJECT_ID(N'customers.InboxState')").SingleAsync(token));
 
                 MessagingTestDb<UnifiedSource> source = scoped.GetRequiredService<MessagingTestDb<UnifiedSource>>();
                 MessagingTestDb<UnifiedNorth> north = scoped.GetRequiredService<MessagingTestDb<UnifiedNorth>>();
@@ -162,8 +162,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                     SELECT COUNT(*) AS [Value] FROM customers.InboxMessages WHERE EventId = {registered.Id} AND Status = 3
                     """).SingleAsync(token) == 2, token);
                 Assert.Equal(1, await customers.Set<IdempotencyRecord>().CountAsync(row => row.Id == registered.Id, token));
-                Assert.Equal(0, await customers.Database.SqlQuery<int>($"""
-                    SELECT COUNT(*) AS [Value] FROM customers.CustomerMutationReceipts WHERE Id = {registered.Id}
+                Assert.Equal(0, await customers.Database.SqlQueryRaw<int>("""
+                    SELECT COUNT(*) AS [Value] FROM sys.tables WHERE object_id = OBJECT_ID(N'customers.CustomerMutationReceipts')
                     """).SingleAsync(token));
                 await MeasureUnifiedBatchAsync(provider, source, ct);
             }

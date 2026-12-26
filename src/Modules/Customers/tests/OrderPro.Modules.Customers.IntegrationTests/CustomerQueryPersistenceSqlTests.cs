@@ -79,13 +79,15 @@ public sealed class CustomerQueryPersistenceSqlTests
             settings.InitialCatalog = databaseName;
             await SeedAsync(settings.ConnectionString, ct);
             using var configuration = new ConfigurationManager();
+            configuration["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused";
             configuration["ConnectionStrings:WriteDatabase"] = master.ConnectionString;
             configuration["Customers:ReadPersistence:CommandTimeoutSeconds"] = "1";
             var services = new ServiceCollection();
             services.AddLogging();
             services.AddApplication([typeof(ICustomerQueryRepository).Assembly]);
-            services.AddSingleton<IDbConnectionFactory>(new TestReadConnectionFactory(settings.ConnectionString));
             services.AddCustomersModule(configuration);
+            services.AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersQueryModule),
+                (_, _) => new TestReadConnectionFactory(settings.ConnectionString));
             await using ServiceProvider provider = services.BuildServiceProvider();
             await using AsyncServiceScope scope = provider.CreateAsyncScope();
             ICustomerQueryRepository repository = scope.ServiceProvider.GetRequiredService<ICustomerQueryRepository>();

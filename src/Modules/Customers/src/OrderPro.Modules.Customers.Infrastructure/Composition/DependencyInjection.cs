@@ -18,7 +18,9 @@ using OrderPro.Modules.Customers.Application.Stores.Checkout;
 using OrderPro.Modules.Customers.Application.Stores.Commands.InquireMyStorePostalCode;
 using OrderPro.Modules.Customers.Application.Stores.Commands.PostalInquiry;
 using OrderPro.Modules.Customers.Application.Stores.Queries.SuggestStoreAddress;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 using OrderPro.Modules.Customers.Infrastructure.Customers.Authorization;
+using OrderPro.Modules.Customers.Infrastructure.Customers.Commands;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 using OrderPro.Modules.Customers.Infrastructure.Geography;
@@ -37,14 +39,7 @@ public static class DependencyInjection
     public static ModuleMessagingOptions GetCustomersMessagingOptions(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        IConfigurationSection messaging = configuration.GetSection("Customers:Messaging");
-        if (messaging.GetValue<bool>("UseConsumerOutbox") || messaging.GetValue<bool>("TransactionalOutbox:Enabled")
-            || !messaging.GetValue("Unified:Enabled", true) || messaging.GetValue<bool>("Unified:ReadLegacyReceipts"))
-        {
-            throw new InvalidOperationException("Customers requires Unified messaging. Retired messaging modes and legacy receipt reads cannot be enabled.");
-        }
-
-        return messaging.GetSection("Unified").Get<ModuleMessagingOptions>() ?? new();
+        return configuration.GetSection("Customers:Messaging:Unified").Get<ModuleMessagingOptions>() ?? new();
     }
 
     public static void ConfigureCustomersConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
@@ -58,30 +53,30 @@ public static class DependencyInjection
 
     public static IServiceCollection AddCustomersInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        _ = GetCustomersMessagingOptions(configuration);
+        (string readConnectionString, string writeConnectionString) =
+            DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
+
         services.AddHttpClient<IStoreAddressLookup, NeshanStoreAddressLookup>(
                 client => client.Timeout = TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Neshan:TimeoutSeconds", 5), 1, 60)))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
             .RemoveAllLoggers();
 
-        string databaseConnectionString = DbConnectionFactory.GetRequiredConnectionString(configuration, "WriteDatabase");
-        IDbConnectionFactory? readConnections = configuration.GetConnectionString("ReadDatabase") is null
-            ? null
-            : new DbConnectionFactory(DbConnectionFactory.GetRequiredConnectionString(configuration, "ReadDatabase"));
         // EF Core - Write
         services.AddDbContext<CustomersDbContext>((sp, options) =>
         {
             options
                 .UseSqlServer(
-                    databaseConnectionString,
+                    writeConnectionString,
                     sqlServerOptions => sqlServerOptions
                         .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Customers));
             options.AddModuleDomainOutbox<CustomersDbContext>(sp);
         });
 
         services.AddModuleCommandPersistence<CustomersDbContext, ICustomersUnitOfWork, CustomersUnitOfWork>();
+        services.AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersQueryModule),
+            (_, _) => new DbConnectionFactory(readConnectionString));
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersWriteModule),
-            (_, _) => new DbConnectionFactory(databaseConnectionString));
+            (_, _) => new DbConnectionFactory(writeConnectionString));
         services.AddScoped<ICustomersBulkImportSession, CustomersBulkImportSession>();
 
         services.AddModuleReadPersistence<CustomersQueryModule>(
@@ -91,11 +86,12 @@ public static class DependencyInjection
             enforceSchemaOwnership: true,
             primaryQueries: ["Customers.GetCurrentCustomerAccess", "Customers.GetCurrentStores", "Customers.IsMember",
                 "Customers.PostalProvinces", "Customers.PostalCities"],
-            readConnections: readConnections);
+            useKeyedReadConnection: true);
         services.AddCustomersCommandRepositories();
+        services.AddScoped<ICustomerMutationReceiptCommandRepository, CustomerMutationReceiptCommandRepository>();
         services.AddScoped<IStoreDelegationScope, VisitorStoreDelegationScope>();
         services.AddScoped<IActiveStoreCheckoutLease>(provider => new CheckoutStoreLease(
-            readConnections ?? provider.GetRequiredService<IDbConnectionFactory>()));
+            provider.GetRequiredKeyedService<IDbConnectionFactory>(typeof(CustomersQueryModule))));
         services.AddSingleton<IMyStorePostalInquiryStore, CachedMyStorePostalInquiryStore>();
         services.Configure<MyStorePostalInquiryOptions>(configuration.GetSection(MyStorePostalInquiryOptions.SectionName));
         services.AddSingleton<IMyStorePostalInquirySettings, MyStorePostalInquirySettings>();

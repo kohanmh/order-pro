@@ -6,6 +6,18 @@ SET NOCOUNT ON;
 IF DB_ID() <= 4 OR SCHEMA_ID(N'customers') IS NULL
     THROW 51080, 'Expected the owning Customers schema in a user database.', 1;
 
+DECLARE @owner int=DATABASE_PRINCIPAL_ID(N'orderpro_customers_schema_owner');
+IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE principal_id=@owner AND type='S' AND authentication_type=0)
+    OR EXISTS (SELECT 1 FROM sys.schemas WHERE name=N'customers' AND principal_id<>@owner)
+    OR EXISTS (SELECT 1 FROM sys.schemas WHERE name<>N'customers' AND principal_id=@owner)
+    OR EXISTS (SELECT 1 FROM sys.objects WHERE schema_id<>SCHEMA_ID(N'customers') AND principal_id=@owner)
+    OR EXISTS (SELECT 1 FROM sys.objects WHERE schema_id=SCHEMA_ID(N'customers') AND principal_id<>@owner)
+    OR EXISTS (SELECT 1 FROM sys.database_permissions WHERE grantee_principal_id=@owner AND state IN ('G','W'))
+    OR EXISTS (SELECT 1 FROM sys.database_role_members WHERE member_principal_id=@owner)
+    OR EXISTS (SELECT 1 FROM sys.databases WHERE database_id=DB_ID() AND (is_trustworthy_on=1 OR is_db_chaining_on=1))
+    OR EXISTS (SELECT 1 FROM sys.configurations WHERE name=N'cross db ownership chaining' AND value_in_use=1)
+    THROW 51092, 'Customers ownership boundaries are not isolated.', 1;
+
 DECLARE @schemas table (Name sysname);
 INSERT @schemas SELECT name FROM sys.schemas WHERE name NOT IN (N'sys',N'INFORMATION_SCHEMA');
 DECLARE @objects table (Name nvarchar(517), SchemaName sysname, ObjectType char(2));
@@ -39,19 +51,24 @@ BEGIN
                            N'VIEW ANY COLUMN MASTER KEY DEFINITION')
                          AND NOT (@index=3 AND permission_name=N'CREATE TABLE'))
             OR EXISTS (SELECT 1 FROM @schemas AS s CROSS APPLY sys.fn_my_permissions(QUOTENAME(s.Name),N'SCHEMA') AS p
-                       WHERE (s.Name<>N'customers' AND p.permission_name IN (N'SELECT',N'INSERT',N'UPDATE',N'DELETE',N'EXECUTE',N'ALTER',N'CONTROL'))
-                          OR (s.Name=N'customers' AND p.permission_name IN (N'EXECUTE',N'CONTROL')))
+                       WHERE (s.Name<>N'customers' AND NOT (@index=3 AND s.Name=N'customers_messaging_archive'
+                                                           AND p.permission_name=N'VIEW DEFINITION'))
+                          OR (s.Name=N'customers' AND p.permission_name NOT IN (N'SELECT',N'INSERT',N'UPDATE',N'DELETE',
+                                                                               N'ALTER',N'REFERENCES',N'VIEW DEFINITION'))
+                          OR (s.Name=N'customers' AND @index<>3 AND p.permission_name IN (N'REFERENCES',N'VIEW DEFINITION')))
             OR EXISTS (SELECT 1 FROM @objects AS o CROSS APPLY sys.fn_my_permissions(o.Name,N'OBJECT') AS p
-                       WHERE p.permission_name IN (N'EXECUTE',N'CONTROL',N'TAKE OWNERSHIP')
-                          OR (o.SchemaName<>N'customers' AND p.permission_name IN (N'SELECT',N'INSERT',N'UPDATE',N'DELETE',N'ALTER'))
-                          OR (@index=1 AND p.permission_name IN (N'INSERT',N'UPDATE',N'DELETE',N'ALTER'))
-                          OR (@index=2 AND p.permission_name=N'ALTER'))
+                       WHERE (o.SchemaName<>N'customers' AND NOT (@index=3 AND o.SchemaName=N'customers_messaging_archive'
+                                                                 AND p.permission_name=N'VIEW DEFINITION'))
+                          OR (o.SchemaName=N'customers' AND p.permission_name<>N'SELECT'
+                              AND NOT (@index IN (2,3) AND p.permission_name IN (N'INSERT',N'UPDATE',N'DELETE'))
+                              AND NOT (@index=3 AND p.permission_name IN (N'ALTER',N'REFERENCES',N'VIEW DEFINITION'))))
             OR COALESCE(HAS_PERMS_BY_NAME(N'customers',N'SCHEMA',N'SELECT'),0)<>1
             OR COALESCE(HAS_PERMS_BY_NAME(N'customers',N'SCHEMA',N'INSERT'),0)<>IIF(@index=1,0,1)
             OR COALESCE(HAS_PERMS_BY_NAME(N'customers',N'SCHEMA',N'UPDATE'),0)<>IIF(@index=1,0,1)
             OR COALESCE(HAS_PERMS_BY_NAME(N'customers',N'SCHEMA',N'DELETE'),0)<>IIF(@index=1,0,1)
             OR COALESCE(HAS_PERMS_BY_NAME(N'customers',N'SCHEMA',N'ALTER'),0)<>IIF(@index=3,1,0)
             OR (@index=3 AND COALESCE(HAS_PERMS_BY_NAME(DB_NAME(),N'DATABASE',N'CREATE TABLE'),0)<>1)
+            OR (@index=3 AND COALESCE(HAS_PERMS_BY_NAME(N'customers_messaging_archive',N'SCHEMA',N'VIEW DEFINITION'),0)<>1)
             OR (@index=2 AND EXISTS (SELECT 1 FROM sys.fn_my_permissions(N'customers.__EFMigrationsHistory',N'OBJECT')
                                      WHERE permission_name IN (N'INSERT',N'UPDATE',N'DELETE')))
             SET @invalid=1;

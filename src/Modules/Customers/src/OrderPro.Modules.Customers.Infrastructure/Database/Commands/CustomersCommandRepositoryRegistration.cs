@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 
@@ -51,6 +52,7 @@ internal static class CustomersCommandRepositoryRegistration
         static bool IsCommandRepositoryContract(Type type) =>
             (type.Assembly == typeof(Customer).Assembly || type.Assembly == Application.AssemblyReference.Assembly)
             && type.Name.EndsWith("Repository", StringComparison.Ordinal)
+            && type != typeof(ICustomerMutationReceiptCommandRepository)
             && !typeof(IQueryRepository).IsAssignableFrom(type);
     }
 }

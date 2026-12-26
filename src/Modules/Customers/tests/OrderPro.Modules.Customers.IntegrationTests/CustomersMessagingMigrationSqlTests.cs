@@ -13,6 +13,7 @@ namespace OrderPro.Modules.Customers.IntegrationTests;
 public sealed class CustomersMessagingMigrationSqlTests
 {
     private const string PreviousMigration = "20261215120000_AddStoreRoleCode";
+    private const string CoveringInboxClaim = "20261222115500_CoverUnifiedInboxClaim";
     private const string BeforeCoveringInboxClaim = "20261221120751_IndexUnifiedOutboxClaim";
 
     [Fact]
@@ -26,9 +27,10 @@ public sealed class CustomersMessagingMigrationSqlTests
             Pooling = false
         };
         CancellationToken ct = TestContext.Current.CancellationToken;
-        using var legacyConfiguration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = connection.ConnectionString };
+        using var legacyConfiguration = new ConfigurationManager { ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused", ["ConnectionStrings:WriteDatabase"] = connection.ConnectionString };
         using var newConfiguration = new ConfigurationManager
         {
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
             ["ConnectionStrings:WriteDatabase"] = connection.ConnectionString,
             ["Customers:Messaging:Unified:Enabled"] = "true"
         };
@@ -66,12 +68,12 @@ public sealed class CustomersMessagingMigrationSqlTests
             await AssertSchemaAsync(legacy, expected: false, ct);
             Assert.DoesNotContain(target, await legacy.Database.GetAppliedMigrationsAsync(ct));
 
-            await consumer.Database.MigrateAsync(ct);
+            await migrations.MigrateAsync(CoveringInboxClaim, ct);
             await AssertSchemaAsync(consumer, expected: true, ct);
             await AssertInboxClaimIndexAsync(consumer, covering: true, ct);
             await migrations.MigrateAsync(BeforeCoveringInboxClaim, ct);
             await AssertInboxClaimIndexAsync(consumer, covering: false, ct);
-            await consumer.Database.MigrateAsync(ct);
+            await migrations.MigrateAsync(CoveringInboxClaim, ct);
             await AssertInboxClaimIndexAsync(consumer, covering: true, ct);
             await AssertSchemaAsync(consumer, expected: true, ct);
             Assert.Contains(target, await consumer.Database.GetAppliedMigrationsAsync(ct));

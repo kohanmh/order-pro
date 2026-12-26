@@ -141,6 +141,7 @@ public sealed class CustomersCompositionTests : BaseTest
     {
         using var configuration = new ConfigurationManager
         {
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
             ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true",
             ["Customers:Messaging:Unified:Enabled"] = "true"
         };
@@ -168,12 +169,6 @@ public sealed class CustomersCompositionTests : BaseTest
             first.ServiceProvider.GetRequiredService<ITransactionalEventPublisher<CustomersWriteModule>>();
         Assert.Same(firstPublisher, first.ServiceProvider.GetRequiredService<ITransactionalEventPublisher<CustomersWriteModule>>());
         Assert.NotSame(firstPublisher, second.ServiceProvider.GetRequiredService<ITransactionalEventPublisher<CustomersWriteModule>>());
-
-        configuration["Customers:Messaging:UseConsumerOutbox"] = "true";
-        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddCustomersModule(configuration));
-        configuration["Customers:Messaging:UseConsumerOutbox"] = "false";
-        configuration["Customers:Messaging:TransactionalOutbox:Enabled"] = "true";
-        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddCustomersModule(configuration));
     }
 
     [Theory]
@@ -181,15 +176,36 @@ public sealed class CustomersCompositionTests : BaseTest
     [InlineData("Customers:Messaging:TransactionalOutbox:Enabled", "true")]
     [InlineData("Customers:Messaging:Unified:Enabled", "false")]
     [InlineData("Customers:Messaging:Unified:ReadLegacyReceipts", "true")]
-    public void Customers_rejects_retired_messaging_modes_in_both_composition_paths(string key, string value)
+    public void Retired_messaging_keys_do_not_change_unified_registration(string key, string value)
     {
         using var configuration = new ConfigurationManager
         {
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
             ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true",
             [key] = value
         };
-        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddCustomersModule(configuration));
-        Assert.Throws<InvalidOperationException>(() => CustomersModule.ConfigureConsumers(configuration));
+        var services = new ServiceCollection();
+        services.AddCustomersModule(configuration);
+        Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IHostedService));
+        Assert.NotNull(CustomersModule.ConfigureConsumers(configuration));
+    }
+
+    [Fact]
+    public void Read_persistence_requires_configuration_even_when_the_host_factory_exists()
+    {
+        using var configuration = new ConfigurationManager
+        {
+            ["ConnectionStrings:WriteDatabase"] = "Server=unused;Database=unused;User ID=fixture_write;Password=unused"
+        };
+        IServiceCollection services = new ServiceCollection()
+            .AddSingleton<IDbConnectionFactory>(new DbConnectionFactory("Server=unused;Database=unused;Integrated Security=true"));
+
+        Assert.Contains("ReadDatabase",
+            Assert.Throws<InvalidOperationException>(() => services.AddCustomersModule(configuration)).Message, StringComparison.Ordinal);
+
+        configuration["ConnectionStrings:ReadDatabase"] = "Data Source=unused;Initial Catalog=unused;UID=FIXTURE_WRITE;PWD=other";
+        Assert.Contains("different logins",
+            Assert.Throws<InvalidOperationException>(() => services.AddCustomersModule(configuration)).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -197,13 +213,12 @@ public sealed class CustomersCompositionTests : BaseTest
     {
         using var configuration = new ConfigurationManager
         {
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
             ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true"
         };
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<InsertOutboxMessagesInterceptor>();
-        services.AddSingleton<IDbConnectionFactory>(new DbConnectionFactory(
-            "Server=(local);Database=test_read;Integrated Security=true"));
         services.AddApplication([CustomersModule.ApplicationAssembly]);
         services.AddCustomersModule(configuration);
 

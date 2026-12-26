@@ -17,8 +17,10 @@ SELECT @rolesIdentity=CONVERT(nvarchar(36),@deployment)+N'|'+STRING_AGG(
     WITHIN GROUP (ORDER BY name)
 FROM sys.database_principals WHERE name IN (
     N'orderpro_customers_query_role',N'orderpro_customers_command_role',N'orderpro_customers_migration_role');
-IF NOT EXISTS (SELECT 1 FROM sys.extended_properties WHERE class=0 AND name=N'OrderPro.Customers.PermissionDeployment'
-    AND CONVERT(nvarchar(1024),value)=@rolesIdentity)
+DECLARE @marker nvarchar(1024);
+SELECT @marker=CONVERT(nvarchar(1024),value)
+FROM sys.extended_properties WHERE class=0 AND name=N'OrderPro.Customers.PermissionDeployment';
+IF @marker IS NULL OR @rolesIdentity IS NULL OR @marker NOT IN (@rolesIdentity,@rolesIdentity+N'|v2')
     THROW 51086, 'Deployment ownership is unverified. Roles and users will not be modified.', 1;
 
 DECLARE @roles table (RoleId int NOT NULL PRIMARY KEY, MemberId int NOT NULL);
@@ -36,7 +38,8 @@ IF EXISTS (SELECT 1 FROM sys.database_role_members AS memberships
 DECLARE @query int=DATABASE_PRINCIPAL_ID(N'orderpro_customers_query_role'),
     @command int=DATABASE_PRINCIPAL_ID(N'orderpro_customers_command_role'),
     @migration int=DATABASE_PRINCIPAL_ID(N'orderpro_customers_migration_role'),
-    @schema int=SCHEMA_ID(N'customers'), @history int=OBJECT_ID(N'customers.__EFMigrationsHistory',N'U');
+    @schema int=SCHEMA_ID(N'customers'), @archive int=SCHEMA_ID(N'customers_messaging_archive'),
+    @history int=OBJECT_ID(N'customers.__EFMigrationsHistory',N'U');
 DECLARE @expected table (Grantee int, Class tinyint, MajorId int NOT NULL, MinorId int, State char(1), PermissionName sysname);
 INSERT @expected VALUES
  (@query,3,@schema,0,'G','SELECT'),
@@ -46,6 +49,11 @@ INSERT @expected VALUES
  (@migration,3,@schema,0,'G','SELECT'),(@migration,3,@schema,0,'G','INSERT'),(@migration,3,@schema,0,'G','UPDATE'),
  (@migration,3,@schema,0,'G','DELETE'),(@migration,3,@schema,0,'G','ALTER'),(@migration,3,@schema,0,'G','REFERENCES'),
  (@migration,3,@schema,0,'G','VIEW DEFINITION'),(@migration,0,0,0,'G','CREATE TABLE');
+IF @marker=@rolesIdentity+N'|v2'
+BEGIN
+    IF @archive IS NULL THROW 51088, 'Customers archive schema changed after deployment.', 1;
+    INSERT @expected VALUES (@migration,3,@archive,0,'G','VIEW DEFINITION');
+END;
 IF EXISTS (
     SELECT grantee_principal_id,class,major_id,minor_id,state,permission_name FROM sys.database_permissions
     WHERE grantee_principal_id IN (SELECT RoleId FROM @roles)

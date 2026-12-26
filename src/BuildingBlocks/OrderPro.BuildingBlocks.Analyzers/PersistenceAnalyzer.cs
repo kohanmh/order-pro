@@ -172,7 +172,7 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
     {
         string ns = method.ContainingNamespace.ToDisplayString();
         if (method.ContainingType.ToDisplayString() == "OrderPro.BuildingBlocks.Infrastructure.Data.DbConnectionFactory"
-            && method.Name == "GetRequiredConnectionString")
+            && method.Name is "GetRequiredConnectionString" or "GetRequiredIsolatedConnectionStrings")
         {
             return true;
         }

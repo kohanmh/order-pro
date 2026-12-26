@@ -23,7 +23,7 @@ namespace OrderPro.Modules.Customers.IntegrationTests;
 public sealed class PersistenceModelTests
 {
     [Fact]
-    public void ModelContainsOwnedSchemaWithoutInboxOutbox()
+    public void ModelContainsOwnedSchemaAndOnlyUnifiedMessagingMappings()
     {
         using CustomersDbContext context = CreateContext();
 
@@ -44,16 +44,21 @@ public sealed class PersistenceModelTests
         Assert.NotNull(context.Model.FindEntityType(typeof(StoreMethodRestriction)));
         Assert.NotNull(context.Model.FindEntityType(typeof(CustomerMembership)));
         Assert.NotNull(context.Model.FindEntityType(typeof(StoreAccessGrant)));
-        Assert.NotNull(context.Model.FindEntityType(typeof(CustomerMutationReceipt)));
+        Assert.Null(context.Model.FindEntityType(typeof(CustomerMutationReceipt)));
+        string[] messagingTables =
+        [
+            "CustomerMutationReceipts", "IdempotencyRecords", "InboxMessageConsumers", "InboxMessages", "InboxState",
+            "ModuleOutboxMessages", "OutboxMessage", "OutboxMessageConsumers", "OutboxMessages", "OutboxState"
+        ];
+        Assert.Equal(["IdempotencyRecords", "InboxMessages", "OutboxMessages"],
+            context.Model.GetRelationalModel().Tables.Select(table => table.Name)
+                .Where(messagingTables.Contains).Order(StringComparer.Ordinal));
 
         IEntityType customer = context.Model.FindEntityType(typeof(Customer))!;
         IEntityType store = context.Model.FindEntityType(typeof(Store))!;
         Assert.True(customer.FindProperty(nameof(Customer.RowVersion))!.IsConcurrencyToken);
         Assert.True(store.FindProperty(nameof(Store.RowVersion))!.IsConcurrencyToken);
         Assert.DoesNotContain(customer.GetIndexes(), x => x.IsUnique);
-        Assert.DoesNotContain(
-            context.Model.FindEntityType(typeof(CustomerMutationReceipt))!.GetIndexes(),
-            x => x.IsUnique);
         Assert.NotNull(context.Model.FindEntityType(typeof(CustomerCreditLedger)));
     }
 

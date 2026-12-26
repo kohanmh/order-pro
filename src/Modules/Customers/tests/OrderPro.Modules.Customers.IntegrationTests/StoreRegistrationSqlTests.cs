@@ -24,6 +24,7 @@ using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 using OrderPro.Modules.Customers.Bootstrapper;
+using OrderPro.Modules.Customers.Infrastructure;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -38,7 +39,7 @@ public sealed class StoreRegistrationSqlTests
         string? database = Environment.GetEnvironmentVariable("ORDERPRO_COVERAGE_QA_SQL");
         Assert.SkipWhen(string.IsNullOrEmpty(database), "Requires a migrated SQL Server test database.");
         CancellationToken ct = TestContext.Current.CancellationToken;
-        using var configuration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = database };
+        using var configuration = new ConfigurationManager { ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused", ["ConnectionStrings:WriteDatabase"] = database };
         IPricingApi pricing = DispatchProxy.Create<IPricingApi, PricingStub>();
         var readConnections = new RecordingReadConnectionFactory(database);
         ((PricingStub)pricing).OnBranchLookup = () =>
@@ -54,9 +55,9 @@ public sealed class StoreRegistrationSqlTests
             .AddSingleton(pricing)
             .AddSingleton<InsertOutboxMessagesInterceptor>()
             .AddSingleton<IDateTimeProvider, TestClock>()
-            .AddSingleton<IDbConnectionFactory>(readConnections)
             .AddApplication([Application.AssemblyReference.Assembly])
             .AddCustomersModule(configuration)
+            .AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersQueryModule), (_, _) => readConnections)
             .AddSingleton<IMyStorePostalInquiryStore>(inquiryStore)
             .BuildServiceProvider();
         await using AsyncServiceScope scope = services.CreateAsyncScope();

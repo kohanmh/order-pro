@@ -15,6 +15,7 @@ using OrderPro.Modules.Customers.ArchitectureTests.Abstractions;
 using OrderPro.Modules.Customers.Domain.Countries;
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
 using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 using OrderPro.Modules.Customers.Domain.Provinces;
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.Modules.Customers.Domain.StoreCategories;
@@ -43,7 +44,7 @@ public sealed class CommandPersistenceTests : BaseTest
         Type genericRepository = typeof(GenericCommandRepository<,,>).MakeGenericType(aggregate, id, typeof(CustomersDbContext));
         Assert.Equal(genericRepository, implementation.BaseType);
 
-        using var configuration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true" };
+        using var configuration = new ConfigurationManager { ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused", ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true" };
         ServiceDescriptor registration = Assert.Single(new ServiceCollection().AddCustomersModule(configuration),
             service => service.ServiceType == contract);
         Assert.Equal(ServiceLifetime.Scoped, registration.Lifetime);
@@ -56,7 +57,7 @@ public sealed class CommandPersistenceTests : BaseTest
     [Fact]
     public void Composition_rejects_duplicate_command_repository_registration()
     {
-        using var configuration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true" };
+        using var configuration = new ConfigurationManager { ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused", ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true" };
         IServiceCollection services = new ServiceCollection()
             .AddScoped<ICountryCommandRepository>(_ => throw new InvalidOperationException("Unexpected resolution."));
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => services.AddCustomersModule(configuration));
@@ -64,14 +65,18 @@ public sealed class CommandPersistenceTests : BaseTest
     }
 
     [Fact]
-    public void Every_command_repository_uses_the_generic_repository_with_the_customers_context()
+    public void Entity_command_repositories_use_the_generic_repository_with_the_customers_context()
     {
         Type[] contracts = [.. DomainAssembly.GetTypes().Concat(ApplicationAssembly.GetTypes())
             .Where(type => type.IsInterface && type.Name.EndsWith("Repository", StringComparison.Ordinal)
                 && !typeof(IQueryRepository).IsAssignableFrom(type))];
         Assert.Equal(10, contracts.Length);
+        Type receiptAdapter = Assert.Single(InfrastructureAssembly.GetTypes(),
+            type => !type.IsAbstract && typeof(ICustomerMutationReceiptCommandRepository).IsAssignableFrom(type));
+        Assert.DoesNotContain(receiptAdapter.GetInterfaces(),
+            type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IGenericCommandRepository<,>));
         string[] sharedMethods = [.. typeof(IGenericCommandRepository<,>).GetMethods().Select(method => method.Name)];
-        foreach (Type contract in contracts)
+        foreach (Type contract in contracts.Where(type => type != typeof(ICustomerMutationReceiptCommandRepository)))
         {
             Type implementation = Assert.Single(InfrastructureAssembly.GetTypes(),
                 type => !type.IsAbstract && contract.IsAssignableFrom(type));
@@ -176,7 +181,7 @@ public sealed class CommandPersistenceTests : BaseTest
     [Fact]
     public async Task All_write_adapters_share_the_context_of_their_scope()
     {
-        using var configuration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true" };
+        using var configuration = new ConfigurationManager { ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused", ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true" };
         IServiceCollection services = new ServiceCollection().AddSingleton<InsertOutboxMessagesInterceptor>().AddCustomersModule(configuration);
         using ServiceProvider provider = services.BuildServiceProvider(validateScopes: true);
         using IServiceScope first = provider.CreateScope();

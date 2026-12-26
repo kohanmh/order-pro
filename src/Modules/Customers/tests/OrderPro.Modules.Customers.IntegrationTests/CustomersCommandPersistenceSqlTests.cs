@@ -51,6 +51,7 @@ using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 using OrderPro.Modules.Customers.Bootstrapper;
+using OrderPro.Modules.Customers.Infrastructure;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.Infrastructure.Stores;
 using OrderPro.Modules.Identity.IntegrationEvents;
@@ -302,7 +303,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 services.GetRequiredKeyedService<IDbConnectionFactory>(typeof(CustomersWriteModule));
             await using DbConnection write = await writeFactory.OpenConnectionAsync(ct);
             Assert.Equal(context.Database.GetDbConnection().Database, write.Database);
-            Assert.IsType<FailingReadConnectionFactory>(services.GetRequiredService<IDbConnectionFactory>());
+            Assert.IsType<FailingReadConnectionFactory>(services.GetRequiredKeyedService<IDbConnectionFactory>(typeof(CustomersQueryModule)));
 
             var user = Guid.NewGuid();
             var registration = new CustomerMobileConfirmedIntegrationEvent(
@@ -615,18 +616,19 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         };
         using var configuration = new ConfigurationManager
         {
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
             ["ConnectionStrings:WriteDatabase"] = settings.ConnectionString
         };
         configureSettings?.Invoke(configuration);
 
         IServiceCollection services = new ServiceCollection()
             .AddLogging()
-            .AddSingleton<IDbConnectionFactory>(_ => useReadDatabase
-                ? new DbConnectionFactory(settings.ConnectionString) : new FailingReadConnectionFactory())
             .AddSingleton<InsertOutboxMessagesInterceptor>()
             .AddSingleton<IDateTimeProvider, TestClock>()
             .AddApplication([Application.AssemblyReference.Assembly])
-            .AddCustomersModule(configuration);
+            .AddCustomersModule(configuration)
+            .AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersQueryModule), (_, _) => useReadDatabase
+                ? new DbConnectionFactory(settings.ConnectionString) : new FailingReadConnectionFactory());
         configure?.Invoke(services);
         await using ServiceProvider provider = services.BuildServiceProvider();
 

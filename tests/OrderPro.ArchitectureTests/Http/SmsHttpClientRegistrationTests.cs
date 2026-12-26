@@ -21,6 +21,7 @@ public sealed class SmsHttpClientRegistrationTests
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?>
             {
+                ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
                 ["ConnectionStrings:WriteDatabase"] = "Server=unused;Database=unused;Integrated Security=true",
                 ["Customers:Vendors:BaseUrl"] = "https://synthetic.invalid/",
                 ["Customers:Ordering:BaseUrl"] = "https://synthetic.invalid/",

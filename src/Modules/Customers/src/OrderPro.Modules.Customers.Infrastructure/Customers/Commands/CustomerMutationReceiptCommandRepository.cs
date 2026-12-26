@@ -1,19 +1,18 @@
 using OrderPro.BuildingBlocks.Application.Idempotency;
-using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Customers.Commands;
 
-internal sealed class CustomerMutationReceiptCommandRepository(CommandRepositoryContext<CustomersDbContext> context,
+internal sealed class CustomerMutationReceiptCommandRepository(
     ModuleIdempotencyStore<CustomersDbContext> idempotency)
-    : GenericCommandRepository<CustomerMutationReceipt, Guid, CustomersDbContext>(context), ICustomerMutationReceiptCommandRepository
+    : ICustomerMutationReceiptCommandRepository
 {
     private const string MutationOperation = "customers-mutation";
     private const string MutationScope = "module";
 
-    async Task<CustomerMutationReceipt?> ICustomerMutationReceiptCommandRepository.GetByIdAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<CustomerMutationReceipt?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         if (await idempotency.FindAsync(id, MutationOperation, MutationScope, cancellationToken) is { CompletedAtUtc: not null, ResourceId: not null } shared)
         {

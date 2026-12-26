@@ -5,6 +5,7 @@ using MassTransit;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -15,9 +16,7 @@ using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.Modules.Customers.Infrastructure.Customers.Commands;
 using OrderPro.Modules.Customers.Infrastructure.Database;
-using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 
 namespace OrderPro.Modules.Customers.IntegrationTests;
 
@@ -39,6 +38,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             CancellationToken token = timeout.Token;
             await using AsyncServiceScope owner = provider.CreateAsyncScope();
             CustomersDbContext admin = owner.ServiceProvider.GetRequiredService<CustomersDbContext>();
+            await admin.Database.EnsureDeletedAsync(token);
+            await admin.GetService<IMigrator>().MigrateAsync("20261222115500_CoverUnifiedInboxClaim", token);
             string connection = admin.Database.GetConnectionString()!;
             const string queue = "customers-shared-outbox-test";
             IBusControl receiver = CreateProbeBus(rabbit, (ushort)rabbit.Port, queue, connection);
@@ -170,7 +171,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
 
                     await using (AsyncServiceScope scope = first.CreateAsyncScope())
                     {
-                        ModuleOutboxDispatcher<CustomersDbContext> dispatcher = scope.ServiceProvider.GetRequiredService<ModuleOutboxDispatcher<CustomersDbContext>>();
+                        ModuleOutboxDispatcher<HistoricalCustomersOutboxDb> dispatcher = scope.ServiceProvider.GetRequiredService<ModuleOutboxDispatcher<HistoricalCustomersOutboxDb>>();
                         Assert.True(await dispatcher.RequeueFailedAsync(exhausted, token));
                         Assert.False(await dispatcher.RequeueFailedAsync(exhausted, token));
                     }
@@ -218,19 +219,18 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             .AddLogging()
             .AddSingleton<IDateTimeProvider, TestClock>()
             .AddSingleton(bus)
-            .AddDbContext<CustomersDbContext>(options => options.UseSqlServer(connection))
-            .AddModuleCommandPersistence<CustomersDbContext, ICustomersUnitOfWork, CustomersUnitOfWork>()
-            .AddScoped<ICustomerCommandRepository, CustomerCommandRepository>();
+            .AddDbContext<HistoricalCustomersOutboxDb>(options => options.UseSqlServer(connection))
+            .AddScoped<HistoricalCustomersOutboxUnitOfWork>();
         services.AddDbContext<OtherOutboxTestDb>(options => options.UseSqlServer(connection));
         var settings = new ModuleOutboxOptions
         {
             Enabled = true, BatchSize = 3, MaxAttempts = 2, PollMilliseconds = 60,
             PublishTimeoutSeconds = 1, LeaseSeconds = 5, InitialRetryMilliseconds = 50, MaxRetryMilliseconds = 50
         };
-        services.AddModuleTransactionalOutbox<CustomersWriteModule, CustomersDbContext>(settings, typeof(SharedOutboxProbe));
+        services.AddModuleTransactionalOutbox<CustomersWriteModule, HistoricalCustomersOutboxDb>(settings, typeof(SharedOutboxProbe));
         services.AddModuleTransactionalOutbox<OtherOutboxTestModule, OtherOutboxTestDb>(settings, typeof(SharedOutboxProbe));
         Assert.Throws<InvalidOperationException>(() =>
-            services.AddModuleTransactionalOutbox<CustomersWriteModule, CustomersDbContext>(settings, typeof(SharedOutboxProbe)));
+            services.AddModuleTransactionalOutbox<CustomersWriteModule, HistoricalCustomersOutboxDb>(settings, typeof(SharedOutboxProbe)));
         return services.BuildServiceProvider();
     }
 
@@ -239,17 +239,17 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     {
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
         IServiceProvider scoped = scope.ServiceProvider;
-        CustomersDbContext db = scoped.GetRequiredService<CustomersDbContext>();
+        HistoricalCustomersOutboxDb db = scoped.GetRequiredService<HistoricalCustomersOutboxDb>();
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        scoped.GetRequiredService<ICustomerCommandRepository>().Add(
+        db.Set<Customer>().Add(
             Customer.Create(id, "Shared", id.ToString("N"), "Test", "Customer", "", "", "", "", "", "", 0,
                 "", "", null, DateTime.UtcNow).Value);
-        ModuleOutboxPublisher<CustomersWriteModule, CustomersDbContext> publisher = scoped.GetRequiredService<ModuleOutboxPublisher<CustomersWriteModule, CustomersDbContext>>();
+        ModuleOutboxPublisher<CustomersWriteModule, HistoricalCustomersOutboxDb> publisher = scoped.GetRequiredService<ModuleOutboxPublisher<CustomersWriteModule, HistoricalCustomersOutboxDb>>();
         await publisher.PublishAsync(new SharedOutboxProbe(id, DateTime.UtcNow, "customers"), metadata ?? new(), ct);
         Assert.False(await db.Database.SqlQuery<int>($"""
             SELECT 1 AS [Value] FROM customers.ModuleOutboxMessages WHERE Id = {id}
             """).AnyAsync(ct));
-        await scoped.GetRequiredService<ICustomersUnitOfWork>().SaveChangesAsync(ct);
+        await scoped.GetRequiredService<HistoricalCustomersOutboxUnitOfWork>().SaveChangesAsync(ct);
         if (commit)
         {
             await transaction.CommitAsync(ct);
@@ -277,7 +277,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     private static async Task<int> DispatchCustomersAsync(IServiceProvider provider, CancellationToken ct)
     {
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<ModuleOutboxDispatcher<CustomersDbContext>>().DispatchBatchAsync(ct);
+        return await scope.ServiceProvider.GetRequiredService<ModuleOutboxDispatcher<HistoricalCustomersOutboxDb>>().DispatchBatchAsync(ct);
     }
 
     private static async Task ExerciseOutboxPoisonMessagesAsync(ServiceProvider provider, CustomersDbContext admin, Guid delivered,
@@ -296,7 +296,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 scoped.GetRequiredService<ITransactionalEventPublisher<CustomersWriteModule>>();
             await publisher.PublishAsync(new SharedOutboxProbe(unknown, DateTime.UtcNow, "conflicting"), ct);
             await Assert.ThrowsAsync<CommandWriteException>(() =>
-                scoped.GetRequiredService<ICustomersUnitOfWork>().SaveChangesAsync(ct));
+                scoped.GetRequiredService<HistoricalCustomersOutboxUnitOfWork>().SaveChangesAsync(ct));
         }
 
         string body = await admin.Database.SqlQuery<string>($"""
@@ -459,6 +459,20 @@ public sealed partial class CustomersCommandPersistenceSqlTests
 
     private sealed record ProbeDelivery(Guid Id, Guid LogicalId, string Stream, Guid? CorrelationId, Guid? ConversationId,
         Guid? RequestId, string? Header, string? RoutingKey, int Arrivals);
+
+    private sealed class HistoricalCustomersOutboxDb(DbContextOptions<HistoricalCustomersOutboxDb> options)
+        : ModuleDbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.HasDefaultSchema("customers");
+            modelBuilder.ApplyConfigurationsFromAssembly(typeof(CustomersDbContext).Assembly);
+            modelBuilder.MapModuleTransactionalOutbox("customers");
+        }
+    }
+
+    private sealed class HistoricalCustomersOutboxUnitOfWork(HistoricalCustomersOutboxDb context)
+        : EfUnitOfWork<HistoricalCustomersOutboxDb>(context);
 
     private sealed class OtherOutboxTestModule;
 
