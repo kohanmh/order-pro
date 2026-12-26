@@ -62,7 +62,9 @@ BEGIN
                        WHERE (s.Name<>N'customers' AND NOT (@index=3 AND s.Name=N'customers_messaging_archive'
                                                            AND p.permission_name=N'VIEW DEFINITION'))
                           OR (s.Name=N'customers' AND p.permission_name NOT IN (N'SELECT',N'INSERT',N'UPDATE',N'DELETE',
-                                                                               N'ALTER',N'REFERENCES',N'VIEW DEFINITION'))
+                                                                               N'ALTER',N'REFERENCES',N'VIEW DEFINITION')
+                              -- ALTER on this schema implies CREATE SEQUENCE for the migration role.
+                              AND NOT (@index=3 AND p.permission_name=N'CREATE SEQUENCE'))
                           OR (s.Name=N'customers' AND @index<>3 AND p.permission_name IN (N'REFERENCES',N'VIEW DEFINITION')))
             OR EXISTS (SELECT 1 FROM @objects AS o CROSS APPLY sys.fn_my_permissions(o.Name,N'OBJECT') AS p
                        WHERE (o.SchemaName<>N'customers' AND NOT (@index=3 AND o.SchemaName=N'customers_messaging_archive'

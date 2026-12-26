@@ -2,7 +2,6 @@ using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using System.Data;
 using System.Data.Common;
 using MassTransit;
-using MassTransit.EntityFrameworkCoreIntegration;
 
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -256,9 +255,12 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 {
                     Assert.False(await db.Set<CustomerMembership>().AnyAsync(row => row.UserId == failedUser, testToken));
                     Assert.False(await db.Set<IdempotencyRecord>().AnyAsync(row => row.Id == failureId, testToken));
-                    Assert.False(await db.Set<InboxState>().AnyAsync(row => row.MessageId == failureId && row.Consumed != null, testToken));
                     Assert.False(await db.Set<CustomerMembership>().AnyAsync(row => row.UserId == failedMobileUser, testToken));
-                    Assert.False(await db.Set<InboxState>().AnyAsync(row => row.MessageId == failedMobileId && row.Consumed != null, testToken));
+                    Assert.Equal(0, await db.Database.SqlQuery<int>($"""
+                        SELECT COUNT(*) AS [Value] FROM customers.InboxMessages
+                        WHERE MessageId IN ({failureId}, {failedMobileId})
+                          AND (Status <> 4 OR Status IS NULL OR ProcessedOnUtc IS NOT NULL)
+                        """).SingleAsync(testToken));
                     Assert.Empty(await db.Set<LegacyInbox>().Where(row => row.ProcessedOnUtc == null && row.DeadLetteredAtUtc == null).ToListAsync(testToken));
                     Assert.Equal(2, await db.Set<Customer>().CountAsync(testToken));
                     return true;

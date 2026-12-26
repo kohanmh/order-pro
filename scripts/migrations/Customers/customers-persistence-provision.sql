@@ -39,6 +39,11 @@ IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE principal_id=@owner A
     OR EXISTS (SELECT 1 FROM sys.schemas WHERE name=N'customers' AND principal_id<>@owner)
     THROW 51104, 'Review and set the dedicated Customers schema owner before provisioning.', 1;
 
+-- CREATE USER can grant CONNECT even to the dedicated loginless owner.
+IF EXISTS (SELECT 1 FROM sys.database_permissions WHERE grantee_principal_id=@owner
+           AND class=0 AND permission_name=N'CONNECT' AND state='G')
+    REVOKE CONNECT FROM [orderpro_customers_schema_owner];
+
 IF SCHEMA_ID(N'customers') IS NULL
     EXEC(N'CREATE SCHEMA [customers] AUTHORIZATION [orderpro_customers_schema_owner]');
 IF SCHEMA_ID(N'customers_messaging_archive') IS NULL

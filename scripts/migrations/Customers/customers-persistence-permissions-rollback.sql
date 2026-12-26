@@ -55,13 +55,17 @@ BEGIN
     INSERT @expected VALUES (@migration,3,@archive,0,'G','VIEW DEFINITION');
 END;
 IF EXISTS (
-    SELECT grantee_principal_id,class,major_id,minor_id,state,permission_name FROM sys.database_permissions
+    SELECT grantee_principal_id,class,major_id,minor_id,
+           state COLLATE DATABASE_DEFAULT,permission_name COLLATE DATABASE_DEFAULT
+    FROM sys.database_permissions
     WHERE grantee_principal_id IN (SELECT RoleId FROM @roles)
     EXCEPT SELECT Grantee,Class,MajorId,MinorId,State,PermissionName FROM @expected
 )
 OR EXISTS (
     SELECT Grantee,Class,MajorId,MinorId,State,PermissionName FROM @expected
-    EXCEPT SELECT grantee_principal_id,class,major_id,minor_id,state,permission_name FROM sys.database_permissions
+    EXCEPT SELECT grantee_principal_id,class,major_id,minor_id,
+                  state COLLATE DATABASE_DEFAULT,permission_name COLLATE DATABASE_DEFAULT
+    FROM sys.database_permissions
 )
     THROW 51088, 'Role permissions changed after deployment. Reconcile the unexpected changes before rollback.', 1;
 

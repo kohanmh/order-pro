@@ -111,6 +111,15 @@ public static class ReadOnlySqlValidator
         public override void ExplicitVisit(OpenRowsetCosmos node) => throw InvalidQuery();
         public override void ExplicitVisit(AdHocTableReference node) => throw InvalidQuery();
 
+        public override void ExplicitVisit(SqlDataTypeReference node)
+        {
+            // ScriptDom represents a built-in type name as a SchemaObjectName in CAST and CONVERT.
+            if (node.Name is not { Identifiers.Count: 1 })
+            {
+                base.ExplicitVisit(node);
+            }
+        }
+
         public override void ExplicitVisit(WithCtesAndXmlNamespaces node)
         {
             if (allowedSchema is null)
