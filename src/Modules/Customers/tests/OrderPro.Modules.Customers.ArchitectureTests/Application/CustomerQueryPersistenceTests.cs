@@ -61,7 +61,6 @@ public sealed class CustomerQueryPersistenceTests : BaseTest
             "Customers.GetStoreCoordinates",
             "Customers.GetStoreVendorBranches",
             "Customers.GetStoreVendorBranchIds",
-            "Customers.IsActiveStoreForCustomer",
             "Customers.IsMember",
             "Customers.IsVendorAssignedToStore",
             "Customers.PostalCities",

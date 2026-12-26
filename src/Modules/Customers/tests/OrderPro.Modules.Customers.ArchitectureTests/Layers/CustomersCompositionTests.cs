@@ -145,7 +145,7 @@ public sealed class CustomersCompositionTests : BaseTest
             .GetResult().ShouldBeSuccessful();
 
         Assembly api = typeof(ICustomerDirectoryApi).Assembly;
-        Assembly events = typeof(IntegrationEvents.Class1).Assembly;
+        var events = Assembly.Load(Customers + "IntegrationEvents");
         foreach (Assembly contract in new[] { api, events })
         {
             Types.InAssembly(contract).Should()

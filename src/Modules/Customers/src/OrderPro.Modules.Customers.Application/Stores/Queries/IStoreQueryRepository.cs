@@ -22,8 +22,6 @@ internal interface IStoreQueryRepository : IQueryRepository
 
     Task<IReadOnlyList<StoreNameResponse>> GetStoresByIdsAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken);
 
-    Task<bool> IsActiveStoreForCustomerAsync(Guid customerId, Guid storeId, CancellationToken cancellationToken);
-
     Task<IReadOnlyList<IntelligenceStoreResponse>> GetIntelligenceStoresAsync(Guid? customerId, CancellationToken cancellationToken);
 
     Task<IntelligenceStoreResponse?> GetIntelligenceStoreAsync(Guid storeId, CancellationToken cancellationToken);

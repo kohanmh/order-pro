@@ -57,22 +57,6 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
         return executor.QueryAsync<StoreNameResponse>(QueryConsistency.Eventual, "Customers.GetStoresByIds", sql, new { Ids = ids }, cancellationToken);
     }
 
-    public Task<bool> IsActiveStoreForCustomerAsync(Guid customerId, Guid storeId, CancellationToken cancellationToken)
-    {
-        const string sql =
-            """
-            SELECT CASE WHEN EXISTS (
-                SELECT 1
-                FROM [customers].Stores
-                WHERE Id = @StoreId
-                  AND CustomerId = @CustomerId
-                  AND IsActive = 1
-            ) THEN 1 ELSE 0 END;
-            """;
-
-        return executor.ExecuteScalarAsync<bool>(QueryConsistency.Strong, "Customers.IsActiveStoreForCustomer", sql, new { CustomerId = customerId, StoreId = storeId }, cancellationToken);
-    }
-
     public Task<IReadOnlyList<IntelligenceStoreResponse>> GetIntelligenceStoresAsync(Guid? customerId, CancellationToken cancellationToken)
     {
         const string sql =
