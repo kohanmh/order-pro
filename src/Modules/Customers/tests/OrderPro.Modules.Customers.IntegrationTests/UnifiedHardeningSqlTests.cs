@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Application.Idempotency;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.Modules.Customers.Infrastructure.Database;
@@ -73,7 +74,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             await using AsyncServiceScope owner = provider.CreateAsyncScope();
             CustomersDbContext db = owner.ServiceProvider.GetRequiredService<CustomersDbContext>();
             ModuleIdempotencyStore<CustomersDbContext> store = owner.ServiceProvider.GetRequiredService<ModuleIdempotencyStore<CustomersDbContext>>();
-            IBusinessIdempotencyStore idempotency = owner.ServiceProvider.GetRequiredService<IBusinessIdempotencyStore>();
+            IBusinessIdempotencyStore<CustomersWriteModule> idempotency = owner.ServiceProvider.GetRequiredService<IBusinessIdempotencyStore<CustomersWriteModule>>();
             var unrelated = Guid.NewGuid();
             var wrongScope = Guid.NewGuid();
             store.StageCompleted(unrelated, new IdempotencyIdentity("messaging-recovery", "operator", "fixture"), "fixture",

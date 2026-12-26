@@ -16,7 +16,7 @@ internal sealed class UpdateStoreCommandHandler(
     ICityCommandRepository cityRepository,
     IStoreCategoryCommandRepository storeCategoryRepository,
     IOrderingMethodsClient orderingMethodsClient,
-    IBusinessIdempotencyStore idempotency,
+    IBusinessIdempotencyStore<CustomersWriteModule> idempotency,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<UpdateStoreCommand>
@@ -84,19 +84,23 @@ internal sealed class UpdateStoreCommandHandler(
 
         OrderingMethodValidationResult methods =
             await orderingMethodsClient.ValidateAsync(payments, deliveries, cancellationToken);
-        if (!methods.Succeeded)
+        Error? orderingError = methods switch
         {
-            return Result.Failure(CustomerErrors.OrderingMethodsUnavailable);
-        }
+            { Succeeded: false } => CustomerErrors.OrderingMethodsUnavailable,
+            { PaymentValid: false } => CustomerErrors.InvalidPaymentMethods,
+            { DeliveryValid: false } => CustomerErrors.InvalidDeliveryMethods,
+            _ => null
+        };
 
-        if (!methods.PaymentValid)
+        if (orderingError is not null)
         {
-            return Result.Failure(CustomerErrors.InvalidPaymentMethods);
-        }
-
-        if (!methods.DeliveryValid)
-        {
-            return Result.Failure(CustomerErrors.InvalidDeliveryMethods);
+            BusinessIdempotencyResult committed = await idempotency.InspectAsync(operation, cancellationToken);
+            return committed.Status switch
+            {
+                BusinessIdempotencyStatus.Replay => Result.Success(),
+                BusinessIdempotencyStatus.Conflict => Result.Failure(CustomerErrors.IdempotencyConflict),
+                _ => Result.Failure(orderingError)
+            };
         }
 
         async Task<Result> StageAsync(CancellationToken token)

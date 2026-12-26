@@ -16,7 +16,7 @@ internal sealed class CreateStoreCommandHandler(
     ICityCommandRepository cityRepository,
     IStoreCategoryCommandRepository storeCategoryRepository,
     IOrderingMethodsClient orderingMethodsClient,
-    IBusinessIdempotencyStore idempotency,
+    IBusinessIdempotencyStore<CustomersWriteModule> idempotency,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<CreateStoreCommand, Guid>
@@ -79,19 +79,20 @@ internal sealed class CreateStoreCommandHandler(
 
         OrderingMethodValidationResult methods =
             await orderingMethodsClient.ValidateAsync(payments, deliveries, cancellationToken);
-        if (!methods.Succeeded)
+        Error? orderingError = methods switch
         {
-            return Result.Failure<Guid>(CustomerErrors.OrderingMethodsUnavailable);
-        }
+            { Succeeded: false } => CustomerErrors.OrderingMethodsUnavailable,
+            { PaymentValid: false } => CustomerErrors.InvalidPaymentMethods,
+            { DeliveryValid: false } => CustomerErrors.InvalidDeliveryMethods,
+            _ => null
+        };
 
-        if (!methods.PaymentValid)
+        if (orderingError is not null)
         {
-            return Result.Failure<Guid>(CustomerErrors.InvalidPaymentMethods);
-        }
-
-        if (!methods.DeliveryValid)
-        {
-            return Result.Failure<Guid>(CustomerErrors.InvalidDeliveryMethods);
+            BusinessIdempotencyResult committed = await idempotency.InspectAsync(operation, cancellationToken);
+            return committed.Status is BusinessIdempotencyStatus.Replay or BusinessIdempotencyStatus.Conflict
+                ? CustomersIdempotency.Replay(committed)
+                : Result.Failure<Guid>(orderingError);
         }
 
         async Task<Result> StageAsync(CancellationToken token)

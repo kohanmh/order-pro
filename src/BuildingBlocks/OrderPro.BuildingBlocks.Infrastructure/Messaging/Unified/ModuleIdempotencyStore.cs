@@ -7,7 +7,7 @@ namespace OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 
 // Table identifiers come from the owning EF model and are quoted by the provider.
 #pragma warning disable S2077
-public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) : IBusinessIdempotencyStore where TDbContext : DbContext
+public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbContext : DbContext
 {
     public async Task<BusinessIdempotencyResult> InspectAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken)
     {
@@ -59,10 +59,20 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) : IBusines
 
         IdempotencyRecord? record = request.RecordId is Guid id
             ? await FindAsync(id, identity.OperationName, identity.ScopeKey, ct)
-            : await FindAsync(identity, ct);
-        return record is null ? null : Inspect(record,
-            (request.RecordId is null || string.Equals(identity.Key, record.IdempotencyKey, StringComparison.Ordinal))
-            && request.HistoricalFingerprints?.Contains(record.Fingerprint, StringComparer.Ordinal) == true, request.RecordId);
+            : null;
+        record ??= await FindAsync(identity, ct);
+        if (record is null)
+        {
+            return null;
+        }
+
+        if (request.HistoricalFingerprints?.Contains(record.Fingerprint, StringComparer.Ordinal) != true
+            || (request.RecordId.HasValue && !string.Equals(identity.Key, record.IdempotencyKey, StringComparison.Ordinal)))
+        {
+            return new(BusinessIdempotencyStatus.Conflict);
+        }
+
+        return Inspect(record, fingerprintMatches: true, request.RecordId);
     }
 
     private static BusinessIdempotencyResult Inspect(IdempotencyRecord record, bool fingerprintMatches, Guid? expectedId,

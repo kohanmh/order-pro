@@ -1,0 +1,37 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using OrderPro.BuildingBlocks.Application.Idempotency;
+
+namespace OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
+
+public static class BusinessIdempotencyRegistration
+{
+    public static IServiceCollection AddModuleBusinessIdempotency<TModule, TDbContext>(this IServiceCollection services)
+        where TDbContext : DbContext
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        if (services.Any(descriptor => !descriptor.IsKeyedService
+            && descriptor.ServiceType == typeof(IBusinessIdempotencyStore<TModule>)))
+        {
+            throw new InvalidOperationException($"Business idempotency is already registered for {typeof(TModule).Name}.");
+        }
+
+        services.TryAddScoped<ModuleIdempotencyStore<TDbContext>>();
+        services.AddScoped<IBusinessIdempotencyStore<TModule>, ScopedBusinessIdempotencyStore<TModule, TDbContext>>();
+        return services;
+    }
+
+    private sealed class ScopedBusinessIdempotencyStore<TModule, TDbContext>(ModuleIdempotencyStore<TDbContext> store)
+        : IBusinessIdempotencyStore<TModule> where TDbContext : DbContext
+    {
+        public Task<BusinessIdempotencyResult> InspectAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken) =>
+            store.InspectAsync(request, cancellationToken);
+
+        public Task<BusinessIdempotencyResult> ReserveAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken) =>
+            store.ReserveAsync(request, cancellationToken);
+
+        public void Complete(BusinessIdempotencyResult reservation, Guid resourceId, DateTime completedUtc, string? payload = null) =>
+            store.Complete(reservation, resourceId, completedUtc, payload);
+    }
+}

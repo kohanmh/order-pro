@@ -1,6 +1,7 @@
 namespace OrderPro.BuildingBlocks.Application.Idempotency;
 
-public interface IBusinessIdempotencyStore
+#pragma warning disable S2326 // The module marker selects a distinct scoped service.
+public interface IBusinessIdempotencyStore<TModule>
 {
     Task<BusinessIdempotencyResult> InspectAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken);
 
@@ -9,3 +10,4 @@ public interface IBusinessIdempotencyStore
 
     void Complete(BusinessIdempotencyResult reservation, Guid resourceId, DateTime completedUtc, string? payload = null);
 }
+#pragma warning restore S2326

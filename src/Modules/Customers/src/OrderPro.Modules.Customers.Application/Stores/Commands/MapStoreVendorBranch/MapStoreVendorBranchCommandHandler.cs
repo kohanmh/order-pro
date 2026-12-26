@@ -10,7 +10,7 @@ namespace OrderPro.Modules.Customers.Application.Stores.Commands.MapStoreVendorB
 
 internal sealed class MapStoreVendorBranchCommandHandler(
     IStoreCommandRepository storeRepository,
-    IBusinessIdempotencyStore idempotency,
+    IBusinessIdempotencyStore<CustomersWriteModule> idempotency,
     IPricingClient pricingClient,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork,
@@ -47,7 +47,10 @@ internal sealed class MapStoreVendorBranchCommandHandler(
             [request.VendorBranchId], cancellationToken)).SingleOrDefault();
         if (actualBranch is null || actualBranch.VendorId != request.VendorId)
         {
-            return Result.Failure<Guid>(StoreErrors.VendorBranchMismatch);
+            BusinessIdempotencyResult committed = await idempotency.InspectAsync(operation, cancellationToken);
+            return committed.Status is BusinessIdempotencyStatus.Replay or BusinessIdempotencyStatus.Conflict
+                ? CustomersIdempotency.Replay(committed)
+                : Result.Failure<Guid>(StoreErrors.VendorBranchMismatch);
         }
 
         async Task<Result> StageAsync(CancellationToken token)

@@ -1,4 +1,6 @@
 using MediatR;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -8,6 +10,9 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.Modules.Customers.Application.Customers.Commands.RegisterUnverifiedCustomer;
 using OrderPro.BuildingBlocks.Application.Idempotency;
+using OrderPro.Modules.Customers.Application.Customers.Commands.CreateCustomer;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.IntegrationTests;
@@ -113,7 +118,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                         AND Status IS NULL
                     """).SingleAsync(ct));
 
-                IBusinessIdempotencyStore idempotency = scope.ServiceProvider.GetRequiredService<IBusinessIdempotencyStore>();
+                IBusinessIdempotencyStore<CustomersWriteModule> idempotency = scope.ServiceProvider.GetRequiredService<IBusinessIdempotencyStore<CustomersWriteModule>>();
                 var historical = new IdempotencyIdentity("customers-mutation", "module", key);
                 var operation = new BusinessIdempotencyRequest(new IdempotencyIdentity("customers.fixture", "module", key),
                     "v2-fingerprint", historical, [fingerprint]);
@@ -121,6 +126,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 Assert.Equal(resource, (await idempotency.InspectAsync(operation with { RecordId = id }, ct)).ResourceId);
                 Assert.Equal(BusinessIdempotencyStatus.Conflict,
                     (await idempotency.InspectAsync(operation with { HistoricalFingerprints = ["different"] }, ct)).Status);
+                Assert.Equal(BusinessIdempotencyStatus.Conflict,
+                    (await idempotency.InspectAsync(operation with { RecordId = Guid.NewGuid() }, ct)).Status);
 
                 var registration = new RegisterUnverifiedCustomerCommand(Guid.NewGuid(), Guid.NewGuid(), "Fixture", "Customer");
                 ISender sender = scope.ServiceProvider.GetRequiredService<ISender>();
@@ -142,6 +149,44 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             settings["Customers:Messaging:Unified:ReadLegacyReceipts"] = "false";
         });
     }
+
+    [Fact]
+    public Task Historical_replay_requires_actor_evidence_when_the_operation_depends_on_actor() =>
+        WithDatabaseAsync(async (provider, ct) =>
+        {
+            await using AsyncServiceScope scope = provider.CreateAsyncScope();
+            IServiceProvider services = scope.ServiceProvider;
+            CustomersDbContext db = services.GetRequiredService<CustomersDbContext>();
+            ModuleIdempotencyStore<CustomersDbContext> store =
+                services.GetRequiredService<ModuleIdempotencyStore<CustomersDbContext>>();
+            ISender sender = services.GetRequiredService<ISender>();
+
+            var actor = Guid.NewGuid();
+            var create = new CreateCustomerCommand(actor, "FIXTURE", "Fixture customer", "historical-create", "", "");
+            var registration = new RegisterUnverifiedCustomerCommand(Guid.NewGuid(), actor, "Fixture", "User");
+            var historicalCustomer = Guid.NewGuid();
+            // V1 joined the 16 payload fields and omitted the actor.
+            string createFingerprint = LegacyFingerprint("FIXTURE|Fixture customer||||||||||||0||True");
+            store.StageCompleted(Guid.NewGuid(), new IdempotencyIdentity("customers-mutation", "module", create.IdempotencyKey),
+                createFingerprint, historicalCustomer, DateTime.UtcNow);
+            store.StageCompleted(registration.EventId,
+                new IdempotencyIdentity("customers-mutation", "module", $"user-registered:{registration.EventId:D}"),
+                LegacyFingerprint($"{actor:D}|Fixture|User"), historicalCustomer, DateTime.UtcNow);
+            await services.GetRequiredService<ICustomersUnitOfWork>().SaveChangesAsync(ct);
+
+            var otherActor = Guid.NewGuid();
+            Assert.Equal(CustomerErrors.IdempotencyConflict, (await sender.Send(create, ct)).Error);
+            Assert.Equal(CustomerErrors.IdempotencyConflict, (await sender.Send(create with { ActorUserId = otherActor }, ct)).Error);
+            Assert.Equal(historicalCustomer, (await sender.Send(registration, ct)).Value);
+            Assert.Equal(CustomerErrors.IdempotencyConflict,
+                (await sender.Send(registration with { UserId = otherActor }, ct)).Error);
+
+            Assert.Empty(await db.Set<Customer>().ToListAsync(ct));
+            Assert.Equal(2, await db.Set<IdempotencyRecord>().CountAsync(ct));
+        });
+
+    private static string LegacyFingerprint(string payload) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
 
     private static async Task ExecuteMessagingSqlAsync(CustomersDbContext db, string sql, CancellationToken ct)
     {

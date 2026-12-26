@@ -4,10 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
@@ -39,7 +37,14 @@ public static class DependencyInjection
     public static ModuleMessagingOptions GetCustomersMessagingOptions(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        return configuration.GetSection("Customers:Messaging:Unified").Get<ModuleMessagingOptions>() ?? new();
+        IConfigurationSection messaging = configuration.GetSection("Customers:Messaging");
+        if (messaging.GetValue<bool>("UseConsumerOutbox") || messaging.GetValue<bool>("TransactionalOutbox:Enabled")
+            || !messaging.GetValue("Unified:Enabled", true) || messaging.GetValue<bool>("Unified:ReadLegacyReceipts"))
+        {
+            throw new InvalidOperationException("Customers requires Unified messaging. Retired messaging modes and legacy receipt reads cannot be enabled.");
+        }
+
+        return messaging.GetSection("Unified").Get<ModuleMessagingOptions>() ?? new();
     }
 
     public static void ConfigureCustomersConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
@@ -53,6 +58,8 @@ public static class DependencyInjection
 
     public static IServiceCollection AddCustomersInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
+        _ = GetCustomersMessagingOptions(configuration);
+
         (string readConnectionString, string writeConnectionString) =
             DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
 
@@ -88,8 +95,7 @@ public static class DependencyInjection
                 "Customers.PostalProvinces", "Customers.PostalCities"],
             useKeyedReadConnection: true);
         services.AddCustomersCommandRepositories();
-        services.TryAddScoped<ModuleIdempotencyStore<CustomersDbContext>>();
-        services.AddScoped<IBusinessIdempotencyStore>(provider => provider.GetRequiredService<ModuleIdempotencyStore<CustomersDbContext>>());
+        services.AddModuleBusinessIdempotency<CustomersWriteModule, CustomersDbContext>();
         services.AddScoped<IStoreDelegationScope, VisitorStoreDelegationScope>();
         services.AddScoped<IActiveStoreCheckoutLease>(provider => new CheckoutStoreLease(
             provider.GetRequiredKeyedService<IDbConnectionFactory>(typeof(CustomersQueryModule))));

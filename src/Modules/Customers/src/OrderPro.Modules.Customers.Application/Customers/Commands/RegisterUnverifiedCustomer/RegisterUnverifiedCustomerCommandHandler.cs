@@ -10,7 +10,7 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.RegisterUnve
 
 internal sealed class RegisterUnverifiedCustomerCommandHandler(
     ICustomerCommandRepository customers,
-    IBusinessIdempotencyStore idempotency,
+    IBusinessIdempotencyStore<CustomersWriteModule> idempotency,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions,
     IDateTimeProvider clock) : ICommandHandler<RegisterUnverifiedCustomerCommand, Guid>

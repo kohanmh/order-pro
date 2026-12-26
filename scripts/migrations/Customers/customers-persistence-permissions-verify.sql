@@ -7,6 +7,11 @@ IF DB_ID() <= 4 OR SCHEMA_ID(N'customers') IS NULL
     THROW 51080, 'Expected the owning Customers schema in a user database.', 1;
 
 DECLARE @owner int=DATABASE_PRINCIPAL_ID(N'orderpro_customers_schema_owner');
+DECLARE @identity uniqueidentifier;
+SELECT @identity=TRY_CONVERT(uniqueidentifier,value) FROM sys.extended_properties
+WHERE class=3 AND major_id=SCHEMA_ID(N'customers') AND minor_id=0 AND name=N'OrderPro.Customers.LogicalDatabaseId';
+IF @identity IS NULL OR @identity='00000000-0000-0000-0000-000000000000'
+    THROW 51105, 'Provision the logical Customers database identity before verifying permissions.', 1;
 IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE principal_id=@owner AND type='S' AND authentication_type=0)
     OR EXISTS (SELECT 1 FROM sys.schemas WHERE name=N'customers' AND principal_id<>@owner)
     OR EXISTS (SELECT 1 FROM sys.schemas WHERE name<>N'customers' AND principal_id=@owner)
@@ -40,6 +45,9 @@ BEGIN
         SELECT @login AS CheckedLogin,name AS EffectiveServerRoleOrGroup,type,usage FROM sys.login_token;
         SELECT @login AS CheckedLogin,name AS EffectiveDatabaseRoleOrGroup,type,usage FROM sys.user_token;
         IF USER_NAME()<>@login OR IS_SRVROLEMEMBER(N'sysadmin')<>0
+            OR NOT EXISTS (SELECT 1 FROM sys.extended_properties WHERE class=3 AND major_id=SCHEMA_ID(N'customers')
+                           AND minor_id=0 AND name=N'OrderPro.Customers.LogicalDatabaseId'
+                           AND TRY_CONVERT(uniqueidentifier,value)=@identity)
             OR IS_ROLEMEMBER(N'db_owner')<>0 OR IS_ROLEMEMBER(N'db_securityadmin')<>0
             OR IS_ROLEMEMBER(N'db_datareader')<>0 OR IS_ROLEMEMBER(N'db_datawriter')<>0 OR IS_ROLEMEMBER(N'db_ddladmin')<>0
             OR EXISTS (SELECT 1 FROM sys.fn_my_permissions(NULL,N'SERVER')

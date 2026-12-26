@@ -7,7 +7,7 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.UpdateCustom
 
 internal sealed class UpdateCustomerCommandHandler(
     ICustomerCommandRepository customerRepository,
-    IBusinessIdempotencyStore idempotency,
+    IBusinessIdempotencyStore<CustomersWriteModule> idempotency,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<UpdateCustomerCommand>

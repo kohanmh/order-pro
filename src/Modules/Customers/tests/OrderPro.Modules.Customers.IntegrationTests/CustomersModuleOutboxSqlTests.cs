@@ -15,7 +15,19 @@ using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Domain.Countries;
+using OrderPro.Modules.Customers.Domain.CustomerCategories;
 using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerCategoryMemberships;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedgers;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerMemberships;
+using OrderPro.Modules.Customers.Domain.Provinces;
+using OrderPro.Modules.Customers.Domain.Provinces.Cities;
+using OrderPro.Modules.Customers.Domain.StoreCategories;
+using OrderPro.Modules.Customers.Domain.Stores;
+using OrderPro.Modules.Customers.Domain.Stores.StoreCategoryMemberships;
+using OrderPro.Modules.Customers.Domain.Stores.StoreMethodRestrictions;
+using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.IntegrationTests;
@@ -467,6 +479,20 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         {
             modelBuilder.HasDefaultSchema("customers");
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(CustomersDbContext).Assembly);
+            // The production DbSet names supply these table names through EF conventions.
+            modelBuilder.Entity<Country>().ToTable("Countries");
+            modelBuilder.Entity<CustomerCategory>().ToTable("CustomerCategories");
+            modelBuilder.Entity<Customer>().ToTable("Customers");
+            modelBuilder.Entity<CustomerCategoryMembership>().ToTable("CustomerCategoryMemberships");
+            modelBuilder.Entity<CustomerCreditLedger>().ToTable("CustomerCreditLedgers");
+            modelBuilder.Entity<CustomerMembership>().ToTable("CustomerMemberships");
+            modelBuilder.Entity<City>().ToTable("Cities");
+            modelBuilder.Entity<Province>().ToTable("Provinces");
+            modelBuilder.Entity<StoreCategory>().ToTable("StoreCategories");
+            modelBuilder.Entity<Store>().ToTable("Stores");
+            modelBuilder.Entity<StoreCategoryMembership>().ToTable("StoreCategoryMemberships");
+            modelBuilder.Entity<StoreMethodRestriction>().ToTable("StoreMethodRestrictions");
+            modelBuilder.Entity<StoreVendorBranch>().ToTable("StoreVendorBranches");
             modelBuilder.MapModuleTransactionalOutbox("customers");
         }
     }

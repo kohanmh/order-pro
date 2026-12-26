@@ -33,6 +33,12 @@ public sealed class DbConnectionFactory(string connectionString) : IDbConnection
             throw new InvalidOperationException("ReadDatabase and WriteDatabase must use different logins.");
         }
 
+        // A listener or replica may use a different endpoint for the same catalog.
+        if (!string.Equals(readSettings.InitialCatalog, writeSettings.InitialCatalog, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("ReadDatabase and WriteDatabase must use the same database catalog name.");
+        }
+
         return (read, write);
 
         static bool HasSqlLogin(SqlConnectionStringBuilder settings) =>

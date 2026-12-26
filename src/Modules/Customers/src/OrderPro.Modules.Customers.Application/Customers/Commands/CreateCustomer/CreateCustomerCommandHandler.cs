@@ -10,7 +10,7 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.CreateCustom
 internal sealed class CreateCustomerCommandHandler(
     ICustomerCommandRepository customerRepository,
     ICustomerCategoryCommandRepository customerCategoryRepository,
-    IBusinessIdempotencyStore idempotency,
+    IBusinessIdempotencyStore<CustomersWriteModule> idempotency,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions)

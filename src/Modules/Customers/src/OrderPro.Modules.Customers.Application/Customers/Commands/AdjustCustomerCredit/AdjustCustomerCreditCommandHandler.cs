@@ -8,7 +8,7 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.AdjustCustom
 
 internal sealed class AdjustCustomerCreditCommandHandler(
     ICustomerCommandRepository customerRepository,
-    IBusinessIdempotencyStore idempotency,
+    IBusinessIdempotencyStore<CustomersWriteModule> idempotency,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<AdjustCustomerCreditCommand>

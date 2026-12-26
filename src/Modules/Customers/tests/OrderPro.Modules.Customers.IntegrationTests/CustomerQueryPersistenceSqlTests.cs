@@ -79,8 +79,8 @@ public sealed class CustomerQueryPersistenceSqlTests
             settings.InitialCatalog = databaseName;
             await SeedAsync(settings.ConnectionString, ct);
             using var configuration = new ConfigurationManager();
-            configuration["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused";
-            configuration["ConnectionStrings:WriteDatabase"] = master.ConnectionString;
+            configuration["ConnectionStrings:ReadDatabase"] = CustomersSqlFixture.ReadConnectionString(databaseName);
+            configuration["ConnectionStrings:WriteDatabase"] = settings.ConnectionString;
             configuration["Customers:ReadPersistence:CommandTimeoutSeconds"] = "1";
             var services = new ServiceCollection();
             services.AddLogging();

@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 using System.Data;
 using System.Data.Common;
@@ -40,7 +41,11 @@ public sealed class StoreRegistrationSqlTests
         string? database = Environment.GetEnvironmentVariable("ORDERPRO_COVERAGE_QA_SQL");
         Assert.SkipWhen(string.IsNullOrEmpty(database), "Requires a migrated SQL Server test database.");
         CancellationToken ct = TestContext.Current.CancellationToken;
-        using var configuration = new ConfigurationManager { ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused", ["ConnectionStrings:WriteDatabase"] = database };
+        using var configuration = new ConfigurationManager
+        {
+            ["ConnectionStrings:ReadDatabase"] = CustomersSqlFixture.ReadConnectionString(new SqlConnectionStringBuilder(database).InitialCatalog),
+            ["ConnectionStrings:WriteDatabase"] = database
+        };
         IPricingApi pricing = DispatchProxy.Create<IPricingApi, PricingStub>();
         var readConnections = new RecordingReadConnectionFactory(database);
         ((PricingStub)pricing).OnBranchLookup = () =>

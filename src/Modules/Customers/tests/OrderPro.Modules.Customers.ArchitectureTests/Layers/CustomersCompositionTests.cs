@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Xml.Linq;
 using Asp.Versioning;
 using MassTransit;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -11,6 +12,7 @@ using NetArchTest.Rules;
 using OrderPro.BuildingBlocks.Application;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.EventBus;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
@@ -33,6 +35,48 @@ public sealed class CustomersCompositionTests : BaseTest
 {
     private const string Customers = "OrderPro.Modules.Customers.";
     private const string BuildingBlocks = "OrderPro.BuildingBlocks.";
+
+    [Fact]
+    public void Business_idempotency_resolves_by_module_and_rejects_duplicate_registration()
+    {
+        using var configuration = new ConfigurationManager
+        {
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=test;User ID=fixture_read;Password=unused",
+            ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true"
+        };
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddCustomersModule(configuration);
+        services.AddDbContext<OtherModuleDbContext>(options =>
+            options.UseSqlServer("Server=unused;Database=other_test;Integrated Security=true"));
+        services.AddModuleBusinessIdempotency<OtherWriteModule, OtherModuleDbContext>();
+
+        ServiceDescriptor registration = Assert.Single(services,
+            descriptor => descriptor.ServiceType == typeof(IBusinessIdempotencyStore<CustomersWriteModule>));
+        Assert.Equal(ServiceLifetime.Scoped, registration.Lifetime);
+        Assert.Throws<InvalidOperationException>(() =>
+            services.AddModuleBusinessIdempotency<CustomersWriteModule, OtherModuleDbContext>());
+
+        using ServiceProvider provider = services.BuildServiceProvider(validateScopes: true);
+        using IServiceScope first = provider.CreateScope();
+        using IServiceScope second = provider.CreateScope();
+        IBusinessIdempotencyStore<CustomersWriteModule> customerStore =
+            first.ServiceProvider.GetRequiredService<IBusinessIdempotencyStore<CustomersWriteModule>>();
+        Assert.Same(customerStore, first.ServiceProvider.GetRequiredService<IBusinessIdempotencyStore<CustomersWriteModule>>());
+        Assert.NotSame(customerStore, second.ServiceProvider.GetRequiredService<IBusinessIdempotencyStore<CustomersWriteModule>>());
+        Assert.NotSame(customerStore, first.ServiceProvider.GetRequiredService<IBusinessIdempotencyStore<OtherWriteModule>>());
+
+        Type[] storeDependencies = [.. ApplicationAssembly.GetTypes().SelectMany(type => type.GetConstructors())
+            .SelectMany(constructor => constructor.GetParameters())
+            .Select(parameter => parameter.ParameterType)
+            .Where(type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IBusinessIdempotencyStore<>))];
+        Assert.NotEmpty(storeDependencies);
+        Assert.All(storeDependencies, type => Assert.Equal(typeof(IBusinessIdempotencyStore<CustomersWriteModule>), type));
+    }
+
+    private sealed class OtherWriteModule;
+
+    private sealed class OtherModuleDbContext(DbContextOptions<OtherModuleDbContext> options) : DbContext(options);
 
     [Fact]
     public void Project_references_match_the_customers_composition_boundary()
@@ -141,7 +185,7 @@ public sealed class CustomersCompositionTests : BaseTest
     {
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=test;User ID=fixture_read;Password=unused",
             ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true",
             ["Customers:Messaging:Unified:Enabled"] = "true"
         };
@@ -176,18 +220,20 @@ public sealed class CustomersCompositionTests : BaseTest
     [InlineData("Customers:Messaging:TransactionalOutbox:Enabled", "true")]
     [InlineData("Customers:Messaging:Unified:Enabled", "false")]
     [InlineData("Customers:Messaging:Unified:ReadLegacyReceipts", "true")]
-    public void Retired_messaging_keys_do_not_change_unified_registration(string key, string value)
+    public void Customers_rejects_retired_messaging_modes_in_both_composition_paths(string key, string value)
     {
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=test;User ID=fixture_read;Password=unused",
             ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true",
             [key] = value
         };
-        var services = new ServiceCollection();
-        services.AddCustomersModule(configuration);
-        Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IHostedService));
-        Assert.NotNull(CustomersModule.ConfigureConsumers(configuration));
+        InvalidOperationException moduleError = Assert.Throws<InvalidOperationException>(
+            () => new ServiceCollection().AddCustomersModule(configuration));
+        InvalidOperationException consumerError = Assert.Throws<InvalidOperationException>(
+            () => CustomersModule.ConfigureConsumers(configuration));
+        Assert.Contains("Customers requires Unified messaging", moduleError.Message, StringComparison.Ordinal);
+        Assert.Equal(moduleError.Message, consumerError.Message);
     }
 
     [Fact]
@@ -209,11 +255,29 @@ public sealed class CustomersCompositionTests : BaseTest
     }
 
     [Fact]
+    public void Read_persistence_requires_the_write_catalog_and_allows_a_different_endpoint()
+    {
+        using var configuration = new ConfigurationManager
+        {
+            ["ConnectionStrings:WriteDatabase"] = "Server=write-listener;Database=customers_test;User ID=fixture_write;Password=unused",
+            ["ConnectionStrings:ReadDatabase"] = "Data Source=read-replica;Initial Catalog=other_test;UID=fixture_read;PWD=unused;ApplicationIntent=ReadOnly"
+        };
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(
+            () => new ServiceCollection().AddCustomersModule(configuration));
+        Assert.Contains("same database catalog name", error.Message, StringComparison.Ordinal);
+
+        configuration["ConnectionStrings:ReadDatabase"] =
+            "Data Source=read-replica;Initial Catalog=customers_test;UID=fixture_read;PWD=unused;ApplicationIntent=ReadOnly";
+        Assert.NotEmpty(new ServiceCollection().AddCustomersModule(configuration));
+    }
+
+    [Fact]
     public void Bootstrapper_resolves_query_ports_endpoints_and_both_inbox_handlers_with_existing_lifetimes()
     {
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=test;User ID=fixture_read;Password=unused",
             ["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true"
         };
         var services = new ServiceCollection();

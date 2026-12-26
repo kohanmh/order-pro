@@ -7,7 +7,7 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.SetCustomerC
 
 internal sealed class SetCustomerCreditLimitCommandHandler(
     ICustomerCommandRepository customerRepository,
-    IBusinessIdempotencyStore idempotency,
+    IBusinessIdempotencyStore<CustomersWriteModule> idempotency,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<SetCustomerCreditLimitCommand>

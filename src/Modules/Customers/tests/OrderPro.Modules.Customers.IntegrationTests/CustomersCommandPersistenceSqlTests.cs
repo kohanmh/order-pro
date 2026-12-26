@@ -367,7 +367,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             IServiceProvider services = scope.ServiceProvider;
             CustomersDbContext context = services.GetRequiredService<CustomersDbContext>();
             ICustomerCommandRepository customers = services.GetRequiredService<ICustomerCommandRepository>();
-            IBusinessIdempotencyStore idempotency = services.GetRequiredService<IBusinessIdempotencyStore>();
+            IBusinessIdempotencyStore<CustomersWriteModule> idempotency = services.GetRequiredService<IBusinessIdempotencyStore<CustomersWriteModule>>();
             ICustomersUnitOfWork unitOfWork = services.GetRequiredService<ICustomersUnitOfWork>();
             ITransactionExecutor<ICustomersUnitOfWork> executor =
                 services.GetRequiredService<ITransactionExecutor<ICustomersUnitOfWork>>();
@@ -637,7 +637,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         };
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
+            ["ConnectionStrings:ReadDatabase"] = CustomersSqlFixture.ReadConnectionString(settings.InitialCatalog),
             ["ConnectionStrings:WriteDatabase"] = settings.ConnectionString
         };
         configureSettings?.Invoke(configuration);

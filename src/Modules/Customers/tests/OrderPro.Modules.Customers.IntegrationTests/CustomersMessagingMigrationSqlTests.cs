@@ -27,10 +27,14 @@ public sealed class CustomersMessagingMigrationSqlTests
             Pooling = false
         };
         CancellationToken ct = TestContext.Current.CancellationToken;
-        using var legacyConfiguration = new ConfigurationManager { ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused", ["ConnectionStrings:WriteDatabase"] = connection.ConnectionString };
+        using var legacyConfiguration = new ConfigurationManager
+        {
+            ["ConnectionStrings:ReadDatabase"] = CustomersSqlFixture.ReadConnectionString(connection.InitialCatalog),
+            ["ConnectionStrings:WriteDatabase"] = connection.ConnectionString
+        };
         using var newConfiguration = new ConfigurationManager
         {
-            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
+            ["ConnectionStrings:ReadDatabase"] = CustomersSqlFixture.ReadConnectionString(connection.InitialCatalog),
             ["ConnectionStrings:WriteDatabase"] = connection.ConnectionString,
             ["Customers:Messaging:Unified:Enabled"] = "true"
         };

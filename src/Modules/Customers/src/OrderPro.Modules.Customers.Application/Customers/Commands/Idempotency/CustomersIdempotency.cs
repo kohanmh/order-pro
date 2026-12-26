@@ -17,7 +17,10 @@ internal static class CustomersIdempotency
         new(new IdempotencyIdentity(operation, Scope, key),
             BusinessIdempotencyFingerprint.Compute([actor, .. fields.Select(Normalize)]),
             new IdempotencyIdentity("customers-mutation", Scope, key),
-            [HistoricalFingerprint(fields, CultureInfo.CurrentCulture), HistoricalFingerprint(fields, CultureInfo.InvariantCulture)],
+            // V1 omitted the explicit actor on the admin create commands. Keep looking up the key to block reuse.
+            actor.HasValue
+                ? null
+                : [HistoricalFingerprint(fields, CultureInfo.CurrentCulture), HistoricalFingerprint(fields, CultureInfo.InvariantCulture)],
             eventId);
 
     public static Result<Guid> Replay(BusinessIdempotencyResult result) =>

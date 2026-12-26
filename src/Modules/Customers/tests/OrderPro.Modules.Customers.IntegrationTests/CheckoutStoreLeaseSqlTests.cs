@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
@@ -27,7 +28,7 @@ public sealed class CheckoutStoreLeaseSqlTests
         CancellationToken ct = TestContext.Current.CancellationToken;
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
+            ["ConnectionStrings:ReadDatabase"] = CustomersSqlFixture.ReadConnectionString(new SqlConnectionStringBuilder(database).InitialCatalog),
             ["ConnectionStrings:WriteDatabase"] = database
         };
         await using ServiceProvider services = new ServiceCollection()

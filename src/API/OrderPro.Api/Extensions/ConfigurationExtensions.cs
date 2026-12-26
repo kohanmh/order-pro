@@ -19,6 +19,32 @@ internal static class ConfigurationExtensions
             .AddConfiguration(configuration.GetSection($"ModuleConnectionOverrides:{module}"))
             .Build();
 
+    internal static IConfiguration ForCustomers(this IConfiguration configuration, IHostEnvironment environment, string[] args)
+    {
+        using var external = new ConfigurationManager();
+        if (environment.IsDevelopment() || environment.IsEnvironment("Local") || environment.IsEnvironment("Local-stage"))
+        {
+            external.AddUserSecrets<Program>(optional: true);
+        }
+
+        external.AddEnvironmentVariables();
+        external.AddCommandLine(args);
+        IConfigurationSection connections = external.GetSection("ModuleConnectionOverrides:customers:ConnectionStrings");
+        var overrides = new Dictionary<string, string?>();
+        foreach (string name in new[] { "ReadDatabase", "WriteDatabase" })
+        {
+            if (connections[name] is { } value)
+            {
+                overrides.Add($"ConnectionStrings:{name}", value);
+            }
+        }
+
+        return new ConfigurationBuilder()
+            .AddConfiguration(configuration.ForModule("customers"))
+            .AddInMemoryCollection(overrides)
+            .Build();
+    }
+
     private static void AddModuleJson(this IConfigurationBuilder builder, string module, string path, bool optional)
     {
         var source = new ModuleJsonSource(module) { Path = path, Optional = optional, ReloadOnChange = true };
