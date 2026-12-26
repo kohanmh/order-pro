@@ -15,7 +15,8 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 
 internal sealed class GetProductQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
+    ICustomerDirectoryApi customerDirectory,
     IPricingApi pricingApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
@@ -86,7 +87,7 @@ internal sealed class GetProductQueryHandler(
         if (!storeProducts.ProductIds.Contains(request.Id))
         {
             IReadOnlyDictionary<Guid, ProductAccessRequestState> states = await CatalogVendorPreview.AccessStatesAsync(
-                customerApi, pricingApi, storefront.Value, [vendorId], cancellationToken);
+                customerApi, customerDirectory, pricingApi, storefront.Value, [vendorId], cancellationToken);
 
             ProductCardResponse preview = composed[0] with
             {

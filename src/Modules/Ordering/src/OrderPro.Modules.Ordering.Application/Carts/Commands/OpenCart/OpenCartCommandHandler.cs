@@ -10,7 +10,7 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Commands.OpenCart;
 internal sealed class OpenCartCommandHandler(
     ICartRepository carts,
     IRoutingOperationRepository operations,
-    ICustomerApi customers,
+    ICustomerStoreAccessApi customers,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<OpenCartCommand, CartResponse>
 {

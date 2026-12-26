@@ -20,7 +20,7 @@ internal sealed class UpsertCartItemCommandHandler(
     IRoutingOperationRepository operations,
     IPricingApi pricing,
     ICatalogApi catalog,
-    ICustomerApi customers,
+    ICustomerStoreAccessApi customers,
     IEngagementApi engagement,
     IInventoryApi inventory,
     IUnitOfWork unitOfWork,

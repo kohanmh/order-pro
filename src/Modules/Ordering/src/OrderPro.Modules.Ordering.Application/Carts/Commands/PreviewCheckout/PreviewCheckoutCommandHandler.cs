@@ -20,7 +20,7 @@ internal sealed class PreviewCheckoutCommandHandler(
     ICartRepository carts,
     IPaymentMethodRepository payments,
     IDeliveryMethodRepository deliveries,
-    ICustomerApi customers,
+    ICustomerStoreAccessApi customers,
     ICatalogApi catalog,
     IPricingApi pricing,
     IEngagementApi engagement,

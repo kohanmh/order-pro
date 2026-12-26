@@ -159,7 +159,7 @@ public sealed class StoreRegistrationSqlTests
             Assert.True((await sender.Send(new DeactivateMyStoreCommand(user, customer.Id, operation), ct)).IsSuccess);
             MyStoreResponse store = Assert.Single((await sender.Send(new GetMyStoresQuery(user, customer.Id), ct)).Value);
             Assert.False(store.IsActive);
-            ICustomerApi customers = scope.ServiceProvider.GetRequiredService<ICustomerApi>();
+            ICustomerStoreAccessApi customers = scope.ServiceProvider.GetRequiredService<ICustomerStoreAccessApi>();
             Assert.True(await customers.CanAccessStoreOrderHistoryAsync(user, customer.Id, operation, ct));
             Assert.False(await customers.CanAccessStoreOrderHistoryAsync(Guid.NewGuid(), customer.Id, operation, ct));
             Assert.True((await customers.GetOrderableVendorBranchIdsAsync(user, customer.Id, operation, cancellationToken: ct)).IsFailure);

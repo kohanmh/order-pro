@@ -162,6 +162,7 @@ public sealed class GetProductQueryHandlerTests
         GetProductQueryHandler handler = new(
             new ThrowingConnections(),
             customerApi,
+            customerApi,
             prices,
             new StorefrontProductPricing(customerApi, prices, new UnusedPreview()),
             new FakeInventoryApi(),
@@ -192,22 +193,117 @@ public sealed class GetProductQueryHandlerTests
     }
 
     private sealed class FakeCustomerApi(
-        CustomerStorefrontAudienceStatus storefrontStatus = CustomerStorefrontAudienceStatus.Accessible) : ICustomerApi
+        CustomerStorefrontAudienceStatus storefrontStatus = CustomerStorefrontAudienceStatus.Accessible) : ICustomerStoreAccessApi, ICustomerDirectoryApi
     {
-        public Task<ImportCustomersResponse> ImportCustomersAsync(
-            ImportCustomersRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("customers-import");
+        Task<bool> ICustomerStoreAccessApi.CanAccessStoreOrderHistoryAsync(
+            Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
 
-        public Task<ImportStoresResponse> ImportStoresAsync(
-            ImportStoresRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("stores-import");
+        Task<Result<IReadOnlyList<Guid>>> ICustomerStoreAccessApi.GetOrderableVendorBranchIdsAsync(
+            Guid userId,
+            Guid customerId,
+            Guid storeId,
+            bool delegated,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure<IReadOnlyList<Guid>>(
+                Error.Problem("Customers.OrderableBranchesUnavailable", "Orderable branches are not available.")));
 
-        public Task<ImportStoreVendorBranchesResponse> ImportStoreVendorBranchesAsync(
-            ImportStoreVendorBranchesRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("store-branches-import");
+        Task<Result<IReadOnlyList<CustomerOrderableBranch>>> ICustomerStoreAccessApi.GetOrderableBranchesAsync(
+            Guid userId,
+            Guid customerId,
+            Guid storeId,
+            bool delegated,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure<IReadOnlyList<CustomerOrderableBranch>>(
+                Error.Problem("Customers.OrderableBranchesUnavailable", "Orderable branches are not available.")));
+
+        Task<Result> ICustomerStoreAccessApi.EnsurePricingScopeAsync(
+            Guid? customerId,
+            Guid? storeId,
+            Guid userId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure(
+                Error.Problem("Customers.PricingScopeUnavailable", "Pricing scope is not available.")));
+
+        Task<VendorBranchAccessRequestStatus?> ICustomerStoreAccessApi.GetLatestVendorBranchAccessRequestStatusAsync(
+            Guid storeId,
+            Guid customerId,
+            Guid vendorId,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<bool> ICustomerStoreAccessApi.CanAccessFinancialScopeAsync(
+            Guid userId,
+            Guid customerId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(false);
+
+        Task<CustomerDiscountAudienceLookup> ICustomerStoreAccessApi.GetDiscountAudienceAsync(
+            Guid userId,
+            Guid customerId,
+            Guid? storeId,
+            bool delegated,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new CustomerDiscountAudienceLookup(false, null));
+
+        Task<Result<bool>> ICustomerStoreAccessApi.CheckStoreAccessAsync(
+            Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<Result<bool>> ICustomerStoreAccessApi.ValidateActiveResourceScopeAsync(
+            Guid customerId, Guid? storeId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<Result<CustomerStorefrontAudience>> ICustomerStoreAccessApi.GetStorefrontAudienceForUserAsync(
+            Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<Result<CustomerDiscountCategories>> ICustomerStoreAccessApi.GetDiscountCategoriesAsync(
+            Guid userId, Guid customerId, Guid? storeId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<Result<VendorBranchAccessRequestStatus?>> ICustomerStoreAccessApi.LookupVendorBranchAccessRequestStatusAsync(
+            Guid storeId, Guid customerId, Guid vendorId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<Result> ICustomerDirectoryApi.EnsureRegisteredCustomerAsync(
+            Guid userId,
+            string firstName,
+            string lastName,
+            string mobile,
+            string nationalCode,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure(
+                Error.Problem("Customers.RegistrationUnavailable", "Customer registration is not available.")));
+
+        Task<IReadOnlyList<Guid>> ICustomerDirectoryApi.GetAssignedVendorIdsForStoreAsync(
+            Guid storeId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Guid>>([]);
+
+        Task<IReadOnlyDictionary<Guid, string>> ICustomerDirectoryApi.GetStoreNamesAsync(
+            IReadOnlyList<Guid> storeIds,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
+
+        Task<IReadOnlyList<Guid>> ICustomerDirectoryApi.FindNearbyActiveStoreIdsAsync(
+            Guid originStoreId,
+            double radiusKilometers,
+            int maxCandidates,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Guid>>([]);
+
+        Task<Result<IReadOnlyDictionary<Guid, string>>> ICustomerDirectoryApi.LookupCustomerNamesAsync(
+            IReadOnlyList<Guid> customerIds, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<Result<IReadOnlyDictionary<Guid, string>>> ICustomerDirectoryApi.LookupStoreNamesAsync(
+            IReadOnlyList<Guid> storeIds, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<Result<IReadOnlyList<Guid>>> ICustomerDirectoryApi.LookupStoreVendorBranchIdsAsync(
+            Guid storeId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
 
         public Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
             Guid storeId,

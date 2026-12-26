@@ -13,7 +13,7 @@ internal sealed class IssueCreditNoteCommandHandler(
     IInvoiceRepository invoices,
     ICreditNoteRepository creditNotes,
     IFinanceMutationReceiptRepository mutationReceipts,
-    ICustomerApi customers,
+    ICustomerStoreAccessApi customers,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<IssueCreditNoteCommand, CreditNoteResponse>
 {

@@ -27,7 +27,7 @@ internal sealed class AssistantToolRegistry(
     ICatalogApi catalog,
     IPricingApi pricing,
     IEngagementApi engagement,
-    ICustomerApi customers,
+    ICustomerStoreAccessApi customers,
     IOrderingCartApi ordering,
     IFinanceApi finance,
     IAssistantHttpGateway http,

@@ -6,7 +6,7 @@ using OrderPro.Modules.Finance.Application.Abstractions.Data;
 namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletPortal;
 
 internal sealed class GetWalletPortalQueryHandler(
-    ICustomerApi customers,
+    ICustomerStoreAccessApi customers,
     IWalletRepository wallets,
     IWalletLedgerRepository ledgers,
     IDateTimeProvider clock,

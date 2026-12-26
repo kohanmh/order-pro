@@ -6,7 +6,7 @@ namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletReceiptB
 
 internal sealed class GetWalletReceiptByPathQueryHandler(
     IWalletTopUpRepository topUps,
-    ICustomerApi customers) : IQueryHandler<GetWalletReceiptByPathQuery, WalletReceiptResponse>
+    ICustomerStoreAccessApi customers) : IQueryHandler<GetWalletReceiptByPathQuery, WalletReceiptResponse>
 {
     public async Task<Result<WalletReceiptResponse>> Handle(
         GetWalletReceiptByPathQuery request,

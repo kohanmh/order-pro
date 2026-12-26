@@ -11,7 +11,7 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCarts;
 internal sealed class GetCartsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICatalogApi catalogApi,
-    ICustomerApi customers,
+    ICustomerStoreAccessApi customers,
     IPricingApi pricing,
     IEngagementApi engagement)
     : IQueryHandler<GetCartsQuery, IReadOnlyList<CartListItemResponse>>

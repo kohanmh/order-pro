@@ -12,7 +12,7 @@ internal sealed class GetCartQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICatalogApi catalog,
     IPricingApi pricing,
-    ICustomerApi customers,
+    ICustomerStoreAccessApi customers,
     IEngagementApi engagement)
     : IQueryHandler<GetCartQuery, CartResponse>
 {

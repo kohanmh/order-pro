@@ -111,7 +111,7 @@ internal static class CheckoutWorkflow
     public static async Task<Result<CheckoutContext>> PrepareAsync(
         Cart cart,
         IReadOnlyList<CartItem> items,
-        ICustomerApi customers,
+        ICustomerStoreAccessApi customers,
         Guid actorUserId,
         ICatalogApi catalog,
         IPricingApi pricing,

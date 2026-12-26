@@ -8,7 +8,7 @@ namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrders;
 
 internal sealed class GetOrdersQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customers)
+    ICustomerStoreAccessApi customers)
     : IQueryHandler<GetOrdersQuery, GetOrdersPageResponse>
 {
     private const int DefaultLimit = 20;

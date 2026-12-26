@@ -6,7 +6,7 @@ namespace OrderPro.Modules.Pricing.Application.VendorPrices.Queries.GetAdminVend
 
 internal sealed class GetAdminVendorPriceQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customerApi,
+    ICustomerDirectoryApi customerApi,
     ICatalogApi catalogApi)
     : IQueryHandler<GetAdminVendorPriceQuery, VendorPriceAdminDetailResponse>
 {

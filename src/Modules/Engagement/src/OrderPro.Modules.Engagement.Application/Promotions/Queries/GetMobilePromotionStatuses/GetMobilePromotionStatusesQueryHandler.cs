@@ -11,7 +11,7 @@ namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePr
 
 internal sealed class GetMobilePromotionStatusesQueryHandler(
     ISender sender,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
     IOrderingPromotionCartApi orderingCartApi)
     : IQueryHandler<GetMobilePromotionStatusesQuery, IReadOnlyList<MobilePromotionStatusBatchItem>>
 {

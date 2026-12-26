@@ -18,7 +18,7 @@ internal sealed class SearchProductByBarcodeQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserProductAccess productAccess,
     IStorefrontProductPricing storefrontPricing,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
     IInventoryApi inventoryApi,
     IProductStockAlertRepository productStockAlerts,
     IStorageProvider storage)

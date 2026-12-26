@@ -8,7 +8,7 @@ namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrice
 internal sealed class GetVendorListPricesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
     IFieldSalesApi fieldSalesApi)
     : IQueryHandler<GetVendorListPricesQuery, IReadOnlyList<VendorListPriceResponse>>
 {

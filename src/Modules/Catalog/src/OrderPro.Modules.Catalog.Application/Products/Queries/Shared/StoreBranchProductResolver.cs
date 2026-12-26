@@ -40,7 +40,7 @@ internal sealed record StoreProductScope(
 internal static class StoreBranchProductResolver
 {
     public static async Task<Guid[]> EligibleProductIdsAsync(
-        ICustomerApi customerApi,
+        ICustomerDirectoryApi customerApi,
         IPricingApi pricingApi,
         Guid storeId,
         Guid? vendorId,
@@ -79,7 +79,7 @@ internal static class StoreBranchProductResolver
     }
 
     public static async Task<StoreProductScope> ResolveAsync(
-        ICustomerApi customerApi,
+        ICustomerDirectoryApi customerApi,
         IPricingApi pricingApi,
         Guid storeId,
         Guid? vendorId,
@@ -95,7 +95,7 @@ internal static class StoreBranchProductResolver
     }
 
     public static async Task<StoreProductScope> ResolveAsync(
-        ICustomerApi customerApi,
+        ICustomerDirectoryApi customerApi,
         IPricingApi pricingApi,
         Guid storeId,
         Guid? vendorId,
@@ -113,7 +113,7 @@ internal static class StoreBranchProductResolver
     }
 
     public static async Task<StoreProductScope> ResolveAsync(
-        ICustomerApi customerApi,
+        ICustomerDirectoryApi customerApi,
         IPricingApi pricingApi,
         Guid storeId,
         Guid? vendorId,

@@ -4,7 +4,7 @@ using OrderPro.Modules.Finance.Domain.CreditAccounts;
 namespace OrderPro.Modules.Finance.Application.Credits.Queries.GetCreditAccount;
 
 internal sealed class GetCreditAccountQueryHandler(
-    ICustomerApi customers,
+    ICustomerStoreAccessApi customers,
     ICreditAccountRepository accounts)
     : IQueryHandler<GetCreditAccountQuery, CreditAccountResponse>
 {

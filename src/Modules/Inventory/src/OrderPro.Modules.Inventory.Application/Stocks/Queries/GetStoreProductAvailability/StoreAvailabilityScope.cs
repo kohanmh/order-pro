@@ -5,7 +5,7 @@ namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductA
 internal static class StoreAvailabilityScope
 {
     public static async Task<Result<IReadOnlyList<Guid>>> ResolveVendorBranchIdsAsync(
-        ICustomerApi customerApi,
+        ICustomerDirectoryApi customerApi,
         Guid storeId,
         Guid? explicitBranch,
         CancellationToken cancellationToken)

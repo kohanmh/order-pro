@@ -14,7 +14,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetRelatedProduc
 
 internal sealed class GetRelatedProductIdsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
     IStorefrontProductPricing storefrontPricing,
     IPricingApi pricingApi,
     IInventoryApi inventoryApi)

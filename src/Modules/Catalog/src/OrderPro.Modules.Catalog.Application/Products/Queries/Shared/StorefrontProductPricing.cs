@@ -36,7 +36,7 @@ internal interface IStorefrontProductPricing
 }
 
 internal sealed class StorefrontProductPricing(
-    ICustomerApi customerApi,
+    ICustomerDirectoryApi customerApi,
     IPricingApi pricingApi,
     IProductPricePreview pricePreview,
     ILogger<StorefrontProductPricing>? logger = null)

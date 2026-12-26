@@ -17,7 +17,7 @@ internal sealed class GetPromotionCartQueryHandler(
     ICatalogApi catalog,
     IPricingApi pricing,
     IEngagementApi engagement,
-    ICustomerApi customers)
+    ICustomerStoreAccessApi customers)
     : IQueryHandler<GetPromotionCartQuery, PromotionCartSnapshot>
 {
     public async Task<Result<PromotionCartSnapshot>> Handle(

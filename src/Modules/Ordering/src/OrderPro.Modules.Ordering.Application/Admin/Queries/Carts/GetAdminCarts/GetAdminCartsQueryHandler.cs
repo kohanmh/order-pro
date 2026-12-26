@@ -7,7 +7,7 @@ namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminCarts;
 internal sealed class GetAdminCartsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IIdentityApi identity,
-    ICustomerApi customers)
+    ICustomerDirectoryApi customers)
     : IQueryHandler<GetAdminCartsQuery, PaginatedResult<AdminCartResponse>>
 {
     public async Task<Result<PaginatedResult<AdminCartResponse>>> Handle(

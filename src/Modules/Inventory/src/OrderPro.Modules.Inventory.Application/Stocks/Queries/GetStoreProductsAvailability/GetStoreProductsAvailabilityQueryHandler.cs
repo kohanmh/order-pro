@@ -6,7 +6,7 @@ namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProducts
 
 internal sealed class GetStoreProductsAvailabilityQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customerApi)
+    ICustomerDirectoryApi customerApi)
     : IQueryHandler<GetStoreProductsAvailabilityQuery, IReadOnlyList<StoreProductAvailabilityResponse>>
 {
     public async Task<Result<IReadOnlyList<StoreProductAvailabilityResponse>>> Handle(

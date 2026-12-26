@@ -25,7 +25,7 @@ internal sealed class AddProductsToCartCommandHandler(
     IInventoryApi inventory,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
-    ICustomerApi? customers = null,
+    ICustomerStoreAccessApi? customers = null,
     IEngagementApi? engagement = null) : ICommandHandler<AddProductsToCartCommand, ReorderResultResponse>
 {
     public async Task<Result<ReorderResultResponse>> Handle(

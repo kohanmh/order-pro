@@ -21,7 +21,7 @@ internal static class AssistantConfirmedPricing
 
     internal static async Task<ApplyResult> ApplyAsync(
         IEngagementApi engagement,
-        ICustomerApi customers,
+        ICustomerStoreAccessApi customers,
         ICatalogApi catalog,
         Guid customerId,
         Guid storeId,

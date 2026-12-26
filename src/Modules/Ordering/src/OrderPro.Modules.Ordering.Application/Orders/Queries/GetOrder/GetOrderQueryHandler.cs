@@ -7,7 +7,7 @@ namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
 internal sealed class GetOrderQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IIdentityApi identity,
-    ICustomerApi customers)
+    ICustomerStoreAccessApi customers)
     : IQueryHandler<GetOrderQuery, OrderResponse>
 {
     public async Task<Result<OrderResponse>> Handle(GetOrderQuery request, CancellationToken cancellationToken)

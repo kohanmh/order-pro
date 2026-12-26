@@ -9,7 +9,7 @@ using OrderPro.Modules.Finance.Application.Wallets.Commands.SubmitWalletTopUp;
 namespace OrderPro.Modules.Finance.Application.Wallets.Commands.SubmitPortalWalletTopUp;
 
 internal sealed class SubmitPortalWalletTopUpCommandHandler(
-    ICustomerApi customers,
+    ICustomerStoreAccessApi customers,
     IWalletRepository wallets,
     IWalletLedgerRepository ledgers,
     IDateTimeProvider clock,

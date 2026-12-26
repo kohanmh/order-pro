@@ -16,7 +16,8 @@ namespace OrderPro.Modules.Catalog.Application.ProductStockAlerts.Commands.Creat
 internal sealed class CreateProductStockAlertCommandHandler(
     IProductStockAlertRepository alerts,
     IProductRepository products,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
+    ICustomerDirectoryApi customerDirectory,
     IPricingApi pricingApi,
     IInventoryApi inventoryApi,
     ISender sender,
@@ -49,7 +50,7 @@ internal sealed class CreateProductStockAlertCommandHandler(
             return Result.Failure<Guid>(ProductStockAlertErrors.AlreadyRequested);
         }
 
-        IReadOnlyList<Guid> branches = await customerApi.GetStoreVendorBranchIdsAsync(scope.StoreId, cancellationToken);
+        IReadOnlyList<Guid> branches = await customerDirectory.GetStoreVendorBranchIdsAsync(scope.StoreId, cancellationToken);
         PricingActiveBranchProduct? offer = await pricingApi.GetActiveBranchProductAsync(
             request.VendorProductId, branches, cancellationToken);
         if (offer is null)

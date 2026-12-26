@@ -21,7 +21,8 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
     ICatalogClient catalogClient,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
+    ICustomerDirectoryApi customerDirectory,
     IPricingApi pricingApi,
     IOrderingPromotionCartApi orderingCartApi,
     ICatalogApi catalogApi)
@@ -635,7 +636,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             return Result.Success(new HashSet<Guid>());
         }
 
-        IReadOnlyList<Guid> branchIds = await customerApi.GetStoreVendorBranchIdsAsync(
+        IReadOnlyList<Guid> branchIds = await customerDirectory.GetStoreVendorBranchIdsAsync(
             request.StoreId,
             cancellationToken);
         if (branchIds.Count == 0)
@@ -689,7 +690,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             return [];
         }
 
-        IReadOnlyList<Guid> assigned = await customerApi.GetAssignedVendorIdsForStoreAsync(
+        IReadOnlyList<Guid> assigned = await customerDirectory.GetAssignedVendorIdsForStoreAsync(
             storeId,
             cancellationToken);
         return assigned.Where(id => id != Guid.Empty).ToHashSet();

@@ -14,7 +14,7 @@ internal sealed class UpdateVendorPriceCommandHandler(
     IVendorPriceRepository vendorPriceRepository,
     IVendorPriceHistoryRepository historyRepository,
     IPricingMutationReceiptRepository receiptRepository,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateVendorPriceCommand>
 {

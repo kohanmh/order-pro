@@ -144,7 +144,7 @@ public sealed class CustomersCompositionTests : BaseTest
             "System.Data.Common", Customers + "Infrastructure.Database", Customers + "Domain")
             .GetResult().ShouldBeSuccessful();
 
-        Assembly api = typeof(ICustomerApi).Assembly;
+        Assembly api = typeof(ICustomerDirectoryApi).Assembly;
         Assembly events = typeof(IntegrationEvents.Class1).Assembly;
         foreach (Assembly contract in new[] { api, events })
         {

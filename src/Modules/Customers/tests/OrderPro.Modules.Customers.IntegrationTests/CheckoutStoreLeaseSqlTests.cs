@@ -18,10 +18,8 @@ namespace OrderPro.Modules.Customers.IntegrationTests;
 
 public sealed class CheckoutStoreLeaseSqlTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Store_update_waits_for_checkout_and_later_checkout_is_rejected(bool useTypedContract)
+    [Fact]
+    public async Task Store_update_waits_for_checkout_and_later_checkout_is_rejected()
     {
         string? database = Environment.GetEnvironmentVariable("ORDERPRO_COVERAGE_QA_SQL");
         Assert.SkipWhen(string.IsNullOrEmpty(database), "Requires a migrated SQL Server test database.");
@@ -41,9 +39,7 @@ public sealed class CheckoutStoreLeaseSqlTests
         await using AsyncServiceScope scope = services.CreateAsyncScope();
         Task<Result<int>> WithLease(Guid customerId, Guid storeId, Func<CancellationToken, Task<Result<int>>> action,
             CancellationToken token) =>
-            useTypedContract
-                ? scope.ServiceProvider.GetRequiredService<ICustomerCheckoutApi>().WithActiveStoreAsync(customerId, storeId, action, token)
-                : scope.ServiceProvider.GetRequiredService<ICustomerApi>().WithActiveStoreAsync(customerId, storeId, action, token);
+            scope.ServiceProvider.GetRequiredService<ICustomerCheckoutApi>().WithActiveStoreAsync(customerId, storeId, action, token);
 
         DbContextOptions<CustomersDbContext> options = new DbContextOptionsBuilder<CustomersDbContext>()
             .UseSqlServer(database).Options;

@@ -9,9 +9,15 @@ public class LayerTests : BaseTest
     [Fact]
     public void CustomerApi_uses_application_ports_and_has_a_single_implementation()
     {
-        Type facade = Assert.Single(ApplicationAssembly.GetTypes(), type => typeof(ICustomerApi).IsAssignableFrom(type));
+        Type[] contracts = [typeof(ICustomerDirectoryApi), typeof(ICustomerStoreAccessApi),
+            typeof(ICustomerCheckoutApi), typeof(ICustomersImportApi)];
+        Type facade = Assert.Single(ApplicationAssembly.GetTypes(), typeof(ICustomerDirectoryApi).IsAssignableFrom);
         Assert.Equal("OrderPro.Modules.Customers.Application.PublicApi", facade.Namespace);
-        Assert.DoesNotContain(InfrastructureAssembly.GetTypes(), type => typeof(ICustomerApi).IsAssignableFrom(type));
+        foreach (Type contract in contracts)
+        {
+            Assert.Same(facade, Assert.Single(ApplicationAssembly.GetTypes(), contract.IsAssignableFrom));
+            Assert.DoesNotContain(InfrastructureAssembly.GetTypes(), contract.IsAssignableFrom);
+        }
 
         Types.InAssembly(ApplicationAssembly)
             .That().HaveName("CustomerApi")

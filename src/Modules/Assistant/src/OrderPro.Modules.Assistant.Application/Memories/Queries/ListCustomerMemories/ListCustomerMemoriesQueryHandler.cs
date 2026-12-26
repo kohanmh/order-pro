@@ -5,7 +5,7 @@ namespace OrderPro.Modules.Assistant.Application.Memories.Queries.ListCustomerMe
 
 internal sealed class ListCustomerMemoriesQueryHandler(
     IAssistantRepository store,
-    ICustomerApi customers,
+    ICustomerStoreAccessApi customers,
     IDateTimeProvider clock)
     : IQueryHandler<ListCustomerMemoriesQuery, IReadOnlyList<AssistantChatMemory>>
 {

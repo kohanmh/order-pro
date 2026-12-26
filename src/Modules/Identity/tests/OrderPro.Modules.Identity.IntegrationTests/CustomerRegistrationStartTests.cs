@@ -245,9 +245,9 @@ public sealed class CustomerRegistrationStartTests
         services.AddSingleton(Stub<ISessionRepository>((method, _) => method == nameof(ISessionRepository.Insert)
             ? null : throw new InvalidOperationException(method)));
         services.AddSingleton(Stub<ISessionCache>((_, _) => Task.CompletedTask));
-        services.AddSingleton(Stub<ICustomerApi>((method, args) =>
+        services.AddSingleton(Stub<ICustomerDirectoryApi>((method, args) =>
         {
-            Assert.Equal(nameof(ICustomerApi.EnsureRegisteredCustomerAsync), method);
+            Assert.Equal(nameof(ICustomerDirectoryApi.EnsureRegisteredCustomerAsync), method);
             Assert.Equal(user.Id, args[0]);
             Assert.Equal(user.FirstName, args[1]);
             Assert.Equal(user.LastName, args[2]);
@@ -269,7 +269,7 @@ public sealed class CustomerRegistrationStartTests
             Assert.True(user.MobileVerified);
             Assert.Equal(UserStatus.Active, user.Status);
             Assert.Equal(registration
-                ? [nameof(IIdentityProviderService.EnableRegisteredCustomerAsync), nameof(ICustomerApi.EnsureRegisteredCustomerAsync), nameof(IIdentityProviderService.LoginUserAsync)]
+                ? [nameof(IIdentityProviderService.EnableRegisteredCustomerAsync), nameof(ICustomerDirectoryApi.EnsureRegisteredCustomerAsync), nameof(IIdentityProviderService.LoginUserAsync)]
                 : [nameof(IIdentityProviderService.LoginUserAsync)], steps);
         }
         else

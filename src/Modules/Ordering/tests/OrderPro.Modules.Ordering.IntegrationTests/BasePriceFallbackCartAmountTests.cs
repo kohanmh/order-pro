@@ -264,8 +264,71 @@ public sealed class BasePriceFallbackCartAmountTests
             new(ProductId, "Golrang tablecloth 10m", "5100060", "piece", 1, 0, 1, 1, 10m, [], null, null);
     }
 
-    private sealed class AudienceClient : ICustomerApi
+    private sealed class AudienceClient : ICustomerStoreAccessApi
     {
+        Task<bool> ICustomerStoreAccessApi.CanAccessStoreOrderHistoryAsync(
+            Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
+
+        Task<Result<IReadOnlyList<Guid>>> ICustomerStoreAccessApi.GetOrderableVendorBranchIdsAsync(
+            Guid userId,
+            Guid customerId,
+            Guid storeId,
+            bool delegated,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure<IReadOnlyList<Guid>>(
+                Error.Problem("Customers.OrderableBranchesUnavailable", "Orderable branches are not available.")));
+
+        Task<Result<IReadOnlyList<CustomerOrderableBranch>>> ICustomerStoreAccessApi.GetOrderableBranchesAsync(
+            Guid userId,
+            Guid customerId,
+            Guid storeId,
+            bool delegated,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure<IReadOnlyList<CustomerOrderableBranch>>(
+                Error.Problem("Customers.OrderableBranchesUnavailable", "Orderable branches are not available.")));
+
+        Task<Result> ICustomerStoreAccessApi.EnsurePricingScopeAsync(
+            Guid? customerId,
+            Guid? storeId,
+            Guid userId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure(
+                Error.Problem("Customers.PricingScopeUnavailable", "Pricing scope is not available.")));
+
+        Task<VendorBranchAccessRequestStatus?> ICustomerStoreAccessApi.GetLatestVendorBranchAccessRequestStatusAsync(
+            Guid storeId,
+            Guid customerId,
+            Guid vendorId,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<bool> ICustomerStoreAccessApi.CanAccessFinancialScopeAsync(
+            Guid userId,
+            Guid customerId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(false);
+
+        Task<Result<bool>> ICustomerStoreAccessApi.CheckStoreAccessAsync(
+            Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<Result<bool>> ICustomerStoreAccessApi.ValidateActiveResourceScopeAsync(
+            Guid customerId, Guid? storeId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<Result<CustomerStorefrontAudience>> ICustomerStoreAccessApi.GetStorefrontAudienceForUserAsync(
+            Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<Result<CustomerDiscountCategories>> ICustomerStoreAccessApi.GetDiscountCategoriesAsync(
+            Guid userId, Guid customerId, Guid? storeId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<Result<VendorBranchAccessRequestStatus?>> ICustomerStoreAccessApi.LookupVendorBranchAccessRequestStatusAsync(
+            Guid storeId, Guid customerId, Guid vendorId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<CustomerDiscountAudienceLookup> GetDiscountAudienceAsync(
             Guid userId,
             Guid customerId,
@@ -276,32 +339,6 @@ public sealed class BasePriceFallbackCartAmountTests
                 true,
                 new CustomerDiscountAudience(
                     customerId, storeId, [], [], null, null, "", "", "", "", "", "", "", "", "", "")));
-
-        public Task<ImportCustomersResponse> ImportCustomersAsync(
-            ImportCustomersRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<ImportStoresResponse> ImportStoresAsync(
-            ImportStoresRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<ImportStoreVendorBranchesResponse> ImportStoreVendorBranchesAsync(
-            ImportStoreVendorBranchesRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
-            Guid storeId,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<bool> IsVendorAssignedToStoreAsync(
-            Guid storeId,
-            Guid vendorId,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
         public Task<bool> IsStoreAccessibleAsync(
             Guid userId,
@@ -314,31 +351,6 @@ public sealed class BasePriceFallbackCartAmountTests
             Guid userId,
             Guid customerId,
             Guid storeId,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<IReadOnlyList<Guid>> GetAssignedCustomerCategoryIdsAsync(
-            Guid customerId,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<IReadOnlyList<Guid>> GetAssignedStoreCategoryIdsAsync(
-            Guid storeId,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
-            IReadOnlyList<Guid> customerIds,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<IReadOnlyDictionary<Guid, string>> GetCustomerCategoryNamesAsync(
-            IReadOnlyList<Guid> customerCategoryIds,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<IReadOnlyDictionary<Guid, string>> GetStoreCategoryNamesAsync(
-            IReadOnlyList<Guid> storeCategoryIds,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }

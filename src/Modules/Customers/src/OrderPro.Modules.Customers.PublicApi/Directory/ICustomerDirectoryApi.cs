@@ -4,6 +4,63 @@ namespace OrderPro.Modules.Customers.PublicApi;
 
 public interface ICustomerDirectoryApi
 {
+    /// <summary>
+    /// Creates (or idempotently joins) the customer file and membership for a verified registration user.
+    /// </summary>
+    Task<Result> EnsureRegisteredCustomerAsync(
+        Guid userId,
+        string firstName,
+        string lastName,
+        string mobile,
+        string nationalCode,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> IsVendorAssignedToStoreAsync(
+        Guid storeId,
+        Guid vendorId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Guid>> GetAssignedVendorIdsForStoreAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Guid>> GetAssignedCustomerCategoryIdsAsync(
+        Guid customerId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Guid>> GetAssignedStoreCategoryIdsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
+        IReadOnlyList<Guid> customerIds,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<Guid, string>> GetStoreNamesAsync(
+        IReadOnlyList<Guid> storeIds,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Active nearby store ids only (no names/addresses/coordinates). For aggregate analytics.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> FindNearbyActiveStoreIdsAsync(
+        Guid originStoreId,
+        double radiusKilometers,
+        int maxCandidates,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<Guid, string>> GetCustomerCategoryNamesAsync(
+        IReadOnlyList<Guid> customerCategoryIds,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<Guid, string>> GetStoreCategoryNamesAsync(
+        IReadOnlyList<Guid> storeCategoryIds,
+        CancellationToken cancellationToken = default);
+
     Task<Result<IReadOnlyDictionary<Guid, string>>> LookupCustomerNamesAsync(
         IReadOnlyList<Guid> customerIds, CancellationToken cancellationToken = default);
 

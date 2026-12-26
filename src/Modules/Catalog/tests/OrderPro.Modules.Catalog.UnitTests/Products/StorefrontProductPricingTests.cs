@@ -240,8 +240,47 @@ public sealed class StorefrontProductPricingTests
             Categories = []
         };
 
-    private sealed class FakeCustomerApi : ICustomerApi
+    private sealed class FakeCustomerApi : ICustomerDirectoryApi
     {
+        Task<Result> ICustomerDirectoryApi.EnsureRegisteredCustomerAsync(
+            Guid userId,
+            string firstName,
+            string lastName,
+            string mobile,
+            string nationalCode,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure(
+                Error.Problem("Customers.RegistrationUnavailable", "Customer registration is not available.")));
+
+        Task<IReadOnlyList<Guid>> ICustomerDirectoryApi.GetAssignedVendorIdsForStoreAsync(
+            Guid storeId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Guid>>([]);
+
+        Task<IReadOnlyDictionary<Guid, string>> ICustomerDirectoryApi.GetStoreNamesAsync(
+            IReadOnlyList<Guid> storeIds,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
+
+        Task<IReadOnlyList<Guid>> ICustomerDirectoryApi.FindNearbyActiveStoreIdsAsync(
+            Guid originStoreId,
+            double radiusKilometers,
+            int maxCandidates,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Guid>>([]);
+
+        Task<Result<IReadOnlyDictionary<Guid, string>>> ICustomerDirectoryApi.LookupCustomerNamesAsync(
+            IReadOnlyList<Guid> customerIds, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<Result<IReadOnlyDictionary<Guid, string>>> ICustomerDirectoryApi.LookupStoreNamesAsync(
+            IReadOnlyList<Guid> storeIds, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<Result<IReadOnlyList<Guid>>> ICustomerDirectoryApi.LookupStoreVendorBranchIdsAsync(
+            Guid storeId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
             Guid storeId,
             CancellationToken cancellationToken = default) =>
@@ -252,18 +291,6 @@ public sealed class StorefrontProductPricingTests
             Guid vendorId,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-
-        public Task<bool> IsStoreAccessibleAsync(Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(true);
-
-        public Task<CustomerStorefrontAudienceLookup> GetStorefrontAudienceAsync(
-            Guid userId,
-            Guid customerId,
-            Guid storeId,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(new CustomerStorefrontAudienceLookup(
-                CustomerStorefrontAudienceStatus.Accessible,
-                new CustomerStorefrontAudience(customerId, storeId, [], [])));
 
         public Task<IReadOnlyList<Guid>> GetAssignedCustomerCategoryIdsAsync(Guid customerId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>([]);
@@ -285,15 +312,6 @@ public sealed class StorefrontProductPricingTests
 
         private static Task<IReadOnlyDictionary<Guid, string>> EmptyNames() =>
             Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
-
-        public Task<ImportCustomersResponse> ImportCustomersAsync(ImportCustomersRequest request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<ImportStoresResponse> ImportStoresAsync(ImportStoresRequest request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<ImportStoreVendorBranchesResponse> ImportStoreVendorBranchesAsync(ImportStoreVendorBranchesRequest request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
     }
 
     private sealed class RecordingPricingApi : IPricingApi

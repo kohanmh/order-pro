@@ -20,7 +20,7 @@ internal sealed class ReorderOrderCommandHandler(
     IOrderRepository orders,
     ICartRepository carts,
     IRoutingOperationRepository operations,
-    ICustomerApi customers,
+    ICustomerCheckoutApi customers,
     IPricingApi pricing,
     ICatalogApi catalog,
     IInventoryApi inventory,

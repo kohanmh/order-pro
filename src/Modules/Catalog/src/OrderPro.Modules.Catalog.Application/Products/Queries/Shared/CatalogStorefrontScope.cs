@@ -68,7 +68,7 @@ internal static class CatalogStorefrontScope
         """;
 
     public static async Task<Result<CatalogStorefrontContext?>> ResolveAsync(
-        ICustomerApi customerApi,
+        ICustomerStoreAccessApi customerApi,
         Guid userId,
         Guid customerId,
         Guid storeId,

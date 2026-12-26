@@ -17,7 +17,7 @@ namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminCart;
 internal sealed class GetAdminCartQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IIdentityApi identity,
-    ICustomerApi customers,
+    ICustomerDirectoryApi customers,
     IPricingApi pricing,
     ICatalogApi catalog)
     : IQueryHandler<GetAdminCartQuery, AdminCartDetailResponse>

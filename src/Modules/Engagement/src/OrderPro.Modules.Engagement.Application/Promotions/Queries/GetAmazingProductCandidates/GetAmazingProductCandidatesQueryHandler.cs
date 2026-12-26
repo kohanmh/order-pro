@@ -16,7 +16,8 @@ namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetAmazingP
 internal sealed class GetAmazingProductCandidatesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
+    ICustomerDirectoryApi customerDirectory,
     IPricingApi pricingApi,
     ICatalogApi catalogApi,
     ILogger<GetAmazingProductCandidatesQueryHandler> logger)
@@ -61,7 +62,7 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
             return new AmazingProductCandidatesResponse([], [], [], page, pageSize, 0, false);
         }
 
-        IReadOnlyList<Guid> branchIds = await customerApi.GetStoreVendorBranchIdsAsync(
+        IReadOnlyList<Guid> branchIds = await customerDirectory.GetStoreVendorBranchIdsAsync(
             storeId, cancellationToken);
         if (branchIds.Count == 0)
         {

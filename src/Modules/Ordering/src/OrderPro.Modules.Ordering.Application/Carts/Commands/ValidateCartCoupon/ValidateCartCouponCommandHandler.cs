@@ -17,7 +17,7 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Commands.ValidateCartCoupo
 internal sealed class ValidateCartCouponCommandHandler(
     ICartRepository carts,
     IRoutingOperationRepository operations,
-    ICustomerApi customers,
+    ICustomerStoreAccessApi customers,
     ICatalogApi catalog,
     IEngagementApi engagement,
     IUnitOfWork unitOfWork,

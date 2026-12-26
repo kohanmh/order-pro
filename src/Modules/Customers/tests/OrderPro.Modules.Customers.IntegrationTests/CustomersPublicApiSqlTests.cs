@@ -60,11 +60,10 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             await new CustomersUnitOfWork(db).SaveChangesAsync(ct);
 
             ICustomerStoreAccessApi access = services.GetRequiredService<ICustomerStoreAccessApi>();
-            ICustomerApi legacy = services.GetRequiredService<ICustomerApi>();
             ISender sender = services.GetRequiredService<ISender>();
             Assert.True((await access.CheckStoreAccessAsync(member, customer.Id, unassigned.Id, ct)).Value);
             Assert.True((await access.CheckStoreAccessAsync(restricted, customer.Id, allowed.Id, ct)).Value);
-            Assert.True(await legacy.IsStoreAccessibleAsync(member, customer.Id, allowed.Id, ct));
+            Assert.True(await access.IsStoreAccessibleAsync(member, customer.Id, allowed.Id, ct));
 
             foreach ((Guid user, Guid owner, Guid store) in new[]
             {
@@ -78,7 +77,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             })
             {
                 Assert.Equal("Customers.StoreAccessDenied", (await access.CheckStoreAccessAsync(user, owner, store, ct)).Error.Code);
-                Assert.False(await legacy.IsStoreAccessibleAsync(user, owner, store, ct));
+                Assert.False(await access.IsStoreAccessibleAsync(user, owner, store, ct));
             }
 
             Assert.False((await access.ValidateActiveResourceScopeAsync(customer.Id, foreign.Id, ct)).Value);
@@ -89,8 +88,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.Equal(ErrorType.NotFound, (await access.CheckStoreAccessAsync(member, deleted.Id, deletedCustomerStore.Id, ct)).Error.Type);
             Assert.Equal("Customers.StoreAccessDenied", (await sender.Send(new GetAccessibleStoresQuery(otherUser, customer.Id), ct)).Error.Code);
             Assert.Equal(allowed.Id, Assert.Single((await sender.Send(new GetAccessibleStoresQuery(restricted, customer.Id), ct)).Value).Id);
-            Assert.True((await legacy.EnsurePricingScopeAsync(null, null, Guid.Empty, ct)).IsSuccess);
-            Assert.Equal("Customers.InvalidPricingScope", (await legacy.EnsurePricingScopeAsync(customer.Id, allowed.Id, Guid.Empty, ct)).Error.Code);
+            Assert.True((await access.EnsurePricingScopeAsync(null, null, Guid.Empty, ct)).IsSuccess);
+            Assert.Equal("Customers.InvalidPricingScope", (await access.EnsurePricingScopeAsync(customer.Id, allowed.Id, Guid.Empty, ct)).Error.Code);
         }, useReadDatabase: true);
 
     [Fact]
@@ -113,7 +112,6 @@ public sealed partial class CustomersCommandPersistenceSqlTests
 
             var proof = new VisitorStoreSession(subject, Guid.NewGuid(), Guid.NewGuid(), customer.Id, allowed.Id);
             ICustomerStoreAccessApi api = services.GetRequiredService<ICustomerStoreAccessApi>();
-            ICustomerApi legacy = services.GetRequiredService<ICustomerApi>();
             ISender sender = services.GetRequiredService<ISender>();
             Assert.Equal("Customers.StoreAccessDenied", (await api.GetStorefrontAudienceForUserAsync(subject, customer.Id, allowed.Id, ct)).Error.Code);
             Assert.Equal("Customers.StoreAccessDenied", (await sender.Send(new GetAccessibleStoresQuery(subject, customer.Id, allowed.Id), ct)).Error.Code);
@@ -138,14 +136,14 @@ public sealed partial class CustomersCommandPersistenceSqlTests
 
             try
             {
-                Assert.True(await legacy.IsStoreAccessibleAsync(subject, customer.Id, allowed.Id, ct));
+                Assert.True(await api.IsStoreAccessibleAsync(subject, customer.Id, allowed.Id, ct));
                 Assert.Equal(allowed.Id, (await api.GetStorefrontAudienceForUserAsync(subject, customer.Id, allowed.Id, ct)).Value.StoreId);
-                Assert.False(await legacy.IsStoreAccessibleAsync(subject, customer.Id, outsideVisit.Id, ct));
-                Assert.False(await legacy.IsStoreAccessibleAsync(member, customer.Id, allowed.Id, ct));
+                Assert.False(await api.IsStoreAccessibleAsync(subject, customer.Id, outsideVisit.Id, ct));
+                Assert.False(await api.IsStoreAccessibleAsync(member, customer.Id, allowed.Id, ct));
                 Assert.Equal(allowed.Id, Assert.Single((await sender.Send(new GetAccessibleStoresQuery(subject, customer.Id), ct)).Value).Id);
 
                 cache.Session = proof with { VisitId = Guid.NewGuid() };
-                Assert.False(await legacy.IsStoreAccessibleAsync(subject, customer.Id, allowed.Id, ct));
+                Assert.False(await api.IsStoreAccessibleAsync(subject, customer.Id, allowed.Id, ct));
                 cache.Session = null;
                 Assert.Equal("Customers.StoreAccessDenied", (await api.GetStorefrontAudienceForUserAsync(subject, customer.Id, allowed.Id, ct)).Error.Code);
             }
@@ -157,27 +155,25 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     }
 
     [Fact]
-    public Task Sql_failures_reach_typed_and_legacy_lookup_callers_and_di_aliases_share_the_scoped_facade() =>
+    public Task Sql_failures_reach_both_directory_lookup_shapes_and_the_typed_ports_share_the_scoped_facade() =>
         WithDatabaseAsync(async (provider, ct) =>
         {
             await using AsyncServiceScope scope = provider.CreateAsyncScope();
             IServiceProvider services = scope.ServiceProvider;
-            ICustomerApi legacy = services.GetRequiredService<ICustomerApi>();
             ICustomerDirectoryApi directory = services.GetRequiredService<ICustomerDirectoryApi>();
-            Assert.Same(legacy, directory);
-            Assert.Same(legacy, services.GetRequiredService<ICustomerStoreAccessApi>());
-            Assert.Same(legacy, services.GetRequiredService<ICustomersImportApi>());
-            Assert.Same(legacy, services.GetRequiredService<ICustomerCheckoutApi>());
+            Assert.Same(directory, services.GetRequiredService<ICustomerStoreAccessApi>());
+            Assert.Same(directory, services.GetRequiredService<ICustomersImportApi>());
+            Assert.Same(directory, services.GetRequiredService<ICustomerCheckoutApi>());
             await using AsyncServiceScope separate = provider.CreateAsyncScope();
-            Assert.NotSame(legacy, separate.ServiceProvider.GetRequiredService<ICustomerApi>());
+            Assert.NotSame(directory, separate.ServiceProvider.GetRequiredService<ICustomerDirectoryApi>());
 
             Assert.Empty((await directory.LookupCustomerNamesAsync([], ct)).Value);
-            Assert.Empty(await legacy.GetCustomerNamesAsync([], ct));
+            Assert.Empty(await directory.GetCustomerNamesAsync([], ct));
             Guid[] ids = [Guid.NewGuid()];
             SqlException newFailure = await Assert.ThrowsAsync<SqlException>(() => directory.LookupCustomerNamesAsync(ids, ct));
-            SqlException legacyFailure = await Assert.ThrowsAsync<SqlException>(() => legacy.GetCustomerNamesAsync(ids, ct));
+            SqlException fallbackLookupFailure = await Assert.ThrowsAsync<SqlException>(() => directory.GetCustomerNamesAsync(ids, ct));
             Assert.Equal(208, newFailure.Number);
-            Assert.Equal(208, legacyFailure.Number);
+            Assert.Equal(208, fallbackLookupFailure.Number);
         }, services => services.AddKeyedScoped<IDbConnectionFactory, EmptySqlReadDatabase>(typeof(CustomersQueryModule)));
 
     private sealed class VisitorSessionCache : ICacheService

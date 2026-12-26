@@ -11,7 +11,7 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Commands.UpsertCartItem;
 internal sealed class UpsertCartItemReadModel(
     ICatalogApi catalog,
     IPricingApi pricing,
-    ICustomerApi customers,
+    ICustomerStoreAccessApi customers,
     Guid actorUserId) : ICatalogProductLookupClient, IVendorBranchLookupClient, ICatalogRuleClient, ICustomerRuleClient
 {
     async Task<IReadOnlyDictionary<Guid, CartProductLookup>> ICatalogProductLookupClient.GetByIdsAsync(

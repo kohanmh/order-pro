@@ -154,7 +154,7 @@ internal static class AssistantCartPurchase
         AssistantToolScope scope,
         CancellationToken cancellationToken,
         IEngagementApi? engagement = null,
-        ICustomerApi? customers = null)
+        ICustomerStoreAccessApi? customers = null)
     {
         Guid[] productIds = ReadProductIds(root);
         if (productIds.Length == 0)
@@ -311,7 +311,7 @@ internal static class AssistantCartPurchase
         AssistantQuantityUnit unit,
         CancellationToken cancellationToken,
         IEngagementApi? engagement = null,
-        ICustomerApi? customers = null,
+        ICustomerStoreAccessApi? customers = null,
         int limit = 4) =>
         LoadPurchasableSubstitutesAsync(
             catalog,
@@ -338,7 +338,7 @@ internal static class AssistantCartPurchase
         AssistantQuantityUnit unit,
         CancellationToken cancellationToken,
         IEngagementApi? engagement = null,
-        ICustomerApi? customers = null,
+        ICustomerStoreAccessApi? customers = null,
         int limit = 4)
     {
         int take = Math.Clamp(limit, 1, 8);

@@ -9,7 +9,6 @@ public static class DependencyInjection
     public static IServiceCollection AddCustomersApplication(this IServiceCollection services)
     {
         services.AddScoped<CustomerApi>();
-        services.AddScoped<ICustomerApi>(sp => sp.GetRequiredService<CustomerApi>());
         services.AddScoped<ICustomerDirectoryApi>(sp => sp.GetRequiredService<CustomerApi>());
         services.AddScoped<ICustomerStoreAccessApi>(sp => sp.GetRequiredService<CustomerApi>());
         services.AddScoped<ICustomersImportApi>(sp => sp.GetRequiredService<CustomerApi>());

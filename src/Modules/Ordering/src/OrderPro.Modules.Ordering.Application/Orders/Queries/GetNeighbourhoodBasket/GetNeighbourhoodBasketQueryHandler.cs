@@ -9,7 +9,7 @@ namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetNeighbourhoodB
 
 internal sealed class GetNeighbourhoodBasketQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customers,
+    ICustomerDirectoryApi customers,
     NeighbourhoodBasketOptions options)
     : IQueryHandler<GetNeighbourhoodBasketQuery, NeighbourhoodBasketResponse>
 {

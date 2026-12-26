@@ -10,7 +10,7 @@ namespace OrderPro.Modules.Catalog.Application.Homepage.Queries.GetAdminHomepage
 
 internal sealed class GetAdminHomepageSectionQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customerApi)
+    ICustomerDirectoryApi customerApi)
     : IQueryHandler<GetAdminHomepageSectionQuery, HomepageSectionAdminDetailResponse>
 {
     public async Task<Result<HomepageSectionAdminDetailResponse>> Handle(

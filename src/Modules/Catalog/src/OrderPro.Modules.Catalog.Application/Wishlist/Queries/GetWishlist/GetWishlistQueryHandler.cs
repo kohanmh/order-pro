@@ -8,7 +8,7 @@ namespace OrderPro.Modules.Catalog.Application.Wishlist.Queries.GetWishlist;
 
 internal sealed class GetWishlistQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
     IProductStockAlertRepository productStockAlerts,

@@ -10,7 +10,8 @@ internal static class CatalogVendorPreview
         visitorBranchId is null && visitorProductIds is null;
 
     public static async Task<IReadOnlyDictionary<Guid, ProductAccessRequestState>> AccessStatesAsync(
-        ICustomerApi customerApi,
+        ICustomerStoreAccessApi customerApi,
+        ICustomerDirectoryApi customerDirectory,
         IPricingApi pricingApi,
         CatalogStorefrontContext storefront,
         IEnumerable<Guid> vendorIds,
@@ -23,7 +24,7 @@ internal static class CatalogVendorPreview
             return states;
         }
 
-        IReadOnlyList<Guid> assigned = await customerApi.GetAssignedVendorIdsForStoreAsync(
+        IReadOnlyList<Guid> assigned = await customerDirectory.GetAssignedVendorIdsForStoreAsync(
             storefront.StoreId, cancellationToken);
         var assignedIds = assigned.ToHashSet();
         IReadOnlyList<Guid> activeVendors = await pricingApi.GetActiveVendorIdsAsync(vendors, cancellationToken);

@@ -5,7 +5,7 @@ namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWallets;
 
 internal sealed class GetWalletsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customers)
+    ICustomerDirectoryApi customers)
     : IQueryHandler<GetWalletsQuery, PaginatedResult<WalletAdminResponse>>
 {
     public async Task<Result<PaginatedResult<WalletAdminResponse>>> Handle(

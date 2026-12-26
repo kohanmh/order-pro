@@ -5,7 +5,7 @@ namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletTopUpRec
 
 internal sealed class GetWalletTopUpReceiptQueryHandler(
     IWalletTopUpRepository topUps,
-    ICustomerApi customers) : IQueryHandler<GetWalletTopUpReceiptQuery, WalletReceiptResponse>
+    ICustomerStoreAccessApi customers) : IQueryHandler<GetWalletTopUpReceiptQuery, WalletReceiptResponse>
 {
     public async Task<Result<WalletReceiptResponse>> Handle(GetWalletTopUpReceiptQuery request, CancellationToken cancellationToken)
     {

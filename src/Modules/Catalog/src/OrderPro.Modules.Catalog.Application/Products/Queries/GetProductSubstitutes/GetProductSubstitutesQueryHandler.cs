@@ -15,7 +15,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductSubsti
 
 internal sealed class GetProductSubstitutesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
     IStorageProvider storage)

@@ -19,7 +19,8 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSug
 internal sealed class GetCartDiscountSuggestionsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICatalogApi catalog,
-    ICustomerApi customers,
+    ICustomerStoreAccessApi customers,
+    ICustomerDirectoryApi customerDirectory,
     IPricingApi pricing,
     IEngagementApi engagement,
     IInventoryApi inventory,
@@ -152,7 +153,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 return Result.Failure<CartDiscountSuggestionsPageResponse>(CartErrors.InvalidSuggestionBranch);
             }
 
-            IReadOnlyList<Guid> assignedBranches = await customers.GetStoreVendorBranchIdsAsync(
+            IReadOnlyList<Guid> assignedBranches = await customerDirectory.GetStoreVendorBranchIdsAsync(
                 scope.StoreId, cancellationToken);
             if (!assignedBranches.Contains(requestedBranch))
             {

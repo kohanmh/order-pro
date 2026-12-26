@@ -24,7 +24,8 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 internal sealed class GetProductsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IIdentityApi identityApi,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
+    ICustomerDirectoryApi customerDirectory,
     IPricingApi pricingApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
@@ -569,7 +570,7 @@ internal sealed class GetProductsQueryHandler(
             request, stocked, cancellationToken);
 
         IReadOnlyDictionary<Guid, ProductAccessRequestState> previewStates = await CatalogVendorPreview.AccessStatesAsync(
-            customerApi, pricingApi, storefront, previewOwners.Values, cancellationToken);
+            customerApi, customerDirectory, pricingApi, storefront, previewOwners.Values, cancellationToken);
         return new PaginatedResult<GetProductsItemResponse>(
             [.. stocked.Select(card => GetProductsItemResponse.From(
                 card,

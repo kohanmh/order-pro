@@ -11,7 +11,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetPromotionCate
 
 internal sealed class GetPromotionCategoryProductIdsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
     IUserProductAccess productAccess)
     : IQueryHandler<GetPromotionCategoryProductIdsQuery, IReadOnlyList<Guid>>
 {

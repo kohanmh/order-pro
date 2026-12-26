@@ -11,7 +11,8 @@ namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOff
 
 internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
+    ICustomerDirectoryApi customerDirectory,
     ICatalogApi catalogApi,
     IFieldSalesApi fieldSalesApi,
     IDateTimeProvider dateTimeProvider)
@@ -68,7 +69,7 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
 
                 assignedBranches =
                 [
-                    .. (await customerApi.GetStoreVendorBranchIdsAsync(storeId, cancellationToken))
+                    .. (await customerDirectory.GetStoreVendorBranchIdsAsync(storeId, cancellationToken))
                         .Where(id => id != Guid.Empty)
                         .Distinct()
                 ];

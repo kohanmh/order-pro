@@ -16,7 +16,8 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductsByIds
 
 internal sealed class GetProductsByIdsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
+    ICustomerDirectoryApi customerDirectory,
     IPricingApi pricingApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
@@ -137,7 +138,7 @@ internal sealed class GetProductsByIdsQueryHandler(
             var owners = rows.Where(row => !map.ContainsKey(row.Id) && row.VendorId.HasValue)
                 .ToDictionary(row => row.Id, row => row.VendorId.GetValueOrDefault());
             IReadOnlyDictionary<Guid, ProductAccessRequestState> states = await CatalogVendorPreview.AccessStatesAsync(
-                customerApi, pricingApi, previewStorefront, owners.Values, cancellationToken);
+                customerApi, customerDirectory, pricingApi, previewStorefront, owners.Values, cancellationToken);
             foreach (ProductCardResponse card in composed)
             {
                 if (owners.TryGetValue(card.Id, out Guid owner))

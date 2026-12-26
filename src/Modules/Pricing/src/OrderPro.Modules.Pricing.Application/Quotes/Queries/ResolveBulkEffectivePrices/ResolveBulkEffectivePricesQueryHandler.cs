@@ -6,7 +6,7 @@ namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveBulkEffecti
 
 internal sealed class ResolveBulkEffectivePricesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
     ICatalogApi catalogApi,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<ResolveBulkEffectivePricesQuery, BulkEffectivePriceResponse>

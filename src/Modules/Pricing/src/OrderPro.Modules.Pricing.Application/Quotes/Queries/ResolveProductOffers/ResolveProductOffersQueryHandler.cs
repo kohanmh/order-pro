@@ -11,7 +11,8 @@ namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveProductOffe
 
 internal sealed class ResolveProductOffersQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
+    ICustomerDirectoryApi customerDirectory,
     ICatalogApi catalogApi,
     IFieldSalesApi fieldSalesApi,
     IDateTimeProvider dateTimeProvider)
@@ -333,7 +334,7 @@ internal sealed class ResolveProductOffersQueryHandler(
 
             Guid[] storeBranchIds =
             [
-                .. (await customerApi.GetStoreVendorBranchIdsAsync(request.StoreId, cancellationToken))
+                .. (await customerDirectory.GetStoreVendorBranchIdsAsync(request.StoreId, cancellationToken))
                     .Where(id => id != Guid.Empty)
                     .Distinct()
             ];

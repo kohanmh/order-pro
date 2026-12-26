@@ -31,7 +31,8 @@ internal sealed class CheckoutCartCommandHandler(
     IRoutingOperationRepository operations,
     IPaymentMethodRepository payments,
     IDeliveryMethodRepository deliveries,
-    ICustomerApi customers,
+    ICustomerStoreAccessApi customers,
+    ICustomerCheckoutApi checkoutCustomers,
     ICatalogApi catalog,
     IPricingApi pricing,
     IInventoryApi inventory,
@@ -321,7 +322,7 @@ internal sealed class CheckoutCartCommandHandler(
     private Task<Result<CheckoutResponse>> PersistWithActiveStoreAsync(
         CheckoutCartCommand request, object fingerprint, string notes, Guid paymentMethodId, Guid deliveryMethodId,
         CheckoutContext preview, Order order, CheckoutDiscountReservation reservation, CancellationToken cancellationToken)
-        => customers.WithActiveStoreAsync(order.CustomerId, order.StoreId.GetValueOrDefault(),
+        => checkoutCustomers.WithActiveStoreAsync(order.CustomerId, order.StoreId.GetValueOrDefault(),
             gateToken => unitOfWork.ExecuteSerializableAsync(
                 ct => PersistAsync(request, fingerprint, notes, paymentMethodId, deliveryMethodId, preview, order, reservation, ct),
                 CartErrors.ConcurrencyConflict, CartErrors.Conflict, gateToken), cancellationToken);

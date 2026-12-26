@@ -22,7 +22,8 @@ internal sealed class GetHomepageQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
     IUserProductAccess productAccess,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
+    ICustomerDirectoryApi customerDirectory,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
     IStorageProvider storage)
@@ -72,7 +73,7 @@ internal sealed class GetHomepageQueryHandler(
         IReadOnlyList<Guid> storeCategories;
         if (request.StoreId == Guid.Empty)
         {
-            customerCategories = await customerApi.GetAssignedCustomerCategoryIdsAsync(
+            customerCategories = await customerDirectory.GetAssignedCustomerCategoryIdsAsync(
                 request.CustomerId,
                 cancellationToken);
             storeCategories = [];

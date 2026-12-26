@@ -12,7 +12,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProduct;
 
 internal sealed class GetAdminProductQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customerApi,
+    ICustomerDirectoryApi customerApi,
     IStorageProvider storage)
     : IQueryHandler<GetAdminProductQuery, ProductAdminDetailResponse>
 {

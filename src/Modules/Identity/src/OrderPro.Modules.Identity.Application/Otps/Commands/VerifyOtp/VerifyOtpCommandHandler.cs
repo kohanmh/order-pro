@@ -28,7 +28,7 @@ internal sealed class VerifyOtpCommandHandler(
     IEncryptionService encryptionService,
     IHashingService hashingService,
     IRoleRepository roles,
-    ICustomerApi customers) : ICommandHandler<VerifyOtpCommand, VerifyOtpResponse>
+    ICustomerDirectoryApi customers) : ICommandHandler<VerifyOtpCommand, VerifyOtpResponse>
 {
     public async Task<Result<VerifyOtpResponse>> Handle(VerifyOtpCommand request, CancellationToken cancellationToken)
     {

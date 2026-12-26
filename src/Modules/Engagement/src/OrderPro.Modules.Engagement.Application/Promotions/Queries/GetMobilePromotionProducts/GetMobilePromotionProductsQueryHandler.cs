@@ -21,7 +21,8 @@ internal sealed class GetMobilePromotionProductsQueryHandler(
     IDateTimeProvider dateTimeProvider,
     ICatalogApi catalogApi,
     ICatalogClient catalogClient,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
+    ICustomerDirectoryApi customerDirectory,
     IPricingApi pricingApi)
     : IQueryHandler<GetMobilePromotionProductsQuery, MobilePromotionProductsResponse>
 {
@@ -151,7 +152,7 @@ internal sealed class GetMobilePromotionProductsQueryHandler(
             productIds = [.. scoped.Value];
         }
 
-        IReadOnlyList<Guid> branches = await customerApi.GetStoreVendorBranchIdsAsync(
+        IReadOnlyList<Guid> branches = await customerDirectory.GetStoreVendorBranchIdsAsync(
             request.StoreId, cancellationToken);
         if (branches.Count == 0)
         {

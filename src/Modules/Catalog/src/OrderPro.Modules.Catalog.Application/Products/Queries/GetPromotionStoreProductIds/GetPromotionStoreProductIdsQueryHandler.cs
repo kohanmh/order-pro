@@ -12,7 +12,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetPromotionStor
 
 internal sealed class GetPromotionStoreProductIdsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customerApi,
+    ICustomerStoreAccessApi customerApi,
     IStorefrontProductPricing storefrontPricing)
     : IQueryHandler<GetPromotionStoreProductIdsQuery, IReadOnlyList<Guid>>
 {

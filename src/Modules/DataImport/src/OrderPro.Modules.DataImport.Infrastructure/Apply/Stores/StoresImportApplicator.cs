@@ -6,7 +6,7 @@ using OrderPro.Modules.DataImport.Domain.ImportRecords;
 namespace OrderPro.Modules.DataImport.Infrastructure.Apply.Stores;
 
 internal sealed partial class StoresImportApplicator(
-    ICustomerApi customerApi,
+    ICustomersImportApi customerApi,
     ILogger<StoresImportApplicator> logger) : IImportEntityApplicator
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
