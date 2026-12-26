@@ -1,5 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminRouteStops;
+using OrderPro.Modules.Ordering.Application.Admin.Queries.RouteStops.GetAdminRouteStops;
 
 namespace OrderPro.Modules.Ordering.UnitTests.Admin;
 

@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleCustomers;
@@ -13,6 +14,9 @@ internal sealed class GetAccessibleCustomersQueryHandler(IDbConnectionFactory db
         GetAccessibleCustomersQuery request,
         CancellationToken cancellationToken)
     {
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
@@ -28,11 +32,18 @@ internal sealed class GetAccessibleCustomersQueryHandler(IDbConnectionFactory db
                     SELECT 1
                     FROM [customers].CustomerMemberships AS m
                     WHERE m.[CustomerId] = c.[Id] AND m.[UserId] = @UserId)
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), c.[Id]) LIKE N'%' + @Search + N'%'
+                    OR LOWER(c.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(c.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
+                  )
             ORDER BY c.[Name];
             """;
 
         List<AccessibleCustomerResponse> items =
-            (await connection.QueryAsync<AccessibleCustomerResponse>(new CommandDefinition(sql, new { request.UserId }, cancellationToken: cancellationToken))).AsList();
+            (await connection.QueryAsync<AccessibleCustomerResponse>(
+                new CommandDefinition(sql, new { request.UserId, Search = search }, cancellationToken: cancellationToken))).AsList();
 
         return items;
     }

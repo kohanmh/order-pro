@@ -623,6 +623,9 @@ public sealed class CheckoutProxyCommandHandlerTests
             Guid? storeId,
             ConversationStatus? status,
             string? searchTerm,
+            IReadOnlyCollection<Guid> matchedCustomerIds,
+            IReadOnlyCollection<Guid> matchedUserIds,
+            IReadOnlyCollection<Guid> matchedStoreIds,
             CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
@@ -632,6 +635,10 @@ public sealed class CheckoutProxyCommandHandlerTests
             Guid? customerId,
             Guid? storeId,
             MemoryStatus? status,
+            string? searchTerm,
+            IReadOnlyCollection<Guid> matchedCustomerIds,
+            IReadOnlyCollection<Guid> matchedStoreIds,
+            IReadOnlyCollection<Guid> matchedUserIds,
             CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
@@ -650,6 +657,7 @@ public sealed class CheckoutProxyCommandHandlerTests
             Guid? conversationId,
             MessageRole? role,
             string? toolName,
+            string? searchTerm,
             CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 

@@ -1,6 +1,6 @@
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Ordering.Application.Admin;
-using OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminRouteStops;
+using OrderPro.Modules.Ordering.Application.Admin.Queries.RouteStops.GetAdminRouteStops;
 
 namespace OrderPro.Modules.Ordering.Presentation.Admin;
 
@@ -12,11 +12,14 @@ internal sealed class GetAdminRouteStops : IEndpoint
             int? page,
             int? pageSize,
             Guid? routeId,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<AdminRouteStopResponse>> result =
-                await sender.Send(new GetAdminRouteStopsQuery(page ?? 1, pageSize ?? 25, routeId), cancellationToken);
+                await sender.Send(
+                    new GetAdminRouteStopsQuery(page ?? 1, pageSize ?? 25, routeId, searchTerm ?? string.Empty),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetOrders)

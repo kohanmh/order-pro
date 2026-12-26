@@ -10,11 +10,12 @@ internal sealed class GetStoreAccessGrants : IEndpoint
     {
         app.MapGet("store-access-grants", async (
             Guid userId,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<StoreAccessGrantsResponse> result =
-                await sender.Send(new GetStoreAccessGrantsQuery(userId), cancellationToken);
+                await sender.Send(new GetStoreAccessGrantsQuery(userId, searchTerm ?? string.Empty), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

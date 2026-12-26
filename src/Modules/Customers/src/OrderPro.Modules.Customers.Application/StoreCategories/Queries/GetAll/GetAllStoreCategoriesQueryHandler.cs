@@ -36,7 +36,11 @@ internal sealed class GetAllStoreCategoriesQueryHandler(IDbConnectionFactory dbC
                 sc.[Name],
                 sc.[CreatedAt]
             FROM [customers].StoreCategories AS sc
-            WHERE (@Search IS NULL OR LOWER(sc.[Name]) LIKE N'%' + LOWER(@Search) + N'%')
+            WHERE (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), sc.[Id]) LIKE N'%' + @Search + N'%'
+                    OR LOWER(sc.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
+                  )
               AND (
                     @CreatedAt IS NULL
                     OR sc.[CreatedAt] < @CreatedAt

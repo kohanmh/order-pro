@@ -50,7 +50,8 @@ internal sealed class GetMobilePromotionProducts : IEndpoint
                     storeId,
                     promotionId,
                     request.Page,
-                    request.PageSize ?? 50),
+                    request.PageSize ?? 50,
+                    request.SearchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -67,4 +68,5 @@ internal sealed class GetMobilePromotionProductsRequest
     public int? PageSize { get; init; } = 50;
     public Guid? CustomerId { get; init; }
     public Guid? StoreId { get; init; }
+    public string? SearchTerm { get; init; }
 }

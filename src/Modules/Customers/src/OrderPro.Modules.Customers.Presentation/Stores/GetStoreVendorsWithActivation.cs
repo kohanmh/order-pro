@@ -11,11 +11,12 @@ internal sealed class GetStoreVendorsWithActivation : IEndpoint
     {
         app.MapStoreApi().MapGet("{storeId:guid}/vendors", async (
             Guid storeId,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<StoreVendorWithActivationResponse>> result =
-                await sender.Send(new GetStoreVendorsWithActivationQuery(storeId), cancellationToken);
+                await sender.Send(new GetStoreVendorsWithActivationQuery(storeId, searchTerm ?? ""), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

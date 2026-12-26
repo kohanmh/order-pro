@@ -1,10 +1,5 @@
 using OrderPro.Modules.Customers.Domain.Customers;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomers;
 
@@ -39,7 +34,7 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
                 OR LOWER(c.LastName) LIKE '%' + LOWER(@Search) + '%'
                 OR c.NationalCode = @Search
                 OR c.EconomicCode = @Search
-                OR c.Code = @Search
+                OR LOWER(c.Code) LIKE '%' + LOWER(@Search) + '%'
             )
             AND (
                 @CustomerCategoryId IS NULL

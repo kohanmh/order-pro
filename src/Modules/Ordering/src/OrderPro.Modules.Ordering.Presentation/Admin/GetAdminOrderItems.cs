@@ -9,11 +9,14 @@ internal sealed class GetAdminOrderItems : IEndpoint
     {
         app.MapGet("ordering/admin/order-items", async (
             Guid? orderId,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<AdminOrderItemResponse>> result =
-                await sender.Send(new GetAdminOrderItemsQuery(orderId), cancellationToken);
+                await sender.Send(
+                    new GetAdminOrderItemsQuery(orderId, searchTerm ?? string.Empty),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetOrders)

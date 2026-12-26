@@ -10,13 +10,14 @@ internal sealed class ListMobileConsents : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("mobile/portal/consents", async (
+            string? searchTerm,
             ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<MobileConsentResponse>> result =
                 await sender.Send(
-                    new ListMobileConsentsQuery(claims.GetUserId()),
+                    new ListMobileConsentsQuery(claims.GetUserId(), searchTerm ?? string.Empty),
                     cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

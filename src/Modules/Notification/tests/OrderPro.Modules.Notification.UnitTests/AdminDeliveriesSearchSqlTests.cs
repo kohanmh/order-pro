@@ -18,6 +18,7 @@ public sealed class AdminDeliveriesSearchSqlTests
         Assert.Contains("LOWER(d.Channel) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("LOWER(d.Status) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("LOWER(ISNULL(d.CorrelationId, N'')) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(ISNULL(d.Destination, N'')) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("SELECT COUNT(1) {filters}", source, StringComparison.Ordinal);
         Assert.Contains("ORDER BY d.CreatedAtUtc DESC, d.Id DESC", source, StringComparison.Ordinal);
     }

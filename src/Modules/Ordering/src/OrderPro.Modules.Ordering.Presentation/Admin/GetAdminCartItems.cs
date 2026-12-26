@@ -11,12 +11,13 @@ internal sealed class GetAdminCartItems : IEndpoint
             int? page,
             int? pageSize,
             Guid? cartId,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<AdminCartItemResponse>> result =
                 await sender.Send(
-                    new GetAdminCartItemsQuery(page ?? 1, pageSize ?? 25, cartId),
+                    new GetAdminCartItemsQuery(page ?? 1, pageSize ?? 25, cartId, searchTerm ?? string.Empty),
                     cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

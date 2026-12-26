@@ -9,7 +9,8 @@ internal sealed class GetCreditNotesQueryHandler(IDbConnectionFactory dbConnecti
         GetCreditNotesQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
@@ -17,11 +18,21 @@ internal sealed class GetCreditNotesQueryHandler(IDbConnectionFactory dbConnecti
             FROM [finance].CreditNotes cn
             INNER JOIN [finance].Invoices i ON i.Id = cn.OriginalInvoiceId
             WHERE (@InvoiceId IS NULL OR cn.OriginalInvoiceId = @InvoiceId)
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), cn.Id) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), cn.OriginalInvoiceId) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), cn.ReturnRequestId) LIKE N'%' + @Search + N'%'
+                    OR ISNULL(i.InvoiceNumber, N'') LIKE N'%' + @Search + N'%'
+                    OR ISNULL(cn.Status, N'') LIKE N'%' + @Search + N'%'
+                    OR ISNULL(cn.Reason, N'') LIKE N'%' + @Search + N'%'
+                    OR ISNULL(i.Currency, N'') LIKE N'%' + @Search + N'%'
+                  )
             """;
 
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { request.InvoiceId }, cancellationToken: cancellationToken));
+            new { request.InvoiceId, Search = search }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -43,6 +54,7 @@ internal sealed class GetCreditNotesQueryHandler(IDbConnectionFactory dbConnecti
         var parameters = new
         {
             request.InvoiceId,
+            Search = search,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };

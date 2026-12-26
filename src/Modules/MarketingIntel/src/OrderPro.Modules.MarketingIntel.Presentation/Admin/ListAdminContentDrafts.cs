@@ -15,7 +15,7 @@ internal sealed class ListAdminContentDrafts : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<AdminContentDraftItemResponse>> result = await sender.Send(
-                new ListAdminContentDraftsQuery(request.Page, request.PageSize ?? 10),
+                new ListAdminContentDraftsQuery(request.Page, request.PageSize ?? 10, request.SearchTerm ?? ""),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -28,5 +28,6 @@ internal sealed class ListAdminContentDrafts : IEndpoint
     {
         public int Page { get; init; } = 1;
         public int? PageSize { get; init; } = 10;
+        public string? SearchTerm { get; init; }
     }
 }

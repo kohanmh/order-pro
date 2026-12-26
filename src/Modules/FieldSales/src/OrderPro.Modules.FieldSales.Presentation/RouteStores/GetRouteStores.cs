@@ -15,12 +15,13 @@ internal sealed class GetRouteStores : IEndpoint
     {
         app.MapGet("fieldsales/admin/route-stores", async (
             Guid? routeId,
+            string? searchTerm,
             HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<RouteStoreListItemResponse>> result = await sender.Send(
-                new GetRouteStoresQuery(routeId, CurrentUser.AccessToken(httpContext)),
+                new GetRouteStoresQuery(routeId, CurrentUser.AccessToken(httpContext), searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

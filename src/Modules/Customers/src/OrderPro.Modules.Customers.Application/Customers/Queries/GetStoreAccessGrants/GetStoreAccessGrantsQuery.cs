@@ -2,7 +2,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetStoreAccessGrants;
 
-public sealed record GetStoreAccessGrantsQuery(Guid UserId)
+public sealed record GetStoreAccessGrantsQuery(Guid UserId, string SearchTerm = "")
     : IQuery<StoreAccessGrantsResponse>;
 
 public sealed record StoreAccessGrantsResponse(

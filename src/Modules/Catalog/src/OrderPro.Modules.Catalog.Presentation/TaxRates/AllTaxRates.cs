@@ -9,10 +9,11 @@ internal sealed class GetAllTaxRates : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("catalog/tax-rates/all", async (
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            var query = new GetAllTaxRatesQuery();
+            var query = new GetAllTaxRatesQuery(searchTerm ?? "");
 
             Result<IReadOnlyList<TaxRateResponse>> result =
                 await sender.Send(query, cancellationToken);

@@ -18,11 +18,12 @@ internal sealed class GetAdminReconciliationRuns : IEndpoint
         app.MapGet("finance/admin/reconciliation/runs", async (
             int? page,
             int? pageSize,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<ReconciliationRunResponse>> result = await sender.Send(
-                new GetReconciliationRunsQuery(page ?? 1, pageSize ?? 25),
+                new GetReconciliationRunsQuery(page ?? 1, pageSize ?? 25, searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

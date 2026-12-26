@@ -10,7 +10,8 @@ public sealed record GetMobilePromotionProductsQuery(
     Guid StoreId,
     Guid PromotionId,
     int Page,
-    int PageSize) : IQuery<MobilePromotionProductsResponse>;
+    int PageSize,
+    string SearchTerm = "") : IQuery<MobilePromotionProductsResponse>;
 
 public sealed record MobilePromotionProductsResponse(
     Guid PromotionId,

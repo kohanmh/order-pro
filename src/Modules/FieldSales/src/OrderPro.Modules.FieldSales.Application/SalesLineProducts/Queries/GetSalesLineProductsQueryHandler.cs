@@ -2,6 +2,7 @@
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -55,7 +56,21 @@ internal sealed class GetSalesLineProductsQueryHandler(
             request.AccessToken,
             cancellationToken);
 
-        return rows
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        IEnumerable<SalesLineProductRow> visible = rows;
+        if (term.Length > 0)
+        {
+            visible = rows.Where(row =>
+            {
+                SalesLineProductItemResponse product = ToProduct(row.ProductId, products);
+                return product.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || product.Sku.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || product.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || row.SalesLineId.ToString().Contains(term, StringComparison.OrdinalIgnoreCase);
+            });
+        }
+
+        return visible
             .GroupBy(row => row.SalesLineId)
             .Select(group => new SalesLineProductResponse(
                 group.Key,

@@ -8,11 +8,12 @@ internal sealed class ListAdminJourneyRuns : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("intelligence/admin/automation/journey-runs", async (
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<ListedJourneyRun>> result = await sender.Send(
-                new ListJourneyRunsQuery(),
+                new ListJourneyRunsQuery(searchTerm ?? ""),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

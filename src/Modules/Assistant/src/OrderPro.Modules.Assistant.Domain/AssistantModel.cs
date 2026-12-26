@@ -112,6 +112,9 @@ public interface IAssistantRepository
         Guid? storeId,
         ConversationStatus? status,
         string? searchTerm,
+        IReadOnlyCollection<Guid> matchedCustomerIds,
+        IReadOnlyCollection<Guid> matchedUserIds,
+        IReadOnlyCollection<Guid> matchedStoreIds,
         CancellationToken cancellationToken);
     Task<(IReadOnlyList<CustomerMemory> Items, int Total)> SearchMemoriesAsync(
         int page,
@@ -119,6 +122,10 @@ public interface IAssistantRepository
         Guid? customerId,
         Guid? storeId,
         MemoryStatus? status,
+        string? searchTerm,
+        IReadOnlyCollection<Guid> matchedCustomerIds,
+        IReadOnlyCollection<Guid> matchedStoreIds,
+        IReadOnlyCollection<Guid> matchedUserIds,
         CancellationToken cancellationToken);
     Task<(IReadOnlyList<AgentTurn> Items, int Total)> SearchTurnsAsync(
         int page,
@@ -133,6 +140,7 @@ public interface IAssistantRepository
         Guid? conversationId,
         MessageRole? role,
         string? toolName,
+        string? searchTerm,
         CancellationToken cancellationToken);
     Task<IReadOnlyList<ConversationMessage>> ListMessagesForConversationAsync(
         Guid conversationId,

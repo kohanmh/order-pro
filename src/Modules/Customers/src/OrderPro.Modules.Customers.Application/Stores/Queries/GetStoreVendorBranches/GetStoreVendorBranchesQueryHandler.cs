@@ -3,6 +3,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
 using OrderPro.Modules.Customers.Application.Stores.Queries;
@@ -43,6 +44,7 @@ internal sealed class GetStoreVendorBranchesQueryHandler(
             rows.Select(item => item.VendorBranchId),
             cancellationToken);
 
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
         StoreVendorBranchResponse[] items =
         [
             .. rows.Select(item =>
@@ -60,6 +62,19 @@ internal sealed class GetStoreVendorBranchesQueryHandler(
             })
         ];
 
-        return items;
+        if (term.Length == 0)
+        {
+            return items;
+        }
+
+        return items
+            .Where(item =>
+                item.VendorName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || item.VendorBranchName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || item.VendorBranchCode.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || item.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                || item.VendorId.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                || item.VendorBranchId.ToString().Contains(term, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
     }
 }

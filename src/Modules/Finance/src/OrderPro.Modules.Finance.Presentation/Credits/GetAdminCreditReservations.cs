@@ -20,12 +20,13 @@ internal sealed class GetAdminCreditReservations : IEndpoint
             string? status,
             string? cursor,
             int? limit,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
 
             Result<FinancePageResponse<CreditReservationResponse>> result = await sender.Send(
-                new GetCreditReservationsQuery(accountId, status, cursor, limit),
+                new GetCreditReservationsQuery(accountId, status, cursor, limit, searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

@@ -120,6 +120,7 @@ internal sealed class GetSalesLineProducts : IEndpoint
         app.MapGet("fieldsales/admin/sales-line-products", async (
             Guid? salesLineId,
             Guid? vendorBranchId,
+            string? searchTerm,
             HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
@@ -129,7 +130,8 @@ internal sealed class GetSalesLineProducts : IEndpoint
                     new GetSalesLineProductsQuery(
                         salesLineId,
                         vendorBranchId,
-                        CurrentUser.AccessToken(httpContext)),
+                        CurrentUser.AccessToken(httpContext),
+                        searchTerm ?? string.Empty),
                     cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

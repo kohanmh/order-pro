@@ -14,11 +14,12 @@ internal sealed class GetInventoryDiscrepancies : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("inventory/admin/maintenance/discrepancies", async (
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<InventoryDiscrepancyResponse>> result =
-                await sender.Send(new GetInventoryDiscrepanciesQuery(), cancellationToken);
+                await sender.Send(new GetInventoryDiscrepanciesQuery(searchTerm ?? ""), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetWarehouses)

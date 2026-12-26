@@ -9,11 +9,12 @@ internal sealed class GetApplications : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapRoleApi().MapGet("applications", async (
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<ApplicationItemResponse>> result =
-                await sender.Send(new GetApplicationsQuery(), cancellationToken);
+                await sender.Send(new GetApplicationsQuery(searchTerm ?? ""), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

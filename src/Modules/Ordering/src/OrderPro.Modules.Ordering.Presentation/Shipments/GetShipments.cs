@@ -10,11 +10,14 @@ internal sealed class GetShipments : IEndpoint
         app.MapGet("ordering/admin/shipments/", async (
             Guid? orderId,
             string? status,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<ShipmentResponse>> result =
-                await sender.Send(new GetShipmentsQuery(orderId, status), cancellationToken);
+                await sender.Send(
+                    new GetShipmentsQuery(orderId, status, searchTerm ?? string.Empty),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetOrders)

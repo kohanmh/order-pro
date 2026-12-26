@@ -16,11 +16,14 @@ internal sealed class Endpoint : IEndpoint
         app.MapGet("fieldsales/admin/schedules", async (
             DateOnly? weekStart,
             DateOnly? weekEnd,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<RouteScheduleListItemResponse>> result =
-                await sender.Send(new GetRouteSchedulesQuery(weekStart, weekEnd), cancellationToken);
+                await sender.Send(
+                    new GetRouteSchedulesQuery(weekStart, weekEnd, searchTerm ?? string.Empty),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.ReadFieldSales)

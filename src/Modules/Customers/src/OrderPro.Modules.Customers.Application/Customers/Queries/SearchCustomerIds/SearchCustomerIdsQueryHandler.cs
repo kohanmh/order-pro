@@ -27,6 +27,7 @@ internal sealed class SearchCustomerIdsQueryHandler(IDbConnectionFactory dbConne
             FROM [customers].Customers AS c
             WHERE
                 LOWER(c.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
+                OR LOWER(c.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
                 OR CONVERT(nvarchar(36), c.[Id]) LIKE N'%' + @Search + N'%'
             ORDER BY c.[Name] ASC, c.[Id] ASC;
             """;

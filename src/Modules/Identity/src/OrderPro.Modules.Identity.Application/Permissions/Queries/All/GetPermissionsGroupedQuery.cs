@@ -2,7 +2,7 @@
 
 namespace OrderPro.Modules.Identity.Application.Permissions.Queries.All;
 
-public sealed record GetPermissionsGroupedQuery
+public sealed record GetPermissionsGroupedQuery(string SearchTerm = "")
     : IQuery<List<PermissionModuleResponse>>;
 
 

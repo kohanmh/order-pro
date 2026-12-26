@@ -16,12 +16,13 @@ internal sealed class GetHomepageBanners : IEndpoint
         app.MapGet("engagement/banners", async (
             Guid? customerId,
             string? customerCategoryIds,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Guid[] categories = ParseIds(customerCategoryIds);
             Result<IReadOnlyList<HomepageBannerResponse>> result =
-                await sender.Send(new GetHomepageBannersQuery(customerId, categories), cancellationToken);
+                await sender.Send(new GetHomepageBannersQuery(customerId, categories, searchTerm ?? ""), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

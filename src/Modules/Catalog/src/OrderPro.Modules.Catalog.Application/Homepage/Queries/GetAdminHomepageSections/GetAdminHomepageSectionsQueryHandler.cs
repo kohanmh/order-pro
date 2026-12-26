@@ -27,6 +27,7 @@ internal sealed class GetAdminHomepageSectionsQueryHandler(IDbConnectionFactory 
                 @Search IS NULL
                 OR @Search = ''
                 OR s.Title LIKE '%' + @Search + '%'
+                OR s.DisplayType LIKE '%' + @Search + '%'
             """;
 
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(

@@ -15,7 +15,7 @@ internal sealed class ListAdminConsents : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<ListedConsent>> result = await sender.Send(
-                new ListConsentsQuery(request.Page, request.PageSize ?? 10),
+                new ListConsentsQuery(request.Page, request.PageSize ?? 10, request.SearchTerm ?? ""),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -28,5 +28,6 @@ internal sealed class ListAdminConsents : IEndpoint
     {
         public int Page { get; init; } = 1;
         public int? PageSize { get; init; } = 10;
+        public string? SearchTerm { get; init; }
     }
 }

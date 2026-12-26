@@ -13,11 +13,12 @@ internal sealed class GetRoleUser : IEndpoint
             int id,
             int page,
             int pageSize,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<RoleUserResponse>> result =
-                await sender.Send(new GetRoleUserQuery(id, page, pageSize), cancellationToken);
+                await sender.Send(new GetRoleUserQuery(id, page, pageSize, searchTerm ?? string.Empty), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

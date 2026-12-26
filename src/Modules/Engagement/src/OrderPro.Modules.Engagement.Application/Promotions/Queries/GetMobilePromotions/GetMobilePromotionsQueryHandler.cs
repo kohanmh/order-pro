@@ -33,7 +33,7 @@ internal sealed class GetMobilePromotionsQueryHandler(
             return Result.Failure<PaginatedResult<MobilePromotionResponse>>(DiscountErrors.StoreScopeRequired);
         }
 
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
 
         DateTime now = dateTimeProvider.UtcNow;
         Result<DiscountEvaluationContext> scopeResult = await scopeResolver.ResolveStorefrontAsync(
@@ -95,6 +95,35 @@ internal sealed class GetMobilePromotionsQueryHandler(
                 .OrderBy(candidate => candidate.Scheme.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(candidate => candidate.Scheme.Id)
         ];
+
+        if (term.Length > 0)
+        {
+            Guid[] searchProductIds =
+            [
+                .. eligible
+                    .SelectMany(candidate => candidate.ProductIds)
+                    .Where(productId => productId != Guid.Empty && offeredProductIds.Contains(productId))
+                    .Distinct()
+            ];
+            IReadOnlyList<ProductLookupDto> searchProducts =
+                await catalogClient.GetProductsAsync(searchProductIds, cancellationToken);
+            var searchProductNames = searchProducts
+                .Where(product => product.Id != Guid.Empty)
+                .GroupBy(product => product.Id)
+                .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+
+            eligible =
+            [
+                .. eligible.Where(candidate =>
+                    candidate.Scheme.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || candidate.Scheme.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || PromotionDiscoveryMapper.ToResponse(candidate, soon).Category.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || PromotionDiscoveryMapper.ToResponse(candidate, soon).Description.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || candidate.ProductIds.Any(productId =>
+                        searchProductNames.TryGetValue(productId, out string? name)
+                        && name.Contains(term, StringComparison.OrdinalIgnoreCase)))
+            ];
+        }
 
         int totalCount = eligible.Count;
         int offset = (page - 1) * pageSize;

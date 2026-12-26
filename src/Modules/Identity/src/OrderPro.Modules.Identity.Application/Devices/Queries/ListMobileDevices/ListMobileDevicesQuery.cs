@@ -7,4 +7,5 @@ namespace OrderPro.Modules.Identity.Application.Devices.Queries.ListMobileDevice
 public sealed record ListMobileDevicesQuery(
     Guid UserId,
     AppClient AppClient,
-    Guid? CurrentInstallationId = null) : IQuery<MobileDeviceListResponse>;
+    Guid? CurrentInstallationId = null,
+    string SearchTerm = "") : IQuery<MobileDeviceListResponse>;

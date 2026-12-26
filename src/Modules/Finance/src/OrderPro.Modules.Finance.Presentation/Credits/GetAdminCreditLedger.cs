@@ -19,12 +19,13 @@ internal sealed class GetAdminCreditLedger : IEndpoint
             Guid? customerId,
             string? cursor,
             int? limit,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
 
             Result<FinancePageResponse<CreditLedgerResponse>> result = await sender.Send(
-                new GetCreditLedgerQuery(customerId, cursor, limit),
+                new GetCreditLedgerQuery(customerId, cursor, limit, searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

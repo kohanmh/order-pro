@@ -5,4 +5,5 @@ namespace OrderPro.Modules.Finance.Application.CreditNotes.Queries.GetCreditNote
 public sealed record GetCreditNotesQuery(
     Guid? InvoiceId,
     int Page = 1,
-    int PageSize = 20) : IQuery<PaginatedResult<CreditNoteResponse>>;
+    int PageSize = 20,
+    string SearchTerm = "") : IQuery<PaginatedResult<CreditNoteResponse>>;

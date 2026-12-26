@@ -1,11 +1,13 @@
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
+using OrderPro.Modules.Identity.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Wishlist.Queries.GetAdminWishlistItems;
 
 internal sealed class GetAdminWishlistItemsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IUserDirectoryClient users)
+    IUserDirectoryClient users,
+    IIdentityApi identity)
     : IQueryHandler<GetAdminWishlistItemsQuery, PaginatedResult<WishlistItemAdminResponse>>
 {
     public async Task<Result<PaginatedResult<WishlistItemAdminResponse>>> Handle(
@@ -19,6 +21,20 @@ internal sealed class GetAdminWishlistItemsQueryHandler(
 
         Guid? userId = request.UserId is Guid uid && uid != Guid.Empty ? uid : null;
         Guid? productId = request.ProductId is Guid pid && pid != Guid.Empty ? pid : null;
+        string? search = term.Length == 0 ? null : term;
+
+        Guid[] matchedUserIds = [];
+        if (search is not null)
+        {
+            matchedUserIds =
+            [
+                .. (await identity.SearchUserIdsAsync(search, cancellationToken))
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+
+        bool hasUserMatch = matchedUserIds.Length > 0;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
@@ -30,10 +46,10 @@ internal sealed class GetAdminWishlistItemsQueryHandler(
                 AND (@ProductId IS NULL OR w.ProductId = @ProductId)
                 AND (
                     @Search IS NULL
-                    OR @Search = ''
                     OR CONVERT(nvarchar(36), w.UserId) LIKE '%' + @Search + '%'
                     OR CONVERT(nvarchar(36), w.ProductId) LIKE '%' + @Search + '%'
                     OR LOWER(p.Name) LIKE '%' + LOWER(@Search) + '%'
+                    OR (@HasUserMatch = 1 AND w.UserId IN @UserIds)
                 )
             """;
 
@@ -41,7 +57,9 @@ internal sealed class GetAdminWishlistItemsQueryHandler(
         {
             UserId = userId,
             ProductId = productId,
-            Search = term,
+            Search = search,
+            HasUserMatch = hasUserMatch ? 1 : 0,
+            UserIds = hasUserMatch ? matchedUserIds : [Guid.Empty],
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };

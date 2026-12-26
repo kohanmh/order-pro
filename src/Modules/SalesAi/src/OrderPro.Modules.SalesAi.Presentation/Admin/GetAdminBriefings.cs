@@ -15,7 +15,7 @@ internal sealed class GetAdminBriefings : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<BriefingItemResponse>> result = await sender.Send(
-                new GetBriefingsQuery(request.Page, request.PageSize ?? 10),
+                new GetBriefingsQuery(request.Page, request.PageSize ?? 10, SearchTerm: request.SearchTerm ?? ""),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -29,5 +29,6 @@ internal sealed class GetAdminBriefings : IEndpoint
     {
         public int Page { get; init; } = 1;
         public int? PageSize { get; init; } = 10;
+        public string? SearchTerm { get; init; }
     }
 }

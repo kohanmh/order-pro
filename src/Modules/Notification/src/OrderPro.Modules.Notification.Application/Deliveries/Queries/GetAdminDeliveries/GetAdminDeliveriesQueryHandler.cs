@@ -4,18 +4,35 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.PublicApi;
 using OrderPro.Modules.Notification.Domain.Deliveries;
 
 namespace OrderPro.Modules.Notification.Application.Deliveries.Queries.GetAdminDeliveries;
 
-internal sealed class GetAdminDeliveriesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminDeliveriesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IIdentityApi identity)
     : IQueryHandler<GetAdminDeliveriesQuery, PaginatedResult<DeliveryAdminResponse>>
 {
     public async Task<Result<PaginatedResult<DeliveryAdminResponse>>> Handle(
         GetAdminDeliveriesQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
+        Guid[] matchedUserIds = [];
+        if (search is not null)
+        {
+            matchedUserIds =
+            [
+                .. (await identity.SearchUserIdsAsync(search, cancellationToken))
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+
+        bool hasUserMatch = matchedUserIds.Length > 0;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
@@ -27,6 +44,21 @@ internal sealed class GetAdminDeliveriesQueryHandler(IDbConnectionFactory dbConn
               AND (@CorrelationId IS NULL OR d.CorrelationId = @CorrelationId)
               AND (@FromUtc IS NULL OR d.CreatedAtUtc >= @FromUtc)
               AND (@ToUtc IS NULL OR d.CreatedAtUtc <= @ToUtc)
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), d.Id) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), d.UserId) LIKE N'%' + @Search + N'%'
+                    OR LOWER(d.Channel) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(d.Status) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(d.Provider) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(ISNULL(d.CorrelationId, N'')) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(d.ExternalId) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(d.ErrorCode) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(d.Purpose) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(ISNULL(d.LastError, N'')) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(ISNULL(d.Destination, N'')) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR (@HasUserMatch = 1 AND d.UserId IN @UserIds)
+                  )
             """;
         var parameters = new
         {
@@ -35,6 +67,9 @@ internal sealed class GetAdminDeliveriesQueryHandler(IDbConnectionFactory dbConn
             CorrelationId = string.IsNullOrWhiteSpace(request.CorrelationId) ? null : request.CorrelationId.Trim(),
             request.FromUtc,
             request.ToUtc,
+            Search = search,
+            HasUserMatch = hasUserMatch ? 1 : 0,
+            UserIds = hasUserMatch ? matchedUserIds : [Guid.Empty],
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };

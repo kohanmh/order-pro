@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetLiveLocations;
@@ -50,13 +51,23 @@ internal sealed class GetLiveVisitorLocationsQueryHandler(
             FROM [fieldsales].VisitorProfiles AS v
             LEFT JOIN LatestLocations AS l ON l.VisitorId = v.Id AND l.Position = 1
             WHERE v.IsActive = 1
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), v.Id) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), v.UserId) LIKE N'%' + @Search + N'%'
+                    OR LOWER(v.Code) LIKE N'%' + LOWER(@Search) + N'%'
+                  )
             ORDER BY IsOnline DESC, l.ReceivedAtUtc DESC, v.Code;
             """;
 
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
         LiveVisitorLocationResponse[] rows =
         [
             .. await connection.QueryAsync<LiveVisitorLocationResponse>(
-                new CommandDefinition(sql,new { OnlineAfterUtc = onlineAfterUtc },cancellationToken: cancellationToken))
+                new CommandDefinition(
+                    sql,
+                    new { OnlineAfterUtc = onlineAfterUtc, Search = term.Length == 0 ? null : term },
+                    cancellationToken: cancellationToken))
         ];
         return rows;
     }

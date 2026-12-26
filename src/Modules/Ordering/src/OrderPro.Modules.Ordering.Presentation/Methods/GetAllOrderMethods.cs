@@ -8,11 +8,12 @@ internal sealed class GetAllOrderMethods : IEndpoint
     {
         app.MapGet("ordering/admin/methods/{kind}/all", async (
             string kind,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<OrderMethodLookupResponse>> result =
-                await sender.Send(new GetAllOrderMethodsQuery(kind), cancellationToken);
+                await sender.Send(new GetAllOrderMethodsQuery(kind, searchTerm ?? ""), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.CustomerMethodsRead)

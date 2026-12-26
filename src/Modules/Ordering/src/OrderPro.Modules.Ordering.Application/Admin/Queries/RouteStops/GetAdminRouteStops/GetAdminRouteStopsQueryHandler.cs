@@ -1,14 +1,6 @@
-using OrderPro.Modules.Ordering.Domain;
-using OrderPro.Modules.Ordering.Domain.RouteStops;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Application.Admin;
 
-namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminRouteStops;
+namespace OrderPro.Modules.Ordering.Application.Admin.Queries.RouteStops.GetAdminRouteStops;
 
 internal sealed class GetAdminRouteStopsQueryHandler(IDbConnectionFactory dbConnectionFactory)
     : IQueryHandler<GetAdminRouteStopsQuery, PaginatedResult<AdminRouteStopResponse>>
@@ -18,9 +10,15 @@ internal sealed class GetAdminRouteStopsQueryHandler(IDbConnectionFactory dbConn
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
 
         Guid? routeId = request.RouteId is Guid id && id != Guid.Empty ? id : null;
+        string? search = term.Length == 0 ? null : term;
+        string[] matchedStatuses = search is null ? [] : OrderingStatusDisplay.RouteStopStatusesMatching(search);
+        bool hasStatusMatch = matchedStatuses.Length > 0;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
@@ -29,11 +27,29 @@ internal sealed class GetAdminRouteStopsQueryHandler(IDbConnectionFactory dbConn
             LEFT JOIN [ordering].DeliveryRoutes AS r ON r.Id = s.RouteId
             LEFT JOIN [ordering].Orders AS o ON o.Id = s.OrderId
             WHERE (@RouteId IS NULL OR s.RouteId = @RouteId)
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), s.Id) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), s.RouteId) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), s.OrderId) LIKE N'%' + @Search + N'%'
+                    OR ISNULL(r.RouteNumber, N'') LIKE N'%' + @Search + N'%'
+                    OR ISNULL(o.CustomerNameSnapshot, N'') LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(64), s.Status) LIKE N'%' + @Search + N'%'
+                    OR ISNULL(s.RecipientName, N'') LIKE N'%' + @Search + N'%'
+                    OR (@HasStatusMatch = 1 AND s.Status IN @Statuses)
+                  )
             """;
+        var filterParameters = new
+        {
+            RouteId = routeId,
+            Search = search,
+            HasStatusMatch = hasStatusMatch ? 1 : 0,
+            Statuses = hasStatusMatch ? matchedStatuses : [string.Empty]
+        };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { RouteId = routeId }, cancellationToken: cancellationToken));
+            filterParameters, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -57,7 +73,10 @@ internal sealed class GetAdminRouteStopsQueryHandler(IDbConnectionFactory dbConn
             dataSql,
             new
             {
-                RouteId = routeId,
+                filterParameters.RouteId,
+                filterParameters.Search,
+                filterParameters.HasStatusMatch,
+                filterParameters.Statuses,
                 Offset = (page - 1) * pageSize,
                 PageSize = pageSize
             }, cancellationToken: cancellationToken))).AsList();

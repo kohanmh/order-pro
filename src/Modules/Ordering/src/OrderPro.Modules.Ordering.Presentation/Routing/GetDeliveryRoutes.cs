@@ -11,12 +11,18 @@ internal sealed class GetDeliveryRoutes : IEndpoint
             DateOnly? serviceDate,
             Guid? driverId,
             string? status,
+            string? searchTerm,
             HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<DeliveryRouteResponse>> result = await sender.Send(
-                new GetDeliveryRoutesQuery(serviceDate, driverId, status, Bearer(httpContext)),
+                new GetDeliveryRoutesQuery(
+                    serviceDate,
+                    driverId,
+                    status,
+                    Bearer(httpContext),
+                    searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

@@ -110,6 +110,9 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         Guid? storeId,
         ConversationStatus? status,
         string? searchTerm,
+        IReadOnlyCollection<Guid> matchedCustomerIds,
+        IReadOnlyCollection<Guid> matchedUserIds,
+        IReadOnlyCollection<Guid> matchedStoreIds,
         CancellationToken cancellationToken)
     {
         (int safePage, int safeSize) = Clamp(page, pageSize);
@@ -137,13 +140,18 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         string term = (searchTerm ?? string.Empty).Trim();
         if (term.Length > 0)
         {
-            query = Guid.TryParse(term, out Guid conversationId)
-                ? query.Where(item =>
-                    item.Id == conversationId
-                    || item.CustomerId == conversationId
-                    || item.UserId == conversationId
-                    || item.StoreId == conversationId)
-                : query.Where(item => item.Title.Contains(term));
+            Guid[] customerIds = [.. matchedCustomerIds];
+            Guid[] userIds = [.. matchedUserIds];
+            Guid[] storeIds = [.. matchedStoreIds];
+            query = query.Where(item =>
+                item.Title.Contains(term)
+                || item.Id.ToString().Contains(term)
+                || item.CustomerId.ToString().Contains(term)
+                || item.UserId.ToString().Contains(term)
+                || item.StoreId.ToString().Contains(term)
+                || customerIds.Contains(item.CustomerId)
+                || userIds.Contains(item.UserId)
+                || storeIds.Contains(item.StoreId));
         }
 
         int total = await query.CountAsync(cancellationToken);
@@ -162,6 +170,10 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         Guid? customerId,
         Guid? storeId,
         MemoryStatus? status,
+        string? searchTerm,
+        IReadOnlyCollection<Guid> matchedCustomerIds,
+        IReadOnlyCollection<Guid> matchedStoreIds,
+        IReadOnlyCollection<Guid> matchedUserIds,
         CancellationToken cancellationToken)
     {
         (int safePage, int safeSize) = Clamp(page, pageSize);
@@ -179,6 +191,25 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         if (status is MemoryStatus st)
         {
             query = query.Where(item => item.Status == st);
+        }
+
+        string term = (searchTerm ?? string.Empty).Trim();
+        if (term.Length > 0)
+        {
+            Guid[] customerIds = [.. matchedCustomerIds];
+            Guid[] storeIds = [.. matchedStoreIds];
+            Guid[] userIds = [.. matchedUserIds];
+            query = query.Where(item =>
+                item.Content.Contains(term)
+                || item.Category.ToString().Contains(term)
+                || item.Status.ToString().Contains(term)
+                || item.Id.ToString().Contains(term)
+                || item.CustomerId.ToString().Contains(term)
+                || item.StoreId.ToString().Contains(term)
+                || item.UserId.ToString().Contains(term)
+                || customerIds.Contains(item.CustomerId)
+                || storeIds.Contains(item.StoreId)
+                || userIds.Contains(item.UserId));
         }
 
         int total = await query.CountAsync(cancellationToken);
@@ -240,6 +271,7 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         Guid? conversationId,
         MessageRole? role,
         string? toolName,
+        string? searchTerm,
         CancellationToken cancellationToken)
     {
         (int safePage, int safeSize) = Clamp(page, pageSize);
@@ -257,6 +289,19 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         if (!string.IsNullOrWhiteSpace(toolName))
         {
             query = query.Where(item => item.ToolName == toolName);
+        }
+
+        string term = (searchTerm ?? string.Empty).Trim();
+        if (term.Length > 0)
+        {
+            query = query.Where(item =>
+                item.Body.Contains(term)
+                || item.Role.ToString().Contains(term)
+                || (item.ToolName != null && item.ToolName.Contains(term))
+                || item.Id.ToString().Contains(term)
+                || item.ConversationId.ToString().Contains(term)
+                || db.Conversations.Any(conversation =>
+                    conversation.Id == item.ConversationId && conversation.Title.Contains(term)));
         }
 
         int total = await query.CountAsync(cancellationToken);

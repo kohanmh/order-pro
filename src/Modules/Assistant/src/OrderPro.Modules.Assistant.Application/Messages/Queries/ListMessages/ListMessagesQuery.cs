@@ -17,4 +17,5 @@ public sealed record ListMessagesQuery(
     int PageSize,
     Guid? ConversationId,
     string? Role,
-    string? ToolName) : IQuery<PaginatedResult<ListedMessage>>;
+    string? ToolName,
+    string SearchTerm = "") : IQuery<PaginatedResult<ListedMessage>>;

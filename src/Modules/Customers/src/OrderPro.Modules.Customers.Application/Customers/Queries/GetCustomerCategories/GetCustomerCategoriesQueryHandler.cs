@@ -3,6 +3,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCategories;
@@ -30,6 +31,9 @@ internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbC
             return Result.Failure<IReadOnlyList<CustomerCategoryResponse>>(CustomerErrors.NotFound(request.CustomerId));
         }
 
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
         const string sql =
             """
             SELECT
@@ -39,11 +43,17 @@ internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbC
             FROM [customers].CustomerCategoryMemberships AS m
             INNER JOIN [customers].CustomerCategories AS cc ON cc.Id = m.CategoryId
             WHERE m.CustomerId = @CustomerId AND cc.[IsActive]=1
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), cc.[Id]) LIKE N'%' + @Search + N'%'
+                    OR LOWER(cc.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(cc.[Color]) LIKE N'%' + LOWER(@Search) + N'%'
+                  )
             ORDER BY cc.[Name] ASC, cc.[Id] ASC;
             """;
 
         List<CustomerCategoryResponse> items = (await connection.QueryAsync<CustomerCategoryResponse>(
-            new CommandDefinition(sql, new { request.CustomerId }, cancellationToken: cancellationToken)))
+            new CommandDefinition(sql, new { request.CustomerId, Search = search }, cancellationToken: cancellationToken)))
             .AsList();
 
         return items;

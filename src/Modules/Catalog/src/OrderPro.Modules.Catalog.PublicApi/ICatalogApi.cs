@@ -113,6 +113,12 @@ public interface ICatalogApi
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Guid>>([]);
 
+    Task<IReadOnlyList<Guid>> SearchProductIdsAsync(
+        string searchTerm,
+        bool includeInactive,
+        CancellationToken cancellationToken = default) =>
+        SearchProductIdsAsync(searchTerm, cancellationToken);
+
     /// <summary>
     /// Filters candidate product ids by brand/vendor/category and returns a
     /// stock-first global order (optional price sort) for the full set.

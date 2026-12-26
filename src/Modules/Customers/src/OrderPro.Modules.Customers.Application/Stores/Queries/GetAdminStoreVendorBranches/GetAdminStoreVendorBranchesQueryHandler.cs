@@ -1,17 +1,13 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
-using OrderPro.Modules.Customers.Application.Stores.Queries;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetAdminStoreVendorBranches;
 
 internal sealed class GetAdminStoreVendorBranchesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IPricingClient pricingClient)
+    IPricingClient pricingClient,
+    IPricingApi pricingApi)
     : IQueryHandler<GetAdminStoreVendorBranchesQuery, PaginatedResult<AdminStoreVendorBranchResponse>>
 {
     public async Task<Result<PaginatedResult<AdminStoreVendorBranchResponse>>> Handle(
@@ -22,6 +18,35 @@ internal sealed class GetAdminStoreVendorBranchesQueryHandler(
             request.Page,
             request.PageSize,
             request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
+        Guid[] matchedBranchIds = [];
+        Guid[] matchedVendorIds = [];
+        if (search is not null)
+        {
+            matchedBranchIds =
+            [
+                .. (await pricingApi.SearchVendorBranchIdsAsync(search, cancellationToken))
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+
+            matchedVendorIds =
+            [
+                .. (await pricingApi.GetVendorsAsync(cancellationToken))
+                    .Where(vendor =>
+                        vendor.Id != Guid.Empty
+                        && (vendor.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                            || vendor.Code.Contains(search, StringComparison.OrdinalIgnoreCase)
+                            || vendor.Id.ToString().Contains(search, StringComparison.OrdinalIgnoreCase)))
+                    .Select(vendor => vendor.Id)
+                    .Distinct()
+                    .Take(200)
+            ];
+        }
+
+        bool hasBranchMatch = matchedBranchIds.Length > 0;
+        bool hasVendorMatch = matchedVendorIds.Length > 0;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
@@ -33,17 +58,24 @@ internal sealed class GetAdminStoreVendorBranchesQueryHandler(
               AND (@StoreId IS NULL OR svb.StoreId = @StoreId)
               AND (@VendorId IS NULL OR svb.VendorId = @VendorId)
               AND (
-                    @Search IS NULL OR @Search = N''
+                    @Search IS NULL
                     OR s.Name LIKE N'%' + @Search + N'%'
                     OR s.Code LIKE N'%' + @Search + N'%'
-                    OR c.Name LIKE N'%' + @Search + N'%')
+                    OR c.Name LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), svb.Id) LIKE N'%' + @Search + N'%'
+                    OR (@HasBranchMatch = 1 AND svb.VendorBranchId IN @BranchIds)
+                    OR (@HasVendorMatch = 1 AND svb.VendorId IN @VendorIds))
             """;
 
         var filter = new
         {
-            Search = term,
+            Search = search,
             request.StoreId,
-            request.VendorId
+            request.VendorId,
+            HasBranchMatch = hasBranchMatch ? 1 : 0,
+            BranchIds = hasBranchMatch ? matchedBranchIds : [Guid.Empty],
+            HasVendorMatch = hasVendorMatch ? 1 : 0,
+            VendorIds = hasVendorMatch ? matchedVendorIds : [Guid.Empty]
         };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", filter, cancellationToken: cancellationToken));
@@ -72,6 +104,10 @@ internal sealed class GetAdminStoreVendorBranchesQueryHandler(
                     filter.Search,
                     filter.StoreId,
                     filter.VendorId,
+                    filter.HasBranchMatch,
+                    filter.BranchIds,
+                    filter.HasVendorMatch,
+                    filter.VendorIds,
                     Offset = (page - 1) * pageSize,
                     PageSize = pageSize
                 }, cancellationToken: cancellationToken))).AsList();

@@ -5,4 +5,5 @@ namespace OrderPro.Modules.Assistant.Application.Memories.Queries.ListCustomerMe
 public sealed record ListCustomerMemoriesQuery(
     Guid UserId,
     Guid CustomerId,
-    Guid StoreId) : IQuery<IReadOnlyList<AssistantChatMemory>>;
+    Guid StoreId,
+    string SearchTerm = "") : IQuery<IReadOnlyList<AssistantChatMemory>>;

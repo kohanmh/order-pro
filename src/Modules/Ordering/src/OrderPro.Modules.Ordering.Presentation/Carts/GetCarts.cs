@@ -9,6 +9,7 @@ internal sealed class GetCarts : IEndpoint
     {
         app.MapGet("ordering/carts/", async (
             Guid storeId,
+            string? searchTerm,
             ClaimsPrincipal claims,
             HttpRequest httpRequest,
             ISender sender,
@@ -21,7 +22,7 @@ internal sealed class GetCarts : IEndpoint
             }
 
             Result<IReadOnlyList<CartListItemResponse>> result =
-                await sender.Send(new GetCartsQuery(userId, storeId, bearer), cancellationToken);
+                await sender.Send(new GetCartsQuery(userId, storeId, bearer, searchTerm ?? string.Empty), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

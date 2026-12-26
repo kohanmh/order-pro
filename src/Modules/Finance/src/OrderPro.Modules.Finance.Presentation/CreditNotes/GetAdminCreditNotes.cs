@@ -19,11 +19,12 @@ internal sealed class GetAdminCreditNotes : IEndpoint
             Guid? invoiceId,
             int? page,
             int? pageSize,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<CreditNoteResponse>> result = await sender.Send(
-                new GetCreditNotesQuery(invoiceId, page ?? 1, pageSize ?? 20),
+                new GetCreditNotesQuery(invoiceId, page ?? 1, pageSize ?? 20, searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

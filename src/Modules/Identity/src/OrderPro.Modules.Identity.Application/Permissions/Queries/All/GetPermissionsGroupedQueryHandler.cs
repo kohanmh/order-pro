@@ -1,7 +1,9 @@
 using System.Data.Common;
+using System.Globalization;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Identity.Application.Permissions.Queries.All;
@@ -30,6 +32,19 @@ internal sealed class GetPermissionsGroupedQueryHandler(IDbConnectionFactory dbC
         List<PermissionQueryItem> permissions =
             (await connection.QueryAsync<PermissionQueryItem>(
                 new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
+
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        if (term.Length > 0)
+        {
+            permissions = permissions
+                .Where(item =>
+                    item.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || item.DisplayNameFa.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || item.Resource.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || item.ResourceFa.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || item.Id.ToString(CultureInfo.InvariantCulture).Contains(term, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
 
         List<PermissionModuleResponse> result =
         [

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
 
 namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetAllCategories;
@@ -11,6 +12,9 @@ internal sealed class GetAllCategoriesQueryHandler(
         GetAllCategoriesQuery request,
         CancellationToken cancellationToken)
     {
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
@@ -27,11 +31,17 @@ internal sealed class GetAllCategoriesQueryHandler(
                     (@ParentId IS NULL AND c.[ParentId] IS NULL)
                     OR (@ParentId IS NOT NULL AND c.[ParentId] = @ParentId)
                   )
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), c.[Id]) LIKE N'%' + @Search + N'%'
+                    OR LOWER(c.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(c.[Slug]) LIKE N'%' + LOWER(@Search) + N'%'
+                  )
             ORDER BY c.[Name] ASC, c.[Id] ASC;
             """;
 
         List<AllCategoryResponse> items = (await connection.QueryAsync<AllCategoryResponse>(
-            new CommandDefinition(sql, new { request.ParentId }, cancellationToken: cancellationToken)))
+            new CommandDefinition(sql, new { request.ParentId, Search = search }, cancellationToken: cancellationToken)))
             .AsList();
 
         return items

@@ -13,6 +13,7 @@ public sealed class SearchIdsSqlTests
 
         Assert.Contains("PagingNormalizer.Normalize", source, StringComparison.Ordinal);
         Assert.Contains("LOWER(c.[Name]) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(c.[Code]) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("CONVERT(nvarchar(36), c.[Id]) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("SELECT TOP (200)", source, StringComparison.Ordinal);
         Assert.DoesNotContain("[customers].Stores", source, StringComparison.Ordinal);
@@ -29,10 +30,10 @@ public sealed class SearchIdsSqlTests
 
         Assert.Contains("PagingNormalizer.Normalize", source, StringComparison.Ordinal);
         Assert.Contains("LOWER(s.[Name]) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(s.[Code]) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(ISNULL(s.[Phone], N'')) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("CONVERT(nvarchar(36), s.[Id]) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("SELECT TOP (200)", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("s.[Code]", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("s.[Phone]", source, StringComparison.Ordinal);
     }
 
     private static string Source(params string[] relativeParts)

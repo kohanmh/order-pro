@@ -27,12 +27,14 @@ internal sealed class GetAdminVendorPricesQueryHandler(
             AND (@ValidToUtc IS NULL OR p.ValidFromUtc <= @ValidToUtc OR (p.ValidUntilUtc IS NOT NULL AND p.ValidUntilUtc <= @ValidToUtc))
             AND (
                 @Search IS NULL
-                OR @Search = ''
                 OR CONVERT(nvarchar(50), p.Price) LIKE '%' + @Search + '%'
                 OR CONVERT(nvarchar(36), p.VendorProductId) LIKE '%' + @Search + '%'
                 OR CONVERT(nvarchar(36), vp.ProductId) LIKE '%' + @Search + '%'
                 OR LOWER(v.Name) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(ISNULL(b.Name, '')) LIKE '%' + LOWER(@Search) + '%'
+                OR (@HasProductMatch = 1 AND vp.ProductId IN @ProductIds)
+                OR (@HasCustomerMatch = 1 AND p.CustomerId IN @CustomerIds)
+                OR (@HasStoreMatch = 1 AND p.StoreId IN @StoreIds)
             )
         """;
 
@@ -44,10 +46,35 @@ internal sealed class GetAdminVendorPricesQueryHandler(
             request.Page,
             request.PageSize,
             request.SearchTerm);
+        string? search = searchTerm.Length == 0 ? null : searchTerm;
+
+        Guid[] matchedProductIds = [];
+        Guid[] matchedCustomerIds = [];
+        Guid[] matchedStoreIds = [];
+        if (search is not null)
+        {
+            Task<IReadOnlyList<Guid>> searchProductsTask = catalogApi.SearchProductIdsAsync(search, includeInactive: true, cancellationToken);
+            Task<IReadOnlyList<Guid>> searchCustomersTask = customerApi.SearchCustomerIdsAsync(search, cancellationToken);
+            Task<IReadOnlyList<Guid>> searchStoresTask = customerApi.SearchStoreIdsAsync(search, cancellationToken);
+            await Task.WhenAll(searchProductsTask, searchCustomersTask, searchStoresTask);
+            matchedProductIds = [.. (await searchProductsTask).Where(id => id != Guid.Empty).Distinct()];
+            matchedCustomerIds = [.. (await searchCustomersTask).Where(id => id != Guid.Empty).Distinct()];
+            matchedStoreIds = [.. (await searchStoresTask).Where(id => id != Guid.Empty).Distinct()];
+        }
+
+        bool hasProductMatch = matchedProductIds.Length > 0;
+        bool hasCustomerMatch = matchedCustomerIds.Length > 0;
+        bool hasStoreMatch = matchedStoreIds.Length > 0;
 
         var parameters = new
         {
-            Search = searchTerm,
+            Search = search,
+            HasProductMatch = hasProductMatch ? 1 : 0,
+            HasCustomerMatch = hasCustomerMatch ? 1 : 0,
+            HasStoreMatch = hasStoreMatch ? 1 : 0,
+            ProductIds = hasProductMatch ? matchedProductIds : [Guid.Empty],
+            CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty],
+            StoreIds = hasStoreMatch ? matchedStoreIds : [Guid.Empty],
             VendorId = EmptyToNull(request.VendorId),
             BranchId = EmptyToNull(request.BranchId),
             VendorProductId = EmptyToNull(request.VendorProductId),

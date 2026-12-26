@@ -16,6 +16,7 @@ using OrderPro.Modules.MarketingIntel.Application.Scores.Queries.GetScores;
 using OrderPro.Modules.MarketingIntel.Application.SegmentMemberships.Queries.GetAdminSegmentMemberships;
 using OrderPro.Modules.MarketingIntel.Application.Segments.Queries.GetAdminSegments;
 using OrderPro.Modules.MarketingIntel.Application.Webhooks.Queries.ListWebhooks;
+using OrderPro.Modules.MarketingIntel.Application.Consents.Queries;
 
 namespace OrderPro.Modules.MarketingIntel.UnitTests;
 
@@ -90,7 +91,11 @@ public sealed class AdminListSearchSqlTests
         Assert.Contains(nameof(GetAdminSegmentMembershipsQuery.SearchTerm), PropertyNames<GetAdminSegmentMembershipsQuery>());
         Assert.Contains("CONVERT(nvarchar(36), m.SegmentId) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("LOWER(m.Reason) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(ISNULL(s.Name, N'')) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("SearchUserIdsAsync(search", source, StringComparison.Ordinal);
+        Assert.Contains("SearchCustomerIdsAsync(search", source, StringComparison.Ordinal);
         Assert.Contains("SELECT COUNT(*) {fromSql}", source, StringComparison.Ordinal);
+        Assert.Contains("OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY", source, StringComparison.Ordinal);
         Assert.Contains("ORDER BY m.AddedAtUtc DESC, m.Id DESC", source, StringComparison.Ordinal);
     }
 
@@ -127,7 +132,9 @@ public sealed class AdminListSearchSqlTests
         Assert.Contains(nameof(ListOperationalCampaignAssignmentsQuery.SearchTerm), PropertyNames<ListOperationalCampaignAssignmentsQuery>());
         Assert.Contains(nameof(ListOperationalCampaignExecutionsQuery.SearchTerm), PropertyNames<ListOperationalCampaignExecutionsQuery>());
         Assert.Contains("SearchUserIdsAsync(search", assignments, StringComparison.Ordinal);
+        Assert.Contains("SearchCustomerIdsAsync(search", assignments, StringComparison.Ordinal);
         Assert.Contains("CONVERT(nvarchar(36), a.UserId) LIKE N'%' + @Search + N'%'", assignments, StringComparison.Ordinal);
+        Assert.Contains("LOWER(ISNULL(c.Title, N'')) LIKE N'%' + LOWER(@Search) + N'%'", assignments, StringComparison.Ordinal);
         Assert.Contains("SELECT TOP (200)", assignments, StringComparison.Ordinal);
         Assert.Contains("LOWER(e.Status) LIKE N'%' + LOWER(@Search) + N'%'", executions, StringComparison.Ordinal);
         Assert.Contains("LOWER(e.SkipReason) LIKE N'%' + LOWER(@Search) + N'%'", executions, StringComparison.Ordinal);
@@ -188,6 +195,19 @@ public sealed class AdminListSearchSqlTests
         Assert.Contains("SELECT TOP (@Take)", audit, StringComparison.Ordinal);
         Assert.Contains("LOWER(a.Action) LIKE N'%' + LOWER(@Search) + N'%'", audit, StringComparison.Ordinal);
         Assert.Contains("LOWER(a.Subject) LIKE N'%' + LOWER(@Search) + N'%'", audit, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mobile_consents_forward_search()
+    {
+        Assert.Contains(nameof(ListMobileConsentsQuery.SearchTerm), PropertyNames<ListMobileConsentsQuery>());
+
+        string consents = Source("Consents", "Queries", "ListMobileConsentsQueryHandler.cs");
+
+        Assert.Contains("c.UserId = @UserId", consents, StringComparison.Ordinal);
+        Assert.Contains("item.Purpose.Contains(term", consents, StringComparison.Ordinal);
+        Assert.Contains("item.Status.Contains(term", consents, StringComparison.Ordinal);
+        Assert.Contains("term.Length == 0", consents, StringComparison.Ordinal);
     }
 
     private static IEnumerable<string> PropertyNames<T>() =>

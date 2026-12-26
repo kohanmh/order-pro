@@ -9,10 +9,11 @@ internal sealed class ListAdminExperiments : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("intelligence/admin/automation/experiments", async (
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<ListedName>> result = await sender.Send(new ListExperimentsQuery(), cancellationToken);
+            Result<IReadOnlyList<ListedName>> result = await sender.Send(new ListExperimentsQuery(searchTerm ?? ""), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()

@@ -4,7 +4,20 @@ using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCredit
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerStores;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomers;
 using OrderPro.Modules.Customers.Application.Provinces.Queries.GetProvinces;
+using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.GetAll;
+using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.List;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetIntelligenceCustomers;
+using OrderPro.Modules.Customers.Application.Stores.Queries.GetIntelligenceStores;
+using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranches;
+using OrderPro.Modules.Customers.Application.StoreCategories.Queries.List;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetAdminStoreVendorBranches;
+using OrderPro.Modules.Customers.Application.Stores.Queries.GetStores;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleCustomers;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleStores;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetMyStores;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetStoreAccessGrants;
+using AssignedCustomerCategoriesQuery = OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCategories.GetCustomerCategoriesQuery;
+using AssignedStoreCategoriesQuery = OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreCategories.GetStoreCategoriesQuery;
 
 namespace OrderPro.Modules.Customers.UnitTests;
 
@@ -54,6 +67,8 @@ public sealed class AdminListSearchSqlTests
         Assert.Contains("l.ChangeType LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("l.Description LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("l.IdempotencyKey LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("c.Name LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("c.Code LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("SELECT COUNT(*) {baseSql}", source, StringComparison.Ordinal);
         Assert.Contains("@ChangeType IS NULL OR l.ChangeType = @ChangeType", source, StringComparison.Ordinal);
     }
@@ -102,6 +117,91 @@ public sealed class AdminListSearchSqlTests
         Assert.Contains("CONVERT(nvarchar(20), p.[Id]) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("CONVERT(nvarchar(20), c.[Id]) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("SELECT COUNT(*) {baseSql}", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Stores_and_categories_use_normalized_search_with_shared_count()
+    {
+        Assert.Contains(nameof(GetStoresQuery.SearchTerm), PropertyNames<GetStoresQuery>());
+        Assert.Contains(nameof(GetCustomerCategoriesQuery.SearchTerm), PropertyNames<GetCustomerCategoriesQuery>());
+        Assert.Contains(nameof(GetStoreCategoriesQuery.SearchTerm), PropertyNames<GetStoreCategoriesQuery>());
+
+        string stores = Source("Stores", "Queries", "GetStores", "GetStoresQueryHandler.cs");
+        Assert.Contains("PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm)", stores, StringComparison.Ordinal);
+        Assert.Contains("Search: term", stores, StringComparison.Ordinal);
+        Assert.Contains("@CustomerId IS NULL OR s.CustomerId = @CustomerId", stores, StringComparison.Ordinal);
+        Assert.Contains("SELECT COUNT(*) {baseSql}", stores, StringComparison.Ordinal);
+        Assert.Contains("OFFSET @Offset ROWS", stores, StringComparison.Ordinal);
+
+        string customerCategories = Source("CustomerCategories", "Queries", "List", "GetCustomerCategoriesQueryHandler.cs");
+        Assert.Contains("Search = term", customerCategories, StringComparison.Ordinal);
+        Assert.Contains("LOWER(cc.Name) LIKE '%' + LOWER(@Search) + '%'", customerCategories, StringComparison.Ordinal);
+        Assert.Contains("LOWER(cc.Slug) LIKE '%' + LOWER(@Search) + '%'", customerCategories, StringComparison.Ordinal);
+        Assert.Contains("SELECT COUNT(*) {baseSql}", customerCategories, StringComparison.Ordinal);
+
+        string storeCategories = Source("StoreCategories", "Queries", "List", "GetStoreCategoriesQueryHandler.cs");
+        Assert.Contains("Search = term", storeCategories, StringComparison.Ordinal);
+        Assert.Contains("LOWER(sc.Name) LIKE '%' + LOWER(@Search) + '%'", storeCategories, StringComparison.Ordinal);
+        Assert.Contains("CONVERT(nvarchar(32), sc.DiscountPercent)", storeCategories, StringComparison.Ordinal);
+        Assert.Contains("SELECT COUNT(sc.Id)", storeCategories, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Lookup_and_intelligence_lists_search_response_fields_with_existing_filters()
+    {
+        string customerCategories = Source("CustomerCategories", "Queries", "GetAll", "GetAllCustomerCategoriesQueryHandler.cs");
+        string storeCategories = Source("StoreCategories", "Queries", "GetAll", "GetAllStoreCategoriesQueryHandler.cs");
+        string storeBranches = Source("Stores", "Queries", "GetStoreVendorBranches", "GetStoreVendorBranchesQueryHandler.cs");
+        string customers = Source("Customers", "Queries", "GetIntelligenceCustomers", "GetIntelligenceCustomersQueryHandler.cs");
+        string stores = Source("Stores", "Queries", "GetIntelligenceStores", "GetIntelligenceStoresQueryHandler.cs");
+        Assert.Contains(nameof(GetAllCustomerCategoriesQuery.SearchTerm), PropertyNames<GetAllCustomerCategoriesQuery>());
+        Assert.Contains(nameof(GetStoreVendorBranchesQuery.SearchTerm), PropertyNames<GetStoreVendorBranchesQuery>());
+        Assert.Contains(nameof(GetIntelligenceCustomersQuery.SearchTerm), PropertyNames<GetIntelligenceCustomersQuery>());
+        Assert.Contains(nameof(GetIntelligenceStoresQuery.SearchTerm), PropertyNames<GetIntelligenceStoresQuery>());
+        Assert.Contains("@OnlyActive = 0 OR cc.IsActive = 1", customerCategories, StringComparison.Ordinal);
+        Assert.Contains("LOWER(cc.Name) LIKE N'%' + LOWER(@Search) + N'%'", customerCategories, StringComparison.Ordinal);
+        Assert.Contains("CONVERT(nvarchar(36), sc.[Id]) LIKE N'%' + @Search + N'%'", storeCategories, StringComparison.Ordinal);
+        Assert.Contains("FETCH NEXT @Take ROWS ONLY", storeCategories, StringComparison.Ordinal);
+        Assert.Contains("item.VendorBranchCode.Contains(term", storeBranches, StringComparison.Ordinal);
+        Assert.Contains("LOWER(c.Code) LIKE N'%' + LOWER(@Search) + N'%'", customers, StringComparison.Ordinal);
+        Assert.Contains("SELECT TOP (1000)", customers, StringComparison.Ordinal);
+        Assert.Contains("@CustomerId IS NULL OR s.CustomerId = @CustomerId", stores, StringComparison.Ordinal);
+        Assert.Contains("SELECT TOP (2000)", stores, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Portal_lists_search_displayed_fields_and_keep_access_filters()
+    {
+        Assert.Contains(nameof(GetAccessibleCustomersQuery.SearchTerm), PropertyNames<GetAccessibleCustomersQuery>());
+        Assert.Contains(nameof(GetAccessibleStoresQuery.SearchTerm), PropertyNames<GetAccessibleStoresQuery>());
+        Assert.Contains(nameof(GetMyStoresQuery.SearchTerm), PropertyNames<GetMyStoresQuery>());
+        Assert.Contains(nameof(GetStoreAccessGrantsQuery.SearchTerm), PropertyNames<GetStoreAccessGrantsQuery>());
+        Assert.Contains(nameof(AssignedCustomerCategoriesQuery.SearchTerm), PropertyNames<AssignedCustomerCategoriesQuery>());
+        Assert.Contains(nameof(AssignedStoreCategoriesQuery.SearchTerm), PropertyNames<AssignedStoreCategoriesQuery>());
+
+        string customers = Source("Customers", "Queries", "GetAccessibleCustomers", "GetAccessibleCustomersQueryHandler.cs");
+        string stores = Source("Customers", "Queries", "GetAccessibleStores", "GetAccessibleStoresQueryHandler.cs");
+        string myStores = Source("Customers", "Queries", "GetMyStores", "GetMyStoresQueryHandler.cs");
+        string grants = Source("Customers", "Queries", "GetStoreAccessGrants", "GetStoreAccessGrantsQueryHandler.cs");
+        string customerCategories = Source("Customers", "Queries", "GetCustomerCategories", "GetCustomerCategoriesQueryHandler.cs");
+        string storeCategories = Source("Stores", "Queries", "GetStoreCategories", "GetStoreCategoriesQueryHandler.cs");
+
+        Assert.Contains("m.[UserId] = @UserId", customers, StringComparison.Ordinal);
+        Assert.Contains("LOWER(c.[Name]) LIKE N'%' + LOWER(@Search) + N'%'", customers, StringComparison.Ordinal);
+        Assert.Contains("@Search IS NULL", customers, StringComparison.Ordinal);
+        Assert.Contains("s.[CustomerId] = @CustomerId", stores, StringComparison.Ordinal);
+        Assert.Contains("@DelegatedStoreId IS NULL OR s.[Id] = @DelegatedStoreId", stores, StringComparison.Ordinal);
+        Assert.Contains("LOWER(s.[Name]) LIKE N'%' + LOWER(@Search) + N'%'", stores, StringComparison.Ordinal);
+        Assert.Contains("store.Name.Contains(term", myStores, StringComparison.Ordinal);
+        Assert.Contains("store.Address.Contains(term", myStores, StringComparison.Ordinal);
+        Assert.Contains("branch.VendorName.Contains(term", myStores, StringComparison.Ordinal);
+        Assert.Contains("item.CustomerName.Contains(term", grants, StringComparison.Ordinal);
+        Assert.Contains("item.StoreName.Contains(term", grants, StringComparison.Ordinal);
+        Assert.Contains("WHERE UserId = @UserId", grants, StringComparison.Ordinal);
+        Assert.Contains("m.CustomerId = @CustomerId", customerCategories, StringComparison.Ordinal);
+        Assert.Contains("LOWER(cc.[Name]) LIKE N'%' + LOWER(@Search) + N'%'", customerCategories, StringComparison.Ordinal);
+        Assert.Contains("m.StoreId = @StoreId", storeCategories, StringComparison.Ordinal);
+        Assert.Contains("LOWER(sc.[Name]) LIKE N'%' + LOWER(@Search) + N'%'", storeCategories, StringComparison.Ordinal);
     }
 
     private static IEnumerable<string> PropertyNames<T>() =>

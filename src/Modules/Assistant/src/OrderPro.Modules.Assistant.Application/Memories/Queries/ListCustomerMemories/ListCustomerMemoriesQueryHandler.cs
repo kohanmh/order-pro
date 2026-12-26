@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Assistant.Application.Conversations.Queries.GetAssistantChat;
 using OrderPro.Modules.Customers.PublicApi;
 
@@ -27,6 +28,19 @@ internal sealed class ListCustomerMemoriesQueryHandler(
             request.StoreId,
             clock.UtcNow,
             cancellationToken);
-        return items.Select(AssistantChatComposer.MapMemory).ToArray();
+        AssistantChatMemory[] mapped = [.. items.Select(AssistantChatComposer.MapMemory)];
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        if (term.Length == 0)
+        {
+            return mapped;
+        }
+
+        return mapped
+            .Where(item =>
+                item.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                || item.Category.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || item.Value.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || item.Status.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
     }
 }

@@ -13,10 +13,13 @@ internal sealed class GetIntelligenceCustomers : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("intelligence/customers", async (ISender sender, CancellationToken cancellationToken) =>
+        app.MapGet("intelligence/customers", async (
+            string? searchTerm,
+            ISender sender,
+            CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<IntelligenceCustomerResponse>> result =
-                await sender.Send(new GetIntelligenceCustomersQuery(), cancellationToken);
+                await sender.Send(new GetIntelligenceCustomersQuery(searchTerm ?? ""), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

@@ -14,7 +14,7 @@ internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbC
         GetCustomerCategoriesQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
@@ -22,15 +22,19 @@ internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbC
             """
             FROM customers.CustomerCategories AS cc
             WHERE
-                (@Search IS NULL OR @Search = '')
-                OR LOWER(cc.Name) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(cc.Slug) LIKE '%' + LOWER(@Search) + '%'
+                (
+                    @Search IS NULL
+                    OR @Search = ''
+                    OR LOWER(cc.Name) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(cc.Slug) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(ISNULL(cc.Color, '')) LIKE '%' + LOWER(@Search) + '%'
+                )
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition(countSql, new { Search = request.SearchTerm }, cancellationToken: cancellationToken));
+            new CommandDefinition(countSql, new { Search = term }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -49,7 +53,7 @@ internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbC
 
         var parameters = new
         {
-            Search = request.SearchTerm,
+            Search = term,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };

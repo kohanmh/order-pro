@@ -1,5 +1,6 @@
 using OrderPro.Modules.Pricing.Application.VendorPrices.Queries.GetAdminVendorPrices;
 using OrderPro.Modules.Pricing.Application.Vendors.Queries.GetAdminVendors;
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetBranchCoverage;
 
 namespace OrderPro.Modules.Pricing.UnitTests;
 
@@ -42,6 +43,18 @@ public sealed class AdminListSearchSqlTests
         Assert.Contains("@HasStoreMatch = 1 AND p.StoreId IN @StoreIds", source, StringComparison.Ordinal);
         Assert.Contains("SELECT COUNT(*) {FromAndWhere}", source, StringComparison.Ordinal);
         Assert.Contains("ORDER BY p.ValidFromUtc DESC, p.MinimumQuantity DESC", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Coverage_list_searches_after_existing_active_filters()
+    {
+        Assert.Contains(nameof(GetBranchCoverageQuery.SearchTerm), PropertyNames<GetBranchCoverageQuery>());
+
+        string coverage = Source("VendorBranches", "Queries", "GetBranchCoverage", "GetBranchCoverageQueryHandler.cs");
+
+        Assert.Contains("b.Id = @BranchId OR b.PublishedCoverage IS NOT NULL", coverage, StringComparison.Ordinal);
+        Assert.Contains("row.Name.Contains(term", coverage, StringComparison.Ordinal);
+        Assert.Contains("term.Length == 0", coverage, StringComparison.Ordinal);
     }
 
     private static IEnumerable<string> PropertyNames<T>() =>

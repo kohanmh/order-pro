@@ -3,10 +3,18 @@ using OrderPro.Modules.Identity.Application.Devices;
 using OrderPro.Modules.Identity.Application.Devices.Queries.GetAdminDevices;
 using OrderPro.Modules.Identity.Application.Otps.Queries.GetAdminOtpCodes;
 using OrderPro.Modules.Identity.Application.PushSubscriptions.Queries.GetAdminPushSubscriptions;
+using OrderPro.Modules.Identity.Application.Roles.Queries.GetRoleUsers;
+using OrderPro.Modules.Identity.Application.Roles.Queries.All;
 using OrderPro.Modules.Identity.Application.Roles.Queries.List;
 using OrderPro.Modules.Identity.Application.Session.Queries.GetAdminSessions;
 using OrderPro.Modules.Identity.Application.Settings.Get;
 using OrderPro.Modules.Identity.Application.Users.Queries.GetUsers;
+using OrderPro.Modules.Identity.Application.Devices.Queries.ListMobileDevices;
+using OrderPro.Modules.Identity.Application.Devices.Queries.ListUserDevices;
+using OrderPro.Modules.Identity.Application.Permissions.Queries.All;
+using OrderPro.Modules.Identity.Application.Roles.Queries.GetApplications;
+using OrderPro.Modules.Identity.Application.Users.Queries.GetUserProductCategories;
+using OrderPro.Modules.Identity.Application.Users.Queries.GetUserRoles;
 
 namespace OrderPro.Modules.Identity.UnitTests;
 
@@ -27,6 +35,7 @@ public sealed class AdminListSearchSqlTests
     {
         Assert.Contains(nameof(GetUsersQuery.SearchTerm), PropertyNames<GetUsersQuery>());
         Assert.Contains(nameof(GetRolesQuery.SearchTerm), PropertyNames<GetRolesQuery>());
+        Assert.Contains(nameof(GetRoleUserQuery.SearchTerm), PropertyNames<GetRoleUserQuery>());
         Assert.Contains(nameof(GetAdminOtpCodesQuery.SearchTerm), PropertyNames<GetAdminOtpCodesQuery>());
         Assert.Contains(nameof(GetAdminPushSubscriptionsQuery.SearchTerm), PropertyNames<GetAdminPushSubscriptionsQuery>());
         Assert.Contains(nameof(GetAdminDevicesQuery.SearchTerm), PropertyNames<GetAdminDevicesQuery>());
@@ -42,6 +51,20 @@ public sealed class AdminListSearchSqlTests
         Assert.Contains("LOWER(u.Username)", source, StringComparison.Ordinal);
         Assert.Contains("ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, '')", source, StringComparison.Ordinal);
         Assert.Contains("SELECT COUNT(*) {baseSql}", source, StringComparison.Ordinal);
+        Assert.Contains("N'فعال'", source, StringComparison.Ordinal);
+        Assert.Contains("N'غیر فعال'", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Role_users_search_keeps_role_scope_and_shared_count()
+    {
+        string source = Source("Roles", "Queries", "GetRoleUsers", "GetRoleUsersQueryHandler.cs");
+        Assert.Contains("PagingNormalizer.Normalize", source, StringComparison.Ordinal);
+        Assert.Contains("ur.[RoleId] = @RoleId", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(u.FirstName) LIKE '%' + LOWER(@Search) + '%'", source, StringComparison.Ordinal);
+        Assert.Contains("N'فعال'", source, StringComparison.Ordinal);
+        Assert.Contains("SELECT COUNT(*) {fromAndWhere}", source, StringComparison.Ordinal);
+        Assert.Contains("OFFSET @Offset ROWS", source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -113,6 +136,51 @@ public sealed class AdminListSearchSqlTests
         Assert.Contains("row.Help.Contains(term, StringComparison.OrdinalIgnoreCase)", source, StringComparison.Ordinal);
         Assert.Contains("row.Kind.Contains(term, StringComparison.OrdinalIgnoreCase)", source, StringComparison.Ordinal);
         Assert.Contains("term.Length == 0", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Active_role_lookup_searches_name_and_keeps_active_filter()
+    {
+        string source = Source("Roles", "Queries", "All", "GetAllRolesQueryHandler.cs");
+        Assert.Contains(nameof(GetAllRolesQuery.SearchTerm), PropertyNames<GetAllRolesQuery>());
+        Assert.Contains("WHERE IsActive = 1", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(Name) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("@Search IS NULL", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Portal_identity_lists_search_displayed_fields_without_changing_empty_results()
+    {
+        Assert.Contains(nameof(ListMobileDevicesQuery.SearchTerm), PropertyNames<ListMobileDevicesQuery>());
+        Assert.Contains(nameof(ListUserDevicesQuery.SearchTerm), PropertyNames<ListUserDevicesQuery>());
+        Assert.Contains(nameof(GetApplicationsQuery.SearchTerm), PropertyNames<GetApplicationsQuery>());
+        Assert.Contains(nameof(GetUserRolesQuery.SearchTerm), PropertyNames<GetUserRolesQuery>());
+        Assert.Contains(nameof(GetPermissionsGroupedQuery.SearchTerm), PropertyNames<GetPermissionsGroupedQuery>());
+        Assert.Contains(nameof(GetUserProductCategoryDetailsQuery.SearchTerm), PropertyNames<GetUserProductCategoryDetailsQuery>());
+        Assert.Contains(nameof(GetAdminPushSubscriptionsQuery.SearchTerm), PropertyNames<GetAdminPushSubscriptionsQuery>());
+
+        string mobileDevices = Source("Devices", "Queries", "ListMobileDevices", "ListMobileDevicesQueryHandler.cs");
+        string userDevices = Source("Devices", "Queries", "ListUserDevices", "ListUserDevicesQueryHandler.cs");
+        string applications = Source("Roles", "Queries", "GetApplications", "GetApplicationsQueryHandler.cs");
+        string userRoles = Source("Users", "Queries", "GetUserRoles", "GetUserRolesQueryHandler.cs");
+        string permissions = Source("Permissions", "Queries", "All", "GetPermissionsGroupedQueryHandler.cs");
+        string categories = Source("Users", "Queries", "GetUserProductCategories", "GetUserProductCategoryDetailsQueryHandler.cs");
+        string push = Source("PushSubscriptions", "Queries", "GetAdminPushSubscriptions", "GetAdminPushSubscriptionsQuery.cs");
+
+        Assert.Contains("int active = rows.Count(item => item.IsActive)", mobileDevices, StringComparison.Ordinal);
+        Assert.Contains("فعال", mobileDevices, StringComparison.Ordinal);
+        Assert.Contains("item.DeviceName?.Contains(term", mobileDevices, StringComparison.Ordinal);
+        Assert.Contains("item.Platform.Contains(term", mobileDevices, StringComparison.Ordinal);
+        Assert.Contains("item.DeviceName?.Contains(term", userDevices, StringComparison.Ordinal);
+        Assert.Contains("item.DisplayName.Contains(term", applications, StringComparison.Ordinal);
+        Assert.Contains("ur.UserId = @UserId", userRoles, StringComparison.Ordinal);
+        Assert.Contains("N'فعال' LIKE N'%' + @Search + N'%'", userRoles, StringComparison.Ordinal);
+        Assert.Contains("item.DisplayNameFa.Contains(term", permissions, StringComparison.Ordinal);
+        Assert.Contains("item.Name.Contains(term", categories, StringComparison.Ordinal);
+        Assert.Contains("item.Parent?.Name.Contains(term", categories, StringComparison.Ordinal);
+        Assert.Contains("SELECT COUNT(*) {baseSql}", push, StringComparison.Ordinal);
+        Assert.Contains("OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY", push, StringComparison.Ordinal);
+        Assert.Contains("LOWER(ISNULL(p.Endpoint, ''))", push, StringComparison.Ordinal);
     }
 
     private static IEnumerable<string> PropertyNames<T>() =>

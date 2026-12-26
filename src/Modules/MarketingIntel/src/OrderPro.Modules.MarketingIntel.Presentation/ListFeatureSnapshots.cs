@@ -15,7 +15,7 @@ internal sealed class ListFeatureSnapshots : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<FeatureSnapshotItemResponse>> result = await sender.Send(
-                new GetFeatureSnapshotsQuery(request.Page, request.PageSize ?? 10),
+                new GetFeatureSnapshotsQuery(request.Page, request.PageSize ?? 10, request.SearchTerm ?? ""),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -31,5 +31,6 @@ internal sealed class ListFeatureSnapshots : IEndpoint
     {
         public int Page { get; init; } = 1;
         public int? PageSize { get; init; } = 10;
+        public string? SearchTerm { get; init; }
     }
 }

@@ -71,7 +71,8 @@ internal sealed class GetMobilePromotionProductsQueryHandler(
 
         int page = request.Page < 1 ? 1 : request.Page;
         int pageSize = Math.Clamp(request.PageSize, 1, 100);
-        PaginatedResult<Guid> sourcePage;
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        Guid[] ids;
         if (candidate.ProductIds.Count == 0 && candidate.CategoryIds.Count == 0 && candidate.VendorIds.Count == 0)
         {
             Result<IReadOnlyList<Guid>> allProducts = await catalogApi.GetPromotionStoreProductIdsAsync(
@@ -80,30 +81,46 @@ internal sealed class GetMobilePromotionProductsQueryHandler(
             {
                 return Result.Failure<MobilePromotionProductsResponse>(allProducts.Error);
             }
-            Guid[] ids = [.. allProducts.Value.Distinct().OrderBy(id => id)];
-            int offset = (page - 1) * pageSize;
-            sourcePage = new PaginatedResult<Guid>(
-                offset >= ids.Length ? [] : [.. ids.Skip(offset).Take(pageSize)],
-                page,
-                pageSize,
-                ids.Length);
+            ids = [.. allProducts.Value.Distinct().OrderBy(id => id)];
         }
         else
         {
-            Guid[] ids = [.. explicitScope.Value.Distinct().OrderBy(id => id)];
-            int offset = (page - 1) * pageSize;
-            sourcePage = new PaginatedResult<Guid>(
-                offset >= ids.Length ? [] : [.. ids.Skip(offset).Take(pageSize)],
-                page,
-                pageSize,
-                ids.Length);
+            ids = [.. explicitScope.Value.Distinct().OrderBy(id => id)];
         }
 
-        IReadOnlyList<ProductLookupDto> names = await catalogClient.GetProductsAsync(
-            sourcePage.Items, cancellationToken);
-        var nameMap = names
-            .GroupBy(item => item.Id)
-            .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+        var nameMap = new Dictionary<Guid, string>();
+        if (term.Length > 0 && ids.Length > 0)
+        {
+            IReadOnlyList<ProductLookupDto> searched = await catalogClient.GetProductsAsync(ids, cancellationToken);
+            foreach (ProductLookupDto product in searched)
+            {
+                nameMap[product.Id] = product.Name ?? string.Empty;
+            }
+
+            ids =
+            [
+                .. ids.Where(id =>
+                    id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || (nameMap.TryGetValue(id, out string? name)
+                        && name.Contains(term, StringComparison.OrdinalIgnoreCase)))
+            ];
+        }
+
+        int offset = (page - 1) * pageSize;
+        var sourcePage = new PaginatedResult<Guid>(
+            offset >= ids.Length ? [] : [.. ids.Skip(offset).Take(pageSize)],
+            page,
+            pageSize,
+            ids.Length);
+
+        if (term.Length == 0)
+        {
+            IReadOnlyList<ProductLookupDto> names = await catalogClient.GetProductsAsync(
+                sourcePage.Items, cancellationToken);
+            nameMap = names
+                .GroupBy(item => item.Id)
+                .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+        }
         PromotionDiscoveryResponse discovery = PromotionDiscoveryMapper.ToResponse(candidate, now.AddDays(3));
         bool multiTier = candidate.Tiers.Count > 1;
         return new MobilePromotionProductsResponse(

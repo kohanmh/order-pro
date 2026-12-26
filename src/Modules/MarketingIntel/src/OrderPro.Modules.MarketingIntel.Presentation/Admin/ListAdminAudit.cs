@@ -9,11 +9,12 @@ internal sealed class ListAdminAudit : IEndpoint
     {
         app.MapGet("intelligence/admin/audit", async (
             int? take,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<ListedAudit>> result = await sender.Send(
-                new ListAuditQuery(take ?? 50),
+                new ListAuditQuery(take ?? 50, searchTerm ?? ""),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

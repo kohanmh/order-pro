@@ -11,13 +11,17 @@ internal sealed class ListMessagesQueryHandler(IAssistantRepository store)
         CancellationToken cancellationToken)
     {
         MessageRole? role = Enum.TryParse(request.Role, true, out MessageRole parsed) ? parsed : null;
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
         (IReadOnlyList<ConversationMessage> items, int total) = await store.SearchMessagesAsync(
             page,
             pageSize,
             request.ConversationId,
             role,
             request.ToolName,
+            term.Length == 0 ? null : term,
             cancellationToken);
         IReadOnlyList<Conversation> conversations = await store.ListConversationsByIdsAsync(
             items.Select(item => item.ConversationId).Distinct().ToArray(),
