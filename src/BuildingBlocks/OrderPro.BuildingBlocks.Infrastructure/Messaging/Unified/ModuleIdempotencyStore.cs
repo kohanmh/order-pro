@@ -7,8 +7,77 @@ namespace OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 
 // Table identifiers come from the owning EF model and are quoted by the provider.
 #pragma warning disable S2077
-public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbContext : DbContext
+public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) : IBusinessIdempotencyStore where TDbContext : DbContext
 {
+    public async Task<BusinessIdempotencyResult> InspectAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken)
+    {
+        BusinessIdempotencyResult? historical = await InspectHistoricalAsync(request, cancellationToken);
+        if (historical is not null)
+        {
+            return historical;
+        }
+
+        IdempotencyRecord? record = await FindAsync(request.Identity, cancellationToken);
+        return record is null
+            ? new(BusinessIdempotencyStatus.Available)
+            : Inspect(record, string.Equals(record.Fingerprint, request.Fingerprint, StringComparison.Ordinal), request.RecordId);
+    }
+
+    public async Task<BusinessIdempotencyResult> ReserveAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken)
+    {
+        RequireTransaction();
+        BusinessIdempotencyResult? historical = await InspectHistoricalAsync(request, cancellationToken);
+        if (historical is not null)
+        {
+            return historical;
+        }
+
+        Reservation reservation = await ReserveCoreAsync(request.Identity, request.Fingerprint, request.RecordId, cancellationToken);
+        return reservation.IsNew
+            ? new OwnedBusinessReservation(reservation)
+            : Inspect(reservation.Record, !reservation.Conflict, request.RecordId,
+                incomplete: reservation.State == ReservationState.Incomplete);
+    }
+
+    public void Complete(BusinessIdempotencyResult reservation, Guid resourceId, DateTime completedUtc, string? payload = null)
+    {
+        if (reservation is not OwnedBusinessReservation owned)
+        {
+            throw new InvalidOperationException("Only a new reservation may be completed.");
+        }
+
+        Complete(owned.Reservation, resourceId, completedUtc);
+        owned.Reservation.Record.Result = payload;
+    }
+
+    private async Task<BusinessIdempotencyResult?> InspectHistoricalAsync(BusinessIdempotencyRequest request, CancellationToken ct)
+    {
+        if (request.HistoricalIdentity is not { } identity)
+        {
+            return null;
+        }
+
+        IdempotencyRecord? record = request.RecordId is Guid id
+            ? await FindAsync(id, identity.OperationName, identity.ScopeKey, ct)
+            : await FindAsync(identity, ct);
+        return record is null ? null : Inspect(record,
+            (request.RecordId is null || string.Equals(identity.Key, record.IdempotencyKey, StringComparison.Ordinal))
+            && request.HistoricalFingerprints?.Contains(record.Fingerprint, StringComparer.Ordinal) == true, request.RecordId);
+    }
+
+    private static BusinessIdempotencyResult Inspect(IdempotencyRecord record, bool fingerprintMatches, Guid? expectedId,
+        bool incomplete = false)
+    {
+        if (!fingerprintMatches || (expectedId is Guid id && id != record.Id))
+        {
+            return new(BusinessIdempotencyStatus.Conflict);
+        }
+
+        return incomplete || record.CompletedAtUtc is null || record.ResourceId is null
+            ? new(BusinessIdempotencyStatus.Incomplete)
+            : new(BusinessIdempotencyStatus.Replay, record.ResourceId, record.Result);
+    }
+
     public Task<IdempotencyRecord?> FindAsync(Guid id, string operationName, string scopeKey, CancellationToken ct) =>
         db.Set<IdempotencyRecord>().AsNoTracking().SingleOrDefaultAsync(row => row.Id == id
             && row.OperationName == operationName && row.ScopeKey == scopeKey, ct);
@@ -18,40 +87,52 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
             row.OperationName == identity.OperationName && row.ScopeKey == identity.ScopeKey
             && row.IdempotencyKey == identity.Key, ct);
 
-    public async Task<Reservation> ReserveAsync(IdempotencyIdentity identity, string fingerprint, CancellationToken ct)
+    public Task<Reservation> ReserveAsync(IdempotencyIdentity identity, string fingerprint, CancellationToken ct) =>
+        ReserveCoreAsync(identity, fingerprint, null, ct);
+
+    private async Task<Reservation> ReserveCoreAsync(IdempotencyIdentity identity, string fingerprint, Guid? recordId, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(identity);
         ValidateFingerprint(fingerprint);
         ct.ThrowIfCancellationRequested();
-        IDbContextTransaction transaction = db.Database.CurrentTransaction
-            ?? throw new InvalidOperationException("Reserve the idempotency key in the owning business transaction.");
+        IDbContextTransaction transaction = RequireTransaction();
         string table = MessagingSql.Table<IdempotencyRecord>(db);
-        var candidate = Guid.NewGuid();
-        IdempotencyRecord persisted = await db.Database.GetDbConnection().QuerySingleAsync<IdempotencyRecord>(new CommandDefinition($"""
-            DECLARE @existing uniqueidentifier;
+        Guid candidate = recordId ?? Guid.NewGuid();
+        await using SqlMapper.GridReader reader = await db.Database.GetDbConnection().QueryMultipleAsync(new CommandDefinition($"""
+            DECLARE @existing uniqueidentifier, @added bit=0, @identityConflict bit=0;
             SELECT @existing=Id FROM {table} WITH (UPDLOCK,HOLDLOCK)
             WHERE OperationName=@OperationName AND ScopeKey=@ScopeKey AND IdempotencyKey=@Key;
+
+            IF @existing IS NULL AND @preserveId=1
+            BEGIN
+                SELECT @existing=Id FROM {table} WITH (UPDLOCK,HOLDLOCK) WHERE Id=@candidate;
+                IF @existing IS NOT NULL SET @identityConflict=1;
+            END;
 
             IF @existing IS NULL
             BEGIN
                 INSERT INTO {table} (Id,OperationName,ScopeKey,IdempotencyKey,Fingerprint,ResultVersion)
                 VALUES (@candidate,@OperationName,@ScopeKey,@Key,@fingerprint,1);
                 SET @existing=@candidate;
+                SET @added=1;
             END;
 
+            SELECT CONVERT(int, CASE WHEN @added=1 THEN 1 WHEN @identityConflict=1 THEN -1 ELSE 0 END);
             SELECT Id,OperationName,ScopeKey,IdempotencyKey,Fingerprint,ResourceId,Result,ResultVersion,
                 CreatedAtUtc,CompletedAtUtc,ExpiresAtUtc FROM {table} WHERE Id=@existing;
-            """, new { identity.OperationName, identity.ScopeKey, identity.Key, candidate, fingerprint },
+            """, new { identity.OperationName, identity.ScopeKey, identity.Key, candidate, fingerprint, preserveId = recordId.HasValue },
             transaction.GetDbTransaction(), cancellationToken: ct));
+        int outcome = await reader.ReadSingleAsync<int>();
+        IdempotencyRecord persisted = await reader.ReadSingleAsync<IdempotencyRecord>();
 
-        if (persisted.Id == candidate)
+        if (outcome == 1)
         {
             db.Set<IdempotencyRecord>().Attach(persisted);
             return new Reservation(persisted, ReservationState.New, transaction.TransactionId);
         }
 
         IdempotencyRecord record = db.Set<IdempotencyRecord>().Local.FirstOrDefault(row => row.Id == persisted.Id) ?? persisted;
-        if (!string.Equals(record.Fingerprint, fingerprint, StringComparison.Ordinal))
+        if (outcome < 0 || !string.Equals(record.Fingerprint, fingerprint, StringComparison.Ordinal))
         {
             UnifiedMessagingDiagnostics.IdempotencyConflicts.Add(1);
             return new Reservation(record, ReservationState.Conflict, transaction.TransactionId);
@@ -66,6 +147,11 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
         UnifiedMessagingDiagnostics.IdempotencyReplays.Add(1);
         return new Reservation(record, ReservationState.Completed, transaction.TransactionId);
     }
+
+    private IDbContextTransaction RequireTransaction() => db.Database.CurrentTransaction
+        ?? throw new InvalidOperationException("Reserve the idempotency key in the owning business transaction.");
+
+    private sealed record OwnedBusinessReservation(Reservation Reservation) : BusinessIdempotencyResult(BusinessIdempotencyStatus.Reserved);
 
     public void Complete(Reservation reservation, Guid resourceId, DateTime completedUtc, DateTime? expiresUtc = null)
     {

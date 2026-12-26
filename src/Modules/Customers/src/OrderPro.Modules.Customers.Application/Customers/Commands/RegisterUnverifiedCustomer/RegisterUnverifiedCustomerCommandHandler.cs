@@ -1,16 +1,16 @@
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Security.Cryptography;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Idempotency;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.RegisterUnverifiedCustomer;
 
 internal sealed class RegisterUnverifiedCustomerCommandHandler(
     ICustomerCommandRepository customers,
-    ICustomerMutationReceiptCommandRepository receipts,
+    IBusinessIdempotencyStore idempotency,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions,
     IDateTimeProvider clock) : ICommandHandler<RegisterUnverifiedCustomerCommand, Guid>
@@ -34,17 +34,17 @@ internal sealed class RegisterUnverifiedCustomerCommandHandler(
     private async Task<Result<Guid>> StageAsync(RegisterUnverifiedCustomerCommand request, CancellationToken cancellationToken)
     {
         string key = $"user-registered:{request.EventId:D}";
-        string fingerprint = IdempotencyFingerprint.Compute(request.UserId, request.FirstName, request.LastName);
-        CustomerMutationReceipt? receipt = await receipts.GetByIdAsync(request.EventId, cancellationToken);
-        if (receipt is not null)
+        BusinessIdempotencyRequest operation = CustomersIdempotency.Mutation(
+            "customers.register-unverified-customer", key, [request.UserId, request.FirstName, request.LastName], eventId: request.EventId);
+        BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation, cancellationToken);
+        if (reservation.Status != BusinessIdempotencyStatus.Reserved)
         {
-            if (receipt.Key != key || receipt.Fingerprint != fingerprint)
+            if (reservation.Status == BusinessIdempotencyStatus.Replay)
             {
-                return Result.Failure<Guid>(CustomerErrors.IdempotencyConflict);
+                RegistrationReplays.Add(1);
             }
 
-            RegistrationReplays.Add(1);
-            return Result.Success(receipt.ResourceId);
+            return CustomersIdempotency.Replay(reservation);
         }
 
         string code = RandomNumberGenerator.GetInt32(1, 999_999).ToString(CultureInfo.InvariantCulture);
@@ -66,7 +66,7 @@ internal sealed class RegisterUnverifiedCustomerCommandHandler(
         customer.SetActive(false, now);
         customer.GrantMembership(request.UserId);
         customers.Add(customer);
-        receipts.Insert(CustomerMutationReceipt.CreateForEvent(request.EventId, key, fingerprint, customer.Id, now));
+        idempotency.Complete(reservation, customer.Id, now);
         return customer.Id;
     }
 }

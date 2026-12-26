@@ -47,7 +47,7 @@ using OrderPro.Modules.Customers.Application.Stores.Commands.CreateMyStore;
 using OrderPro.Modules.Customers.Domain.Countries;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerMemberships;
-using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 using OrderPro.Modules.Customers.Bootstrapper;
@@ -210,9 +210,10 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Store_registration_race_keeps_one_store_and_one_vendor_mapping(bool differentPayload)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Store_registration_race_keeps_one_store_and_one_vendor_mapping(bool differentPayload, bool differentOperation)
     {
         var customer = Guid.NewGuid();
         var user = Guid.NewGuid();
@@ -239,8 +240,13 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             }
 
             CreateMyStoreCommand second = differentPayload ? command with { Name = "Different store" } : command;
+            if (differentOperation)
+            {
+                second = second with { OperationId = Guid.NewGuid() };
+            }
+
             Result<CreateMyStoreResponse>[] results = await Task.WhenAll(RegisterAsync(command), RegisterAsync(second));
-            if (differentPayload)
+            if (differentPayload || differentOperation)
             {
                 Assert.Single(results, result => result.IsSuccess);
                 Assert.Equal(CustomerErrors.IdempotencyConflict, Assert.Single(results, result => result.IsFailure).Error);
@@ -252,12 +258,24 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             }
 
             int winner = results[0].IsSuccess ? 0 : 1;
+            CreateMyStoreCommand winningCommand = winner == 0 ? command : second;
             Store persisted = Assert.Single(await context.Set<Store>().AsNoTracking().ToListAsync(ct));
-            Assert.Equal(operation, persisted.Id);
-            Assert.Equal(winner == 0 ? command.Name : second.Name, persisted.Name);
+            Assert.Equal(winningCommand.OperationId, persisted.Id);
+            Assert.Equal(winningCommand.Name, persisted.Name);
             Assert.NotNull(persisted.RegistrationFingerprint);
-            Assert.Equal(2, ((StoreRegistrationSqlTests.PricingStub)pricing).CoverageCalls);
-            Assert.Equal(operation, Assert.Single(await context.Set<StoreVendorBranch>().AsNoTracking().ToListAsync(ct)).StoreId);
+            IdempotencyRecord consumption = Assert.Single(await context.Set<IdempotencyRecord>().AsNoTracking()
+                .Where(row => row.OperationName == "customers.consume-store-verification").ToListAsync(ct));
+            Assert.Equal(verification.ToString("D"), consumption.IdempotencyKey);
+            Assert.Equal(persisted.Id, consumption.ResourceId);
+            Assert.NotNull(consumption.CompletedAtUtc);
+            Assert.Single(await context.Set<IdempotencyRecord>().AsNoTracking()
+                .Where(row => row.OperationName == "customers.create-my-store").ToListAsync(ct));
+            int pricingCalls = ((StoreRegistrationSqlTests.PricingStub)pricing).CoverageCalls;
+            Result<CreateMyStoreResponse> replay = await RegisterAsync(winningCommand);
+            Assert.True(replay.IsSuccess, replay.Error.Code);
+            Assert.Equal(persisted.Id, replay.Value.StoreId);
+            Assert.Equal(pricingCalls, ((StoreRegistrationSqlTests.PricingStub)pricing).CoverageCalls);
+            Assert.Equal(persisted.Id, Assert.Single(await context.Set<StoreVendorBranch>().AsNoTracking().ToListAsync(ct)).StoreId);
         }, services => services
             .AddSingleton<IMyStorePostalInquiryStore>(postalInquiry)
             .AddSingleton(pricing));
@@ -349,47 +367,50 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             IServiceProvider services = scope.ServiceProvider;
             CustomersDbContext context = services.GetRequiredService<CustomersDbContext>();
             ICustomerCommandRepository customers = services.GetRequiredService<ICustomerCommandRepository>();
-            ICustomerMutationReceiptCommandRepository receipts = services.GetRequiredService<ICustomerMutationReceiptCommandRepository>();
+            IBusinessIdempotencyStore idempotency = services.GetRequiredService<IBusinessIdempotencyStore>();
             ICustomersUnitOfWork unitOfWork = services.GetRequiredService<ICustomersUnitOfWork>();
             ITransactionExecutor<ICustomersUnitOfWork> executor =
                 services.GetRequiredService<ITransactionExecutor<ICustomersUnitOfWork>>();
             var customerId = Guid.NewGuid();
-            const string key = "test-atomic-receipt";
+            var operation = new BusinessIdempotencyRequest(
+                new IdempotencyIdentity("test.atomic-receipt", "module", "test-atomic-receipt"), "test-fingerprint");
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
-            void Stage()
+            async Task StageAsync(CancellationToken token)
             {
+                BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation, token);
+                Assert.Equal(BusinessIdempotencyStatus.Reserved, reservation.Status);
                 customers.Add(NewCustomer(customerId));
-                receipts.Insert(CustomerMutationReceipt.Create(key, "test-fingerprint", customerId, DateTime.UtcNow));
+                idempotency.Complete(reservation, customerId, DateTime.UtcNow);
             }
 
-            Result rejected = await executor.ExecuteAsync(unitOfWork, _ =>
+            Result rejected = await executor.ExecuteAsync(unitOfWork, async token =>
             {
-                Stage();
-                return Task.FromResult(Result.Failure(CustomerErrors.ConcurrencyConflict));
+                await StageAsync(token);
+                return Result.Failure(CustomerErrors.ConcurrencyConflict);
             }, TransactionIsolation.Serializable, ct);
             Assert.False(rejected.IsSuccess);
             Assert.Empty(context.ChangeTracker.Entries());
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => executor.ExecuteAsync(unitOfWork, async token =>
             {
-                Stage();
+                await StageAsync(token);
                 await cancellation.CancelAsync();
                 token.ThrowIfCancellationRequested();
                 return Result.Success();
             }, TransactionIsolation.Serializable, cancellation.Token));
             Assert.Empty(context.ChangeTracker.Entries());
             Assert.Null(context.Database.CurrentTransaction);
-            Assert.Null(await receipts.GetByKeyAsync(key, ct));
+            Assert.Equal(BusinessIdempotencyStatus.Available, (await idempotency.InspectAsync(operation, ct)).Status);
             Assert.False(await context.Set<Customer>().AnyAsync(ct));
             Assert.False(await context.Set<OutboxMessage>().AnyAsync(ct));
 
-            Assert.True((await executor.ExecuteAsync(unitOfWork, _ =>
+            Assert.True((await executor.ExecuteAsync(unitOfWork, async token =>
             {
-                Stage();
-                return Task.FromResult(Result.Success());
+                await StageAsync(token);
+                return Result.Success();
             }, TransactionIsolation.Serializable, ct)).IsSuccess);
-            Assert.Equal(customerId, (await receipts.GetByKeyAsync(key, ct))!.ResourceId);
+            Assert.Equal(customerId, (await idempotency.InspectAsync(operation, ct)).ResourceId);
             Assert.Single(await context.Set<Customer>().AsNoTracking().ToListAsync(ct));
             Assert.Empty(await context.Set<OutboxMessage>().AsNoTracking().ToListAsync(ct));
         });

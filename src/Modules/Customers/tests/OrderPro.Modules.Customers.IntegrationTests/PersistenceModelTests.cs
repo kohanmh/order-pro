@@ -4,7 +4,6 @@ using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerCategoryMemberships;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedgers;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerMemberships;
-using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 using OrderPro.Modules.Customers.Domain.Provinces;
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.Modules.Customers.Domain.StoreCategories;
@@ -44,7 +43,6 @@ public sealed class PersistenceModelTests
         Assert.NotNull(context.Model.FindEntityType(typeof(StoreMethodRestriction)));
         Assert.NotNull(context.Model.FindEntityType(typeof(CustomerMembership)));
         Assert.NotNull(context.Model.FindEntityType(typeof(StoreAccessGrant)));
-        Assert.Null(context.Model.FindEntityType(typeof(CustomerMutationReceipt)));
         string[] messagingTables =
         [
             "CustomerMutationReceipts", "IdempotencyRecords", "InboxMessageConsumers", "InboxMessages", "InboxState",

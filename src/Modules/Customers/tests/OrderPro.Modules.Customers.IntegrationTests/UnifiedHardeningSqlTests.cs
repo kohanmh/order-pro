@@ -9,7 +9,6 @@ using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
-using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.IntegrationTests;
@@ -74,7 +73,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             await using AsyncServiceScope owner = provider.CreateAsyncScope();
             CustomersDbContext db = owner.ServiceProvider.GetRequiredService<CustomersDbContext>();
             ModuleIdempotencyStore<CustomersDbContext> store = owner.ServiceProvider.GetRequiredService<ModuleIdempotencyStore<CustomersDbContext>>();
-            ICustomerMutationReceiptCommandRepository repository = owner.ServiceProvider.GetRequiredService<ICustomerMutationReceiptCommandRepository>();
+            IBusinessIdempotencyStore idempotency = owner.ServiceProvider.GetRequiredService<IBusinessIdempotencyStore>();
             var unrelated = Guid.NewGuid();
             var wrongScope = Guid.NewGuid();
             store.StageCompleted(unrelated, new IdempotencyIdentity("messaging-recovery", "operator", "fixture"), "fixture",
@@ -82,8 +81,10 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             store.StageCompleted(wrongScope, new IdempotencyIdentity("customers-mutation", "operator", "fixture"), "fixture",
                 Guid.NewGuid(), DateTime.UtcNow);
             await new CustomersUnitOfWork(db).SaveChangesAsync(ct);
-            Assert.Null(await repository.GetByIdAsync(unrelated, ct));
-            Assert.Null(await repository.GetByIdAsync(wrongScope, ct));
+            var operation = new BusinessIdempotencyRequest(new IdempotencyIdentity("customers.fixture", "module", "fixture"),
+                "new-fingerprint", new IdempotencyIdentity("customers-mutation", "module", "fixture"), ["fixture"]);
+            Assert.Equal(BusinessIdempotencyStatus.Available, (await idempotency.InspectAsync(operation with { RecordId = unrelated }, ct)).Status);
+            Assert.Equal(BusinessIdempotencyStatus.Available, (await idempotency.InspectAsync(operation with { RecordId = wrongScope }, ct)).Status);
         }, configureSettings: settings =>
         {
             settings["Customers:Messaging:Unified:Enabled"] = "true";

@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.Modules.Customers.Application.Customers.Commands.RegisterUnverifiedCustomer;
-using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.IntegrationTests;
@@ -113,10 +113,14 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                         AND Status IS NULL
                     """).SingleAsync(ct));
 
-                ICustomerMutationReceiptCommandRepository repository = scope.ServiceProvider.GetRequiredService<ICustomerMutationReceiptCommandRepository>();
-                Assert.Equal(resource, (await repository.GetByKeyAsync(key, ct))?.ResourceId);
-                Assert.Equal(resource, (await repository.GetByIdAsync(id, ct))?.ResourceId);
-                Assert.Null(await repository.GetByKeyAsync("missing-receipt", ct));
+                IBusinessIdempotencyStore idempotency = scope.ServiceProvider.GetRequiredService<IBusinessIdempotencyStore>();
+                var historical = new IdempotencyIdentity("customers-mutation", "module", key);
+                var operation = new BusinessIdempotencyRequest(new IdempotencyIdentity("customers.fixture", "module", key),
+                    "v2-fingerprint", historical, [fingerprint]);
+                Assert.Equal(resource, (await idempotency.InspectAsync(operation, ct)).ResourceId);
+                Assert.Equal(resource, (await idempotency.InspectAsync(operation with { RecordId = id }, ct)).ResourceId);
+                Assert.Equal(BusinessIdempotencyStatus.Conflict,
+                    (await idempotency.InspectAsync(operation with { HistoricalFingerprints = ["different"] }, ct)).Status);
 
                 var registration = new RegisterUnverifiedCustomerCommand(Guid.NewGuid(), Guid.NewGuid(), "Fixture", "Customer");
                 ISender sender = scope.ServiceProvider.GetRequiredService<ISender>();
@@ -125,7 +129,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 Assert.True(first.IsSuccess);
                 Assert.True(replay.IsSuccess);
                 Assert.Equal(first.Value, replay.Value);
-                Assert.Equal(first.Value, (await repository.GetByIdAsync(registration.EventId, ct))?.ResourceId);
+                Assert.Equal(first.Value, (await db.Set<IdempotencyRecord>().AsNoTracking()
+                    .SingleAsync(record => record.Id == registration.EventId, ct)).ResourceId);
             }
             finally
             {

@@ -4,8 +4,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
@@ -18,9 +20,7 @@ using OrderPro.Modules.Customers.Application.Stores.Checkout;
 using OrderPro.Modules.Customers.Application.Stores.Commands.InquireMyStorePostalCode;
 using OrderPro.Modules.Customers.Application.Stores.Commands.PostalInquiry;
 using OrderPro.Modules.Customers.Application.Stores.Queries.SuggestStoreAddress;
-using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 using OrderPro.Modules.Customers.Infrastructure.Customers.Authorization;
-using OrderPro.Modules.Customers.Infrastructure.Customers.Commands;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 using OrderPro.Modules.Customers.Infrastructure.Geography;
@@ -88,7 +88,8 @@ public static class DependencyInjection
                 "Customers.PostalProvinces", "Customers.PostalCities"],
             useKeyedReadConnection: true);
         services.AddCustomersCommandRepositories();
-        services.AddScoped<ICustomerMutationReceiptCommandRepository, CustomerMutationReceiptCommandRepository>();
+        services.TryAddScoped<ModuleIdempotencyStore<CustomersDbContext>>();
+        services.AddScoped<IBusinessIdempotencyStore>(provider => provider.GetRequiredService<ModuleIdempotencyStore<CustomersDbContext>>());
         services.AddScoped<IStoreDelegationScope, VisitorStoreDelegationScope>();
         services.AddScoped<IActiveStoreCheckoutLease>(provider => new CheckoutStoreLease(
             provider.GetRequiredKeyedService<IDbConnectionFactory>(typeof(CustomersQueryModule))));

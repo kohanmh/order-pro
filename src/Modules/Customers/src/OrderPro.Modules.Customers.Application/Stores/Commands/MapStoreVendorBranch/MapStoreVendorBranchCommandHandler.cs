@@ -1,4 +1,5 @@
-using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
+using OrderPro.BuildingBlocks.Application.Idempotency;
+using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
@@ -9,33 +10,32 @@ namespace OrderPro.Modules.Customers.Application.Stores.Commands.MapStoreVendorB
 
 internal sealed class MapStoreVendorBranchCommandHandler(
     IStoreCommandRepository storeRepository,
-    ICustomerMutationReceiptCommandRepository receiptRepository,
+    IBusinessIdempotencyStore idempotency,
     IPricingClient pricingClient,
     IDateTimeProvider dateTimeProvider,
-    ICustomersUnitOfWork unitOfWork) : ICommandHandler<MapStoreVendorBranchCommand, Guid>
+    ICustomersUnitOfWork unitOfWork,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<MapStoreVendorBranchCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(MapStoreVendorBranchCommand request, CancellationToken cancellationToken)
     {
-        string fingerprint = IdempotencyFingerprint.Compute(
-            request.StoreId,
-            request.VendorId,
-            request.VendorBranchId,
-            request.ActualBranchVendorId);
-
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-
-        if (replay.Error is not null)
+        if (!CustomersIdempotency.IsValidKey(request.IdempotencyKey))
         {
-            return Result.Failure<Guid>(replay.Error);
+            return Result.Failure<Guid>(CustomerErrors.IdempotencyKeyRequired);
         }
 
-        if (replay.ShouldReplay)
+        BusinessIdempotencyRequest operation = CustomersIdempotency.Mutation(
+            "customers.map-store-vendor-branch", request.IdempotencyKey,
+            [
+                request.StoreId,
+                request.VendorId,
+                request.VendorBranchId,
+                request.ActualBranchVendorId
+            ]);
+
+        BusinessIdempotencyResult existing = await idempotency.InspectAsync(operation, cancellationToken);
+        if (existing.Status != BusinessIdempotencyStatus.Available)
         {
-            return replay.ResourceId;
+            return CustomersIdempotency.Replay(existing);
         }
 
         if (!await storeRepository.ExistsAsync(entity => entity.Id == request.StoreId, cancellationToken))
@@ -50,43 +50,51 @@ internal sealed class MapStoreVendorBranchCommandHandler(
             return Result.Failure<Guid>(StoreErrors.VendorBranchMismatch);
         }
 
-        IReadOnlyList<StoreVendorBranch> mapped =
-            await storeRepository.ListVendorBranchesAsync(request.StoreId, cancellationToken);
-        if (mapped.Any(item =>
-                item.VendorId == request.VendorId && item.VendorBranchId == request.VendorBranchId))
+        async Task<Result> StageAsync(CancellationToken token)
         {
-            return Result.Failure<Guid>(StoreErrors.VendorBranchDuplicate);
+            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation, token);
+            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
+            {
+                return CustomersIdempotency.Replay(reservation);
+            }
+
+            IReadOnlyList<StoreVendorBranch> mapped =
+                await storeRepository.ListVendorBranchesAsync(request.StoreId, token);
+            if (mapped.Any(item =>
+                    item.VendorId == request.VendorId && item.VendorBranchId == request.VendorBranchId))
+            {
+                return Result.Failure<Guid>(StoreErrors.VendorBranchDuplicate);
+            }
+
+            if (mapped.Any(item => item.VendorId == request.VendorId))
+            {
+                return Result.Failure<Guid>(StoreErrors.VendorAlreadyHasBranch);
+            }
+
+            Result<StoreVendorBranch> createResult = StoreVendorBranch.Create(
+                request.StoreId,
+                request.VendorId,
+                request.VendorBranchId,
+                actualBranch.VendorId);
+
+            if (createResult.IsFailure)
+            {
+                return Result.Failure<Guid>(createResult.Error);
+            }
+
+            storeRepository.InsertVendorBranch(createResult.Value);
+
+            idempotency.Complete(reservation, createResult.Value.Id, dateTimeProvider.UtcNow);
+            return Result.Success(createResult.Value.Id);
         }
 
-        if (mapped.Any(item => item.VendorId == request.VendorId))
-        {
-            return Result.Failure<Guid>(StoreErrors.VendorAlreadyHasBranch);
-        }
-
-        Result<StoreVendorBranch> createResult = StoreVendorBranch.Create(
-            request.StoreId,
-            request.VendorId,
-            request.VendorBranchId,
-            actualBranch.VendorId);
-
-        if (createResult.IsFailure)
-        {
-            return Result.Failure<Guid>(createResult.Error);
-        }
-
-        storeRepository.InsertVendorBranch(createResult.Value);
-        receiptRepository.Insert(CustomerMutationReceipt.Create(
-            request.IdempotencyKey.Trim(),
-            fingerprint,
-            createResult.Value.Id,
-            dateTimeProvider.UtcNow));
-
-        Result saveResult = await unitOfWork.SaveWithConcurrencyAsync(
+        Result result = await CustomerWriteErrors.MapAsync(
+            ct => transactions.ExecuteAsync(unitOfWork, StageAsync, TransactionIsolation.ReadCommitted,
+                retryOnDeadlock: true, cancellationToken: ct),
             StoreErrors.ConcurrencyConflict,
             CustomerWriteErrors.StoreVendorBranch,
             StoreErrors.VendorAlreadyHasBranch,
-            cancellationToken);
-
-        return saveResult.IsFailure ? Result.Failure<Guid>(saveResult.Error) : createResult.Value.Id;
+            cancellationToken: cancellationToken);
+        return result.IsFailure ? Result.Failure<Guid>(result.Error) : (Result<Guid>)result;
     }
 }

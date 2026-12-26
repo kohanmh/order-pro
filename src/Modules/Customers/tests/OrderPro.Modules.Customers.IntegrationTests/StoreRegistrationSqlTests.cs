@@ -12,6 +12,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetMyStores;
 using OrderPro.Modules.Customers.Application.Stores.Commands.PostalInquiry;
 using OrderPro.Modules.Customers.Application.Stores.Commands.CreateMyStore;
@@ -160,7 +161,7 @@ public sealed class StoreRegistrationSqlTests
             Assert.Equal(branchId, Assert.Single(store.CurrentBranches).Id);
 
             Result<CreateMyStoreResponse> rejected = await sender.Send(command with { OperationId = rejectedOperation }, ct);
-            Assert.True(rejected.IsFailure);
+            Assert.Equal(CustomerErrors.IdempotencyConflict, rejected.Error);
             Assert.False(await context.Set<Store>().AnyAsync(row => row.Id == rejectedOperation, ct));
             Assert.False(await context.Set<StoreVendorBranch>().AnyAsync(row => row.StoreId == rejectedOperation, ct));
 
@@ -176,6 +177,10 @@ public sealed class StoreRegistrationSqlTests
         }
         finally
         {
+            await context.Set<IdempotencyRecord>().Where(row =>
+                (row.OperationName == "customers.create-my-store" && (row.ResourceId == operation || row.ResourceId == rejectedOperation))
+                || (row.OperationName == "customers.consume-store-verification" && row.IdempotencyKey == verificationId.ToString("D")))
+                .ExecuteDeleteAsync(ct);
             await context.Set<StoreVendorBranch>().Where(row => row.StoreId == operation || row.StoreId == rejectedOperation).ExecuteDeleteAsync(ct);
             await context.Set<Store>().Where(row => row.Id == operation || row.Id == rejectedOperation).ExecuteDeleteAsync(ct);
             await context.Set<CustomerMembership>().Where(row => row.CustomerId == customer.Id || row.CustomerId == otherCustomer.Id)

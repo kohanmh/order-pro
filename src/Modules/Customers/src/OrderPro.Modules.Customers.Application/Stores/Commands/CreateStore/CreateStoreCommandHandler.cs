@@ -1,5 +1,5 @@
 using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.Modules.Customers.Domain.StoreCategories;
 using OrderPro.Modules.Customers.Domain.Stores;
@@ -16,9 +16,10 @@ internal sealed class CreateStoreCommandHandler(
     ICityCommandRepository cityRepository,
     IStoreCategoryCommandRepository storeCategoryRepository,
     IOrderingMethodsClient orderingMethodsClient,
-    ICustomerMutationReceiptCommandRepository receiptRepository,
+    IBusinessIdempotencyStore idempotency,
     IDateTimeProvider dateTimeProvider,
-    ICustomersUnitOfWork unitOfWork) : ICommandHandler<CreateStoreCommand, Guid>
+    ICustomersUnitOfWork unitOfWork,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<CreateStoreCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateStoreCommand request, CancellationToken cancellationToken)
     {
@@ -26,41 +27,39 @@ internal sealed class CreateStoreCommandHandler(
         Guid[] payments = IdentifierNormalizer.Normalize(request.AllowedPaymentMethodIds);
         Guid[] deliveries = IdentifierNormalizer.Normalize(request.AllowedDeliveryMethodIds);
 
-        string fingerprint = IdempotencyFingerprint.Compute(
-            request.CustomerId,
-            request.Name,
-            request.Code,
-            request.Phone,
-            request.Fax,
-            request.Address,
-            request.PostalCode,
-            request.Latitude,
-            request.Longitude,
-            request.CityId,
-            request.TagCode,
-            request.NfcTagUid,
-            request.VisitQrCode,
-            request.Description,
-            request.DiscountPercent,
-            string.Join(',', categories),
-            string.Join(',', payments),
-            string.Join(',', deliveries),
-            request.IsActive);
-
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-
-        if (replay.Error is not null)
+        if (!CustomersIdempotency.IsValidKey(request.IdempotencyKey))
         {
-            return Result.Failure<Guid>(replay.Error);
+            return Result.Failure<Guid>(CustomerErrors.IdempotencyKeyRequired);
         }
 
-        if (replay.ShouldReplay)
+        BusinessIdempotencyRequest operation = CustomersIdempotency.Mutation(
+            "customers.create-store", request.IdempotencyKey,
+            [
+                request.CustomerId,
+                request.Name,
+                request.Code,
+                request.Phone,
+                request.Fax,
+                request.Address,
+                request.PostalCode,
+                request.Latitude,
+                request.Longitude,
+                request.CityId,
+                request.TagCode,
+                request.NfcTagUid,
+                request.VisitQrCode,
+                request.Description,
+                request.DiscountPercent,
+                string.Join(',', categories),
+                string.Join(',', payments),
+                string.Join(',', deliveries),
+                request.IsActive
+            ], actor: request.ActorUserId);
+
+        BusinessIdempotencyResult existing = await idempotency.InspectAsync(operation, cancellationToken);
+        if (existing.Status != BusinessIdempotencyStatus.Available)
         {
-            return replay.ResourceId;
+            return CustomersIdempotency.Replay(existing);
         }
 
         if (!await customerRepository.ExistsUndeletedAsync(request.CustomerId, cancellationToken))
@@ -95,46 +94,53 @@ internal sealed class CreateStoreCommandHandler(
             return Result.Failure<Guid>(CustomerErrors.InvalidDeliveryMethods);
         }
 
-        Result<Store> createResult = Store.Create(
-            request.CustomerId,
-            request.Name,
-            request.Code,
-            dateTimeProvider.UtcNow,
-            request.Phone,
-            request.Address,
-            request.PostalCode,
-            request.TagCode,
-            request.NfcTagUid,
-            request.VisitQrCode,
-            request.CityId,
-            request.Fax,
-            request.Latitude,
-            request.Longitude,
-            request.Description,
-            roleCode: null,
-            discountPercent: request.DiscountPercent,
-            isActive: request.IsActive);
-
-        if (createResult.IsFailure)
+        async Task<Result> StageAsync(CancellationToken token)
         {
-            return Result.Failure<Guid>(createResult.Error);
+            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation, token);
+            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
+            {
+                return CustomersIdempotency.Replay(reservation);
+            }
+
+            Result<Store> createResult = Store.Create(
+                request.CustomerId,
+                request.Name,
+                request.Code,
+                dateTimeProvider.UtcNow,
+                request.Phone,
+                request.Address,
+                request.PostalCode,
+                request.TagCode,
+                request.NfcTagUid,
+                request.VisitQrCode,
+                request.CityId,
+                request.Fax,
+                request.Latitude,
+                request.Longitude,
+                request.Description,
+                roleCode: null,
+                discountPercent: request.DiscountPercent,
+                isActive: request.IsActive);
+
+            if (createResult.IsFailure)
+            {
+                return Result.Failure<Guid>(createResult.Error);
+            }
+
+            Store store = createResult.Value;
+            store.ReplaceCategories(categories);
+            storeRepository.Add(store);
+            await storeRepository.ReplaceMethodRestrictionsAsync(store.Id, payments, deliveries, token);
+
+            idempotency.Complete(reservation, store.Id, dateTimeProvider.UtcNow);
+            return Result.Success(store.Id);
         }
 
-        Store store = createResult.Value;
-        store.ReplaceCategories(categories);
-        storeRepository.Add(store);
-        await storeRepository.ReplaceMethodRestrictionsAsync(store.Id, payments, deliveries, cancellationToken);
-
-        receiptRepository.Insert(CustomerMutationReceipt.Create(
-            request.IdempotencyKey.Trim(),
-            fingerprint,
-            store.Id,
-            dateTimeProvider.UtcNow));
-
-        Result saveResult = await unitOfWork.SaveWithConcurrencyAsync(
+        Result result = await CustomerWriteErrors.MapAsync(
+            ct => transactions.ExecuteAsync(unitOfWork, StageAsync, TransactionIsolation.ReadCommitted,
+                retryOnDeadlock: true, cancellationToken: ct),
             StoreErrors.ConcurrencyConflict,
             cancellationToken: cancellationToken);
-
-        return saveResult.IsFailure ? Result.Failure<Guid>(saveResult.Error) : store.Id;
+        return result.IsFailure ? Result.Failure<Guid>(result.Error) : (Result<Guid>)result;
     }
 }

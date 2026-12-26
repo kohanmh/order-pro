@@ -15,7 +15,6 @@ using OrderPro.Modules.Customers.ArchitectureTests.Abstractions;
 using OrderPro.Modules.Customers.Domain.Countries;
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
 using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 using OrderPro.Modules.Customers.Domain.Provinces;
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.Modules.Customers.Domain.StoreCategories;
@@ -70,13 +69,9 @@ public sealed class CommandPersistenceTests : BaseTest
         Type[] contracts = [.. DomainAssembly.GetTypes().Concat(ApplicationAssembly.GetTypes())
             .Where(type => type.IsInterface && type.Name.EndsWith("Repository", StringComparison.Ordinal)
                 && !typeof(IQueryRepository).IsAssignableFrom(type))];
-        Assert.Equal(10, contracts.Length);
-        Type receiptAdapter = Assert.Single(InfrastructureAssembly.GetTypes(),
-            type => !type.IsAbstract && typeof(ICustomerMutationReceiptCommandRepository).IsAssignableFrom(type));
-        Assert.DoesNotContain(receiptAdapter.GetInterfaces(),
-            type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IGenericCommandRepository<,>));
+        Assert.Equal(9, contracts.Length);
         string[] sharedMethods = [.. typeof(IGenericCommandRepository<,>).GetMethods().Select(method => method.Name)];
-        foreach (Type contract in contracts.Where(type => type != typeof(ICustomerMutationReceiptCommandRepository)))
+        foreach (Type contract in contracts)
         {
             Type implementation = Assert.Single(InfrastructureAssembly.GetTypes(),
                 type => !type.IsAbstract && contract.IsAssignableFrom(type));
