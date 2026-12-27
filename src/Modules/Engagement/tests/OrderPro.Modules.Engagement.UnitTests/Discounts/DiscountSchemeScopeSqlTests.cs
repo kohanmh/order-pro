@@ -55,7 +55,8 @@ public sealed class DiscountSchemeScopeSqlTests
 
         Assert.Contains("Hit = 0", sql);
         Assert.Contains("GROUP BY t.DiscountId", sql);
-        Assert.DoesNotContain("FROM [engagement].[DiscountCustomers] AS t", sql);
+        Assert.Contains("FROM [engagement].[DiscountCustomers] AS dc", sql);
+        Assert.DoesNotContain("GROUP BY dc.DiscountId", sql);
         Assert.Contains("DiscountVendors", sql);
     }
 
@@ -66,22 +67,37 @@ public sealed class DiscountSchemeScopeSqlTests
             hasProductScope: true,
             hasCategoryScope: true,
             filterAudienceCategories: true,
-            hasVendorScope: true);
+            hasVendorScope: true,
+            hasCustomer: true);
 
         Assert.Contains("OPENJSON(@ProductIdsJson)", sql);
-        Assert.DoesNotContain("@mCustomer ", sql);
-        Assert.DoesNotContain("INSERT INTO @mCustomer\r\n", sql);
-        Assert.DoesNotContain("INSERT INTO @mCustomer\n", sql);
-        Assert.DoesNotContain("FROM [engagement].[DiscountCustomers]", sql);
+        Assert.Contains("dc.CustomerId = @CustomerId", sql);
+        Assert.Contains("HasCustomerRestrictions", sql);
+        Assert.DoesNotContain("GROUP BY dc.DiscountId", sql);
+        Assert.DoesNotContain("DECLARE @mCustomer TABLE", sql);
+        Assert.DoesNotContain("INSERT INTO @mCustomer (", sql);
         Assert.DoesNotContain("AudienceScanGate", LoaderSource());
+        Assert.Contains("RememberRequestAudience(scope.CustomerId, matched, audience)", LoaderSource());
         Assert.Contains("FROM [engagement].DiscountCustomers AS dc", LoaderSource());
         Assert.Contains("WHERE dc.DiscountId IN @Ids", LoaderSource());
-        Assert.Contains("dc.CustomerId = @CustomerId", LoaderSource());
-        Assert.Contains("GROUP BY dc.DiscountId", LoaderSource());
-        Assert.Contains("HasCustomer = customerId == Guid.Empty ? 0 : 1", LoaderSource());
         Assert.DoesNotContain("SELECT dc.CustomerId", LoaderSource());
-        Assert.DoesNotContain("FROM [engagement].DiscountCustomers AS dc;", LoaderSource());
         Assert.DoesNotContain("IX_DiscountCustomers_", LoaderSource());
+        Assert.DoesNotContain("IX_DiscountCustomers_", sql);
+    }
+
+    [Fact]
+    public void Candidate_query_without_customer_keeps_only_unrestricted_customer_lists()
+    {
+        string sql = DiscountCandidateSql.Build(
+            hasProductScope: true,
+            hasCategoryScope: false,
+            filterAudienceCategories: false,
+            hasVendorScope: false,
+            hasCustomer: false);
+
+        Assert.Contains("AND NOT EXISTS (SELECT 1 FROM [engagement].[DiscountCustomers] AS dc WHERE dc.DiscountId = d.Id)", sql);
+        Assert.DoesNotContain("dc.CustomerId = @CustomerId", sql);
+        Assert.DoesNotContain("Guid.Empty", sql);
     }
 
     [Fact]
@@ -111,9 +127,9 @@ public sealed class DiscountSchemeScopeSqlTests
             hasVendorScope: false,
             publicAudienceOnly: true);
 
-        Assert.Contains("FROM [engagement].DiscountCustomers AS t WHERE t.DiscountId = d.Id", sql);
+        Assert.Contains("FROM [engagement].[DiscountCustomers] AS dc WHERE dc.DiscountId = d.Id", sql);
         Assert.Contains("FROM [engagement].DiscountCustomerCategories AS t WHERE t.DiscountId = d.Id", sql);
         Assert.Contains("FROM [engagement].DiscountStoreCategories AS t WHERE t.DiscountId = d.Id", sql);
-        Assert.DoesNotContain("FROM [engagement].[DiscountCustomers]", sql);
+        Assert.DoesNotContain("dc.CustomerId = @CustomerId", sql);
     }
 }

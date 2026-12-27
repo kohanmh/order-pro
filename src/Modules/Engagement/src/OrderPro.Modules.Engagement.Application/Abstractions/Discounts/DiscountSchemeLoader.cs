@@ -267,9 +267,9 @@ internal static class DiscountSchemeLoader
     public static void InvalidateAudienceCache() => DiscountAudienceCache.Invalidate();
 
     /// <summary>
-    /// Pre-filter on the small targeting tables with one JSON parse and one
-    /// grouped match per active scope. Customer restrictions are evaluated only
-    /// for the remaining candidate ids.
+    /// Pre-filter on the targeting tables with one JSON parse and one grouped
+    /// match per active scope. Direct customer membership is decided in the
+    /// same SQL, and the restriction flag is kept for later classification.
     /// </summary>
     internal static async Task<Guid[]> LoadScopedCandidateIdsAsync(
         DbConnection connection,
@@ -292,15 +292,17 @@ internal static class DiscountSchemeLoader
             telemetry.DistinctProductCount = productIds.Length;
         }
 
+        bool hasCustomer = customerId != Guid.Empty && !scope.PublicAudienceOnly;
         string sql = DiscountCandidateSql.Build(
             productIds.Length > 0,
             categoryIds.Length > 0,
             scope.FilterAudienceCategories,
             scope.FilterVendors || vendorIds.Length > 0,
-            scope.PublicAudienceOnly);
+            scope.PublicAudienceOnly,
+            hasCustomer);
 
         var candidateWatch = Stopwatch.StartNew();
-        Guid[] narrowed = (await connection.QueryAsync<Guid>(
+        DiscountCandidateSelectionRow[] selected = (await connection.QueryAsync<DiscountCandidateSelectionRow>(
             new CommandDefinition(
                 sql,
                 new
@@ -308,7 +310,7 @@ internal static class DiscountSchemeLoader
                     Now = now,
                     ExcludeRequiresCode = excludeRequiresCode ? 1 : 0,
                     CustomerId = customerId,
-                    HasCustomer = customerId == Guid.Empty ? 0 : 1,
+                    HasCustomer = hasCustomer ? 1 : 0,
                     ProductIdsJson = JsonArray(productIds),
                     CategoryIdsJson = JsonArray(categoryIds),
                     CustomerCategoryIdsJson = JsonArray(customerCategoryIds),
@@ -317,30 +319,30 @@ internal static class DiscountSchemeLoader
                 },
                 cancellationToken: cancellationToken))).ToArray();
         candidateWatch.Stop();
+        Guid[] matched = [.. selected.Select(row => row.DiscountId)];
         if (DiscountSchemeLoadTelemetry.Current is { } candidateTelemetry)
         {
             candidateTelemetry.AddSqlCommands();
             candidateTelemetry.AddCandidateQueryMs(candidateWatch.ElapsedMilliseconds);
-            candidateTelemetry.CandidateDiscountCount = narrowed.Length;
+            candidateTelemetry.CandidateDiscountCount = matched.Length;
+            candidateTelemetry.AudienceMatchedCount = matched.Length;
         }
 
-        if (narrowed.Length == 0)
+        if (matched.Length == 0)
         {
             return [];
         }
 
-        IReadOnlyDictionary<Guid, bool> audience =
-            await LoadCustomerAudienceAsync(connection, scope.CustomerId, narrowed, cancellationToken);
-        Guid[] matched =
-        [
-            .. narrowed.Where(id => DiscountAudienceClassification.IsEligible(audience, id))
-        ];
-        if (DiscountSchemeLoadTelemetry.Current is { } matchedTelemetry)
+        var audience = new Dictionary<Guid, bool>();
+        foreach (DiscountCandidateSelectionRow row in selected)
         {
-            matchedTelemetry.AudienceMatchedCount = matched.Length;
-            matchedTelemetry.AddAudienceRejected(narrowed.Length - matched.Length);
+            if (row.HasCustomerRestrictions)
+            {
+                audience[row.DiscountId] = hasCustomer;
+            }
         }
 
+        RememberRequestAudience(scope.CustomerId, matched, audience);
         return matched;
     }
 
@@ -758,8 +760,17 @@ internal static class DiscountSchemeLoader
             "CategoryId",
             (set, id) => set.CategoryIds.Add(id),
             cancellationToken);
-        IReadOnlyDictionary<Guid, bool> audience =
-            await LoadCustomerAudienceAsync(connection, customerId, discountIds, cancellationToken);
+        IReadOnlyDictionary<Guid, bool> audience;
+        if (TryReadRequestAudience(customerId, discountIds, out Dictionary<Guid, bool> memoized))
+        {
+            audience = memoized;
+            DiscountSchemeLoadTelemetry.Current?.AddCacheHit();
+        }
+        else
+        {
+            audience = await LoadCustomerAudienceAsync(connection, customerId, discountIds, cancellationToken);
+        }
+
         foreach (Guid discountId in discountIds)
         {
             DiscountTargetSets set = sets[discountId];

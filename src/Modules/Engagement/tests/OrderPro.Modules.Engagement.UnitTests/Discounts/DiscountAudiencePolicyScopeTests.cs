@@ -38,7 +38,8 @@ public sealed class DiscountAudiencePolicyScopeTests
 
         Assert.DoesNotContain("@mProduct", sql);
         Assert.DoesNotContain("@mCustomer", sql);
-        Assert.DoesNotContain("DiscountCustomers", sql);
+        Assert.Contains("AND NOT EXISTS (SELECT 1 FROM [engagement].[DiscountCustomers] AS dc WHERE dc.DiscountId = d.Id)", sql);
+        Assert.DoesNotContain("dc.CustomerId = @CustomerId", sql);
         Assert.Contains("ORDER BY d.Priority DESC, d.Id ASC", sql);
     }
 
@@ -49,15 +50,17 @@ public sealed class DiscountAudiencePolicyScopeTests
             hasProductScope: true,
             hasCategoryScope: true,
             filterAudienceCategories: true,
-            hasVendorScope: true);
+            hasVendorScope: true,
+            hasCustomer: true);
 
         Assert.Contains("DECLARE @tmpProduct TABLE", sql);
         Assert.Contains("INSERT INTO @mProduct", sql);
         Assert.Contains("INSERT INTO @mVendor", sql);
-        Assert.DoesNotContain("INSERT INTO @mCustomer\r\n", sql);
-        Assert.DoesNotContain("INSERT INTO @mCustomer\n", sql);
-        Assert.DoesNotContain("INSERT INTO @mCustomer ", sql);
-        Assert.DoesNotContain("DiscountCustomers", sql);
+        Assert.DoesNotContain("INSERT INTO @mCustomer (", sql);
+        Assert.DoesNotContain("DECLARE @mCustomer TABLE", sql);
+        Assert.Contains("dc.CustomerId = @CustomerId", sql);
+        Assert.Contains("HasCustomerRestrictions", sql);
+        Assert.DoesNotContain("GROUP BY dc.DiscountId", sql);
     }
 
     [Fact]
