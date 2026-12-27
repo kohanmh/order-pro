@@ -16,7 +16,7 @@ public sealed class DbConnectionFactory(string connectionString) : IDbConnection
 
         if (string.IsNullOrWhiteSpace(readSettings.InitialCatalog) || !HasSqlLogin(readSettings))
         {
-            throw new InvalidOperationException("ConnectionStrings:ReadDatabase requires an explicit database and a dedicated SQL login.");
+            throw new InvalidOperationException("ConnectionStrings:ReadDatabase requires an explicit database and a SQL login.");
         }
 
         bool integratedWrite = writeSettings.IntegratedSecurity
@@ -26,11 +26,6 @@ public sealed class DbConnectionFactory(string connectionString) : IDbConnection
             || (!integratedWrite && !HasSqlLogin(writeSettings)))
         {
             throw new InvalidOperationException("ConnectionStrings:WriteDatabase requires an explicit writable database and SQL login or Windows authentication.");
-        }
-
-        if (!integratedWrite && string.Equals(readSettings.UserID, writeSettings.UserID, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException("ReadDatabase and WriteDatabase must use different logins.");
         }
 
         // A listener or replica may use a different endpoint for the same catalog.

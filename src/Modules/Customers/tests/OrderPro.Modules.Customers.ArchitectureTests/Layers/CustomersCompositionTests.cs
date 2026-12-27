@@ -257,7 +257,7 @@ public sealed class CustomersCompositionTests : BaseTest
     }
 
     [Fact]
-    public void Read_persistence_requires_configuration_even_when_the_host_factory_exists()
+    public void Read_persistence_requires_an_explicit_connection_and_accepts_a_shared_login()
     {
         using var configuration = new ConfigurationManager
         {
@@ -269,9 +269,8 @@ public sealed class CustomersCompositionTests : BaseTest
         Assert.Contains("ReadDatabase",
             Assert.Throws<InvalidOperationException>(() => services.AddCustomersModule(configuration)).Message, StringComparison.Ordinal);
 
-        configuration["ConnectionStrings:ReadDatabase"] = "Data Source=unused;Initial Catalog=unused;UID=FIXTURE_WRITE;PWD=other";
-        Assert.Contains("different logins",
-            Assert.Throws<InvalidOperationException>(() => services.AddCustomersModule(configuration)).Message, StringComparison.Ordinal);
+        configuration["ConnectionStrings:ReadDatabase"] = configuration["ConnectionStrings:WriteDatabase"];
+        Assert.NotEmpty(new ServiceCollection().AddCustomersModule(configuration));
     }
 
     [Fact]

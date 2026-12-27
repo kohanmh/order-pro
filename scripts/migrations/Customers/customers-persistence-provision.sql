@@ -4,11 +4,8 @@ USE [$(CustomersDatabase)];
 GO
 SET XACT_ABORT ON;
 DECLARE @mode nvarchar(32)=N'$(CustomersProvisioningMode)';
-DECLARE @identity uniqueidentifier=TRY_CONVERT(uniqueidentifier, N'$(CustomersLogicalDatabaseId)');
 IF DB_ID() <= 4 OR @mode NOT IN (N'Fresh', N'Existing')
     THROW 51100, 'Select a user database and the Fresh or Existing Customers provisioning mode.', 1;
-IF @identity IS NULL OR @identity='00000000-0000-0000-0000-000000000000'
-    THROW 51105, 'Provide the deployment GUID for this logical Customers database.', 1;
 
 BEGIN TRANSACTION;
 DECLARE @lock int;
@@ -56,12 +53,4 @@ IF @mode=N'Fresh' AND OBJECT_ID(N'customers.__EFMigrationsHistory', N'U') IS NUL
         CONSTRAINT [PK___EFMigrationsHistory] PRIMARY KEY ([MigrationId])
     )');
 
-IF NOT EXISTS (SELECT 1 FROM sys.extended_properties WHERE class=3 AND major_id=SCHEMA_ID(N'customers')
-               AND minor_id=0 AND name=N'OrderPro.Customers.LogicalDatabaseId')
-    EXEC sys.sp_addextendedproperty @name=N'OrderPro.Customers.LogicalDatabaseId', @value=@identity,
-        @level0type=N'SCHEMA', @level0name=N'customers';
-ELSE IF NOT EXISTS (SELECT 1 FROM sys.extended_properties WHERE class=3 AND major_id=SCHEMA_ID(N'customers')
-                    AND minor_id=0 AND name=N'OrderPro.Customers.LogicalDatabaseId'
-                    AND TRY_CONVERT(uniqueidentifier,value)=@identity)
-    THROW 51106, 'Customers logical database identity differs from the deployment GUID.', 1;
 COMMIT;

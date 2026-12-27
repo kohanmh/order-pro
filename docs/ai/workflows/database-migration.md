@@ -61,7 +61,7 @@ Preserve the `.cs` migration, designer metadata, snapshot, and `.sql` artifact t
 
 ## 5. Confirm how the migration is applied and keep the module matrix complete
 
-Customers validates logical database identity and the complete migration history at startup. Apply reviewed Customers SQL separately with the dedicated migration principal and follow the [cutover runbook](../../../src/Modules/Customers/docs/cutover/customers-production-cutover-runbook.md). The host's current development migration list covers Identity, Assistant, Catalog and Engagement. Verify startup and deployment explicitly for any other module or environment.
+Customers applies pending EF migrations on WriteDatabase at startup in `Local`. In other environments it validates the complete migration history and reviewed Customers SQL is applied separately with the dedicated migration principal. For databases that require messaging reconciliation and archival, follow the [cutover runbook](../../../src/Modules/Customers/docs/cutover/customers-production-cutover-runbook.md). The host's current development migration list covers Identity, Assistant, Catalog and Engagement. Verify startup and deployment explicitly for any other module or environment.
 
 For every new Module, update this human-readable matrix and the actual migration execution mechanism used by that Module. If migration automation is required, add/update a central manifest and explicit CI/deployment step that discovers and applies the artifacts; do not describe this table alone as an execution manifest. Verify the target, approval, and migration history before applying any script.
 

@@ -141,7 +141,14 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Local-stag
     app.ApplyMigrations();
 }
 
-await app.VerifyCustomersSchemaAsync(app.Lifetime.ApplicationStopping);
+if (app.Environment.IsEnvironment("Local"))
+{
+    await app.ApplyCustomersMigrationsAsync(app.Lifetime.ApplicationStopping);
+}
+else
+{
+    await app.VerifyCustomersSchemaAsync(app.Lifetime.ApplicationStopping);
+}
 
 app.UseSerilogRequestLogging();
 
