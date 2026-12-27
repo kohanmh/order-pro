@@ -102,13 +102,18 @@ Migration runner برای DDL در Schema `customers` مجوز `CREATE TABLE` د
 2. Verify مجوزها، شناسهٔ منطقی روی هر دو اتصال و اتصال `Strong` به Primary را بررسی کنید. قبل از فعال‌سازی، topology و ACL حساب RabbitMQ، وضعیت backlog، artifact و تنظیمات Unified را با مجوز محیط تطبیق دهید.
 3. پس از راه‌اندازی کنترل‌شده، دریافت پیام v1 مجاز، ثبت Inbox پیش از ACK، اثر یکتا و Replay تاریخی را بررسی کنید. آستانه‌های توقف را از baseline مصوب مقصد بگیرید و backlog، سن pending/unconfirmed، Retry، DeadLetter، Lease، deadlock و lock wait، Pool، RabbitMQ ready/unacked و خطاهای برنامه را پایش کنید.
 
-### ایندکس Claim پنجرهٔ تأیید
+### ترتیب Migration ایندکس‌ها برای نامزد `c1b45bdd`
 
-پس از ثبت Finalize و پیش از فعال‌سازی محدودیت ارسال Customers، اسکریپت idempotent ایندکس را با حساب Migration روی پایگاه تأییدشده اجرا کنید. وجود ایندکس `IX_OutboxMessages_NonConfirmPendingClaim` و ثبت Migration را بررسی کنید. ایندکس فقط ردیف‌های Pending بدون تأیید، شامل رسیدهای انتشار، را نگه می‌دارد. درج این ردیف‌ها و خروجشان از Pending هزینهٔ نگهداری ایندکس دارند. [اسکریپت نصب ایندکس](../../../../../scripts/migrations/Customers/20261226213624_IndexUnifiedNonConfirmPendingClaim_idempotent.sql)
+این بخش برای نامزد تمرین‌شدهٔ [`c1b45bdd`](https://github.com/kohanmh/order-pro/commit/c1b45bddc53885e27f66ff4cb51fd8cbe37da205) است. مالک پروژه باید انتخاب این نامزد و بستهٔ دقیق آن را در #16601 تأیید کند.
 
-در صورت استفاده از `sqlcmd`، اسکریپت‌های این بخش را با `-I` و گزینه‌های ANSI استاندارد اتصال اجرا کنید تا `QUOTED_IDENTIFIER` برای ایندکس فیلترشده روشن باشد.
+پس از Finalize و پیش از Verify نهایی و راه‌اندازی API، Migration runner با حساب Migration روی مقصد مصوب این دو اسکریپت را به‌ترتیب اجرا کند.
 
-برای بازگشت، ابتدا محدودیت ارسال را غیرفعال کنید یا نسخهٔ قبلی برنامه را برگردانید. پس از تأیید اینکه `20261226213624_IndexUnifiedNonConfirmPendingClaim` آخرین Migration اعمال‌شدهٔ Customers است، اسکریپت بازگشت را با حساب Migration اجرا کنید. اسکریپت فقط ایندکس جدید و سطر تاریخچهٔ آن را حذف می‌کند. [اسکریپت بازگشت ایندکس](../../../../../scripts/migrations/Customers/20261226213624_IndexUnifiedNonConfirmPendingClaim_rollback.sql)
+1. `20261226213624_IndexUnifiedNonConfirmPendingClaim` و ایندکس `IX_OutboxMessages_NonConfirmPendingClaim`. [اسکریپت نصب](../../../../../scripts/migrations/Customers/20261226213624_IndexUnifiedNonConfirmPendingClaim_idempotent.sql)
+2. `20261227093545_IndexUnifiedOutboxEventKindClaim` و ایندکس `IX_OutboxMessages_EventKindActiveClaim`. [اسکریپت نصب](../../../../../scripts/migrations/Customers/20261227093545_IndexUnifiedOutboxEventKindClaim_idempotent.sql)
+
+برای هر ایندکس، تطابق تعریف ایندکس و سطر تاریخچه را بررسی کنید. اگر تاریخچه و ایندکس با هم تطابق ندارند، متوقف شوید. برای `sqlcmd`، گزینه‌های `-I` و `-b` را به‌کار ببرید تا `QUOTED_IDENTIFIER` فعال باشد و اجرا روی خطا متوقف شود.
+
+پیش از بازگشت، نویسنده‌ها را طبق برنامهٔ مصوب متوقف کنید و نسخهٔ قابل بازگشت را با تاریخچهٔ هدف تطبیق دهید. فقط ایندکس‌های خارج از تاریخچهٔ هدف را برگردانید. قبل از هر مرحله، بررسی کنید Migration همان مرحله آخرین Migration اعمال‌شده است. ابتدا [بازگشت EventKindActiveClaim](../../../../../scripts/migrations/Customers/20261227093545_IndexUnifiedOutboxEventKindClaim_rollback.sql)، سپس در صورت نیاز [بازگشت NonConfirmPendingClaim](../../../../../scripts/migrations/Customers/20261226213624_IndexUnifiedNonConfirmPendingClaim_rollback.sql). هر اسکریپت فقط ایندکس و سطر تاریخچهٔ خودش را حذف می‌کند. بازگردانی داده و Broker تابع برنامهٔ زیر است.
 
 ## Backup، Broker و بازگشت
 
@@ -125,4 +130,6 @@ Migration runner برای DDL در Schema `customers` مجوز `CREATE TABLE` د
 
 بستهٔ تمرین ایزولهٔ قبلی در #16601 مربوط به کامیت `3b72c56d` و نسخهٔ گذار است. آن شواهد فقط برای سابقهٔ آشتی‌سازی و مقایسهٔ رفتار همان نسخه ثبت شده‌اند.
 
-برای پذیرش انتشار فعلی، مسیرهای Fresh و Existing را با artifact همین مبنای تأییدشده، SQL Server و RabbitMQ ایزوله و دادهٔ نماینده تمرین کنید. شواهد اتمیک بودن و Rollback، تحویل تکراری و Replay، رقابت Idempotency و VerificationId، قفل Checkout، دسترسی PublicApi، routing Primary، مجوزهای SQL و بازیابی SQL/Broker را با SHA-256 بسته در #16601 ثبت کنید. وضعیت این تمرین برای انتشار فعلی **در انتظار اجرا** است.
+تمرین تکمیلی نامزد `c1b45bdd` در [#16601](https://azure.pakhshmart.com/GOL_Collection/Simorgh.Pro/_workitems/edit/16601#comment-3690) ثبت شده است. Fresh و Existing، رفت‌وبرگشت هر دو Migration ایندکس، Restore و ۱۳ تست هدفمند روی SQL Server و RabbitMQ ایزوله موفق بودند. دادهٔ تمرین مصنوعی بود و هش‌های ثبت‌شده به بستهٔ تمرین تعلق دارند.
+
+برای پذیرش محیط مقصد، artifact رسمی و SHA-256 آن، نسخهٔ مجاز داده، تطبیق صف‌ها و Replicaها، تأیید Backup و RPO/RTO، مجوز مستقل آرشیو و تصمیم Go/No-Go را در #16601 ثبت کنید. اجرای Cutover و بررسی‌های پس از راه‌اندازی به پنجرهٔ مصوب وابسته است.
