@@ -143,7 +143,7 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
                 MaxMarginPercent: 0m,
                 VendorId: item.VendorId,
                 IsActive: item.IsActive,
-                PiecesPerCarton: item.PiecesPerCarton <= 0 ? 1 : item.PiecesPerCarton))
+                PiecesPerCarton: item.PiecesPerCarton))
         ];
     }
 

@@ -17,6 +17,9 @@ public sealed class SearchProductsImageSqlTests
         Assert.Contains("p.Sku LIKE", sql, StringComparison.Ordinal);
         Assert.Contains("p.Barcode LIKE", sql, StringComparison.Ordinal);
         Assert.Contains("@VendorId", sql, StringComparison.Ordinal);
+        Assert.Contains("@BrandId", sql, StringComparison.Ordinal);
+        Assert.Contains("@CategoryId", sql, StringComparison.Ordinal);
+        Assert.Contains("p.[PiecesPerCarton]", sql, StringComparison.Ordinal);
         Assert.Contains("FETCH NEXT @Take ROWS ONLY", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("SELECT *", sql, StringComparison.Ordinal);
     }

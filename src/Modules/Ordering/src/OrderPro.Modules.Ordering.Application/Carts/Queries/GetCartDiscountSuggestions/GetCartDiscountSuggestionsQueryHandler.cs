@@ -636,11 +636,21 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             request.AllowedProductIds);
         CandidateTargetPlan[] targetPlans = SuggestionTargetCalculator.MergeTargetPlans(
             previewPlans, independentPlans);
-        ComboTargetPlan[] comboPlans = SuggestionTargetCalculator.BuildComboTargetPlans(
-            candidateResult.ComboCandidates,
-            candidates,
-            request.VendorBranchId,
-            request.AllowedProductIds);
+        ComboTargetPlan[] comboPlans =
+        [
+            .. SuggestionTargetCalculator.BuildComboTargetPlans(
+                candidateResult.ComboCandidates,
+                candidates,
+                request.VendorBranchId,
+                request.AllowedProductIds),
+            .. IndependentVolumeSuggestionPlanner.BuildCombinations(
+                candidateResult.EffectiveCartonVolumeCandidates
+                    .Concat(candidateResult.EffectivePieceVolumeCandidates)
+                    .Concat(candidateResult.EffectiveRialVolumeCandidates),
+                candidates,
+                request.VendorBranchId,
+                request.AllowedProductIds)
+        ];
         InventoryAvailabilityLookup stock = await EnsureStockKeysAsync(
             scope.StoreId,
             priced.Stock,

@@ -40,15 +40,29 @@ public sealed class CartonTierLoadingSqlTests
 
             var cartonId = Guid.NewGuid();
             var pieceId = Guid.NewGuid();
+            var cartonTierId = Guid.NewGuid();
+            var pieceTierId = Guid.NewGuid();
+            var cartonProductA = Guid.NewGuid();
+            var cartonProductB = Guid.NewGuid();
+            var pieceProductId = Guid.NewGuid();
             await InsertDiscountAsync(connection, cartonId, "CARTON10", "Carton");
             await InsertDiscountAsync(connection, pieceId, "PIECE10", "Piece");
             // Carton tier: 0.125 to 0.125 at 10%.
             await ExecuteAsync(
                 connection,
-                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount) VALUES ('{Guid.NewGuid()}', '{cartonId}', 0.125, 0.125, N'Percent', 10, NULL);");
+                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount, TierOrder, CalculationBasis) VALUES ('{cartonTierId}', '{cartonId}', 0.125, 0.125, N'Percent', 10, NULL, 1, N'Carton');");
             await ExecuteAsync(
                 connection,
-                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount) VALUES ('{Guid.NewGuid()}', '{pieceId}', 5, NULL, N'Percent', 10, NULL);");
+                $"INSERT INTO [engagement].DiscountTierProducts (Id, DiscountTierId, ProductId) VALUES ('{Guid.NewGuid()}', '{cartonTierId}', '{cartonProductA}');");
+            await ExecuteAsync(
+                connection,
+                $"INSERT INTO [engagement].DiscountTierProducts (Id, DiscountTierId, ProductId) VALUES ('{Guid.NewGuid()}', '{cartonTierId}', '{cartonProductB}');");
+            await ExecuteAsync(
+                connection,
+                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount, TierOrder, CalculationBasis) VALUES ('{pieceTierId}', '{pieceId}', 5, NULL, N'Percent', 10, NULL, 1, N'Unit');");
+            await ExecuteAsync(
+                connection,
+                $"INSERT INTO [engagement].DiscountTierProducts (Id, DiscountTierId, ProductId) VALUES ('{Guid.NewGuid()}', '{pieceTierId}', '{pieceProductId}');");
 
             IReadOnlyList<DiscountCandidate> candidates = await DiscountSchemeLoader.LoadRunningAsync(
                 connection,
@@ -69,11 +83,11 @@ public sealed class CartonTierLoadingSqlTests
             // The loaded carton candidate evaluates with the exact fractional rule.
             var audience = new DiscountAudience(null, new HashSet<Guid>(), new HashSet<Guid>(), null, []);
             Result<DiscountEvaluation> below = DiscountEngine.Evaluate(
-                [Line(1, 12)], audience, [carton], DateTime.UtcNow);
+                [Line(cartonProductA, 1, 12)], audience, [carton], DateTime.UtcNow);
             Result<DiscountEvaluation> exact = DiscountEngine.Evaluate(
-                [Line(1, 12), Line(1, 24)], audience, [carton], DateTime.UtcNow);
+                [Line(cartonProductA, 1, 12), Line(cartonProductB, 1, 24)], audience, [carton], DateTime.UtcNow);
             Result<DiscountEvaluation> above = DiscountEngine.Evaluate(
-                [Line(2, 12)], audience, [carton], DateTime.UtcNow);
+                [Line(cartonProductA, 2, 12)], audience, [carton], DateTime.UtcNow);
             Assert.True(below.IsSuccess);
             Assert.True(exact.IsSuccess);
             Assert.True(above.IsSuccess);
@@ -92,8 +106,8 @@ public sealed class CartonTierLoadingSqlTests
         }
     }
 
-    private static DiscountLine Line(int quantity, int piecesPerCarton) =>
-        new(Guid.NewGuid(), Guid.NewGuid(), null, quantity, 10_000, piecesPerCarton, new HashSet<Guid>());
+    private static DiscountLine Line(Guid productId, int quantity, int piecesPerCarton) =>
+        new(Guid.NewGuid(), productId, null, quantity, 10_000, piecesPerCarton, new HashSet<Guid>());
 
     private static async Task CreateSchemaAsync(SqlConnection connection)
     {
@@ -138,11 +152,18 @@ public sealed class CartonTierLoadingSqlTests
                 ThresholdTo decimal(18,6) NULL,
                 RewardKind nvarchar(20) NOT NULL,
                 PercentValue decimal(9,4) NULL,
-                FixedAmount decimal(18,2) NULL);
+                FixedAmount decimal(18,2) NULL,
+                TierOrder int NOT NULL,
+                CalculationBasis nvarchar(10) NOT NULL);
+            CREATE TABLE [engagement].DiscountTierProducts (
+                Id uniqueidentifier NOT NULL PRIMARY KEY,
+                DiscountTierId uniqueidentifier NOT NULL,
+                ProductId uniqueidentifier NOT NULL);
             CREATE TABLE [engagement].DiscountTierGiftOptions (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 TierId uniqueidentifier NOT NULL,
-                SortOrder int NOT NULL);
+                SortOrder int NOT NULL,
+                Title nvarchar(200) NOT NULL);
             CREATE TABLE [engagement].DiscountTierGiftOptionItems (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 OptionId uniqueidentifier NOT NULL,

@@ -1,11 +1,7 @@
 using System.Text.Json;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Customers.Application.Abstractions.Stores;
-using OrderPro.Modules.Customers.Application.Stores;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.Modules.Customers.Domain.Stores;
@@ -42,6 +38,25 @@ internal sealed class CreateMyStoreCommandHandler(
             return Result.Failure<CreateMyStoreResponse>(StoreErrors.CustomerNotFound);
         }
 
+        string phone = StoreRegistrationInput.NormalizePhone(request.Phone);
+        string? fax = StoreRegistrationInput.NormalizeFax(request.Fax);
+        string? roleCode = StoreRegistrationInput.NormalizeRoleCode(request.RoleCode);
+
+        string fingerprint = IdempotencyFingerprint.Compute(JsonSerializer.Serialize(request with
+        {
+            Name = request.Name.Trim(),
+            PostalCode = postalCode,
+            RoleCode = roleCode,
+            Phone = phone,
+            Fax = fax
+        }));
+
+        Store? previous = await stores.GetAsync(request.OperationId, cancellationToken);
+        if (previous is not null)
+        {
+            return Replay(previous, request.CustomerId, fingerprint);
+        }
+
         MyStorePostalInquiryRecord? verification =
             await inquiryStore.GetAsync(request.VerificationId, cancellationToken);
         if (verification is null)
@@ -65,25 +80,6 @@ internal sealed class CreateMyStoreCommandHandler(
         decimal latitude = verification.Latitude;
         string address = verification.Address;
         int? cityId = verification.CityId;
-
-        string phone = StoreRegistrationInput.NormalizePhone(request.Phone);
-        string? fax = StoreRegistrationInput.NormalizeFax(request.Fax);
-        string? roleCode = StoreRegistrationInput.NormalizeRoleCode(request.RoleCode);
-
-        string fingerprint = IdempotencyFingerprint.Compute(JsonSerializer.Serialize(request with
-        {
-            Name = request.Name.Trim(),
-            PostalCode = postalCode,
-            RoleCode = roleCode,
-            Phone = phone,
-            Fax = fax
-        }));
-
-        Store? previous = await stores.GetAsync(request.OperationId, cancellationToken);
-        if (previous is not null)
-        {
-            return Replay(previous, request.CustomerId, fingerprint);
-        }
 
         if (cityId is > 0 && !await cities.ExistsAsync(cityId.Value, cancellationToken))
         {

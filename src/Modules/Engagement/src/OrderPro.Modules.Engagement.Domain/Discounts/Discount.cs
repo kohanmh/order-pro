@@ -1,5 +1,3 @@
-
-using OrderPro.Modules.Engagement.Domain;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountCatalogCategories;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountCustomerCategories;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountCustomers;
@@ -328,7 +326,38 @@ public sealed class Discount : AggregateRoot
         return Result.Success();
     }
 
-    public void SetActive(bool active) => IsActive = active;
+    public Result SetActive(bool active)
+    {
+        if (active)
+        {
+            Result ready = EnsureVolumeSchemeReady();
+            if (ready.IsFailure)
+            {
+                return ready;
+            }
+        }
+
+        IsActive = active;
+        return Result.Success();
+    }
+
+    public Result EnsureVolumeSchemeReady()
+    {
+        if (Category != DiscountCategory.Volume)
+        {
+            return Result.Success();
+        }
+
+        if (_tiers.Count == 0
+            || _tiers.Any(tier => tier.TierOrder <= 0)
+            || _tiers.Select(tier => tier.TierOrder).Distinct().Count() != _tiers.Count
+            || _tiers.Any(tier => tier.Products.Count == 0))
+        {
+            return Result.Failure(DiscountErrors.InvalidTier);
+        }
+
+        return Result.Success();
+    }
 
     public Result Configure(
         string name,

@@ -30,10 +30,14 @@ internal static class SearchProductsImage
             p.[Unit]      AS Unit,
             p.[VendorId]  AS VendorId,
             COALESCE(v.[Name], N'') AS VendorName,
+            p.[BrandId] AS BrandId,
+            COALESCE(b.[Name], N'') AS BrandName,
+            p.[PiecesPerCarton] AS PiecesPerCarton,
             p.[IsActive]  AS IsActive,
             img.[ImagePath] AS ImagePath
         FROM [catalog].[Products] AS p
         LEFT JOIN [pricing].Vendors AS v ON v.[Id] = p.[VendorId]
+        LEFT JOIN [catalog].Brands AS b ON b.[Id] = p.[BrandId]
         {PrimaryImageApplySql}
         WHERE p.[Id] IN @Ids;
         """;
@@ -47,10 +51,14 @@ internal static class SearchProductsImage
             p.[Barcode],
             p.[VendorId],
             COALESCE(v.[Name], N'') AS VendorName,
+            p.[BrandId],
+            COALESCE(b.[Name], N'') AS BrandName,
+            p.[PiecesPerCarton],
             p.[CreatedAtUtc],
             img.[ImagePath]
         FROM [catalog].Products AS p
         LEFT JOIN [pricing].Vendors AS v ON v.[Id] = p.[VendorId]
+        LEFT JOIN [catalog].Brands AS b ON b.[Id] = p.[BrandId]
         {PrimaryImageApplySql}
         WHERE {CatalogStorefrontScope.HasActiveCategorySql}
         AND (
@@ -60,6 +68,15 @@ internal static class SearchProductsImage
             OR p.Barcode LIKE '%' + @Search + '%'
         )
         AND (@VendorId IS NULL OR p.[VendorId] = @VendorId)
+        AND (@BrandId IS NULL OR p.[BrandId] = @BrandId)
+        AND (
+            @CategoryId IS NULL
+            OR EXISTS (
+                SELECT 1
+                FROM [catalog].ProductCategories AS pc
+                WHERE pc.ProductId = p.Id AND pc.CategoryId = @CategoryId
+            )
+        )
         AND
             (
                 @CreatedAt IS NULL

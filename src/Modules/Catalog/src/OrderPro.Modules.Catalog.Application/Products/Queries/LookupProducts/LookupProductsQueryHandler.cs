@@ -1,9 +1,4 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.SearchProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
@@ -18,7 +13,7 @@ internal sealed class LookupProductsQueryHandler(
         LookupProductsQuery request,
         CancellationToken cancellationToken)
     {
-        if (request.ProductIds is null || request.ProductIds.Count == 0)
+        if (request.ProductIds.Count == 0)
         {
             return Result.Success<IReadOnlyList<ProductLookupResponse>>(
                 Array.Empty<ProductLookupResponse>());
@@ -51,7 +46,10 @@ internal sealed class LookupProductsQueryHandler(
                     row.VendorId,
                     row.VendorName ?? string.Empty,
                     row.IsActive,
-                    SearchProductsImage.ToPublicPath(storage, row.ImagePath));
+                    SearchProductsImage.ToPublicPath(storage, row.ImagePath),
+                    row.BrandId,
+                    row.BrandName ?? string.Empty,
+                    row.PiecesPerCarton);
             })
         ];
 
@@ -67,6 +65,9 @@ internal sealed class LookupProductsQueryHandler(
         string? Unit,
         Guid? VendorId,
         string? VendorName,
+        Guid? BrandId,
+        string? BrandName,
+        int PiecesPerCarton,
         bool IsActive,
         string? ImagePath);
 }

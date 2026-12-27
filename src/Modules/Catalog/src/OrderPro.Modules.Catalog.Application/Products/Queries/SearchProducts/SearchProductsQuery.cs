@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.SearchProducts;
 
 public sealed record SearchProductsQuery(
@@ -9,4 +7,6 @@ public sealed record SearchProductsQuery(
     string? Cursor,
     Guid UserId,
     IReadOnlySet<Guid>? VisitorProductIds = null,
-    Guid? VendorId = null) : IQuery<SearchProductsResponse>;
+    Guid? VendorId = null,
+    Guid? BrandId = null,
+    Guid? CategoryId = null) : IQuery<SearchProductsResponse>;

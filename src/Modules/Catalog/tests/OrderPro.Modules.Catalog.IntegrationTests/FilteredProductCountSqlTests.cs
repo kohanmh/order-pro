@@ -92,6 +92,10 @@ public sealed class FilteredProductCountSqlTests
                 "INSERT INTO [catalog].ProductAudienceRestrictions (ProductId, Kind, AudienceId) VALUES (@Id, 'CustomerCategory', @AudienceId)",
                 new[] { new { Id = ids[3], AudienceId = customerCategory },
                     new { Id = ids[4], AudienceId = otherCustomerCategory } });
+            var vendorId = Guid.NewGuid();
+            await db.ExecuteAsync(
+                "UPDATE [catalog].Products SET VendorID = @VendorId",
+                new { VendorId = vendorId });
 
             string baseSql = Assembly.Load("OrderPro.Modules.Catalog.Application")
                 .GetType("OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.ProductCatalogSql")?
@@ -303,9 +307,9 @@ public sealed class FilteredProductCountSqlTests
             // Inactive brand and fully unknown selection return an empty filter.
             Assert.Empty(await FilteredIds([brandOff]));
             Assert.Empty(await FilteredIds([Guid.NewGuid()]));
-            // Without a brand filter, brand does not restrict the category.
+            // Without a brand filter, unbranded and inactive-brand products stay visible.
             Assert.Equal(
-                new[] { inCatA, inCatB, inCatOff }.Order().ToArray(),
+                new[] { inCatA, inCatB, inCatOff, inCatNoBrand }.Order().ToArray(),
                 (await FilteredIds([])).Order().ToArray());
 
             DynamicParameters section = Parameters([brandA, brandB], withCategory: false);

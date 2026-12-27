@@ -1,10 +1,5 @@
 using OrderPro.Modules.Catalog.Domain.Products;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.BuildingBlocks.Application.Pagination;
@@ -59,6 +54,8 @@ internal sealed class SearchProductsQueryHandler(
                 {
                     Search = normalizedSearch.Length == 0 ? null : normalizedSearch,
                     VendorId = vendorFilter,
+                    BrandId = request.BrandId is { } brandId && brandId != Guid.Empty ? brandId : (Guid?)null,
+                    CategoryId = request.CategoryId is { } categoryId && categoryId != Guid.Empty ? categoryId : (Guid?)null,
                     CreatedAt = request.All ? null : cursor?.CreatedAt,
                     Id = request.All ? null : cursor?.Id,
                     Take = request.All ? MaxLimit : limit + 1,
@@ -108,7 +105,10 @@ internal sealed class SearchProductsQueryHandler(
             product.Barcode ?? string.Empty,
             product.VendorId,
             product.VendorName ?? string.Empty,
-            SearchProductsImage.ToPublicPath(storage, product.ImagePath));
+            SearchProductsImage.ToPublicPath(storage, product.ImagePath),
+            product.BrandId,
+            product.BrandName ?? string.Empty,
+            product.PiecesPerCarton);
 
     private sealed record ProductRow(
         Guid Id,
@@ -117,6 +117,9 @@ internal sealed class SearchProductsQueryHandler(
         string? Barcode,
         Guid? VendorId,
         string? VendorName,
+        Guid? BrandId,
+        string? BrandName,
+        int PiecesPerCarton,
         DateTime CreatedAtUtc,
         string? ImagePath);
 }

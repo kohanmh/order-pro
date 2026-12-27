@@ -1,16 +1,12 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
 using System.Text.Json;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
-using OrderPro.Modules.Engagement.Application.Discounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Commands.CreateDiscount;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
@@ -68,12 +64,29 @@ internal sealed class UpdateDiscountCommandHandler(
         Result ownership = await DiscountProductOwnership.ValidateAsync(
             catalogApi,
             category,
-            productIds,
+            category == DiscountCategory.Volume
+                ? VolumeTierProducts.CollectEligible(request.Tiers)
+                : productIds,
             request.VendorIds,
-            cancellationToken);
+            cancellationToken,
+            category == DiscountCategory.Volume
+                ? VolumeTierProducts.CollectGifts(request.Tiers)
+                : null);
         if (ownership.IsFailure)
         {
             return Result.Failure(ownership.Error);
+        }
+
+        if (category == DiscountCategory.Volume && request.Tiers is not null)
+        {
+            Result packaging = await VolumeCartonPackaging.ValidateAsync(
+                catalogApi,
+                request.Tiers,
+                cancellationToken);
+            if (packaging.IsFailure)
+            {
+                return Result.Failure(packaging.Error);
+            }
         }
 
         string fingerprint = IdempotencyFingerprint.Compute(
@@ -204,6 +217,42 @@ internal sealed class UpdateDiscountCommandHandler(
         if (tiers.IsFailure)
         {
             return tiers;
+        }
+
+        if (category == DiscountCategory.Volume && request.Tiers is null)
+        {
+            Result existingOwnership = await DiscountProductOwnership.ValidateAsync(
+                catalogApi,
+                DiscountCategory.Volume,
+                VolumeTierProducts.CollectEligible(discount),
+                request.VendorIds,
+                cancellationToken,
+                VolumeTierProducts.CollectGifts(discount));
+            if (existingOwnership.IsFailure)
+            {
+                return existingOwnership;
+            }
+        }
+
+        if (discount.IsActive)
+        {
+            Result ready = discount.EnsureVolumeSchemeReady();
+            if (ready.IsFailure)
+            {
+                return ready;
+            }
+
+            if (category == DiscountCategory.Volume)
+            {
+                Result packaging = await VolumeCartonPackaging.ValidateAsync(
+                    catalogApi,
+                    discount,
+                    cancellationToken);
+                if (packaging.IsFailure)
+                {
+                    return packaging;
+                }
+            }
         }
 
         string previousPath = DiscountImagePlanner.Normalize(storage, discount.ImagePath);
