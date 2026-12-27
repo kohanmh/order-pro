@@ -5,67 +5,19 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
 internal static class VolumeCartonPackaging
 {
-    public static async Task<Result> ValidateAsync(
-        ICatalogApi catalogApi,
-        IReadOnlyList<DiscountTierInput>? tiers,
-        CancellationToken cancellationToken)
+    public static Result Validate(DiscountCatalogProducts catalogProducts)
     {
-        Guid[] productIds =
-        [
-            .. (tiers ?? [])
-                .Where(tier => VolumeCalculationBases.TryParse(tier.CalculationBasis, out VolumeCalculationBasis basis)
-                    && basis == VolumeCalculationBasis.Carton)
-                .SelectMany(tier => tier.ProductIds ?? [])
-                .Where(id => id != Guid.Empty)
-                .Distinct()
-        ];
-        return await ValidateProductsAsync(catalogApi, productIds, cancellationToken);
-    }
-
-    public static async Task<Result> ValidateAsync(
-        ICatalogApi catalogApi,
-        Discount discount,
-        CancellationToken cancellationToken)
-    {
-        if (discount.Category != DiscountCategory.Volume)
+        if (catalogProducts.CartonTierProductIds.Count == 0)
         {
             return Result.Success();
         }
 
-        Guid[] productIds =
-        [
-            .. discount.Tiers
-                .Where(tier => tier.CalculationBasis == VolumeCalculationBasis.Carton)
-                .SelectMany(tier => tier.ProductIds)
-                .Where(id => id != Guid.Empty)
-                .Distinct()
-        ];
-        return await ValidateProductsAsync(catalogApi, productIds, cancellationToken);
-    }
-
-    private static async Task<Result> ValidateProductsAsync(
-        ICatalogApi catalogApi,
-        Guid[] productIds,
-        CancellationToken cancellationToken)
-    {
-        if (productIds.Length == 0)
-        {
-            return Result.Success();
-        }
-
-        IReadOnlyList<CatalogProductLookupItem> lookedUp = await catalogApi.LookupProductsAsync(
-            productIds,
-            cancellationToken);
-        var byId = lookedUp
-            .Where(item => item.Id != Guid.Empty)
-            .GroupBy(item => item.Id)
-            .ToDictionary(group => group.Key, group => group.First());
-
+        IReadOnlyDictionary<Guid, CatalogProductLookupItem> byId = catalogProducts.Products;
         List<string> invalid = [];
-        foreach (Guid productId in productIds)
+        foreach (Guid productId in catalogProducts.CartonTierProductIds)
         {
-            if (!byId.TryGetValue(productId, out CatalogProductLookupItem? item)
-                || item.PiecesPerCarton <= 0)
+            byId.TryGetValue(productId, out CatalogProductLookupItem? item);
+            if (item is null || item.PiecesPerCarton <= 0)
             {
                 invalid.Add(ProductLabel(productId, item));
             }

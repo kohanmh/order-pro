@@ -102,6 +102,22 @@ internal sealed class CustomerRepository(CustomersDbContext context) : ICustomer
     public async Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
         await context.Customers.AnyAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
 
+    public async Task LockAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        if (!context.Database.IsRelational())
+        {
+            return;
+        }
+
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+             SELECT [Id]
+             FROM [customers].[Customers] WITH (UPDLOCK, HOLDLOCK, ROWLOCK)
+             WHERE [Id] = {id}
+             """,
+            cancellationToken);
+    }
+
     public async Task<bool> IsCodeTakenAsync(string code, Guid? excludeId, CancellationToken cancellationToken = default) =>
         await context.Customers.AnyAsync(
             x => x.Code == code && !x.IsDeleted && (excludeId == null || x.Id != excludeId),

@@ -210,6 +210,7 @@ internal sealed class OrderingCartApi(ISender sender) : IOrderingCartApi
         string bearerToken,
         Guid pricingUserId = default,
         bool isVisitorSession = false,
+        Guid? vendorBranchId = null,
         CancellationToken cancellationToken = default)
     {
         Result<CartDiscountSuggestionsPageResponse> result = await sender.Send(
@@ -217,6 +218,7 @@ internal sealed class OrderingCartApi(ISender sender) : IOrderingCartApi
                 actorUserId,
                 cartId,
                 bearerToken,
+                VendorBranchId: vendorBranchId,
                 PricingUserId: pricingUserId,
                 IsVisitorSession: isVisitorSession),
             cancellationToken);

@@ -9,4 +9,10 @@ public sealed record AddProductsToCartCommand(
     string IdempotencyKey,
     bool AllowPartialStockFailures = false,
     Guid PricingUserId = default,
-    bool IsVisitorSession = false) : ICommand<ReorderResultResponse>;
+    bool IsVisitorSession = false,
+    bool RequireAllLines = false,
+    string? ExpectedCartRowVersion = null,
+    string IdempotencyOperation = "add_products_to_cart",
+    Guid? SuggestionCartId = null,
+    Guid? SuggestionId = null,
+    Guid? SuggestionVendorBranchId = null) : ICommand<ReorderResultResponse>;

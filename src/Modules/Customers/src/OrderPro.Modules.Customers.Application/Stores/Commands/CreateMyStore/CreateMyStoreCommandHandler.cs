@@ -78,7 +78,6 @@ internal sealed class CreateMyStoreCommandHandler(
 
         decimal longitude = verification.Longitude;
         decimal latitude = verification.Latitude;
-        string address = verification.Address;
         int? cityId = verification.CityId;
 
         if (cityId is > 0 && !await cities.ExistsAsync(cityId.Value, cancellationToken))
@@ -93,56 +92,81 @@ internal sealed class CreateMyStoreCommandHandler(
             return Result.Failure<CreateMyStoreResponse>(covered.Error);
         }
 
-        Result<Store> created = Store.Create(
-            request.OperationId,
-            request.CustomerId,
-            request.Name,
-            $"SELF-{request.OperationId:N}",
-            clock.UtcNow,
-            phone: phone,
-            fax: fax,
-            address: address,
-            postalCode: postalCode,
-            cityId: cityId,
-            latitude: latitude,
-            longitude: longitude,
-            roleCode: roleCode);
-        if (created.IsFailure)
-        {
-            return Result.Failure<CreateMyStoreResponse>(created.Error);
-        }
-
-        Store store = created.Value;
-        store.RecordRegistration(fingerprint, JsonSerializer.Serialize(covered.Value));
-        List<StoreVendorBranch> mappings = [];
-        foreach (PricingCoverageMatch vendor in covered.Value)
-        {
-            if (!StoreCoverage.TrySelectBranch(vendor, out Guid branchId))
-            {
-                continue;
-            }
-
-            Result<StoreVendorBranch> mapping = StoreVendorBranch.Create(store.Id, vendor.VendorId, branchId, vendor.VendorId);
-            if (mapping.IsFailure)
-            {
-                return Result.Failure<CreateMyStoreResponse>(mapping.Error);
-            }
-
-            mappings.Add(mapping.Value);
-        }
-
         Result saved = await unitOfWork.ExecuteRegistrationAsync(async ct =>
         {
-            if (!await access.IsMemberAsync(request.UserId, request.CustomerId, ct))
+            await customers.LockAsync(request.CustomerId, ct);
+            unitOfWork.ClearChanges();
+            Customer? lockedCustomer = await customers.GetAsync(request.CustomerId, ct);
+            if (lockedCustomer is not { IsActive: true, IsDeleted: false }
+                || !await access.IsMemberAsync(request.UserId, request.CustomerId, ct))
             {
                 return Result.Failure(StoreErrors.CustomerNotFound);
             }
 
-            customer.ApplyRegisteredStoreLocation(address, postalCode, clock.UtcNow);
-            stores.Insert(store);
-            foreach (StoreVendorBranch mapping in mappings)
+            Store? concurrent = await stores.GetAsync(request.OperationId, ct);
+            if (concurrent is not null)
             {
-                stores.InsertVendorBranch(mapping);
+                return Result.Failure(StoreErrors.ConcurrencyConflict);
+            }
+
+            MyStorePostalInquiryRecord? currentVerification =
+                await inquiryStore.GetAsync(request.VerificationId, ct);
+            if (currentVerification is null)
+            {
+                return Result.Failure(StoreErrors.InvalidVerificationId);
+            }
+
+            if (currentVerification.ExpiresAtUtc <= clock.UtcNow)
+            {
+                return Result.Failure(StoreErrors.VerificationExpired);
+            }
+
+            if (currentVerification.CustomerId != request.CustomerId
+                || currentVerification.UserId != request.UserId
+                || !string.Equals(currentVerification.PostalCode, postalCode, StringComparison.Ordinal))
+            {
+                return Result.Failure(StoreErrors.VerificationMismatch);
+            }
+
+            Result<Store> created = Store.Create(
+                request.OperationId,
+                request.CustomerId,
+                request.Name,
+                $"SELF-{request.OperationId:N}",
+                clock.UtcNow,
+                phone: phone,
+                fax: fax,
+                address: currentVerification.Address,
+                postalCode: postalCode,
+                cityId: currentVerification.CityId,
+                latitude: currentVerification.Latitude,
+                longitude: currentVerification.Longitude,
+                roleCode: roleCode);
+            if (created.IsFailure)
+            {
+                return Result.Failure(created.Error);
+            }
+
+            Store store = created.Value;
+            store.RecordRegistration(fingerprint, JsonSerializer.Serialize(covered.Value));
+            lockedCustomer.ApplyRegisteredStoreLocation(
+                currentVerification.Address, postalCode, clock.UtcNow);
+            stores.Insert(store);
+            foreach (PricingCoverageMatch vendor in covered.Value)
+            {
+                if (!StoreCoverage.TrySelectBranch(vendor, out Guid branchId))
+                {
+                    continue;
+                }
+
+                Result<StoreVendorBranch> mapping = StoreVendorBranch.Create(
+                    store.Id, vendor.VendorId, branchId, vendor.VendorId);
+                if (mapping.IsFailure)
+                {
+                    return Result.Failure(mapping.Error);
+                }
+
+                stores.InsertVendorBranch(mapping.Value);
             }
 
             IReadOnlyList<Guid> grants = await access.GetStoreGrantIdsAsync(request.UserId, request.CustomerId, ct);
@@ -170,7 +194,7 @@ internal sealed class CreateMyStoreCommandHandler(
         }
 
         await inquiryStore.RemoveAsync(request.VerificationId, cancellationToken);
-        return Result.Success(new CreateMyStoreResponse(store.Id, covered.Value));
+        return Result.Success(new CreateMyStoreResponse(request.OperationId, covered.Value));
     }
 
     private static Result<CreateMyStoreResponse> Replay(Store store, Guid customerId, string fingerprint) =>

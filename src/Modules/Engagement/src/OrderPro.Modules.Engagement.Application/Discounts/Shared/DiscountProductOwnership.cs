@@ -17,21 +17,34 @@ internal static class DiscountProductOwnership
         CancellationToken cancellationToken,
         IReadOnlyList<Guid>? giftProductIds = null)
     {
+        Result<DiscountCatalogProducts> loaded = await DiscountCatalogLookup.LoadAsync(
+            catalogApi,
+            productIds,
+            giftProductIds,
+            [],
+            cancellationToken);
+        if (loaded.IsFailure)
+        {
+            return Result.Failure(loaded.Error);
+        }
+
+        return Validate(loaded.Value, category, vendorIds);
+    }
+
+    public static Result Validate(
+        DiscountCatalogProducts catalogProducts,
+        DiscountCategory category,
+        IReadOnlyList<Guid>? vendorIds)
+    {
         IReadOnlyList<Guid> vendors = vendorIds ?? [];
-        Guid[] giftIds = [.. (giftProductIds ?? []).Where(id => id != Guid.Empty).Distinct()];
-        Guid[] distinctProducts = [.. productIds.Concat(giftIds).Where(id => id != Guid.Empty).Distinct()];
+        Guid[] giftIds = [.. catalogProducts.GiftProductIds];
+        Guid[] distinctProducts = [.. catalogProducts.AllProductIds];
         if (distinctProducts.Length == 0)
         {
             return Result.Success();
         }
 
-        IReadOnlyList<CatalogProductLookupItem> lookedUp = await catalogApi.LookupProductsAsync(
-            distinctProducts,
-            cancellationToken);
-        var byId = lookedUp
-            .Where(item => item.Id != Guid.Empty)
-            .GroupBy(item => item.Id)
-            .ToDictionary(group => group.Key, group => group.First());
+        IReadOnlyDictionary<Guid, CatalogProductLookupItem> byId = catalogProducts.Products;
 
         List<Guid> missing = [];
         List<(Guid ProductId, string Name)> withoutOwner = [];

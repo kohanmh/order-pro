@@ -5,6 +5,7 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Application.Carts.Commands.ApplyCartDiscountSuggestion;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.UpsertCartItem;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 using OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
@@ -55,11 +56,19 @@ internal sealed class AddProductsToCartCommandHandler(
         PricingProductOfferLine[] canonical,
         CancellationToken cancellationToken)
     {
-        var fingerprint = new { request.CustomerId, request.StoreId, Lines = canonical };
+        object fingerprint = request.SuggestionId is Guid suggestionId
+            ? new
+            {
+                CartId = request.SuggestionCartId,
+                SuggestionId = suggestionId,
+                VendorBranchId = request.SuggestionVendorBranchId,
+                request.ExpectedCartRowVersion
+            }
+            : new { request.CustomerId, request.StoreId, Lines = canonical };
         Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
             operations,
             request.ActorUserId,
-            "add_products_to_cart",
+            request.IdempotencyOperation,
             request.IdempotencyKey,
             fingerprint,
             cancellationToken);
@@ -113,6 +122,12 @@ internal sealed class AddProductsToCartCommandHandler(
         if (prepared.IsFailure)
         {
             return Result.Failure<ReorderResultResponse>(prepared.Error);
+        }
+
+        if (request.RequireAllLines && prepared.Value.Skipped.Count > 0)
+        {
+            return Result.Failure<ReorderResultResponse>(
+                SuggestionApplyErrors.FromSkip(prepared.Value.Skipped[0].ReasonCode));
         }
 
         Result<PersistOutcome> committed = await unitOfWork.ExecuteSerializableAsync(
@@ -435,6 +450,20 @@ internal sealed class AddProductsToCartCommandHandler(
             cancellationToken);
 
         DateTime now = dateTimeProvider.UtcNow;
+        if (!string.IsNullOrWhiteSpace(request.ExpectedCartRowVersion))
+        {
+            if (cart is null)
+            {
+                return Result.Failure<PersistOutcome>(CartErrors.ConcurrencyConflict);
+            }
+
+            Result version = RowVersionParser.EnsureMatch(cart.RowVersion, request.ExpectedCartRowVersion);
+            if (version.IsFailure)
+            {
+                return Result.Failure<PersistOutcome>(CartErrors.ConcurrencyConflict);
+            }
+        }
+
         if (cart is null)
         {
             Result<Cart> created = Cart.Create(request.ActorUserId, request.CustomerId, request.StoreId, now);
@@ -472,16 +501,24 @@ internal sealed class AddProductsToCartCommandHandler(
 
             if (savedItem.IsFailure)
             {
-                if (CartPricing.IsSkippableOfferError(savedItem.Error))
+                if (!request.RequireAllLines && CartPricing.IsSkippableOfferError(savedItem.Error))
                 {
                     skipped.Add(new SkippedReorderLineResponse(plan.ProductId, savedItem.Error.Description));
                     continue;
                 }
 
-                return Result.Failure<PersistOutcome>(savedItem.Error);
+                return Result.Failure<PersistOutcome>(
+                    request.RequireAllLines
+                        ? SuggestionApplyErrors.FromSkip(savedItem.Error.Code)
+                        : savedItem.Error);
             }
 
             added.Add(new ReorderLineResponse(plan.ProductId, plan.AddedQuantity));
+        }
+
+        if (request.RequireAllLines && (skipped.Count > 0 || added.Count != prepared.Plans.Count))
+        {
+            return Result.Failure<PersistOutcome>(SuggestionApplyErrors.ProductUnavailable);
         }
 
         if (added.Count == 0)
@@ -493,7 +530,7 @@ internal sealed class AddProductsToCartCommandHandler(
         Result claimed = CartIdempotency.Claim(
             operations,
             request.ActorUserId,
-            "add_products_to_cart",
+            request.IdempotencyOperation,
             request.IdempotencyKey,
             fingerprint,
             cart.Id,

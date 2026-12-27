@@ -40,22 +40,27 @@ internal sealed class ActivationDiscountCommandHandler(
 
         if (request.IsActive && discount.Category == DiscountCategory.Volume)
         {
-            Result ownership = await DiscountProductOwnership.ValidateAsync(
+            Result<DiscountCatalogProducts> catalogProducts = await DiscountCatalogLookup.LoadAsync(
                 catalogApi,
-                DiscountCategory.Volume,
                 VolumeTierProducts.CollectEligible(discount),
-                [.. discount.Vendors.Select(vendor => vendor.VendorId)],
-                cancellationToken,
-                VolumeTierProducts.CollectGifts(discount));
+                VolumeTierProducts.CollectGifts(discount),
+                VolumeTierProducts.CollectCarton(discount),
+                cancellationToken);
+            if (catalogProducts.IsFailure)
+            {
+                return Result.Failure(catalogProducts.Error);
+            }
+
+            Result ownership = DiscountProductOwnership.Validate(
+                catalogProducts.Value,
+                DiscountCategory.Volume,
+                [.. discount.Vendors.Select(vendor => vendor.VendorId)]);
             if (ownership.IsFailure)
             {
                 return ownership;
             }
 
-            Result packaging = await VolumeCartonPackaging.ValidateAsync(
-                catalogApi,
-                discount,
-                cancellationToken);
+            Result packaging = VolumeCartonPackaging.Validate(catalogProducts.Value);
             if (packaging.IsFailure)
             {
                 return packaging;

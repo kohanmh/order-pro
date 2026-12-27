@@ -77,8 +77,39 @@ public sealed class CheckoutStoreLeaseSqlTests
         finally
         {
             proceed.TrySetResult();
-            await writer.Set<Store>().Where(row => row.Id == store.Id).ExecuteDeleteAsync(ct);
-            await writer.Set<Customer>().Where(row => row.Id == customer.Id).ExecuteDeleteAsync(ct);
+            await DeleteWithDeadlockRetryAsync(
+                () => writer.Set<Store>().Where(row => row.Id == store.Id).ExecuteDeleteAsync(ct), ct);
+            await DeleteWithDeadlockRetryAsync(
+                () => writer.Set<Customer>().Where(row => row.Id == customer.Id).ExecuteDeleteAsync(ct), ct);
         }
+    }
+
+    private static async Task DeleteWithDeadlockRetryAsync(Func<Task<int>> delete, CancellationToken cancellationToken)
+    {
+        for (int attempt = 1; attempt <= 3; attempt++)
+        {
+            try
+            {
+                await delete();
+                return;
+            }
+            catch (Exception exception) when (attempt < 3 && IsDeadlock(exception))
+            {
+                await Task.Delay(20 * attempt, cancellationToken);
+            }
+        }
+    }
+
+    private static bool IsDeadlock(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is Microsoft.Data.SqlClient.SqlException { Number: 1205 })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

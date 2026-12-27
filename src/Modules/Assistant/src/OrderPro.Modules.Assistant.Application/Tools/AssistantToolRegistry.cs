@@ -83,7 +83,7 @@ internal sealed class AssistantToolRegistry(
         Schema("get_recent_orders", "Recent orders: number, status, amount.", Param()),
         Schema("get_wallet_and_credit", "Wallet balance and remaining credit.", Param()),
         Schema("get_cart_discount_hints", "Near-miss discount opportunities for the current cart (Engagement hints).", Param()),
-        Schema("get_cart_discount_suggestions", "Validated next-tier and high-discount cart suggestions from Ordering (cap 10). Requires cart_id from get_cart.", Param(("cart_id", "string")), "cart_id"),
+        Schema("get_cart_discount_suggestions", "Validated next-tier and high-discount cart suggestions from Ordering (cap 10). Requires cart_id from get_cart. Pass vendor_branch_id when the customer asks about one branch.", Param(("cart_id", "string"), ("vendor_branch_id", "string")), "cart_id"),
         Schema("propose_customer_memory", "Propose a durable customer preference memory.", Param(("category", "string"), ("value", "string")), "category", "value"),
         Schema("get_sales_policy_summary", "Active sales policy summary.", Param()),
         Schema("detect_sales_opportunities", "Detect and persist missing replenishment opportunities from this store's purchase history.", Param()),
@@ -625,11 +625,35 @@ internal sealed class AssistantToolRegistry(
             return Result.Failure<string>(AssistantErrors.Invalid);
         }
 
-        return await ordering.GetCartDiscountSuggestionsAsync(
+        Guid? vendorBranchId = TryReadGuid(root, out Guid branchId, "vendor_branch_id", "vendorBranchId")
+            && branchId != Guid.Empty
+            ? branchId
+            : null;
+        if (vendorBranchId is Guid requestedBranch)
+        {
+            Result<string> cart = await AssistantOrderingQueries.GetCartAsync(
+                ordering,
+                scope.Bearer,
+                scope.UserId,
+                scope.CustomerId,
+                scope.StoreId,
+                cancellationToken);
+            if (cart.IsFailure
+                || ReadCartBranches(cart.Value).All(branch => branch.VendorBranchId != requestedBranch))
+            {
+                return Result.Failure<string>(AssistantErrors.Invalid);
+            }
+        }
+
+        Result<string> suggestions = await ordering.GetCartDiscountSuggestionsAsync(
             scope.UserId,
             cartId,
             scope.Bearer,
+            vendorBranchId: vendorBranchId,
             cancellationToken: cancellationToken);
+        return suggestions.IsFailure
+            ? suggestions
+            : Result.Success(AssistantDiscountSuggestionSummary.Summarize(suggestions.Value));
     }
 
     private async Task<Result<string>> FillFromHistory(

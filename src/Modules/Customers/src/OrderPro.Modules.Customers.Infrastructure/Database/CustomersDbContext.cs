@@ -1,3 +1,14 @@
+using System.Data;
+using System.Data.Common;
+using System.Security.Cryptography;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Infrastructure.Inbox;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Domain.Countries;
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
 using OrderPro.Modules.Customers.Domain.Customers;
@@ -13,17 +24,16 @@ using OrderPro.Modules.Customers.Domain.Stores.StoreAccessGrants;
 using OrderPro.Modules.Customers.Domain.Stores.StoreCategoryMemberships;
 using OrderPro.Modules.Customers.Domain.Stores.StoreMethodRestrictions;
 using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
-using OrderPro.Modules.Customers.Application.Abstractions.Data;
-using Microsoft.EntityFrameworkCore;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Infrastructure.Outbox;
-using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Database;
 
-public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> options) : DbContext(options), IUnitOfWork
+public sealed class CustomersDbContext(
+    DbContextOptions<CustomersDbContext> options,
+    ILogger<CustomersDbContext>? logger = null) : DbContext(options), IUnitOfWork
 {
+    private const int MaxDeadlockAttempts = 3;
+
     internal DbSet<Customer> Customers { get; set; }
     internal DbSet<CustomerCategory> CustomerCategories { get; set; }
     internal DbSet<CustomerMembership> CustomerMemberships { get; set; }
@@ -66,29 +76,61 @@ public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> opti
     public async Task<Result> ExecuteRegistrationAsync(
         Func<CancellationToken, Task<Result>> action, Error conflict, CancellationToken cancellationToken)
     {
-        await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction =
-            await Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
-
-        try
+        for (int attempt = 1; attempt <= MaxDeadlockAttempts; attempt++)
         {
-            Result result = await action(cancellationToken);
-            if (result.IsFailure)
+            cancellationToken.ThrowIfCancellationRequested();
+            if (attempt > 1)
             {
-                return result;
+                ClearChanges();
+                await Task.Delay(RandomNumberGenerator.GetInt32(20, 81), cancellationToken);
             }
 
-            Result saved = await SaveAsync(conflict, conflict, cancellationToken);
-            if (saved.IsSuccess)
+            await using IDbContextTransaction transaction =
+                await Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
+            try
             {
+                Result result = await action(cancellationToken);
+                if (result.IsFailure)
+                {
+                    return result;
+                }
+
+                await SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
+                return Result.Success();
             }
+            catch (DbUpdateConcurrencyException)
+            {
+                ClearChanges();
+                return Result.Failure(conflict);
+            }
+            catch (Exception exception) when (IsDeadlock(exception))
+            {
+                ClearChanges();
+                logger?.LogWarning(
+                    exception,
+                    "Customers registration deadlock on attempt {Attempt} of {MaxAttempts}.",
+                    attempt,
+                    MaxDeadlockAttempts);
+                if (attempt == MaxDeadlockAttempts)
+                {
+                    return Result.Failure(conflict);
+                }
+            }
+            catch (DbUpdateException)
+            {
+                ClearChanges();
+                return Result.Failure(conflict);
+            }
+            catch (DbException)
+            {
+                ClearChanges();
+                return Result.Failure(conflict);
+            }
+        }
 
-            return saved;
-        }
-        catch (System.Data.Common.DbException)
-        {
-            return Result.Failure(conflict);
-        }
+        return Result.Failure(conflict);
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -101,5 +143,18 @@ public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> opti
 
         modelBuilder.ApplyConfiguration(new InboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new InboxMessageConsumerConfiguration());
+    }
+
+    private static bool IsDeadlock(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is SqlException { Number: 1205 })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

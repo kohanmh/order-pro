@@ -64,17 +64,27 @@ internal sealed class CreateDiscountCommandHandler(
             return Result.Failure<Guid>(configuration.Error);
         }
 
-        Result ownership = await DiscountProductOwnership.ValidateAsync(
+        Result<DiscountCatalogProducts> catalogProducts = await DiscountCatalogLookup.LoadAsync(
             catalogApi,
-            category,
             category == DiscountCategory.Volume
                 ? VolumeTierProducts.CollectEligible(request.Tiers)
                 : productIds,
-            request.VendorIds,
-            cancellationToken,
             category == DiscountCategory.Volume
                 ? VolumeTierProducts.CollectGifts(request.Tiers)
-                : null);
+                : [],
+            category == DiscountCategory.Volume
+                ? VolumeTierProducts.CollectCarton(request.Tiers)
+                : [],
+            cancellationToken);
+        if (catalogProducts.IsFailure)
+        {
+            return Result.Failure<Guid>(catalogProducts.Error);
+        }
+
+        Result ownership = DiscountProductOwnership.Validate(
+            catalogProducts.Value,
+            category,
+            request.VendorIds);
         if (ownership.IsFailure)
         {
             return Result.Failure<Guid>(ownership.Error);
@@ -82,10 +92,7 @@ internal sealed class CreateDiscountCommandHandler(
 
         if (category == DiscountCategory.Volume)
         {
-            Result packaging = await VolumeCartonPackaging.ValidateAsync(
-                catalogApi,
-                request.Tiers,
-                cancellationToken);
+            Result packaging = VolumeCartonPackaging.Validate(catalogProducts.Value);
             if (packaging.IsFailure)
             {
                 return Result.Failure<Guid>(packaging.Error);

@@ -8,15 +8,25 @@ using OrderPro.Modules.Customers.Domain.Stores;
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.DeactivateMyStore;
 
 internal sealed class DeactivateMyStoreCommandHandler(
-    IStoreRepository stores, ICustomerAccessRepository access, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+    ICustomerRepository customers,
+    IStoreRepository stores,
+    ICustomerAccessRepository access,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock)
     : ICommandHandler<DeactivateMyStoreCommand>
 {
     public Task<Result> Handle(DeactivateMyStoreCommand request, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteRegistrationAsync(async ct =>
         {
+            await customers.LockAsync(request.CustomerId, ct);
+            unitOfWork.ClearChanges();
+            if (!await access.IsMemberAsync(request.UserId, request.CustomerId, ct))
+            {
+                return Result.Failure(StoreErrors.NotFound(request.StoreId));
+            }
+
             Store? store = await stores.GetAsync(request.StoreId, ct);
-            if (store is null || store.CustomerId != request.CustomerId
-                || !await access.IsMemberAsync(request.UserId, request.CustomerId, ct))
+            if (store is null || store.CustomerId != request.CustomerId)
             {
                 return Result.Failure(StoreErrors.NotFound(request.StoreId));
             }
