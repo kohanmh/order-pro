@@ -318,42 +318,37 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
         IReadOnlySet<Guid>? eligibleProductIds) =>
         candidates
             .Where(candidate => candidate.Category == DiscountCategory.Volume
-                && candidate.QuantityUnit == unit
-                && (candidate.ValueKind == PromotionValueKind.Percent
-                    || candidate.ValueKind == PromotionValueKind.Fixed))
+                && candidate.Tiers.Any(tier =>
+                    VolumeCalculationBases.TryParse(tier.CalculationBasis, out VolumeCalculationBasis basis)
+                    && VolumeCalculationBases.ToQuantityUnit(basis) == unit
+                    && tier.ProductIds is { Count: > 0 }))
             .Select(candidate =>
             {
-                bool openTarget = candidate.ProductQuantities.Count == 0;
-                Guid[] productIds = openTarget
-                    ? []
-                    :
-                    [
-                        .. candidate.ProductQuantities.Keys
-                            .Where(productId =>
-                                eligibleProductIds is null || eligibleProductIds.Contains(productId))
-                    ];
-                if (!openTarget && productIds.Length == 0)
+                Guid[] productIds =
+                [
+                    .. candidate.Tiers
+                        .SelectMany(tier => tier.ProductIds ?? [])
+                        .Distinct()
+                        .Where(productId =>
+                            eligibleProductIds is null || eligibleProductIds.Contains(productId))
+                ];
+                if (productIds.Length == 0)
                 {
                     return null;
                 }
 
-                AmazingCartonVolumeTierResponse[] tiers = candidate.Tiers.Count == 0
-                    ?
-                    [
-                        new AmazingCartonVolumeTierResponse(
-                            candidate.MinimumQuantity,
-                            null,
-                            0,
-                            candidate.Value)
-                    ]
-                    :
-                    [
-                        .. candidate.Tiers.Select(tier => new AmazingCartonVolumeTierResponse(
-                            tier.MinQuantity,
-                            tier.MaxQuantity,
-                            tier.MinAmount,
-                            tier.Value))
-                    ];
+                AmazingCartonVolumeTierResponse[] tiers =
+                [
+                    .. candidate.Tiers.Select(tier => new AmazingCartonVolumeTierResponse(
+                        tier.MinQuantity,
+                        tier.MaxQuantity,
+                        tier.MinAmount,
+                        tier.Value,
+                        tier.ProductIds,
+                        tier.CalculationBasis,
+                        tier.TierOrder,
+                        string.IsNullOrWhiteSpace(tier.RewardKind) ? null : tier.RewardKind))
+                ];
                 return new AmazingCartonVolumeCandidateResponse(
                     candidate.DiscountId,
                     candidate.Name,

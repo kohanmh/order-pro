@@ -223,18 +223,11 @@ public static class ProductPricePreviewPolicy
         int needed = quantity;
         foreach (DiscountCandidate candidate in volumeCandidates)
         {
-            Discount discount = candidate.Scheme;
-            if (candidate.Tiers.Count == 0)
-            {
-                needed = Math.Max(needed, RequiredSchemePieces(discount, piecesPerCarton));
-                continue;
-            }
-
             foreach (DiscountTier tier in candidate.Tiers
-                .OrderBy(x => x.EffectiveMinimum)
+                .OrderBy(x => x.TierOrder)
                 .ThenBy(x => x.Id))
             {
-                int? pieces = PiecesToQualify(discount, tier, quantity, unitPriceMinorUnits, piecesPerCarton);
+                int? pieces = PiecesToQualify(tier, quantity, unitPriceMinorUnits, piecesPerCarton);
                 if (pieces is > 0)
                 {
                     needed = Math.Max(needed, pieces.Value);
@@ -247,20 +240,23 @@ public static class ProductPricePreviewPolicy
     }
 
     private static int? PiecesToQualify(
-        Discount discount,
         DiscountTier tier,
         int currentPieces,
         long unitPriceMinorUnits,
         int piecesPerCarton)
     {
-        int? minimum = VolumeQuantityPolicy.FirstPiecesForTierMinimum(discount, tier, piecesPerCarton);
-        if (minimum is null)
+        int pieces = Math.Max(currentPieces, 1);
+        if (tier.CalculationBasis == VolumeCalculationBasis.Carton)
         {
-            return null;
-        }
+            int? minimum = tier.FirstPiecesForMinimum(piecesPerCarton);
+            if (minimum is null)
+            {
+                return null;
+            }
 
-        int pieces = Math.Max(currentPieces, Math.Max(1, minimum.Value));
-        if (VolumeQuantityPolicy.IsRial(discount))
+            pieces = Math.Max(pieces, Math.Max(1, minimum.Value));
+        }
+        else if (tier.CalculationBasis == VolumeCalculationBasis.Amount)
         {
             if (unitPriceMinorUnits <= 0)
             {
@@ -270,29 +266,20 @@ public static class ProductPricePreviewPolicy
             int amountPieces = (int)decimal.Ceiling(tier.ThresholdFrom / unitPriceMinorUnits);
             pieces = Math.Max(pieces, amountPieces);
         }
-
-        // Re-checked against the tier maximum: when the first qualifying quantity
-        // already exceeds the tier cap, the tier is not achievable and suggests nothing.
-        decimal amount = checked((decimal)pieces * unitPriceMinorUnits);
-        return VolumeQuantityPolicy.QualifiesTier(discount, tier, pieces, piecesPerCarton, amount)
-            ? pieces
-            : null;
-    }
-
-    private static int RequiredSchemePieces(Discount discount, int piecesPerCarton)
-    {
-        if (!VolumeQuantityPolicy.IsCarton(discount))
+        else
         {
-            return discount.MinimumQuantity <= 0 ? 1 : discount.MinimumQuantity;
+            pieces = Math.Max(pieces, (int)decimal.Ceiling(tier.ThresholdFrom));
         }
 
-        if (discount.MinimumQuantity <= 0 || piecesPerCarton <= 0)
+        Guid productId = tier.ProductIds.FirstOrDefault();
+        if (productId == Guid.Empty)
         {
-            return 1;
+            return null;
         }
 
-        long pieces = (long)discount.MinimumQuantity * piecesPerCarton;
-        return pieces > 10_000_000 ? 1 : (int)pieces;
+        DiscountLine probe = new(Guid.NewGuid(), productId, null, pieces, unitPriceMinorUnits, piecesPerCarton, new HashSet<Guid>());
+        VolumeTierMetric metric = VolumeTierMetricCalculator.Measure(tier, [probe]);
+        return metric.IsValid && tier.Covers(metric) ? pieces : null;
     }
 
     private static long UnitPrice(long totalMinorUnits, int quantity) =>

@@ -38,4 +38,22 @@ public sealed record PromotionDiscoveryResponse(
     bool AutoApply,
     string AutoApplyNote,
     IReadOnlyList<Guid> ProductIds,
-    IReadOnlyList<Guid> CategoryIds);
+    IReadOnlyList<Guid> CategoryIds,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<VolumeTierProgressResponse>? Tiers = null);
+
+public sealed record VolumeTierProgressResponse(
+    Guid TierId,
+    int TierOrder,
+    string CalculationBasis,
+    decimal MinValue,
+    decimal? MaxValue,
+    decimal CurrentValue,
+    decimal RemainingValue,
+    int ProgressPercent,
+    bool IsEligible,
+    bool IsSelected,
+    bool ExceededMaximum,
+    string RewardText,
+    string Status,
+    IReadOnlyList<Guid> EligibleProductIds);

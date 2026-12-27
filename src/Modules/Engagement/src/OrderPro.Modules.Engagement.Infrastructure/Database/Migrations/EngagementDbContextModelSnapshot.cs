@@ -632,6 +632,11 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("CalculationBasis")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
                     b.Property<Guid>("DiscountId")
                         .HasColumnType("uniqueidentifier");
 
@@ -657,11 +662,17 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                         .HasPrecision(18, 6)
                         .HasColumnType("decimal(18,6)");
 
+                    b.Property<int>("TierOrder")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DiscountId");
 
                     b.HasIndex("DiscountId", "ThresholdFrom");
+
+                    b.HasIndex("DiscountId", "TierOrder")
+                        .IsUnique();
 
                     b.ToTable("DiscountTiers", "engagement");
                 });
@@ -677,6 +688,11 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.Property<Guid>("TierId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.HasKey("Id");
 
@@ -710,6 +726,28 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.HasIndex("OptionId");
 
                     b.ToTable("DiscountTierGiftOptionItems", "engagement");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers.DiscountTierProduct", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DiscountTierId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscountTierId", "ProductId")
+                        .IsUnique();
+
+                    b.HasIndex("ProductId", "DiscountTierId");
+
+                    b.ToTable("DiscountTierProducts", "engagement");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountVendors.DiscountVendor", b =>
@@ -1198,6 +1236,17 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.Navigation("Option");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers.DiscountTierProduct", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers.DiscountTier", "Tier")
+                        .WithMany("Products")
+                        .HasForeignKey("DiscountTierId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tier");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountVendors.DiscountVendor", b =>
                 {
                     b.HasOne("OrderPro.Modules.Engagement.Domain.Discounts.Discount", "Discount")
@@ -1263,6 +1312,8 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
             modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers.DiscountTier", b =>
                 {
                     b.Navigation("GiftOptions");
+
+                    b.Navigation("Products");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers.DiscountTierGiftOption", b =>

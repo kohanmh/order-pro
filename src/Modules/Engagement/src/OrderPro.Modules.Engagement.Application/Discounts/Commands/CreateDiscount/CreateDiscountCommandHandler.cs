@@ -31,9 +31,17 @@ internal sealed class CreateDiscountCommandHandler(
                 request.ProductIds,
                 request.ProductRequirements);
         Guid[] productIds = [.. productRequirements.Select(x => x.ProductId)];
+        if (Enum.TryParse(request.Category, true, out DiscountCategory previewCategory)
+            && previewCategory == DiscountCategory.Volume)
+        {
+            productIds = VolumeTierProducts.Collect(request.Tiers);
+            productRequirements = [.. productIds.Select(id => new DiscountProductRequirementInput(id, 0))];
+        }
         if (!Enum.TryParse(request.Category, true, out DiscountCategory category)
             || !Enum.TryParse(request.ValueKind, true, out PromotionValueKind valueKind)
-            || !DiscountQuantityUnits.TryParse(request.QuantityUnit, out DiscountQuantityUnit unit))
+            || !DiscountQuantityUnits.TryParse(
+                string.IsNullOrWhiteSpace(request.QuantityUnit) ? nameof(DiscountQuantityUnit.Piece) : request.QuantityUnit,
+                out DiscountQuantityUnit unit))
         {
             return Result.Failure<Guid>(DiscountErrors.InvalidScheme);
         }
@@ -170,7 +178,7 @@ internal sealed class CreateDiscountCommandHandler(
 
         Result targets = CanonicalTargeting.Apply(
             discount,
-            productIds,
+            category == DiscountCategory.Volume ? [] : productIds,
             request.CategoryIds,
             request.CustomerIds,
             request.CustomerCategoryIds,
@@ -194,7 +202,7 @@ internal sealed class CreateDiscountCommandHandler(
             return Result.Failure<Guid>(comboRules.Error);
         }
 
-        Result tiers = ReplaceTiers(discount, request.Tiers, unit);
+        Result tiers = ReplaceTiers(discount, request.Tiers);
         if (tiers.IsFailure)
         {
             return Result.Failure<Guid>(tiers.Error);
@@ -241,8 +249,7 @@ internal sealed class CreateDiscountCommandHandler(
 
     internal static Result ReplaceTiers(
         Discount discount,
-        IReadOnlyList<DiscountTierInput>? tiers,
-        DiscountQuantityUnit unit)
+        IReadOnlyList<DiscountTierInput>? tiers)
     {
         if (tiers is null)
         {
@@ -251,13 +258,15 @@ internal sealed class CreateDiscountCommandHandler(
 
         if (discount.Category == DiscountCategory.Volume && tiers.Count == 0)
         {
-            return discount.ReplaceTiers([]);
+            return discount.IsActive
+                ? Result.Failure(DiscountErrors.InvalidTier)
+                : discount.ReplaceTiers([]);
         }
 
         var created = new List<DiscountTier>();
         foreach (DiscountTierInput tier in tiers)
         {
-            Result<DiscountTier> value = CreateTier(discount.Id, tier, unit);
+            Result<DiscountTier> value = CreateTier(discount.Id, tier, discount.Category);
             if (value.IsFailure)
             {
                 return Result.Failure(value.Error);
@@ -266,29 +275,46 @@ internal sealed class CreateDiscountCommandHandler(
             created.Add(value.Value);
         }
 
+        if (discount.Category == DiscountCategory.Volume
+            && created.Any(tier => tier.Products.Count == 0))
+        {
+            return Result.Failure(DiscountErrors.InvalidTargeting);
+        }
+
         return discount.ReplaceTiers(created);
     }
 
     private static Result<DiscountTier> CreateTier(
         Guid discountId,
         DiscountTierInput tier,
-        DiscountQuantityUnit unit)
+        DiscountCategory category)
     {
-        bool carton = unit == DiscountQuantityUnit.Carton;
-        if (!DiscountQuantityText.TryParse(tier.MinQuantity, carton, out decimal? min)
-            || !DiscountQuantityText.TryParse(tier.MaxQuantity, carton, out decimal? max)
+        if (category != DiscountCategory.Volume
+            || !VolumeCalculationBases.TryParse(tier.CalculationBasis, out VolumeCalculationBasis basis)
+            || tier.TierOrder is not int tierOrder
+            || tierOrder <= 0)
+        {
+            return Result.Failure<DiscountTier>(DiscountErrors.InvalidTier);
+        }
+
+        bool carton = basis == VolumeCalculationBasis.Carton;
+        string? minText = tier.MinValue ?? tier.MinQuantity;
+        string? maxText = tier.MaxValue ?? tier.MaxQuantity;
+        if (!DiscountQuantityText.TryParse(minText, carton, out decimal? min)
+            || !DiscountQuantityText.TryParse(maxText, carton, out decimal? max)
             || min is not decimal from
             || !VolumeTierRewardKinds.TryParse(tier.RewardKind, out VolumeTierRewardKind rewardKind))
         {
             return Result.Failure<DiscountTier>(DiscountErrors.InvalidTier);
         }
 
-        Result scale = DiscountTier.ValidateWholeNumberBasis(unit, from, max);
+        Result scale = DiscountTier.ValidateWholeNumberBasis(basis, from, max);
         if (scale.IsFailure)
         {
             return Result.Failure<DiscountTier>(scale.Error);
         }
 
+        IReadOnlyList<Guid> productIds = tier.ProductIds ?? [];
         if (rewardKind == VolumeTierRewardKind.GiftChoice)
         {
             var options = new List<DiscountTierGiftOption>();
@@ -300,7 +326,8 @@ internal sealed class CreateDiscountCommandHandler(
                     sort,
                     (option.Items ?? [])
                         .Select(item => (item.ProductId, item.Quantity, item.Unit))
-                        .ToArray());
+                        .ToArray(),
+                    option.Title);
                 if (created.IsFailure)
                 {
                     return Result.Failure<DiscountTier>(created.Error);
@@ -310,11 +337,29 @@ internal sealed class CreateDiscountCommandHandler(
                 sort++;
             }
 
-            return DiscountTier.CreateGift(discountId, from, max, options);
+            return DiscountTier.Create(
+                discountId,
+                from,
+                max,
+                VolumeTierRewardKind.GiftChoice,
+                null,
+                null,
+                options,
+                tierOrder,
+                basis,
+                productIds);
         }
 
-        return rewardKind == VolumeTierRewardKind.FixedAmount
-            ? DiscountTier.CreateFixed(discountId, from, max, tier.FixedAmount ?? 0)
-            : DiscountTier.CreatePercent(discountId, from, max, tier.Percent ?? 0);
+        return DiscountTier.Create(
+            discountId,
+            from,
+            max,
+            rewardKind,
+            rewardKind == VolumeTierRewardKind.Percent ? tier.Percent : null,
+            rewardKind == VolumeTierRewardKind.FixedAmount ? tier.FixedAmount : null,
+            [],
+            tierOrder,
+            basis,
+            productIds);
     }
 }

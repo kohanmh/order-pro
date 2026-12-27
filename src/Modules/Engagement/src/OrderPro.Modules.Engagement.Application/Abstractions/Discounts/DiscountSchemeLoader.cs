@@ -73,12 +73,13 @@ internal static class DiscountSchemeLoader
             row.ImagePath);
 
     public static DiscountTier RehydrateTier(DiscountTierDataRow row) =>
-        RehydrateTier(row, [], []);
+        RehydrateTier(row, [], [], []);
 
     private static DiscountTier RehydrateTier(
         DiscountTierDataRow row,
         IReadOnlyList<DiscountTierGiftOptionDataRow> options,
-        IReadOnlyList<DiscountTierGiftItemDataRow> items)
+        IReadOnlyList<DiscountTierGiftItemDataRow> items,
+        IReadOnlyList<DiscountTierProductDataRow> products)
     {
         DiscountTierGiftOption[] gifts =
         [
@@ -94,7 +95,13 @@ internal static class DiscountSchemeLoader
                             item.ProductId,
                             item.Quantity,
                             item.Unit))
-                        .ToArray()))
+                        .ToArray(),
+                    option.Title))
+        ];
+        DiscountTierProduct[] tierProducts =
+        [
+            .. products.Where(product => product.DiscountTierId == row.Id)
+                .Select(product => DiscountTierProduct.Rehydrate(product.Id, product.DiscountTierId, product.ProductId))
         ];
         return DiscountTier.Rehydrate(
             row.Id,
@@ -106,7 +113,12 @@ internal static class DiscountSchemeLoader
                 : VolumeTierRewardKind.Percent,
             row.PercentValue,
             row.FixedAmount,
-            gifts);
+            gifts,
+            row.TierOrder,
+            VolumeCalculationBases.TryParse(row.CalculationBasis, out VolumeCalculationBasis basis)
+                ? basis
+                : VolumeCalculationBasis.Unit,
+            tierProducts);
     }
 
     public static async Task<IReadOnlyList<DiscountCandidate>> LoadRunningAsync(
@@ -631,10 +643,21 @@ internal static class DiscountSchemeLoader
             tierTelemetry.AddTierLoadMs(tierWatch.ElapsedMilliseconds);
             tierTelemetry.LoadedTierCount += tierRows.Count;
         }
+        List<DiscountTierProductDataRow> tierProductRows = await QueryBatchesAsync<DiscountTierProductDataRow>(
+            connection,
+            """
+            SELECT p.Id, p.DiscountTierId, p.ProductId
+            FROM [engagement].DiscountTierProducts AS p
+            INNER JOIN [engagement].DiscountTiers AS t ON t.Id = p.DiscountTierId
+            WHERE t.DiscountId IN @Ids
+            ORDER BY p.DiscountTierId, p.ProductId
+            """,
+            discountIds,
+            cancellationToken);
         List<DiscountTierGiftOptionDataRow> optionRows = await QueryBatchesAsync<DiscountTierGiftOptionDataRow>(
             connection,
             """
-            SELECT o.Id, o.TierId, o.SortOrder
+            SELECT o.Id, o.TierId, o.SortOrder, o.Title
             FROM [engagement].DiscountTierGiftOptions AS o
             INNER JOIN [engagement].DiscountTiers AS t ON t.Id = o.TierId
             WHERE t.DiscountId IN @Ids
@@ -656,7 +679,7 @@ internal static class DiscountSchemeLoader
             cancellationToken);
         ILookup<Guid, DiscountTier> tiers = tierRows.ToLookup(
             x => x.DiscountId,
-            row => RehydrateTier(row, optionRows, itemRows));
+            row => RehydrateTier(row, optionRows, itemRows, tierProductRows));
         var targetWatch = Stopwatch.StartNew();
         IReadOnlyDictionary<Guid, DiscountTargetSets> targets =
             await LoadTargetSetsAsync(connection, discountIds, customerId, cancellationToken);
@@ -675,7 +698,7 @@ internal static class DiscountSchemeLoader
         return rows
             .Select(row =>
             {
-                DiscountTier[] rowTiers = [.. tiers[row.Id]];
+                DiscountTier[] rowTiers = [.. tiers[row.Id].OrderBy(tier => tier.TierOrder).ThenBy(tier => tier.Id)];
                 DiscountTargetSets set = targets[row.Id];
                 HashSet<Guid> customerIds = [];
                 if (set.HasCustomerRestrictions && set.CustomerMatched && customerId is Guid matched)
@@ -683,16 +706,20 @@ internal static class DiscountSchemeLoader
                     customerIds.Add(matched);
                 }
 
+                bool volume = row.Category == DiscountCategory.Volume;
+                HashSet<Guid> productIds = volume
+                    ? [.. rowTiers.SelectMany(tier => tier.ProductIds)]
+                    : set.ProductIds;
                 return new DiscountCandidate(
                     Rehydrate(row, rowTiers),
-                    set.ProductIds,
+                    productIds,
                     set.CategoryIds,
                     customerIds,
                     set.CustomerCategoryIds,
                     set.StoreCategoryIds,
                     set.VendorIds,
                     rowTiers,
-                    set.ProductQuantities)
+                    volume ? productIds.ToDictionary(id => id, _ => 0) : set.ProductQuantities)
                 {
                     AudienceEvaluated = true,
                     HasCustomerRestrictions = set.HasCustomerRestrictions,
@@ -709,10 +736,11 @@ internal static class DiscountSchemeLoader
     {
         const string sql =
             """
-            SELECT t.Id, t.DiscountId, t.ThresholdFrom, t.ThresholdTo, t.RewardKind, t.PercentValue, t.FixedAmount
+            SELECT t.Id, t.DiscountId, t.ThresholdFrom, t.ThresholdTo, t.RewardKind, t.PercentValue, t.FixedAmount,
+                   t.TierOrder, t.CalculationBasis
             FROM [engagement].DiscountTiers AS t
             WHERE t.DiscountId IN @Ids
-            ORDER BY t.ThresholdFrom, t.Id;
+            ORDER BY t.TierOrder, t.Id;
             """;
 
         return await QueryBatchesAsync<DiscountTierDataRow>(connection, sql, discountIds, cancellationToken);

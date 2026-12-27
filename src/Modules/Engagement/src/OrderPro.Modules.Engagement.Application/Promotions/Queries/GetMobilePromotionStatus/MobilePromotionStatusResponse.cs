@@ -40,4 +40,5 @@ public sealed record MobilePromotionStatusResponse(
     string QuantityUnit,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComboQualification? ComboQualification = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ComboRewardKind = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ComboGiftOption>? ComboGiftOptions = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ComboGiftOption>? ComboGiftOptions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<VolumeTierProgressResponse>? Tiers = null);

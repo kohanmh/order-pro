@@ -109,10 +109,11 @@ public sealed class GetMobilePromotionsAudienceTests
     public void Multi_tier_response_clears_single_step_discount_value()
     {
         Discount scheme = Scheme("ladder");
-        Result<DiscountTier> low = DiscountTier.Create(scheme.Id, 1, 5, 0m, 0m, 3m);
-        Result<DiscountTier> high = DiscountTier.Create(scheme.Id, 6, null, 0m, 0m, 7m);
-        Assert.True(low.IsSuccess);
-        Assert.True(high.IsSuccess);
+        var productId = Guid.NewGuid();
+        DiscountTier low = OrderPro.Modules.Engagement.UnitTests.Discounts.VolumeTierFixtures.Percent(
+            scheme.Id, 1, 5, 3m, 1, VolumeCalculationBasis.Unit, productId);
+        DiscountTier high = OrderPro.Modules.Engagement.UnitTests.Discounts.VolumeTierFixtures.Percent(
+            scheme.Id, 6, null, 7m, 2, VolumeCalculationBasis.Unit, productId);
 
         DiscountCandidate candidate = new(
             scheme,
@@ -122,7 +123,7 @@ public sealed class GetMobilePromotionsAudienceTests
             new HashSet<Guid>(),
             new HashSet<Guid>(),
             new HashSet<Guid>(),
-            [low.Value, high.Value]);
+            [low, high]);
 
         var discovery = new OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions.PromotionDiscoveryResponse(
             scheme.Id,

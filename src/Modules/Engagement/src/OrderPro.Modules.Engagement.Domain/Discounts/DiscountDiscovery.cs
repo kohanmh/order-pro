@@ -23,7 +23,7 @@ public static class DiscountDiscoveryPolicy
                 && x.Scheme.Category != DiscountCategory.Payment)
             .Where(x => x.Scheme.Category != DiscountCategory.Cart || x.ProductIds.Count > 0 || x.CategoryIds.Count > 0)
             .Where(x => x.Scheme.Category == DiscountCategory.Volume
-                ? DiscountProductScopePolicy.Matches(x, productId, categoryIds)
+                ? DiscountEngine.MatchesProductOrVolumeTarget(x, productId, categoryIds)
                 : (x.ProductIds.Count == 0 || x.ProductIds.Contains(productId))
                     && (x.CategoryIds.Count == 0 || x.CategoryIds.Overlaps(categoryIds)))
             .OrderByDescending(x => x.Scheme.Priority)
@@ -106,65 +106,41 @@ public static class DiscountDiscoveryPolicy
 
             DiscountLine[] groupLines = group.ToArray();
             DiscountLine[] eligible = groupLines
-                .Where(x => DiscountProductScopePolicy.Matches(candidate, x.ProductId, x.CategoryIds))
+                .Where(x => DiscountEngine.VolumeSchemeContains(candidate, x.ProductId))
                 .ToArray();
             if (eligible.Length == 0)
             {
                 continue;
             }
 
-            int quantity = VolumeQuantityPolicy.Count(discount, eligible);
-            decimal amount = eligible.Sum(x => x.TotalMinorUnits);
-            DiscountTier? next = candidate.Tiers.Count > 0
-                ? VolumeQuantityPolicy.NextTier(candidate.Tiers, quantity, amount)
-                : null;
+            VolumeTierEligibility[] evaluations =
+            [
+                .. candidate.Tiers
+                    .OrderBy(tier => tier.TierOrder)
+                    .ThenBy(tier => tier.Id)
+                    .Select(tier => VolumeTierEligibilityEvaluator.Evaluate(discount.Id, tier, eligible))
+            ];
+            VolumeTierEligibility? winner = VolumeTierSelector.SelectWinner(evaluations);
+            VolumeTierEligibility? next = evaluations
+                .Where(item => !item.IsEligible && !item.ExceededMaximum && (winner is null || item.TierOrder > winner.TierOrder))
+                .OrderBy(item => item.TierOrder)
+                .FirstOrDefault();
+            if (next is null || next.RemainingValue <= 0)
+            {
+                continue;
+            }
+
             DiscountLine seed = eligible[0];
-            int missing;
-            string message;
-            if (VolumeQuantityPolicy.IsCarton(discount))
-            {
-                // Carton tiers are judged per product: only the seed product's own
-                // eligible lines count toward its decimal carton threshold.
-                DiscountLine[] own = eligible.Where(x => x.ProductId == seed.ProductId).ToArray();
-                int ownQuantity = own.Sum(x => x.Quantity);
-                decimal ownAmount = own.Sum(x => x.TotalMinorUnits);
-                int? target = CartonTargetPieces(
-                    discount,
-                    candidate.Tiers,
-                    ownQuantity,
-                    seed.PiecesPerCarton,
-                    ownAmount,
-                    seed.UnitPriceMinorUnits);
-                if (target is null || target.Value <= ownQuantity)
-                {
-                    continue;
-                }
-
-                missing = target.Value - ownQuantity;
-                message = $"{discount.Name}: {missing} عدد دیگر";
-            }
-            else
-            {
-                missing = next is null
-                    ? Math.Max(0, discount.MinimumQuantity - quantity)
-                    : (int)Math.Max(0, (next.MinQuantity ?? 0) - quantity);
-                message = next is null
-                    ? $"{discount.Name}: {missing} {VolumeQuantityPolicy.PersianUnit(discount)} دیگر"
-                    : $"{discount.Name}: {VolumeQuantityPolicy.NextStepHint(discount, candidate.Tiers, quantity, amount)}";
-            }
-
+            int missing = MissingPieces(next, seed);
             if (missing <= 0)
             {
                 continue;
             }
-            int addedPieces = AddedPieces(missing);
-            if (addedPieces <= 0)
-            {
-                continue;
-            }
 
+            string unit = BasisUnit(next.CalculationBasis);
+            string message = $"{discount.Name}: {missing} {unit} دیگر";
             DiscountLine[] future = groupLines
-                .Select(x => x.ItemId == seed.ItemId ? x with { Quantity = checked(x.Quantity + addedPieces) } : x)
+                .Select(x => x.ItemId == seed.ItemId ? x with { Quantity = checked(x.Quantity + missing) } : x)
                 .ToArray();
             Result<DiscountEvaluation> before = DiscountEngine.Evaluate(groupLines, audience, available, atUtc);
             if (before.IsFailure)
@@ -191,46 +167,34 @@ public static class DiscountDiscoveryPolicy
         return Result.Success();
     }
 
-    private static int? CartonTargetPieces(
-        Discount discount,
-        IReadOnlyList<DiscountTier> tiers,
-        int quantity,
-        int piecesPerCarton,
-        decimal amount,
-        long unitPriceMinorUnits)
+    private static int MissingPieces(VolumeTierEligibility next, DiscountLine seed)
     {
-        if (piecesPerCarton <= 0)
+        if (next.CalculationBasis == VolumeCalculationBasis.Amount)
         {
-            return null;
+            return seed.UnitPriceMinorUnits <= 0
+                ? 0
+                : (int)decimal.Ceiling(next.RemainingValue / seed.UnitPriceMinorUnits);
         }
 
-        if (tiers.Count == 0)
+        if (next.CalculationBasis == VolumeCalculationBasis.Carton)
         {
-            if (VolumeQuantityPolicy.MeetsSchemeMinimum(discount, quantity, piecesPerCarton))
-            {
-                return null;
-            }
-
-            long pieces = (long)discount.MinimumQuantity * piecesPerCarton;
-            return pieces > int.MaxValue ? null : (int)pieces;
+            return seed.PiecesPerCarton <= 0
+                ? 0
+                : (int)decimal.Ceiling(next.RemainingValue * seed.PiecesPerCarton);
         }
 
-        return tiers
-            .Select(tier => (Tier: tier, Pieces: VolumeQuantityPolicy.FirstPiecesForTierMinimum(discount, tier, piecesPerCarton)))
-            .Where(x => x.Pieces is { } pieces
-                && pieces > quantity
-                && VolumeQuantityPolicy.QualifiesTier(
-                    discount,
-                    x.Tier,
-                    pieces,
-                    piecesPerCarton,
-                    amount + (pieces - quantity) * unitPriceMinorUnits))
-            .OrderBy(x => x.Pieces)
-            .Select(x => x.Pieces)
-            .FirstOrDefault();
+        return (int)decimal.Ceiling(next.RemainingValue);
     }
 
-    private static int AddedPieces(int missing) => missing;
+    private static string BasisUnit(VolumeCalculationBasis basis)
+    {
+        if (basis == VolumeCalculationBasis.Carton)
+        {
+            return "کارتن";
+        }
+
+        return basis == VolumeCalculationBasis.Amount ? "ریال" : "عدد";
+    }
 }
 
 public sealed record DiscountValuePresentation(string Text, string Tooltip);

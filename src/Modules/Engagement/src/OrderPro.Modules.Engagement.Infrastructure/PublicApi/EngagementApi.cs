@@ -664,7 +664,11 @@ internal sealed class EngagementApi(
                     tier.MinQuantity,
                     tier.MaxQuantity,
                     tier.MinAmount,
-                    tier.Value))
+                    tier.Value,
+                    tier.ProductIds,
+                    tier.CalculationBasis,
+                    tier.TierOrder,
+                    tier.RewardKind))
             ],
             candidate.IsPercentReward);
 }

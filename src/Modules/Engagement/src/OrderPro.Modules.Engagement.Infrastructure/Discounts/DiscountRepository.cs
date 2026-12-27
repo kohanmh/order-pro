@@ -332,6 +332,10 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
                     .ExecuteDeleteAsync(cancellationToken);
             }
 
+            await context.DiscountTierProducts
+                .Where(x => tierIds.Contains(x.DiscountTierId))
+                .ExecuteDeleteAsync(cancellationToken);
+
             await context.DiscountTiers
                 .Where(x => tierIds.Contains(x.Id))
                 .ExecuteDeleteAsync(cancellationToken);
@@ -347,7 +351,10 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
                 tier.RewardKind,
                 tier.Percent,
                 tier.FixedAmount,
-                tier.GiftOptions.ToArray()));
+                tier.GiftOptions.ToArray(),
+                tier.TierOrder,
+                tier.CalculationBasis,
+                tier.Products.ToArray()));
         }
     }
 
@@ -357,6 +364,8 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
             .Include(x => x.Tiers)
                 .ThenInclude(tier => tier.GiftOptions)
                 .ThenInclude(option => option.Items)
+            .Include(x => x.Tiers)
+                .ThenInclude(tier => tier.Products)
             .Include(x => x.Products)
             .Include(x => x.CatalogCategories)
             .Include(x => x.Customers)

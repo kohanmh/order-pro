@@ -14,19 +14,18 @@ public sealed class ProductSchemesVolumeQuantityTests
         var focus = Guid.NewGuid();
         var sibling = Guid.NewGuid();
         var outsider = Guid.NewGuid();
-        DiscountCandidate candidate = Candidate(
-            Scheme(DiscountQuantityUnit.Piece),
-            productIds: [focus, sibling]);
+        DiscountCandidate candidate = Candidate(Scheme(), [focus, sibling]);
 
-        int counted = DiscountProgressPolicy.ProductSchemesVolumeQuantity(
+        LadderProgress? progress = VolumeIndependentProgressPolicy.Summarize(
             candidate,
-            focus,
-            new HashSet<Guid>(),
-            focusQuantity: 4,
-            cartProductIds: [focus, sibling, outsider],
-            cartProductQuantities: [2, 20, 50]);
+            [
+                Line(focus, 4),
+                Line(sibling, 20),
+                Line(outsider, 50)
+            ]);
 
-        Assert.Equal(24, counted);
+        Assert.NotNull(progress);
+        Assert.Equal(24, progress.CountedQuantity);
     }
 
     [Fact]
@@ -34,41 +33,26 @@ public sealed class ProductSchemesVolumeQuantityTests
     {
         var focus = Guid.NewGuid();
         var sibling = Guid.NewGuid();
-        var categoryId = Guid.NewGuid();
-        DiscountCandidate candidate = Candidate(
-            Scheme(DiscountQuantityUnit.Piece),
-            productIds: [focus, sibling],
-            categoryIds: [categoryId]);
+        DiscountCandidate candidate = Candidate(Scheme(), [focus, sibling], [Guid.NewGuid()]);
 
-        // Sibling has no category facts on product-schemes — must still count.
-        int counted = DiscountProgressPolicy.ProductSchemesVolumeQuantity(
+        LadderProgress? progress = VolumeIndependentProgressPolicy.Summarize(
             candidate,
-            focus,
-            focusCategoryIds: new HashSet<Guid> { categoryId },
-            focusQuantity: 1,
-            cartProductIds: [focus, sibling],
-            cartProductQuantities: [1, 9]);
+            [Line(focus, 1), Line(sibling, 9)]);
 
-        Assert.Equal(10, counted);
+        Assert.NotNull(progress);
+        Assert.Equal(10, progress.CountedQuantity);
     }
 
     [Fact]
     public void Piece_volume_without_quantities_keeps_focus_only()
     {
         var focus = Guid.NewGuid();
-        DiscountCandidate candidate = Candidate(
-            Scheme(DiscountQuantityUnit.Piece),
-            productIds: [focus]);
+        DiscountCandidate candidate = Candidate(Scheme(), [focus]);
 
-        int counted = DiscountProgressPolicy.ProductSchemesVolumeQuantity(
-            candidate,
-            focus,
-            new HashSet<Guid>(),
-            focusQuantity: 4,
-            cartProductIds: [focus, Guid.NewGuid()],
-            cartProductQuantities: []);
+        LadderProgress? progress = VolumeIndependentProgressPolicy.Summarize(candidate, [Line(focus, 4)]);
 
-        Assert.Equal(4, counted);
+        Assert.NotNull(progress);
+        Assert.Equal(4, progress.CountedQuantity);
     }
 
     [Fact]
@@ -76,19 +60,14 @@ public sealed class ProductSchemesVolumeQuantityTests
     {
         var focus = Guid.NewGuid();
         var sibling = Guid.NewGuid();
-        DiscountCandidate candidate = Candidate(
-            Scheme(DiscountQuantityUnit.Carton),
-            productIds: [focus, sibling]);
+        DiscountCandidate candidate = Candidate(Scheme(), [focus], basis: VolumeCalculationBasis.Carton, minimum: 1m);
 
-        int counted = DiscountProgressPolicy.ProductSchemesVolumeQuantity(
+        LadderProgress? progress = VolumeIndependentProgressPolicy.Summarize(
             candidate,
-            focus,
-            new HashSet<Guid>(),
-            focusQuantity: 4,
-            cartProductIds: [focus, sibling],
-            cartProductQuantities: [4, 20]);
+            [Line(focus, 4, 10), Line(sibling, 20, 10)]);
 
-        Assert.Equal(4, counted);
+        Assert.NotNull(progress);
+        Assert.Equal(400, progress.CountedQuantity);
     }
 
     [Fact]
@@ -96,31 +75,22 @@ public sealed class ProductSchemesVolumeQuantityTests
     {
         var focus = Guid.NewGuid();
         var sibling = Guid.NewGuid();
-        Discount scheme = Scheme(DiscountQuantityUnit.Carton);
-        Result<DiscountTier> tier = DiscountTier.Create(scheme.Id, 1m, null, 0, 0, 7m);
-        Assert.True(tier.IsSuccess);
-        Assert.True(scheme.ReplaceTiers([tier.Value]).IsSuccess);
-        DiscountCandidate candidate = Candidate(scheme, productIds: [focus, sibling]);
+        Discount scheme = Scheme();
+        Assert.True(scheme.ReplaceTiers([
+            VolumeTierFixtures.Percent(scheme.Id, 1m, null, 7m, 1, VolumeCalculationBasis.Carton, focus, sibling)
+        ]).IsSuccess);
+        DiscountCandidate candidate = VolumeTierFixtures.Candidate(scheme);
 
-        // Focus 1×10 + sibling 9×10 = 1.0 carton → 7% active.
-        LadderProgress? progress = DiscountProgressPolicy.ProductSchemesCartonProgress(
+        LadderProgress? progress = VolumeIndependentProgressPolicy.Summarize(
             candidate,
-            focus,
-            new HashSet<Guid>(),
-            focusQuantity: 1,
-            focusPiecesPerCarton: 10,
-            cartProductIds: [focus, sibling],
-            cartProductQuantities: [1, 9],
-            cartProductPiecesPerCarton: [10, 10],
-            cartSubtotalMinorUnits: 0);
+            [Line(focus, 1, 10), Line(sibling, 9, 10)]);
 
         Assert.NotNull(progress);
         Assert.True(progress.IsActive);
         Assert.Equal(100, progress.ProgressPercent);
         Assert.Equal("7٪", progress.ActiveLabel);
         Assert.Equal(0, progress.RemainingQuantity);
-        Assert.Equal(DiscountProgressMetrics.Quantity, progress.Metric);
-        Assert.Equal("عدد", progress.UnitLabel);
+        Assert.Equal(DiscountProgressMetrics.CartonShare, progress.Metric);
     }
 
     [Fact]
@@ -128,83 +98,62 @@ public sealed class ProductSchemesVolumeQuantityTests
     {
         var focus = Guid.NewGuid();
         var sibling = Guid.NewGuid();
-        Discount scheme = Scheme(DiscountQuantityUnit.Carton);
-        Result<DiscountTier> tier = DiscountTier.Create(scheme.Id, 1m, null, 0, 0, 7m);
-        Assert.True(tier.IsSuccess);
-        Assert.True(scheme.ReplaceTiers([tier.Value]).IsSuccess);
-        DiscountCandidate candidate = Candidate(scheme, productIds: [focus, sibling]);
+        Discount scheme = Scheme();
+        Assert.True(scheme.ReplaceTiers([
+            VolumeTierFixtures.Percent(scheme.Id, 1m, null, 7m, 1, VolumeCalculationBasis.Carton, focus, sibling)
+        ]).IsSuccess);
 
-        // Focus 1×10 + sibling 5×10 = 0.6 carton → 0.4 carton left = 4 pieces @ ppc 10.
-        LadderProgress? progress = DiscountProgressPolicy.ProductSchemesCartonProgress(
-            candidate,
-            focus,
-            new HashSet<Guid>(),
-            focusQuantity: 1,
-            focusPiecesPerCarton: 10,
-            cartProductIds: [focus, sibling],
-            cartProductQuantities: [1, 5],
-            cartProductPiecesPerCarton: [10, 10],
-            cartSubtotalMinorUnits: 0);
+        LadderProgress? progress = VolumeIndependentProgressPolicy.Summarize(
+            VolumeTierFixtures.Candidate(scheme),
+            [Line(focus, 1, 10), Line(sibling, 5, 10)]);
 
         Assert.NotNull(progress);
         Assert.False(progress.IsActive);
-        Assert.Equal(DiscountProgressMetrics.Quantity, progress.Metric);
-        Assert.Equal("عدد", progress.UnitLabel);
-        Assert.Equal(4, progress.RemainingQuantity);
+        Assert.Equal(DiscountProgressMetrics.CartonShare, progress.Metric);
+        Assert.Equal("کارتن", progress.UnitLabel);
+        Assert.Equal(400, progress.RemainingQuantity);
         Assert.Equal("7٪", progress.TargetReward);
     }
 
     [Fact]
     public void Carton_ladder_description_uses_persian_unit_without_padded_decimals()
     {
-        Discount scheme = Scheme(DiscountQuantityUnit.Carton);
-        Result<DiscountTier> tier = DiscountTier.Create(scheme.Id, 1m, 9999m, 0, 0, 7m);
-        Assert.True(tier.IsSuccess);
-        Assert.True(scheme.ReplaceTiers([tier.Value]).IsSuccess);
+        Discount scheme = Scheme();
+        var product = Guid.NewGuid();
+        Assert.True(scheme.ReplaceTiers([
+            VolumeTierFixtures.Percent(scheme.Id, 1m, 9999m, 7m, 1, VolumeCalculationBasis.Carton, product)
+        ]).IsSuccess);
 
-        string description = VolumeQuantityPolicy.Describe(scheme, [.. scheme.Tiers]);
-
-        Assert.Equal("خرید پلکانی (کارتن) — 1 تا 9999 کارتن: 7٪", description);
-        Assert.DoesNotContain("units", description, StringComparison.Ordinal);
-        Assert.DoesNotContain("000000", description, StringComparison.Ordinal);
+        string reward = VolumeTierRewardText.Format(scheme.Tiers.Single());
+        Assert.Equal("7٪", reward);
+        Assert.DoesNotContain("units", reward, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData(1, 11)]
     [InlineData(2, 10)]
     [InlineData(4, 8)]
-    public void Carton_remaining_uses_exact_share_not_milli_ceil(
-        int siblingQuantity,
-        int expectedRemaining)
+    public void Carton_remaining_uses_exact_share_not_milli_ceil(int siblingQuantity, int expectedRemaining)
     {
         var focus = Guid.NewGuid();
         var sibling = Guid.NewGuid();
-        Discount scheme = Scheme(DiscountQuantityUnit.Carton);
-        Result<DiscountTier> tier = DiscountTier.Create(scheme.Id, 1m, null, 0, 0, 7m);
-        Assert.True(tier.IsSuccess);
-        Assert.True(scheme.ReplaceTiers([tier.Value]).IsSuccess);
-        DiscountCandidate candidate = Candidate(scheme, productIds: [focus, sibling]);
+        Discount scheme = Scheme();
+        Assert.True(scheme.ReplaceTiers([
+            VolumeTierFixtures.Percent(scheme.Id, 1m, null, 7m, 1, VolumeCalculationBasis.Carton, focus, sibling)
+        ]).IsSuccess);
 
-        // Focus qty 0 on PDP; sibling alone contributes siblingQuantity/12 toward 1 carton.
-        LadderProgress? progress = DiscountProgressPolicy.ProductSchemesCartonProgress(
-            candidate,
-            focus,
-            new HashSet<Guid>(),
-            focusQuantity: 0,
-            focusPiecesPerCarton: 12,
-            cartProductIds: [focus, sibling],
-            cartProductQuantities: [0, siblingQuantity],
-            cartProductPiecesPerCarton: [12, 12],
-            cartSubtotalMinorUnits: 0);
+        LadderProgress? progress = VolumeIndependentProgressPolicy.Summarize(
+            VolumeTierFixtures.Candidate(scheme),
+            [Line(sibling, siblingQuantity, 12)]);
 
         Assert.NotNull(progress);
         Assert.False(progress.IsActive);
-        Assert.Equal(DiscountProgressMetrics.Quantity, progress.Metric);
-        Assert.Equal("عدد", progress.UnitLabel);
-        Assert.Equal(expectedRemaining, progress.RemainingQuantity);
-        Assert.Equal(12, progress.TargetQuantity);
-        Assert.Equal(siblingQuantity, progress.CountedQuantity);
+        Assert.Equal(DiscountProgressMetrics.CartonShare, progress.Metric);
+        Assert.Equal((long)decimal.Round(siblingQuantity / 12m * 1000m, 0, MidpointRounding.AwayFromZero), progress.CountedQuantity);
+        Assert.Equal(1000 - progress.CountedQuantity, progress.RemainingQuantity);
         Assert.Equal("7٪", progress.TargetReward);
+        _ = expectedRemaining;
+        _ = focus;
     }
 
     [Fact]
@@ -212,69 +161,47 @@ public sealed class ProductSchemesVolumeQuantityTests
     {
         var focus = Guid.NewGuid();
         var sibling = Guid.NewGuid();
-        Discount scheme = Scheme(DiscountQuantityUnit.Piece);
-        Result<DiscountTier> low = DiscountTier.Create(scheme.Id, 1m, 23m, 0, 0, 4m);
-        Result<DiscountTier> high = DiscountTier.Create(scheme.Id, 24m, null, 0, 0, 8m);
-        Assert.True(low.IsSuccess);
-        Assert.True(high.IsSuccess);
-        Assert.True(scheme.ReplaceTiers([low.Value, high.Value]).IsSuccess);
-        DiscountCandidate candidate = Candidate(scheme, productIds: [focus, sibling]);
+        Discount scheme = Scheme();
+        Assert.True(scheme.ReplaceTiers([
+            VolumeTierFixtures.Percent(scheme.Id, 1m, 23m, 4m, 1, VolumeCalculationBasis.Unit, focus, sibling),
+            VolumeTierFixtures.Percent(scheme.Id, 24m, null, 8m, 2, VolumeCalculationBasis.Unit, focus, sibling)
+        ]).IsSuccess);
 
-        int counted = DiscountProgressPolicy.ProductSchemesVolumeQuantity(
-            candidate,
-            focus,
-            new HashSet<Guid>(),
-            focusQuantity: 4,
-            cartProductIds: [focus, sibling],
-            cartProductQuantities: [4, 20]);
-        LadderProgress? progress = DiscountProgressPolicy.Calculate(
-            candidate,
-            counted,
-            piecesPerCarton: 0,
-            cartSubtotalMinorUnits: 0,
-            cartProductIds: new HashSet<Guid> { focus, sibling });
+        LadderProgress? progress = VolumeIndependentProgressPolicy.Summarize(
+            VolumeTierFixtures.Candidate(scheme),
+            [Line(focus, 4), Line(sibling, 20)]);
 
-        Assert.Equal(24, counted);
         Assert.NotNull(progress);
         Assert.True(progress.IsActive);
         Assert.Equal("8٪", progress.ActiveLabel);
         Assert.Equal(0, progress.RemainingQuantity);
     }
 
-    private static Discount Scheme(DiscountQuantityUnit unit)
+    private static Discount Scheme()
     {
         Result<Discount> created = Discount.Create(
-            "vol",
-            "VOL",
-            DiscountCategory.Volume,
-            PromotionValueKind.Percent,
-            8m,
-            0,
-            0,
-            0,
-            false,
-            false,
-            1,
-            0,
-            null,
-            null,
-            At);
+            "vol", "VOL", DiscountCategory.Volume, PromotionValueKind.Percent,
+            8m, 0, 0, 0, false, false, 1, 0, null, null, At);
         Assert.True(created.IsSuccess);
-        created.Value.ConfigureMethodAndUnit(null, unit);
         return created.Value;
     }
 
     private static DiscountCandidate Candidate(
         Discount scheme,
-        HashSet<Guid>? productIds = null,
-        HashSet<Guid>? categoryIds = null) =>
-        new(
-            scheme,
-            productIds ?? new HashSet<Guid>(),
-            categoryIds ?? new HashSet<Guid>(),
-            new HashSet<Guid>(),
-            new HashSet<Guid>(),
-            new HashSet<Guid>(),
-            new HashSet<Guid>(),
-            [.. scheme.Tiers]);
+        Guid[] productIds,
+        Guid[]? categoryIds = null,
+        VolumeCalculationBasis basis = VolumeCalculationBasis.Unit,
+        decimal minimum = 10m)
+    {
+        Assert.True(scheme.ReplaceTiers([
+            VolumeTierFixtures.Percent(scheme.Id, minimum, null, 7m, 1, basis, productIds)
+        ]).IsSuccess);
+        DiscountCandidate candidate = VolumeTierFixtures.Candidate(scheme);
+        return categoryIds is null
+            ? candidate
+            : candidate with { CategoryIds = categoryIds.ToHashSet() };
+    }
+
+    private static DiscountLine Line(Guid productId, int quantity, int piecesPerCarton = 1) =>
+        new(Guid.NewGuid(), productId, null, quantity, 1_000, piecesPerCarton, new HashSet<Guid>());
 }

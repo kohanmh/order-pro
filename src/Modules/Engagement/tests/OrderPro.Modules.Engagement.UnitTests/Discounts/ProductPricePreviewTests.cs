@@ -12,7 +12,7 @@ public sealed class ProductPricePreviewTests
     public void Preview_suggests_volume_tier_without_applying_it_below_min_quantity()
     {
         var productId = Guid.NewGuid();
-        Discount scheme = Volume(headerValue: 50m, minCart: 1_000_000m, minQty: 5, tierValue: 10m);
+        Discount scheme = Volume(productId, headerValue: 50m, minCart: 1_000_000m, minQty: 5, tierValue: 10m);
         DiscountCandidate candidate = Candidate(scheme, new HashSet<Guid> { productId });
 
         Result<ProductPricePreview> preview = ProductPricePreviewPolicy.Preview(
@@ -57,11 +57,9 @@ public sealed class ProductPricePreviewTests
             null,
             At);
         Assert.True(created.IsSuccess);
-        Result<DiscountTier> firstTier = DiscountTier.Create(created.Value.Id, 1, 3, 0, 0, 7m);
-        Result<DiscountTier> secondTier = DiscountTier.Create(created.Value.Id, 5, null, 0, 0, 10m);
-        Assert.True(firstTier.IsSuccess);
-        Assert.True(secondTier.IsSuccess);
-        Assert.True(created.Value.ReplaceTiers([firstTier.Value, secondTier.Value]).IsSuccess);
+        DiscountTier firstTier = VolumeTierFixtures.Percent(created.Value.Id, 1, 3, 7m, 1, VolumeCalculationBasis.Unit, productId);
+        DiscountTier secondTier = VolumeTierFixtures.Percent(created.Value.Id, 5, null, 10m, 2, VolumeCalculationBasis.Unit, productId);
+        Assert.True(created.Value.ReplaceTiers([firstTier, secondTier]).IsSuccess);
 
         Result<ProductPricePreview> preview = ProductPricePreviewPolicy.Preview(
             productId,
@@ -106,11 +104,9 @@ public sealed class ProductPricePreviewTests
             null,
             At);
         Assert.True(created.IsSuccess);
-        Result<DiscountTier> low = DiscountTier.Create(created.Value.Id, 3, 4, 0, 0, 4m);
-        Result<DiscountTier> high = DiscountTier.Create(created.Value.Id, 5, null, 0, 0, 8m);
-        Assert.True(low.IsSuccess);
-        Assert.True(high.IsSuccess);
-        Assert.True(created.Value.ReplaceTiers([low.Value, high.Value]).IsSuccess);
+        DiscountTier low = VolumeTierFixtures.Percent(created.Value.Id, 3, 4, 4m, 1, VolumeCalculationBasis.Unit, productId);
+        DiscountTier high = VolumeTierFixtures.Percent(created.Value.Id, 5, null, 8m, 2, VolumeCalculationBasis.Unit, productId);
+        Assert.True(created.Value.ReplaceTiers([low, high]).IsSuccess);
 
         Result<ProductPricePreview> atLowTier = ProductPricePreviewPolicy.Preview(
             productId,
@@ -146,8 +142,9 @@ public sealed class ProductPricePreviewTests
     [Fact]
     public void Preview_does_not_apply_volume_to_a_product_outside_the_selection()
     {
-        Discount scheme = Volume(headerValue: 50m, minCart: 0, minQty: 1, tierValue: 10m);
-        DiscountCandidate candidate = Candidate(scheme, new HashSet<Guid> { Guid.NewGuid() });
+        var selected = Guid.NewGuid();
+        Discount scheme = Volume(selected, headerValue: 50m, minCart: 0, minQty: 1, tierValue: 10m);
+        DiscountCandidate candidate = Candidate(scheme, new HashSet<Guid> { selected });
 
         Result<ProductPricePreview> preview = ProductPricePreviewPolicy.Preview(
             Guid.NewGuid(),
@@ -165,10 +162,11 @@ public sealed class ProductPricePreviewTests
     }
 
     [Fact]
-    public void Preview_applies_volume_without_products_to_any_catalog_item()
+    public void Preview_does_not_apply_volume_when_the_product_is_absent_from_every_tier()
     {
-        Discount scheme = Volume(headerValue: 50m, minCart: 0, minQty: 1, tierValue: 10m);
-        DiscountCandidate candidate = Candidate(scheme, new HashSet<Guid>());
+        var selected = Guid.NewGuid();
+        Discount scheme = Volume(selected, headerValue: 50m, minCart: 0, minQty: 1, tierValue: 10m);
+        DiscountCandidate candidate = Candidate(scheme, scheme.VolumeProductIds());
 
         Result<ProductPricePreview> preview = ProductPricePreviewPolicy.Preview(
             Guid.NewGuid(),
@@ -181,8 +179,8 @@ public sealed class ProductPricePreviewTests
             At);
 
         Assert.True(preview.IsSuccess);
-        Assert.True(preview.Value.HasDiscount);
-        Assert.Equal(900, preview.Value.FinalPriceMinorUnits);
+        Assert.False(preview.Value.HasDiscount);
+        Assert.Equal(1_000, preview.Value.FinalPriceMinorUnits);
     }
 
     [Fact]
@@ -190,7 +188,7 @@ public sealed class ProductPricePreviewTests
     {
         var productId = Guid.NewGuid();
         var vendorId = Guid.NewGuid();
-        Discount scheme = Volume(headerValue: 50m, minCart: 0, minQty: 1, tierValue: 10m);
+        Discount scheme = Volume(productId, headerValue: 50m, minCart: 0, minQty: 1, tierValue: 10m);
         DiscountCandidate candidate = Candidate(scheme, new HashSet<Guid> { productId }, new HashSet<Guid> { vendorId });
 
         Result<ProductPricePreview> preview = ProductPricePreviewPolicy.Preview(
@@ -213,7 +211,7 @@ public sealed class ProductPricePreviewTests
     public void Preview_does_not_apply_volume_with_vendor_when_preview_vendor_differs()
     {
         var productId = Guid.NewGuid();
-        Discount scheme = Volume(headerValue: 50m, minCart: 0, minQty: 1, tierValue: 10m);
+        Discount scheme = Volume(productId, headerValue: 50m, minCart: 0, minQty: 1, tierValue: 10m);
         DiscountCandidate candidate = Candidate(
             scheme,
             new HashSet<Guid> { productId },
@@ -239,7 +237,7 @@ public sealed class ProductPricePreviewTests
     public void Preview_does_not_apply_volume_with_vendor_when_preview_has_no_vendor()
     {
         var productId = Guid.NewGuid();
-        Discount scheme = Volume(headerValue: 50m, minCart: 0, minQty: 1, tierValue: 10m);
+        Discount scheme = Volume(productId, headerValue: 50m, minCart: 0, minQty: 1, tierValue: 10m);
         DiscountCandidate candidate = Candidate(
             scheme,
             new HashSet<Guid> { productId },
@@ -407,7 +405,7 @@ public sealed class ProductPricePreviewTests
             [.. scheme.Tiers],
             productQuantities);
 
-    private static Discount Volume(decimal headerValue, decimal minCart, int minQty, decimal tierValue)
+    private static Discount Volume(Guid productId, decimal headerValue, decimal minCart, int minQty, decimal tierValue)
     {
         Result<Discount> created = Discount.Create(
             "volume",
@@ -426,9 +424,15 @@ public sealed class ProductPricePreviewTests
             null,
             At);
         Assert.True(created.IsSuccess);
-        Result<DiscountTier> tier = DiscountTier.Create(created.Value.Id, minQty, null, 0, 0, tierValue);
-        Assert.True(tier.IsSuccess);
-        Assert.True(created.Value.ReplaceTiers([tier.Value]).IsSuccess);
+        DiscountTier tier = VolumeTierFixtures.Reward(
+            created.Value.Id,
+            minQty,
+            null,
+            tierValue,
+            1,
+            VolumeCalculationBasis.Unit,
+            productId);
+        Assert.True(created.Value.ReplaceTiers([tier]).IsSuccess);
         return created.Value;
     }
 }

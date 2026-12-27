@@ -1,11 +1,9 @@
-using System.Numerics;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotions;
 using OrderPro.Modules.Engagement.Domain.Discounts;
-using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 using OrderPro.Modules.Ordering.PublicApi;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotionStatus;
@@ -88,24 +86,6 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             : evaluated[0].Result;
     }
 
-    private sealed record ProgressCartLine(int Quantity, int PiecesPerCarton, int PackStep);
-
-    private static ProgressCartLine AggregateLine(
-        PromotionCartLine[] lines)
-    {
-        int quantity = lines.Sum(line => Math.Max(0, line.Quantity));
-        int pieces = lines
-            .Select(line => line.PiecesPerCarton)
-            .Where(value => value > 0)
-            .DefaultIfEmpty(0)
-            .Min();
-        int[] packaging = [.. lines.Select(line => line.PiecesPerCarton).Distinct()];
-        return new ProgressCartLine(
-            quantity,
-            packaging.Length == 1 ? pieces : 0,
-            lines.Select(line => line.PackStep).Where(value => value > 0).DefaultIfEmpty(0).Min());
-    }
-
     internal static List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> BuildProgress(
         DiscountCandidate candidate,
         PromotionCartLine[] vendorLines,
@@ -115,6 +95,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
         IReadOnlySet<Guid> cartProductIds,
         ComboQualification? comboQualification = null)
     {
+        _ = productFacts;
         var items = new List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)>();
         if (candidate.Scheme.Category == DiscountCategory.Combo && comboQualification is not null)
         {
@@ -135,178 +116,22 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             return items;
         }
         Discount scheme = candidate.Scheme;
-
-        IGrouping<(Guid ProductId, Guid? VendorBranchId), PromotionCartLine>[] groups =
-        [
-            .. eligibleLines
-                .Where(line => line.ProductId != Guid.Empty && line.Quantity > 0)
-                .GroupBy(line => (line.ProductId, line.VendorBranchId))
-        ];
-
-        void AddGroup(IGrouping<(Guid ProductId, Guid? VendorBranchId), PromotionCartLine> group)
-        {
-            ProgressCartLine line = AggregateLine(group.ToArray());
-            PromotionCartLine[] productLines = [.. group];
-            LadderProgress? progress = DiscountProgressPolicy.Calculate(
-                candidate,
-                line.Quantity,
-                line.PiecesPerCarton,
-                PromotionStatusCartScope.Subtotal(productLines),
-                productLines.Select(other => other.ProductId).ToHashSet());
-            items.Add((group.Key.ProductId, string.Empty, progress, line.PiecesPerCarton, line.PackStep));
-        }
-
-        void AddCartonAggregate(PromotionCartLine[] branchLines)
-        {
-            (BigInteger shareNumerator, BigInteger shareDenominator) =
-                PositiveFractionMath.Sum(branchLines.Select(line => (line.Quantity, line.PiecesPerCarton)));
-            long eligibleAmount = PromotionStatusCartScope.Subtotal(branchLines);
-
-            LadderProgress? progress = LadderProgressPolicy.CalculateCartonAggregate(
-                candidate.Scheme,
-                candidate.Tiers,
-                shareNumerator,
-                shareDenominator,
-                eligibleAmount);
-            items.Add((null, string.Empty, progress, 0, 0));
-        }
-
-        if (scheme.Category == DiscountCategory.Volume && VolumeQuantityPolicy.IsRial(scheme))
-        {
-            long eligibleAmount = PromotionStatusCartScope.Subtotal(
-                [.. eligibleLines.Where(line => line.Quantity > 0)]);
-            DiscountTier? active = VolumeQuantityPolicy.SelectTierFor(
-                scheme, candidate.Tiers, 0, 0, eligibleAmount);
-            DiscountTier? next = candidate.Tiers
-                .Where(tier => tier.ThresholdFrom > eligibleAmount)
-                .OrderBy(tier => tier.ThresholdFrom)
-                .ThenBy(tier => tier.Id)
-                .FirstOrDefault();
-            long? target = next is null ? null : decimal.ToInt64(decimal.Ceiling(next.ThresholdFrom));
-            items.Add((null, string.Empty, new LadderProgress(
-                true,
-                active is not null,
-                DiscountProgressMetrics.Amount,
-                eligibleAmount,
-                "ریال",
-                target,
-                next is null ? string.Empty : VolumeQuantityPolicy.RewardText(next),
-                target is long goal ? Math.Max(0, goal - eligibleAmount) : 0,
-                target is null || eligibleAmount >= target
-                    ? 100
-                    : (int)Math.Min(99, eligibleAmount * 100m / Math.Max(1, target.Value)),
-                active is null ? string.Empty : VolumeQuantityPolicy.RewardText(active)), 0, 0));
-            return items;
-        }
-
-        if (scheme.Category == DiscountCategory.Volume && !VolumeQuantityPolicy.IsCarton(scheme))
-        {
-            // A quantity ladder evaluates all eligible products together inside each
-            // independent branch scope. Carton ladders remain per product below.
-            foreach (IGrouping<Guid?, PromotionCartLine> branch in eligibleLines
-                .Where(line => line.Quantity > 0)
-                .GroupBy(line => line.VendorBranchId))
-            {
-                PromotionCartLine[] branchLines = [.. branch];
-                int quantity = branchLines.Sum(line => line.Quantity);
-                long eligibleAmount = PromotionStatusCartScope.Subtotal(branchLines);
-                LadderProgress? progress = DiscountProgressPolicy.Calculate(
-                    candidate, quantity, 0, eligibleAmount,
-                    branchLines.Select(line => line.ProductId).ToHashSet());
-                if (candidate.Tiers.Count > 0 && progress is { IsActive: true }
-                    && VolumeQuantityPolicy.SelectTier(candidate.Tiers, quantity, eligibleAmount) is null)
-                {
-                    progress = progress with { IsActive = false, ActiveLabel = string.Empty };
-                }
-                items.Add((null, string.Empty, progress, 0, 0));
-            }
-
-            if (items.Count == 0)
-            {
-                LadderProgress? empty = DiscountProgressPolicy.Calculate(
-                    candidate, 0, 0, 0, new HashSet<Guid>());
-                items.Add((null, string.Empty, EmptyVolumeProgress(empty), 0, 0));
-            }
-
-            return items;
-        }
-
-        if (scheme.Category == DiscountCategory.Volume
-            && VolumeQuantityPolicy.IsCarton(scheme))
-        {
-            // Carton volume (percent or fixed): one shared progress per vendor branch scope.
-            IGrouping<(Guid? VendorId, Guid? VendorBranchId), PromotionCartLine>[] byBranch = eligibleLines
-                .Where(line => line.Quantity > 0)
-                .GroupBy(line => (line.VendorId, line.VendorBranchId))
-                .OrderBy(group => group.Key.VendorBranchId)
-                .ThenBy(group => group.Key.VendorId)
-                .ToArray();
-            if (byBranch.Length == 0)
-            {
-                LadderProgress? empty = LadderProgressPolicy.CalculateCartonAggregate(
-                    scheme,
-                    candidate.Tiers,
-                    0,
-                    1,
-                    0);
-                items.Add((null, string.Empty, EmptyVolumeProgress(empty), 0, 0));
-                return items;
-            }
-
-            foreach (IGrouping<(Guid? VendorId, Guid? VendorBranchId), PromotionCartLine> branchGroup in byBranch)
-            {
-                AddCartonAggregate([.. branchGroup]);
-            }
-
-            return items;
-        }
-
-        if (scheme.Category == DiscountCategory.Volume && candidate.ProductIds.Count > 0)
-        {
-            foreach (Guid productId in candidate.ProductIds.OrderBy(id => id))
-            {
-                IGrouping<(Guid ProductId, Guid? VendorBranchId), PromotionCartLine>[] matching =
-                [.. groups.Where(group => group.Key.ProductId == productId)];
-                if (matching.Length > 0)
-                {
-                    foreach (IGrouping<(Guid ProductId, Guid? VendorBranchId), PromotionCartLine> group in matching)
-                    {
-                        AddGroup(group);
-                    }
-                    continue;
-                }
-
-                productFacts.TryGetValue(productId, out CatalogProductDiscountFacts? fact);
-                int pieces = Math.Max(0, fact?.PiecesPerCarton ?? 0);
-                LadderProgress? empty = DiscountProgressPolicy.Calculate(
-                    candidate, 0, pieces, 0, new HashSet<Guid>());
-                items.Add((productId, string.Empty, EmptyVolumeProgress(empty), pieces, Math.Max(0, fact?.PackSize ?? 0)));
-            }
-
-            return items;
-        }
-
         if (scheme.Category == DiscountCategory.Volume)
         {
-            // Open/category volume (non-carton): progress per cart line that participates.
-            if (groups.Length == 0)
-            {
-                LadderProgress? empty = DiscountProgressPolicy.Calculate(
-                    candidate,
-                    0,
-                    0,
-                    cartSubtotal,
-                    cartProductIds);
-                items.Add((null, string.Empty, EmptyVolumeProgress(empty), 0, 0));
-                return items;
-            }
-
-            foreach (IGrouping<(Guid ProductId, Guid? VendorBranchId), PromotionCartLine> group in
-                groups.OrderBy(group => group.Key.ProductId))
-            {
-                AddGroup(group);
-            }
-
+            DiscountLine[] lines =
+            [
+                .. eligibleLines.Where(line => line.Quantity > 0).Select(line => new DiscountLine(
+                    line.ItemId,
+                    line.ProductId,
+                    line.VendorId,
+                    line.Quantity,
+                    line.UnitPriceMinorUnits,
+                    line.PiecesPerCarton,
+                    line.CategoryIds.ToHashSet(),
+                    line.VendorBranchId))
+            ];
+            LadderProgress? progress = VolumeIndependentProgressPolicy.Summarize(candidate, lines);
+            items.Add((null, string.Empty, progress, 0, 0));
             return items;
         }
 
@@ -377,25 +202,4 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
         return items;
     }
 
-    private static LadderProgress? EmptyVolumeProgress(LadderProgress? progress)
-    {
-        if (progress is not { IsActive: true })
-        {
-            return progress;
-        }
-
-        bool cartonShare = progress.Metric == DiscountProgressMetrics.CartonShare;
-        return progress with
-        {
-            ShowProgress = true,
-            IsActive = false,
-            Metric = cartonShare
-                ? DiscountProgressMetrics.CartonShare
-                : DiscountProgressMetrics.Quantity,
-            CountedQuantity = 0,
-            TargetQuantity = cartonShare ? 1000 : 1,
-            RemainingQuantity = cartonShare ? 1000 : 1,
-            ProgressPercent = 0
-        };
-    }
 }

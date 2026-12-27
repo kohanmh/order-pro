@@ -14,16 +14,17 @@ public sealed class ScalarVolumeSuggestionMathTests
         var branch = Guid.NewGuid();
         Candidate first = Line(Guid.NewGuid(), vendor, branch, quantity: 6, unitPrice: 1000);
         Candidate second = Line(Guid.NewGuid(), vendor, branch, quantity: 4, unitPrice: 1000);
+        Guid[] products = [first.Offer.ProductId, second.Offer.ProductId];
         DiscountCartonVolumeCandidate scheme = new(
             Guid.NewGuid(),
             "Piece volume",
-            [first.Offer.ProductId, second.Offer.ProductId],
+            products,
             [
-                new DiscountCartonVolumeTier(12, 23, 0, 3),
-                new DiscountCartonVolumeTier(24, null, 0, 7)
+                new DiscountCartonVolumeTier(12, 23, 0, 3, products, "Unit", 1, "Percent"),
+                new DiscountCartonVolumeTier(24, null, 0, 7, products, "Unit", 2, "Percent")
             ]);
 
-        CandidateTargetPlan[] plans = SuggestionTargetCalculator.BuildPieceVolumeTargetPlans(
+        CandidateTargetPlan[] plans = IndependentVolumeSuggestionPlanner.Build(
             [scheme], [first, second], branch, null);
 
         Assert.Contains(plans, plan => plan.Candidate.ItemId == first.ItemId && plan.TargetQuantity == 8);
@@ -37,13 +38,14 @@ public sealed class ScalarVolumeSuggestionMathTests
         var vendor = Guid.NewGuid();
         var branch = Guid.NewGuid();
         Candidate eligible = Line(Guid.NewGuid(), vendor, branch, quantity: 10, unitPrice: 1000);
+        Guid[] products = [eligible.Offer.ProductId];
         DiscountCartonVolumeCandidate scheme = new(
             Guid.NewGuid(),
             "Piece volume",
-            [eligible.Offer.ProductId],
-            [new DiscountCartonVolumeTier(12, null, 0, 5)]);
+            products,
+            [new DiscountCartonVolumeTier(12, null, 0, 5, products, "Unit", 1, "Percent")]);
 
-        CandidateTargetPlan plan = Assert.Single(SuggestionTargetCalculator.BuildPieceVolumeTargetPlans(
+        CandidateTargetPlan plan = Assert.Single(IndependentVolumeSuggestionPlanner.Build(
             [scheme], [eligible], branch, null));
         Assert.Equal(12, plan.TargetQuantity);
     }
@@ -54,13 +56,14 @@ public sealed class ScalarVolumeSuggestionMathTests
         var vendor = Guid.NewGuid();
         var branch = Guid.NewGuid();
         Candidate eligible = Line(Guid.NewGuid(), vendor, branch, quantity: 5, unitPrice: 100_000);
+        Guid[] products = [eligible.Offer.ProductId];
         DiscountCartonVolumeCandidate scheme = new(
             Guid.NewGuid(),
             "Rial volume",
-            [eligible.Offer.ProductId],
-            [new DiscountCartonVolumeTier(1_000_000, null, 0, 4)]);
+            products,
+            [new DiscountCartonVolumeTier(1_000_000, null, 0, 4, products, "Amount", 1, "Percent")]);
 
-        CandidateTargetPlan plan = Assert.Single(SuggestionTargetCalculator.BuildRialVolumeTargetPlans(
+        CandidateTargetPlan plan = Assert.Single(IndependentVolumeSuggestionPlanner.Build(
             [scheme], [eligible], branch, null));
         Assert.Equal(10, plan.TargetQuantity);
     }

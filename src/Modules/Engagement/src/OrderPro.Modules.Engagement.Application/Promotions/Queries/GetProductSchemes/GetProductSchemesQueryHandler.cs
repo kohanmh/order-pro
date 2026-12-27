@@ -162,26 +162,13 @@ internal sealed class GetProductSchemesQueryHandler(
                 || x.VendorIds.Contains(productVendorId))
             .Select(x =>
             {
-                LadderProgress? progress =
-                    DiscountProgressPolicy.ProductSchemesCartonProgress(
+                LadderProgress? progress = x.Scheme.Category == DiscountCategory.Volume
+                    ? VolumeIndependentProgressPolicy.Summarize(
                         x,
-                        request.ProductId,
-                        focusCategories,
+                        BuildSchemeLines(x, request.ProductId, Math.Max(0, request.Quantity), piecesPerCarton, cart))
+                    : DiscountProgressPolicy.Calculate(
+                        x,
                         Math.Max(0, request.Quantity),
-                        piecesPerCarton,
-                        cart.ProductIds,
-                        cart.Quantities,
-                        cart.PiecesPerCarton,
-                        cart.SubtotalMinorUnits)
-                    ?? DiscountProgressPolicy.Calculate(
-                        x,
-                        DiscountProgressPolicy.ProductSchemesVolumeQuantity(
-                            x,
-                            request.ProductId,
-                            focusCategories,
-                            Math.Max(0, request.Quantity),
-                            cart.ProductIds,
-                            cart.Quantities),
                         piecesPerCarton,
                         cart.SubtotalMinorUnits,
                         cart.ProductIds.ToHashSet());
@@ -199,11 +186,40 @@ internal sealed class GetProductSchemesQueryHandler(
                         progress.ProgressPercent,
                         progress.ActiveLabel,
                         progress.TargetReward);
-                return PromotionDiscoveryMapper.ToResponse(
+                PromotionDiscoveryResponse response = PromotionDiscoveryMapper.ToResponse(
                     x,
                     now.AddDays(3),
                     progressResponse,
                     endingSoonOverride: false);
+                if (x.Scheme.Category != DiscountCategory.Volume)
+                {
+                    return response;
+                }
+
+                return response with
+                {
+                    Tiers =
+                    [
+                        .. VolumeIndependentProgressPolicy.Evaluate(
+                            x,
+                            BuildSchemeLines(x, request.ProductId, Math.Max(0, request.Quantity), piecesPerCarton, cart))
+                            .Select(tier => new VolumeTierProgressResponse(
+                                tier.TierId,
+                                tier.TierOrder,
+                                tier.CalculationBasis,
+                                tier.MinValue,
+                                tier.MaxValue,
+                                tier.CurrentValue,
+                                tier.RemainingValue,
+                                tier.ProgressPercent,
+                                tier.IsEligible,
+                                tier.IsSelected,
+                                tier.ExceededMaximum,
+                                tier.RewardText,
+                                tier.Status,
+                                tier.EligibleProductIds))
+                    ]
+                };
             })
             .ToArray();
 
@@ -267,6 +283,7 @@ internal sealed class GetProductSchemesQueryHandler(
         }
 
         Dictionary<Guid, int> quantities = [];
+        Dictionary<Guid, long> prices = [];
         long subtotal = 0;
         foreach (PromotionCartQuantityLine line in snapshot.Value.Lines)
         {
@@ -276,6 +293,7 @@ internal sealed class GetProductSchemesQueryHandler(
             }
 
             quantities[line.ProductId] = quantities.GetValueOrDefault(line.ProductId) + line.Quantity;
+            prices[line.ProductId] = Math.Max(prices.GetValueOrDefault(line.ProductId), Math.Max(0, line.UnitPriceMinorUnits));
             subtotal += Math.Max(0, line.UnitPriceMinorUnits) * line.Quantity;
         }
 
@@ -315,7 +333,58 @@ internal sealed class GetProductSchemesQueryHandler(
             [.. productIds.Select(id => quantities[id])],
             [.. productIds.Select(id => pieces.GetValueOrDefault(id))],
             subtotal,
-            null);
+            null,
+            [.. productIds.Select(id => prices.GetValueOrDefault(id))]);
+    }
+
+    private static DiscountLine[] BuildSchemeLines(
+        DiscountCandidate candidate,
+        Guid focusProductId,
+        int focusQuantity,
+        int focusPiecesPerCarton,
+        CartProgressContext cart)
+    {
+        var lines = new List<DiscountLine>();
+        bool includedFocus = false;
+        for (int index = 0; index < cart.ProductIds.Count; index++)
+        {
+            Guid productId = cart.ProductIds[index];
+            if (!candidate.ProductIds.Contains(productId) && productId != focusProductId)
+            {
+                continue;
+            }
+
+            int quantity = index < cart.Quantities.Count ? Math.Max(0, cart.Quantities[index]) : 0;
+            int pieces = index < cart.PiecesPerCarton.Count ? Math.Max(0, cart.PiecesPerCarton[index]) : 0;
+            long price = index < cart.UnitPrices.Count ? Math.Max(0, cart.UnitPrices[index]) : 0;
+            if (productId == focusProductId)
+            {
+                quantity = Math.Max(quantity, focusQuantity);
+                pieces = focusPiecesPerCarton > 0 ? focusPiecesPerCarton : pieces;
+                includedFocus = true;
+            }
+
+            if (quantity <= 0 || !candidate.ProductIds.Contains(productId))
+            {
+                continue;
+            }
+
+            lines.Add(new DiscountLine(Guid.NewGuid(), productId, null, quantity, price, pieces, new HashSet<Guid>()));
+        }
+
+        if (!includedFocus && focusQuantity > 0 && candidate.ProductIds.Contains(focusProductId))
+        {
+            lines.Add(new DiscountLine(
+                Guid.NewGuid(),
+                focusProductId,
+                null,
+                focusQuantity,
+                0,
+                focusPiecesPerCarton,
+                new HashSet<Guid>()));
+        }
+
+        return [.. lines];
     }
 
     private sealed record CartProgressContext(
@@ -323,7 +392,8 @@ internal sealed class GetProductSchemesQueryHandler(
         IReadOnlyList<int> Quantities,
         IReadOnlyList<int> PiecesPerCarton,
         long SubtotalMinorUnits,
-        Error? Error)
+        Error? Error,
+        IReadOnlyList<long> UnitPrices)
     {
         public static CartProgressContext FromRequest(GetProductSchemesQuery request, int focusPiecesPerCarton)
         {
@@ -340,10 +410,11 @@ internal sealed class GetProductSchemesQueryHandler(
                 quantities,
                 pieces,
                 Math.Max(0, request.CartSubtotalMinorUnits),
-                null);
+                null,
+                [.. ids.Select(_ => 0L)]);
         }
 
         public static CartProgressContext Failed(Error error) =>
-            new([], [], [], 0, error);
+            new([], [], [], 0, error, []);
     }
 }

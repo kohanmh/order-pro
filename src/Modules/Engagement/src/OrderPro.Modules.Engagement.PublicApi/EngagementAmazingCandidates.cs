@@ -4,7 +4,11 @@ public sealed record EngagementCartonVolumeTier(
     decimal? MinQuantity,
     decimal? MaxQuantity,
     decimal MinAmount,
-    decimal Value);
+    decimal Value,
+    IReadOnlyList<Guid>? ProductIds = null,
+    string? CalculationBasis = null,
+    int TierOrder = 0,
+    string? RewardKind = null);
 
 public sealed record EngagementCartonVolumeCandidate(
     Guid DiscountId,

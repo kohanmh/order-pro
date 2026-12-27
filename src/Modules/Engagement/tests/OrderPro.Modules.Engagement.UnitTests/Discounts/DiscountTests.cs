@@ -119,14 +119,15 @@ public sealed class DiscountTests
         decimal maxAmount,
         decimal value)
     {
-        Result<DiscountTier> created = DiscountTier.Create(
+        _ = minAmount;
+        _ = maxAmount;
+        return VolumeTierFixtures.Reward(
             discountId,
             minQty,
             maxQty,
-            minAmount,
-            maxAmount,
-            value);
-        Assert.True(created.IsSuccess);
-        return created.Value;
+            value,
+            1,
+            VolumeCalculationBasis.Unit,
+            Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1"));
     }
 }
