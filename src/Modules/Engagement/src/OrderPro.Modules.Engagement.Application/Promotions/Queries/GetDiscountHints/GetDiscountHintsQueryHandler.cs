@@ -43,33 +43,41 @@ internal sealed class GetDiscountHintsQueryHandler(
 
     private static DiscountHintResponse BuildHint(DiscountCandidate candidate, int quantity, decimal subtotal)
     {
-        DiscountTier[] ladder = candidate.Tiers.ToArray();
+        DiscountTier[] ladder = [.. candidate.Tiers.OrderBy(tier => tier.TierOrder).ThenBy(tier => tier.Id)];
         long missingAmount = Math.Max(0, (long)Math.Ceiling((candidate.Scheme.MinimumCartAmount - subtotal) * 100m));
-        // Carton tiers are judged per product; a cart-wide piece count cannot express
-        // the remaining quantity, so only the scheme text is hinted.
-        if (candidate.Scheme.Category == DiscountCategory.Volume
-            && VolumeQuantityPolicy.IsCarton(candidate.Scheme))
+        if (candidate.Scheme.Category == DiscountCategory.Volume)
         {
+            DiscountTier? next = ladder.FirstOrDefault();
+            int missingQuantity = 0;
+            if (next is not null && next.CalculationBasis == VolumeCalculationBasis.Unit)
+            {
+                missingQuantity = (int)Math.Max(0, decimal.Ceiling(next.ThresholdFrom - quantity));
+            }
+            else if (next is not null && next.CalculationBasis == VolumeCalculationBasis.Amount)
+            {
+                missingAmount = Math.Max(
+                    missingAmount,
+                    (long)Math.Ceiling(Math.Max(0, next.ThresholdFrom - subtotal) * 100m));
+            }
+            else if (next is not null)
+            {
+                missingQuantity = 1;
+            }
+
             return new DiscountHintResponse(
                 candidate.Scheme.Id,
                 candidate.Scheme.Name,
-                VolumeQuantityPolicy.Describe(candidate.Scheme, ladder),
+                DiscoveryText.Describe(candidate.Scheme, ladder),
                 missingAmount,
-                0);
+                missingQuantity);
         }
 
-        DiscountTier? next = VolumeQuantityPolicy.NextTier(ladder, quantity, subtotal);
-        int missingQuantity = next is null
-            ? Math.Max(0, candidate.Scheme.MinimumQuantity - quantity)
-            : (int)Math.Max(0, (next.MinQuantity ?? 0) - quantity);
-        string message = ladder.Length > 0
-            ? VolumeQuantityPolicy.NextStepHint(candidate.Scheme, ladder, quantity, subtotal) ?? string.Empty
-            : DiscoveryText.Hint(candidate.Scheme, subtotal, quantity);
+        int missing = Math.Max(0, candidate.Scheme.MinimumQuantity - quantity);
         return new DiscountHintResponse(
             candidate.Scheme.Id,
             candidate.Scheme.Name,
-            message,
+            DiscoveryText.Hint(candidate.Scheme, subtotal, quantity),
             missingAmount,
-            missingQuantity);
+            missing);
     }
 }

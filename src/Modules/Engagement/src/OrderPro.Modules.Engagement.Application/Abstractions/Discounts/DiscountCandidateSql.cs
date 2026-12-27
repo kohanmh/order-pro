@@ -80,9 +80,27 @@ internal static class DiscountCandidateSql
 
         if (hasProductScope)
         {
+            // Volume schemes match through tier products. Header DiscountProducts stays
+            // the source for Product/Combo targeting, where an empty set still means open.
             sql.AppendLine(
                 """
-                  AND NOT EXISTS (SELECT 1 FROM @mProduct AS m WHERE m.Id = d.Id AND m.Hit = 0)
+                  AND (
+                        (
+                            d.Category = N'Volume'
+                            AND EXISTS (
+                                SELECT 1
+                                FROM [engagement].DiscountTiers AS t
+                                INNER JOIN [engagement].DiscountTierProducts AS tp
+                                    ON tp.DiscountTierId = t.Id
+                                INNER JOIN @tmpProduct AS rp ON rp.Id = tp.ProductId
+                                WHERE t.DiscountId = d.Id
+                            )
+                        )
+                        OR (
+                            d.Category <> N'Volume'
+                            AND NOT EXISTS (SELECT 1 FROM @mProduct AS m WHERE m.Id = d.Id AND m.Hit = 0)
+                        )
+                  )
                 """);
         }
 

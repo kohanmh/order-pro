@@ -78,7 +78,7 @@ internal sealed class PromotionStatusEvaluator(
         [
             .. loaded
                 .Where(candidate => candidate.Scheme.Category == DiscountCategory.Volume
-                    && VolumeQuantityPolicy.IsCarton(candidate.Scheme)
+                    && candidate.Tiers.Any(tier => tier.CalculationBasis == VolumeCalculationBasis.Carton)
                     && candidate.ProductIds.Count > 0)
                 .SelectMany(candidate => offerScope.Value.OfferedByPromotion.GetValueOrDefault(candidate.Scheme.Id) ?? [])
                 .Distinct()
@@ -235,7 +235,7 @@ internal sealed class PromotionStatusEvaluator(
             cart?.CouponCodes ?? [],
             comboPurchaseMet);
         bool amountDependsOnPricing = candidate.Scheme.MinimumCartAmount > 0
-            || VolumeQuantityPolicy.IsRial(candidate.Scheme);
+            || candidate.Tiers.Any(tier => tier.CalculationBasis == VolumeCalculationBasis.Amount);
         if (cart is { PricingComplete: false } && amountDependsOnPricing)
         {
             statusCode = MobilePromotionStatusCodes.Unavailable;
@@ -284,7 +284,39 @@ internal sealed class PromotionStatusEvaluator(
             candidate.Scheme.QuantityUnit.ToString(),
             comboQualification,
             comboRewardKind == "Fixed" ? "FixedAmount" : comboRewardKind,
-            comboRules?.GiftOptions);
+            comboRules?.GiftOptions,
+            candidate.Scheme.Category == DiscountCategory.Volume
+                ? [
+                    .. VolumeIndependentProgressPolicy.Evaluate(
+                        candidate,
+                        [
+                            .. eligibleLines.Where(line => line.Quantity > 0).Select(line => new DiscountLine(
+                                line.ItemId,
+                                line.ProductId,
+                                line.VendorId,
+                                line.Quantity,
+                                line.UnitPriceMinorUnits,
+                                line.PiecesPerCarton,
+                                line.CategoryIds.ToHashSet(),
+                                line.VendorBranchId))
+                        ])
+                        .Select(tier => new VolumeTierProgressResponse(
+                            tier.TierId,
+                            tier.TierOrder,
+                            tier.CalculationBasis,
+                            tier.MinValue,
+                            tier.MaxValue,
+                            tier.CurrentValue,
+                            tier.RemainingValue,
+                            tier.ProgressPercent,
+                            tier.IsEligible,
+                            tier.IsSelected,
+                            tier.ExceededMaximum,
+                            tier.RewardText,
+                            tier.Status,
+                            tier.EligibleProductIds))
+                ]
+                : null);
     }
 
     private async Task<Result<SharedOfferScope>> LoadSharedOfferScopeAsync(

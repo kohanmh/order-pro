@@ -69,7 +69,7 @@ public sealed class CartonShareSuggestionMathTests
         Candidate invalidPack = Line(product, vendor, branch, 20, 0);
         DiscountCartonVolumeCandidate scheme = Scheme([product], 1m, 1m);
 
-        CandidateTargetPlan[] plans = SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
+        CandidateTargetPlan[] plans = IndependentVolumeSuggestionPlanner.Build(
             [scheme], [invalidPack, first, second, unrelatedBranch], null, null);
 
         Assert.Equal(8, Assert.Single(plans, plan => plan.Candidate.ItemId == first.ItemId).TargetQuantity);
@@ -88,10 +88,10 @@ public sealed class CartonShareSuggestionMathTests
         Guid[] products = [existing.Offer.ProductId, target.Offer.ProductId];
         var allowed = new HashSet<Guid> { target.Offer.ProductId };
 
-        Assert.Empty(SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
+        Assert.Empty(IndependentVolumeSuggestionPlanner.Build(
             [Scheme(products, 0.75m, 0.80m)], [existing, target], branch, allowed));
 
-        CandidateTargetPlan plan = Assert.Single(SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
+        CandidateTargetPlan plan = Assert.Single(IndependentVolumeSuggestionPlanner.Build(
             [Scheme(products, 0.75m, null)], [existing, target], branch, allowed));
         Assert.Equal(target.ItemId, plan.Candidate.ItemId);
         Assert.Equal(8, plan.TargetQuantity);
@@ -110,12 +110,12 @@ public sealed class CartonShareSuggestionMathTests
         var allowed = new HashSet<Guid> { target.Offer.ProductId };
 
         Candidate higherMinimum = target with { Quantity = 12 };
-        CandidateTargetPlan plan = Assert.Single(SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
+        CandidateTargetPlan plan = Assert.Single(IndependentVolumeSuggestionPlanner.Build(
             [scheme], [existing, higherMinimum], branch, allowed));
         Assert.Equal(12, plan.TargetQuantity);
 
         Candidate capped = target with { Facts = target.Facts with { MaxOrderQuantity = 6 } };
-        Assert.Empty(SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
+        Assert.Empty(IndependentVolumeSuggestionPlanner.Build(
             [scheme], [existing, capped], branch, allowed));
     }
 
@@ -131,11 +131,11 @@ public sealed class CartonShareSuggestionMathTests
             "Carton volume",
             [existing.Offer.ProductId, target.Offer.ProductId],
             [
-                new DiscountCartonVolumeTier(0.75m, 1.00m, 0m, 4m),
-                new DiscountCartonVolumeTier(1.50m, null, 0m, 6m)
+                new DiscountCartonVolumeTier(0.75m, 1.00m, 0m, 4m, [existing.Offer.ProductId, target.Offer.ProductId], "Carton", 1, "Percent"),
+                new DiscountCartonVolumeTier(1.50m, null, 0m, 6m, [existing.Offer.ProductId, target.Offer.ProductId], "Carton", 2, "Percent")
             ]);
 
-        CandidateTargetPlan[] plans = SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
+        CandidateTargetPlan[] plans = IndependentVolumeSuggestionPlanner.Build(
             [scheme], [existing, target], branch, new HashSet<Guid> { target.Offer.ProductId });
 
         Assert.Equal(2, plans.Count(plan => plan.Candidate.ItemId == target.ItemId));
@@ -161,7 +161,7 @@ public sealed class CartonShareSuggestionMathTests
 
         for (int order = 0; order < 2; order++)
         {
-            CandidateTargetPlan plan = Assert.Single(SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
+            CandidateTargetPlan plan = Assert.Single(IndependentVolumeSuggestionPlanner.Build(
                 [scheme], candidates, branch, allowed));
             Assert.Equal(displayedShare, plan.CurrentCartonShare);
             Assert.Equal(expectedPieces, plan.TargetQuantity);
@@ -170,7 +170,7 @@ public sealed class CartonShareSuggestionMathTests
     }
 
     private static DiscountCartonVolumeCandidate Scheme(Guid[] products, decimal minimum, decimal? maximum) =>
-        new(Guid.NewGuid(), "Carton volume", products, [new DiscountCartonVolumeTier(minimum, maximum, 0m, 10m)], true);
+        new(Guid.NewGuid(), "Carton volume", products, [new DiscountCartonVolumeTier(minimum, maximum, 0m, 10m, products, "Carton", 1, "Percent")], true);
 
     private static Candidate Line(Guid product, Guid vendor, Guid branch, int quantity, int cartonSize, int packStep = 1)
     {

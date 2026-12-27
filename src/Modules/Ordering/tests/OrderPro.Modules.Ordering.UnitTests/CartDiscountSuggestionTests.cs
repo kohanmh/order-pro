@@ -335,13 +335,13 @@ public sealed class CartDiscountSuggestionTests
             "Carton volume",
             [productId],
             [
-                new DiscountCartonVolumeTier(12m, 23m, 0m, 4m),
-                new DiscountCartonVolumeTier(24m, null, 0m, 8m)
+                new DiscountCartonVolumeTier(12m, 23m, 0m, 4m, [productId], "Carton", 1, "Percent"),
+                new DiscountCartonVolumeTier(24m, null, 0m, 8m, [productId], "Carton", 2, "Percent")
             ],
             IsPercentReward: true);
 
         CandidateTargetPlan[] plans =
-            SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
+            IndependentVolumeSuggestionPlanner.Build(
                 [scheme],
                 [candidate],
                 branchId,

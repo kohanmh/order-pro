@@ -10,7 +10,11 @@ internal sealed record AmazingDiscountTierCandidate(
     decimal? MinQuantity,
     decimal? MaxQuantity,
     decimal MinAmount,
-    decimal Value);
+    decimal Value,
+    string CalculationBasis = "",
+    int TierOrder = 0,
+    IReadOnlyList<Guid>? ProductIds = null,
+    string RewardKind = "");
 
 internal sealed record AmazingDiscountCandidate(
     Guid DiscountId,
@@ -216,6 +220,7 @@ internal static class AmazingProductCandidateLoader
             ORDER BY d.Priority DESC, d.Id ASC;
 
             SELECT
+                tier.Id,
                 tier.DiscountId,
                 tier.ThresholdFrom AS MinQuantity,
                 tier.ThresholdTo AS MaxQuantity,
@@ -224,24 +229,50 @@ internal static class AmazingProductCandidateLoader
                     WHEN N'FixedAmount' THEN tier.FixedAmount
                     WHEN N'Percent' THEN tier.PercentValue
                     ELSE CAST(0 AS decimal(18, 2))
-                END AS Value
+                END AS Value,
+                tier.CalculationBasis,
+                tier.TierOrder,
+                tier.RewardKind
             FROM [engagement].DiscountTiers AS tier
             WHERE tier.DiscountId IN (
                 SELECT TRY_CONVERT(uniqueidentifier, [value])
                 FROM OPENJSON(@EligibleDiscountIdsJson)
             )
-            ORDER BY tier.DiscountId, tier.ThresholdFrom, tier.Id;
+            ORDER BY tier.DiscountId, tier.TierOrder, tier.Id;
 
             SELECT
                 product.DiscountId,
                 product.ProductId,
                 product.Quantity
             FROM [engagement].DiscountProducts AS product
+            INNER JOIN [engagement].Discounts AS d ON d.Id = product.DiscountId
             WHERE product.DiscountId IN (
                 SELECT TRY_CONVERT(uniqueidentifier, [value])
                 FROM OPENJSON(@EligibleDiscountIdsJson)
             )
-            ORDER BY product.DiscountId, product.ProductId;
+              AND d.Category <> N'Volume'
+            UNION ALL
+            SELECT
+                tier.DiscountId,
+                tierProduct.ProductId,
+                0 AS Quantity
+            FROM [engagement].DiscountTierProducts AS tierProduct
+            INNER JOIN [engagement].DiscountTiers AS tier ON tier.Id = tierProduct.DiscountTierId
+            WHERE tier.DiscountId IN (
+                SELECT TRY_CONVERT(uniqueidentifier, [value])
+                FROM OPENJSON(@EligibleDiscountIdsJson)
+            )
+            ORDER BY DiscountId, ProductId;
+
+            SELECT
+                tierProduct.DiscountTierId,
+                tierProduct.ProductId
+            FROM [engagement].DiscountTierProducts AS tierProduct
+            INNER JOIN [engagement].DiscountTiers AS tier ON tier.Id = tierProduct.DiscountTierId
+            WHERE tier.DiscountId IN (
+                SELECT TRY_CONVERT(uniqueidentifier, [value])
+                FROM OPENJSON(@EligibleDiscountIdsJson)
+            );
             """;
 
         var command = new CommandDefinition(
@@ -253,9 +284,11 @@ internal static class AmazingProductCandidateLoader
         List<DiscountRow> discounts = (await grid.ReadAsync<DiscountRow>()).AsList();
         List<TierRow> tiers = (await grid.ReadAsync<TierRow>()).AsList();
         List<ProductRow> products = (await grid.ReadAsync<ProductRow>()).AsList();
+        List<TierProductRow> tierProducts = (await grid.ReadAsync<TierProductRow>()).AsList();
 
         ILookup<Guid, TierRow> tiersByDiscount = tiers.ToLookup(item => item.DiscountId);
         ILookup<Guid, ProductRow> productsByDiscount = products.ToLookup(item => item.DiscountId);
+        ILookup<Guid, Guid> productsByTier = tierProducts.ToLookup(item => item.DiscountTierId, item => item.ProductId);
 
         return
         [
@@ -267,7 +300,11 @@ internal static class AmazingProductCandidateLoader
                         tier.MinQuantity,
                         tier.MaxQuantity,
                         tier.MinAmount,
-                        tier.Value))
+                        tier.Value,
+                        tier.CalculationBasis,
+                        tier.TierOrder,
+                        [.. productsByTier[tier.Id]],
+                        tier.RewardKind))
                 ];
                 return new AmazingDiscountCandidate(
                     discount.Id,
@@ -309,11 +346,17 @@ internal static class AmazingProductCandidateLoader
         string? ComboRulesJson);
 
     private sealed record TierRow(
+        Guid Id,
         Guid DiscountId,
         decimal? MinQuantity,
         decimal? MaxQuantity,
         decimal MinAmount,
-        decimal Value);
+        decimal Value,
+        string CalculationBasis,
+        int TierOrder,
+        string RewardKind);
 
     private sealed record ProductRow(Guid DiscountId, Guid ProductId, int Quantity);
+
+    private sealed record TierProductRow(Guid DiscountTierId, Guid ProductId);
 }

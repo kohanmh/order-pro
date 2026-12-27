@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 
@@ -14,12 +15,13 @@ public sealed class VolumeTierAcceptanceTests
     [InlineData(10, 0)]
     public void Carton_ladder_keeps_the_highest_open_tier(double cartons, int expectedPercent)
     {
-        Discount discount = Scheme(DiscountQuantityUnit.Carton);
-        DiscountTier percent = DiscountTier.CreatePercent(discount.Id, 5m, null, 3m).Value;
-        DiscountTier gift = GiftTier(discount.Id, 10m);
+        Discount discount = Scheme();
+        var product = Guid.NewGuid();
+        DiscountTier percent = VolumeTierFixtures.Percent(discount.Id, 5m, null, 3m, 1, VolumeCalculationBasis.Carton, product);
+        DiscountTier gift = GiftTier(discount.Id, 10m, 2, product);
         Assert.True(discount.ReplaceTiers([percent, gift]).IsSuccess);
 
-        DiscountEvaluation evaluation = Evaluate(discount, Share(cartons));
+        DiscountEvaluation evaluation = Evaluate(discount, Share(product, cartons));
         if (expectedPercent == 0 && cartons >= 10)
         {
             Assert.Equal(0, evaluation.DiscountMinorUnits);
@@ -39,13 +41,14 @@ public sealed class VolumeTierAcceptanceTests
     [Fact]
     public void Unavailable_gift_does_not_fall_back_to_the_lower_percent()
     {
-        Discount discount = Scheme(DiscountQuantityUnit.Carton);
+        Discount discount = Scheme();
+        var product = Guid.NewGuid();
         Assert.True(discount.ReplaceTiers([
-            DiscountTier.CreatePercent(discount.Id, 5m, null, 3m).Value,
-            GiftTier(discount.Id, 10m)
+            VolumeTierFixtures.Percent(discount.Id, 5m, null, 3m, 1, VolumeCalculationBasis.Carton, product),
+            GiftTier(discount.Id, 10m, 2, product)
         ]).IsSuccess);
 
-        DiscountEvaluation evaluation = Evaluate(discount, Share(10));
+        DiscountEvaluation evaluation = Evaluate(discount, Share(product, 10));
         Assert.Equal(0, evaluation.DiscountMinorUnits);
         Assert.Equal(nameof(VolumeTierRewardKind.GiftChoice), Assert.Single(evaluation.VolumeRewards).RewardKind);
     }
@@ -53,13 +56,15 @@ public sealed class VolumeTierAcceptanceTests
     [Fact]
     public void Fixed_rial_reward_splits_across_eligible_bases()
     {
-        Discount discount = Scheme(DiscountQuantityUnit.Piece);
+        Discount discount = Scheme();
+        var largeProduct = Guid.NewGuid();
+        var smallProduct = Guid.NewGuid();
         Assert.True(discount.ReplaceTiers([
-            DiscountTier.CreateFixed(discount.Id, 1m, null, 100_000m).Value
+            VolumeTierFixtures.Fixed(discount.Id, 1m, null, 100_000m, 1, VolumeCalculationBasis.Unit, largeProduct, smallProduct)
         ]).IsSuccess);
 
-        DiscountLine large = Line(1, 600_000);
-        DiscountLine small = Line(1, 400_000);
+        DiscountLine large = Line(largeProduct, 1, 600_000);
+        DiscountLine small = Line(smallProduct, 1, 400_000);
         DiscountEvaluation evaluation = Evaluate(discount, [large, small]);
         Assert.Equal(100_000, evaluation.DiscountMinorUnits);
         Assert.Equal(60_000, Assert.Single(Assert.Single(evaluation.Applied).Allocations, x => x.ItemId == large.ItemId).AmountMinorUnits);
@@ -69,39 +74,56 @@ public sealed class VolumeTierAcceptanceTests
     [Fact]
     public void Explicit_ceiling_and_gap_award_nothing()
     {
-        Discount discount = Scheme(DiscountQuantityUnit.Piece);
+        Discount discount = Scheme();
+        var product = Guid.NewGuid();
         Assert.True(discount.ReplaceTiers([
-            DiscountTier.CreatePercent(discount.Id, 5m, 7m, 3m).Value,
-            DiscountTier.CreatePercent(discount.Id, 10m, null, 8m).Value
+            VolumeTierFixtures.Percent(discount.Id, 5m, 7m, 3m, 1, VolumeCalculationBasis.Unit, product),
+            VolumeTierFixtures.Percent(discount.Id, 10m, null, 8m, 2, VolumeCalculationBasis.Unit, product)
         ]).IsSuccess);
 
-        Assert.Equal(0, Evaluate(discount, [Line(8, 1_000)]).DiscountMinorUnits);
-        Assert.Equal(210, Evaluate(discount, [Line(7, 1_000)]).DiscountMinorUnits);
-        Assert.Equal(800, Evaluate(discount, [Line(10, 1_000)]).DiscountMinorUnits);
+        Assert.Equal(0, Evaluate(discount, [Line(product, 8, 1_000)]).DiscountMinorUnits);
+        Assert.Equal(210, Evaluate(discount, [Line(product, 7, 1_000)]).DiscountMinorUnits);
+        Assert.Equal(800, Evaluate(discount, [Line(product, 10, 1_000)]).DiscountMinorUnits);
     }
 
     [Fact]
     public void Rial_basis_uses_net_eligible_amount()
     {
-        Discount discount = Scheme(DiscountQuantityUnit.Rial);
+        Discount discount = Scheme();
+        var product = Guid.NewGuid();
         Assert.True(discount.ReplaceTiers([
-            DiscountTier.CreatePercent(discount.Id, 1_000m, null, 10m).Value
+            VolumeTierFixtures.Percent(discount.Id, 1_000m, null, 10m, 1, VolumeCalculationBasis.Amount, product)
         ]).IsSuccess);
 
-        Assert.Equal(0, Evaluate(discount, [Line(2, 400)]).DiscountMinorUnits);
-        Assert.Equal(100, Evaluate(discount, [Line(2, 500)]).DiscountMinorUnits);
+        Assert.Equal(0, Evaluate(discount, [Line(product, 2, 400)]).DiscountMinorUnits);
+        Assert.Equal(100, Evaluate(discount, [Line(product, 2, 500)]).DiscountMinorUnits);
     }
 
     [Fact]
-    public void Duplicate_threshold_is_rejected()
+    public void Duplicate_threshold_is_allowed_when_tier_order_differs()
     {
-        Discount discount = Scheme(DiscountQuantityUnit.Piece);
-        DiscountTier first = DiscountTier.CreatePercent(discount.Id, 5m, null, 3m).Value;
-        DiscountTier second = DiscountTier.CreatePercent(discount.Id, 5m, 9m, 4m).Value;
-        Assert.True(discount.ReplaceTiers([first, second]).IsFailure);
+        Discount discount = Scheme();
+        var product = Guid.NewGuid();
+        DiscountTier first = VolumeTierFixtures.Percent(discount.Id, 5m, null, 3m, 1, VolumeCalculationBasis.Unit, product);
+        DiscountTier second = VolumeTierFixtures.Percent(discount.Id, 5m, 9m, 4m, 2, VolumeCalculationBasis.Unit, product);
+        Assert.True(discount.ReplaceTiers([first, second]).IsSuccess);
+        Assert.Equal(2, discount.Tiers.Select(tier => tier.TierOrder).Distinct().Count());
     }
 
-    private static DiscountTier GiftTier(Guid discountId, decimal from)
+    [Fact]
+    public void Duplicate_tier_order_is_rejected()
+    {
+        Discount discount = Scheme();
+        Result<DiscountTier> first = DiscountTier.Create(
+            discount.Id, 5m, null, VolumeTierRewardKind.Percent, 3m, null, [], 1, VolumeCalculationBasis.Unit, [Guid.NewGuid()]);
+        Result<DiscountTier> second = DiscountTier.Create(
+            discount.Id, 8m, null, VolumeTierRewardKind.Percent, 4m, null, [], 1, VolumeCalculationBasis.Unit, [Guid.NewGuid()]);
+        Assert.True(first.IsSuccess);
+        Assert.True(second.IsSuccess);
+        Assert.True(discount.ReplaceTiers([first.Value, second.Value]).IsFailure);
+    }
+
+    private static DiscountTier GiftTier(Guid discountId, decimal from, int order, Guid product)
     {
         DiscountTierGiftOption first = DiscountTierGiftOption.Create(
             Guid.NewGuid(),
@@ -111,10 +133,20 @@ public sealed class VolumeTierAcceptanceTests
             Guid.NewGuid(),
             1,
             [(Guid.NewGuid(), 1, "Piece"), (Guid.NewGuid(), 3, "Piece")]).Value;
-        return DiscountTier.CreateGift(discountId, from, null, [first, second]).Value;
+        return DiscountTier.Create(
+            discountId,
+            from,
+            null,
+            VolumeTierRewardKind.GiftChoice,
+            null,
+            null,
+            [first, second],
+            order,
+            VolumeCalculationBasis.Carton,
+            [product]).Value;
     }
 
-    private static Discount Scheme(DiscountQuantityUnit unit)
+    private static Discount Scheme()
     {
         Discount discount = Discount.Create(
             "volume",
@@ -132,34 +164,23 @@ public sealed class VolumeTierAcceptanceTests
             null,
             null,
             At).Value;
-        discount.ConfigureMethodAndUnit(null, unit);
+        discount.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Piece);
         return discount;
     }
 
-    private static DiscountLine Line(int quantity, long unitPrice) =>
-        new(Guid.NewGuid(), Guid.NewGuid(), null, quantity, unitPrice, 1, new HashSet<Guid>());
+    private static DiscountLine Line(Guid productId, int quantity, long unitPrice) =>
+        new(Guid.NewGuid(), productId, null, quantity, unitPrice, 1, new HashSet<Guid>());
 
-    private static DiscountLine[] Share(double cartons)
+    private static DiscountLine[] Share(Guid productId, double cartons)
     {
         int pieces = (int)decimal.Round((decimal)cartons * 100m, 0);
-        return [new DiscountLine(Guid.NewGuid(), Guid.NewGuid(), null, pieces, 10, 100, new HashSet<Guid>())];
+        return [new DiscountLine(Guid.NewGuid(), productId, null, pieces, 10, 100, new HashSet<Guid>())];
     }
 
-    private static DiscountEvaluation Evaluate(Discount discount, IReadOnlyList<DiscountLine> lines)
-    {
-        var candidate = new DiscountCandidate(
-            discount,
-            new HashSet<Guid>(),
-            new HashSet<Guid>(),
-            new HashSet<Guid>(),
-            new HashSet<Guid>(),
-            new HashSet<Guid>(),
-            new HashSet<Guid>(),
-            discount.Tiers.ToArray());
-        return DiscountEngine.Evaluate(
+    private static DiscountEvaluation Evaluate(Discount discount, IReadOnlyList<DiscountLine> lines) =>
+        DiscountEngine.Evaluate(
             lines,
             new DiscountAudience(null, new HashSet<Guid>(), new HashSet<Guid>(), null, []),
-            [candidate],
+            [VolumeTierFixtures.Candidate(discount)],
             At).Value;
-    }
 }

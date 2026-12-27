@@ -627,23 +627,15 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             .Where(target => request.AllowedProductIds is null
                 || request.AllowedProductIds.Contains(target.Candidate.Offer.ProductId))
             .ToArray();
-        CandidateTargetPlan[] cartonPlans = SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
-            candidateResult.EffectiveCartonVolumeCandidates,
-            candidates,
-            request.VendorBranchId,
-            request.AllowedProductIds);
-        CandidateTargetPlan[] piecePlans = SuggestionTargetCalculator.BuildPieceVolumeTargetPlans(
-            candidateResult.EffectivePieceVolumeCandidates,
-            candidates,
-            request.VendorBranchId,
-            request.AllowedProductIds);
-        CandidateTargetPlan[] rialPlans = SuggestionTargetCalculator.BuildRialVolumeTargetPlans(
-            candidateResult.EffectiveRialVolumeCandidates,
+        CandidateTargetPlan[] independentPlans = IndependentVolumeSuggestionPlanner.Build(
+            candidateResult.EffectiveCartonVolumeCandidates
+                .Concat(candidateResult.EffectivePieceVolumeCandidates)
+                .Concat(candidateResult.EffectiveRialVolumeCandidates),
             candidates,
             request.VendorBranchId,
             request.AllowedProductIds);
         CandidateTargetPlan[] targetPlans = SuggestionTargetCalculator.MergeTargetPlans(
-            previewPlans, cartonPlans, piecePlans, rialPlans);
+            previewPlans, independentPlans);
         ComboTargetPlan[] comboPlans = SuggestionTargetCalculator.BuildComboTargetPlans(
             candidateResult.ComboCandidates,
             candidates,
@@ -1884,7 +1876,11 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                             tier.MinQuantity,
                             tier.MaxQuantity,
                             tier.MinAmount,
-                            tier.Value))
+                            tier.Value,
+                            tier.ProductIds,
+                            tier.CalculationBasis,
+                            tier.TierOrder,
+                            tier.RewardKind))
                     ],
                     candidate.IsPercentReward))
             ],
@@ -1898,7 +1894,11 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                             tier.MinQuantity,
                             tier.MaxQuantity,
                             tier.MinAmount,
-                            tier.Value))
+                            tier.Value,
+                            tier.ProductIds,
+                            tier.CalculationBasis,
+                            tier.TierOrder,
+                            tier.RewardKind))
                     ],
                     candidate.IsPercentReward))
             ],
@@ -1912,7 +1912,11 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                             tier.MinQuantity,
                             tier.MaxQuantity,
                             tier.MinAmount,
-                            tier.Value))
+                            tier.Value,
+                            tier.ProductIds,
+                            tier.CalculationBasis,
+                            tier.TierOrder,
+                            tier.RewardKind))
                     ],
                     candidate.IsPercentReward))
             ]);

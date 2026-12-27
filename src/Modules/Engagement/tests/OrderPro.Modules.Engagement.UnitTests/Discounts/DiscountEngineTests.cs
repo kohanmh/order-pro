@@ -86,14 +86,18 @@ public sealed class DiscountEngineTests
     [Fact]
     public void Piece_volume_counts_base_units_not_packaging()
     {
+        var productId = Guid.NewGuid();
         Discount scheme = Scheme(
             "vol",
             DiscountCategory.Volume,
             10m,
             minQuantity: 12,
             unit: DiscountQuantityUnit.Piece);
-        DiscountLine shortOfMin = Line(quantity: 10, piecesPerCarton: 12);
-        DiscountLine meetsMin = Line(quantity: 24, unitPrice: 1_000, piecesPerCarton: 12);
+        Assert.True(scheme.ReplaceTiers([
+            VolumeTierFixtures.Percent(scheme.Id, 12, null, 10m, 1, VolumeCalculationBasis.Unit, productId)
+        ]).IsSuccess);
+        DiscountLine shortOfMin = Line(productId: productId, quantity: 10, piecesPerCarton: 12);
+        DiscountLine meetsMin = Line(productId: productId, quantity: 24, unitPrice: 1_000, piecesPerCarton: 12);
 
         Assert.Equal(0, Evaluate(scheme, Audience(), [shortOfMin]).DiscountMinorUnits);
         Assert.Equal(2_400, Evaluate(scheme, Audience(), [meetsMin]).DiscountMinorUnits);
@@ -378,10 +382,9 @@ public sealed class DiscountEngineTests
             minCart: 0,
             minQty: 1,
             maxQty: 3,
-            minAmount: 0,
-            maxAmount: 0,
             tierValue: 7m,
-            priority: 2);
+            priority: 2,
+            productId: coffeeId);
         Discount combo = Scheme("combo-stack", DiscountCategory.Combo, 15m);
         DiscountLine coffee = Line(productId: coffeeId, quantity: 3, unitPrice: 7_000);
         DiscountLine tea = Line(productId: teaId, quantity: 2, unitPrice: 9_000);
@@ -525,7 +528,7 @@ public sealed class DiscountEngineTests
     public void Volume_discount_applies_only_to_selected_products()
     {
         var selected = Guid.NewGuid();
-        Discount scheme = VolumeWithTier(headerValue: 50m, minCart: 0, minQty: 1, maxQty: 0, minAmount: 0, maxAmount: 0, tierValue: 10m);
+        Discount scheme = VolumeWithTier(headerValue: 50m, minCart: 0, minQty: 1, maxQty: 0, tierValue: 10m, productId: selected);
         DiscountLine selectedLine = Line(productId: selected, quantity: 5, unitPrice: 1_000);
         DiscountLine other = Line(quantity: 5, unitPrice: 1_000);
 
@@ -545,20 +548,21 @@ public sealed class DiscountEngineTests
     }
 
     [Fact]
-    public void Volume_discount_without_products_applies_to_every_line()
+    public void Volume_discount_without_tier_products_applies_to_no_line()
     {
-        Discount scheme = VolumeWithTier(headerValue: 50m, minCart: 0, minQty: 1, maxQty: 0, minAmount: 0, maxAmount: 0, tierValue: 10m);
+        Discount scheme = VolumeWithTier(headerValue: 50m, minCart: 0, minQty: 1, maxQty: 0, tierValue: 10m);
         DiscountLine first = Line(productId: Guid.NewGuid(), quantity: 1, unitPrice: 1_000);
         DiscountLine second = Line(productId: Guid.NewGuid(), quantity: 1, unitPrice: 1_000);
 
-        Assert.Equal(100, Evaluate(scheme, Audience(), [first]).DiscountMinorUnits);
-        Assert.Equal(100, Evaluate(scheme, Audience(), [second]).DiscountMinorUnits);
+        Assert.Equal(0, Evaluate(scheme, Audience(), [first]).DiscountMinorUnits);
+        Assert.Equal(0, Evaluate(scheme, Audience(), [second]).DiscountMinorUnits);
     }
 
     [Fact]
-    public void Volume_discount_without_products_ignores_category_lists()
+    public void Volume_discount_uses_tier_products_and_ignores_category_lists()
     {
-        Discount scheme = VolumeWithTier(headerValue: 50m, minCart: 0, minQty: 1, maxQty: 0, minAmount: 0, maxAmount: 0, tierValue: 10m);
+        var productId = Guid.NewGuid();
+        Discount scheme = VolumeWithTier(headerValue: 50m, minCart: 0, minQty: 1, maxQty: 0, tierValue: 10m, productId: productId);
         var candidate = new DiscountCandidate(
             scheme,
             new HashSet<Guid>(),
@@ -568,7 +572,7 @@ public sealed class DiscountEngineTests
             new HashSet<Guid>(),
             new HashSet<Guid>(),
             [.. scheme.Tiers]);
-        DiscountLine line = Line(productId: Guid.NewGuid(), quantity: 1, unitPrice: 1_000);
+        DiscountLine line = Line(productId: productId, quantity: 1, unitPrice: 1_000);
 
         Assert.Equal(100, EvaluateMany([candidate], Audience(), [line]).DiscountMinorUnits);
     }
@@ -576,16 +580,16 @@ public sealed class DiscountEngineTests
     [Fact]
     public void Volume_uses_tier_value_and_bounds_not_header_value_or_cart_minimum()
     {
+        var productId = Guid.NewGuid();
         Discount scheme = VolumeWithTier(
             headerValue: 50m,
             minCart: 1_000_000m,
             minQty: 2,
             maxQty: 10,
-            minAmount: 4_000m,
-            maxAmount: 20_000m,
-            tierValue: 10m);
-        DiscountLine belowTier = Line(quantity: 1, unitPrice: 1_000);
-        DiscountLine inTier = Line(quantity: 5, unitPrice: 1_000);
+            tierValue: 10m,
+            productId: productId);
+        DiscountLine belowTier = Line(productId: productId, quantity: 1, unitPrice: 1_000);
+        DiscountLine inTier = Line(productId: productId, quantity: 5, unitPrice: 1_000);
 
         Assert.Equal(0, Evaluate(scheme, Audience(), [belowTier]).DiscountMinorUnits);
         Assert.Equal(500, Evaluate(scheme, Audience(), [inTier]).DiscountMinorUnits);
@@ -707,10 +711,9 @@ public sealed class DiscountEngineTests
         decimal minCart,
         int minQty,
         int maxQty,
-        decimal minAmount,
-        decimal maxAmount,
         decimal tierValue,
-        int priority = 1)
+        int priority = 1,
+        Guid? productId = null)
     {
         Result<Discount> created = Discount.Create(
             "volume",
@@ -729,15 +732,19 @@ public sealed class DiscountEngineTests
             null,
             At);
         Assert.True(created.IsSuccess);
-        Result<DiscountTier> tier = DiscountTier.Create(
-            created.Value.Id,
-            minQty,
-            maxQty == 0 ? null : maxQty,
-            minAmount,
-            maxAmount,
-            tierValue);
-        Assert.True(tier.IsSuccess);
-        Assert.True(created.Value.ReplaceTiers([tier.Value]).IsSuccess);
+        if (productId is Guid selected)
+        {
+            DiscountTier tier = VolumeTierFixtures.Reward(
+                created.Value.Id,
+                minQty,
+                maxQty == 0 ? null : maxQty,
+                tierValue,
+                1,
+                VolumeCalculationBasis.Unit,
+                selected);
+            Assert.True(created.Value.ReplaceTiers([tier]).IsSuccess);
+        }
+
         return created.Value;
     }
 }

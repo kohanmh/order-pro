@@ -32,9 +32,18 @@ internal sealed class UpdateDiscountCommandHandler(
                 request.ProductIds,
                 request.ProductRequirements);
         Guid[] productIds = [.. productRequirements.Select(x => x.ProductId)];
+        if (Enum.TryParse(request.Category, true, out DiscountCategory previewCategory)
+            && previewCategory == DiscountCategory.Volume)
+        {
+            productIds = VolumeTierProducts.Collect(request.Tiers);
+            productRequirements = [.. productIds.Select(id => new DiscountProductRequirementInput(id, 0))];
+        }
+
         if (!Enum.TryParse(request.Category, true, out DiscountCategory category)
             || !Enum.TryParse(request.ValueKind, true, out PromotionValueKind valueKind)
-            || !DiscountQuantityUnits.TryParse(request.QuantityUnit, out DiscountQuantityUnit unit))
+            || !DiscountQuantityUnits.TryParse(
+                string.IsNullOrWhiteSpace(request.QuantityUnit) ? nameof(DiscountQuantityUnit.Piece) : request.QuantityUnit,
+                out DiscountQuantityUnit unit))
         {
             return Result.Failure(DiscountErrors.InvalidScheme);
         }
@@ -167,7 +176,7 @@ internal sealed class UpdateDiscountCommandHandler(
 
         Result targets = CanonicalTargeting.Apply(
             discount,
-            productIds,
+            category == DiscountCategory.Volume ? [] : productIds,
             request.CategoryIds,
             request.CustomerIds,
             request.CustomerCategoryIds,
@@ -191,7 +200,7 @@ internal sealed class UpdateDiscountCommandHandler(
             return Result.Failure(comboRules.Error);
         }
 
-        Result tiers = CreateDiscountCommandHandler.ReplaceTiers(discount, request.Tiers, unit);
+        Result tiers = CreateDiscountCommandHandler.ReplaceTiers(discount, request.Tiers);
         if (tiers.IsFailure)
         {
             return tiers;

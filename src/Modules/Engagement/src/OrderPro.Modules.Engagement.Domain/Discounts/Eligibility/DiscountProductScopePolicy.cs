@@ -7,6 +7,11 @@ public static class DiscountProductScopePolicy
         Guid productId,
         IReadOnlySet<Guid> categoryIds)
     {
+        if (candidate.Scheme.Category == DiscountCategory.Volume)
+        {
+            return candidate.Tiers.Any(tier => tier.ProductIds.Contains(productId));
+        }
+
         if (candidate.ProductIds.Count == 0)
         {
             return true;

@@ -209,7 +209,11 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
                     tier.MinQuantity,
                     tier.MaxQuantity,
                     tier.MinAmount,
-                    tier.Value))
+                    tier.Value,
+                    tier.ProductIds,
+                    tier.CalculationBasis,
+                    tier.TierOrder,
+                    tier.RewardKind))
             ],
             candidate.IsPercentReward);
 

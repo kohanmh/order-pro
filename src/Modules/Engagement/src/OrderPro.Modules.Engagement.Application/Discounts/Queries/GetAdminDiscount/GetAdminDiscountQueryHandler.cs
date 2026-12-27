@@ -54,12 +54,13 @@ internal sealed class GetAdminDiscountQueryHandler(
             FROM [engagement].DiscountVendors AS t WHERE t.DiscountId = @Id;
 
             SELECT t.Id, t.ThresholdFrom AS MinQuantity, t.ThresholdTo AS MaxQuantity,
-                   t.RewardKind, t.PercentValue AS [Percent], t.FixedAmount
+                   t.RewardKind, t.PercentValue AS [Percent], t.FixedAmount,
+                   t.TierOrder, t.CalculationBasis
             FROM [engagement].DiscountTiers AS t
             WHERE t.DiscountId = @Id
-            ORDER BY t.ThresholdFrom, t.Id;
+            ORDER BY t.TierOrder, t.Id;
 
-            SELECT o.Id, o.TierId, o.SortOrder
+            SELECT o.Id, o.TierId, o.SortOrder, o.Title
             FROM [engagement].DiscountTierGiftOptions AS o
             INNER JOIN [engagement].DiscountTiers AS t ON t.Id = o.TierId
             WHERE t.DiscountId = @Id
@@ -71,6 +72,12 @@ internal sealed class GetAdminDiscountQueryHandler(
             INNER JOIN [engagement].DiscountTiers AS t ON t.Id = o.TierId
             WHERE t.DiscountId = @Id
             ORDER BY i.Id;
+
+            SELECT p.DiscountTierId, p.ProductId AS Id
+            FROM [engagement].DiscountTierProducts AS p
+            INNER JOIN [engagement].DiscountTiers AS t ON t.Id = p.DiscountTierId
+            WHERE t.DiscountId = @Id
+            ORDER BY p.DiscountTierId, p.ProductId;
             """;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
@@ -93,11 +100,13 @@ internal sealed class GetAdminDiscountQueryHandler(
         List<DiscountAdminTierRow> tierRows = (await results.ReadAsync<DiscountAdminTierRow>()).AsList();
         List<DiscountAdminGiftOptionRow> optionRows = (await results.ReadAsync<DiscountAdminGiftOptionRow>()).AsList();
         List<DiscountAdminGiftItemRow> itemRows = (await results.ReadAsync<DiscountAdminGiftItemRow>()).AsList();
+        List<DiscountAdminTierProductRow> tierProductRows = (await results.ReadAsync<DiscountAdminTierProductRow>()).AsList();
 
         Guid[] productIds =
         [
             .. productRows.Select(x => x.Id)
                 .Concat(itemRows.Select(item => item.Id))
+                .Concat(tierProductRows.Select(item => item.Id))
                 .Where(id => id != Guid.Empty)
                 .Distinct()
         ];
@@ -135,7 +144,7 @@ internal sealed class GetAdminDiscountQueryHandler(
             storeCategoryNamesTask);
 
         Dictionary<Guid, string> productNames = ToNameMap(await productsTask);
-        List<GetAdminDiscountTierResponse> tiers = ToTierResponses(tierRows, optionRows, itemRows, productNames);
+        List<GetAdminDiscountTierResponse> tiers = ToTierResponses(tierRows, optionRows, itemRows, tierProductRows, productNames);
         Dictionary<Guid, string> vendorNames = ToNameMap(await vendorsTask);
         IReadOnlyDictionary<Guid, string> customerNames = await customerNamesTask;
         IReadOnlyDictionary<Guid, string> customerCategoryNames = await customerCategoryNamesTask;
@@ -239,6 +248,7 @@ internal sealed class GetAdminDiscountQueryHandler(
         IReadOnlyList<DiscountAdminTierRow> tiers,
         IReadOnlyList<DiscountAdminGiftOptionRow> options,
         IReadOnlyList<DiscountAdminGiftItemRow> items,
+        IReadOnlyList<DiscountAdminTierProductRow> tierProducts,
         IReadOnlyDictionary<Guid, string> productNames) =>
         tiers.Select(tier => new GetAdminDiscountTierResponse(
             tier.Id,
@@ -256,7 +266,18 @@ internal sealed class GetAdminDiscountQueryHandler(
                             productNames.GetValueOrDefault(item.Id) ?? string.Empty,
                             item.Quantity,
                             item.Unit))
-                        .ToArray()))
+                        .ToArray(),
+                    option.Title))
+                .ToArray(),
+            tier.TierOrder,
+            string.IsNullOrWhiteSpace(tier.CalculationBasis) ? "Unit" : tier.CalculationBasis,
+            tier.MinQuantity,
+            tier.MaxQuantity,
+            tierProducts.Where(product => product.DiscountTierId == tier.Id)
+                .Select(product => new GetAdminDiscountProductResponse(
+                    product.Id,
+                    productNames.GetValueOrDefault(product.Id) ?? string.Empty,
+                    0))
                 .ToArray())).ToList();
 
     private static List<GetAdminDiscountNamedRef> ExpandCategoryPaths(
@@ -351,6 +372,14 @@ internal sealed class DiscountAdminTierRow
     public string RewardKind { get; init; } = "";
     public decimal? Percent { get; init; }
     public decimal? FixedAmount { get; init; }
+    public int TierOrder { get; init; }
+    public string CalculationBasis { get; init; } = "";
+}
+
+internal sealed class DiscountAdminTierProductRow
+{
+    public Guid DiscountTierId { get; init; }
+    public Guid Id { get; init; }
 }
 
 internal sealed class DiscountAdminGiftOptionRow
@@ -358,6 +387,7 @@ internal sealed class DiscountAdminGiftOptionRow
     public Guid Id { get; init; }
     public Guid TierId { get; init; }
     public int SortOrder { get; init; }
+    public string Title { get; init; } = "";
 }
 
 internal sealed class DiscountAdminGiftItemRow

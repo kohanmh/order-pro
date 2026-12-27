@@ -45,10 +45,9 @@ internal sealed class GetUpsellPitchesQueryHandler(
                     PublicAudienceOnly: true),
                 cancellationToken: cancellationToken);
         UpsellScheme[] schemes = candidates
-            // Upsell lines carry no pieces-per-carton, so a carton-unit scheme cannot be
-            // pitched honestly here; cart suggestions cover that path instead.
             .Where(x => x.Scheme.Category == DiscountCategory.Volume
-                && !VolumeQuantityPolicy.IsCarton(x.Scheme))
+                && x.Tiers.Count > 0
+                && x.Tiers.All(tier => tier.CalculationBasis == VolumeCalculationBasis.Unit && tier.ProductIds.Count > 0))
             .Select(x => new UpsellScheme(
                 x.Scheme.Id,
                 x.Scheme.Name,
@@ -56,9 +55,9 @@ internal sealed class GetUpsellPitchesQueryHandler(
                 x.Scheme.ValueKind,
                 x.Scheme.Value,
                 checked((long)x.Scheme.MaximumDiscountAmount),
-                x.Scheme.MinimumQuantity,
+                (int)decimal.Ceiling(x.Tiers.Min(tier => tier.ThresholdFrom)),
                 x.ProductIds,
-                x.Tiers.Select(t => new UpsellTier((int)(t.MinQuantity ?? 0), t.Value)).ToArray(),
+                [.. x.Tiers.OrderBy(tier => tier.TierOrder).Select(t => new UpsellTier((int)decimal.Ceiling(t.ThresholdFrom), t.Value))],
                 x.Scheme.EndsAtUtc))
             .ToArray();
         UpsellPitch[] pitches = UpsellPitchCalculator.Calculate(

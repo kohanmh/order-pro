@@ -41,6 +41,7 @@ public sealed class DiscountSchemeScopeSqlTests
 
         Assert.Contains("LoadScopedCandidateIdsAsync", source);
         Assert.Contains("DiscountProducts", source);
+        Assert.Contains("DiscountTierProducts", source);
         Assert.Contains("DiscountCatalogCategories", source);
         Assert.Contains("DiscountCustomers", source);
         Assert.Contains("DiscountCustomerCategories", source);
