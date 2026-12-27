@@ -49,6 +49,10 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
         Assert.Equal(tierId, tier.Id);
         Assert.Equal(3.5m, tier.Percent);
         Assert.Equal("Percent", tier.RewardKind);
+        Assert.Equal(1, tier.TierOrder);
+        Assert.Equal("Unit", tier.CalculationBasis);
+        Assert.NotNull(tier.Products);
+        Assert.NotEmpty(tier.Products);
         Assert.Null(tier.FixedAmount);
         Assert.Empty(tier.GiftOptions);
     }
@@ -200,20 +204,23 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
                 connection,
                 $"""
                 INSERT INTO [engagement].DiscountTiers
-                    (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount)
+                    (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount, TierOrder, CalculationBasis)
                 VALUES
                     ('{id}', '{discountId}', {from.ToString(System.Globalization.CultureInfo.InvariantCulture)}, {(to is null ? "NULL" : to.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))},
                      N'{rewardKind}',
                      {(percent is null ? "NULL" : percent.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))},
-                     {(fixedAmount is null ? "NULL" : fixedAmount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))});
+                     {(fixedAmount is null ? "NULL" : fixedAmount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))},
+                     1, N'Unit');
+                INSERT INTO [engagement].DiscountTierProducts (Id, DiscountTierId, ProductId)
+                VALUES ('{Guid.NewGuid()}', '{id}', '{Guid.NewGuid()}');
                 """));
 
         public Task InsertGiftOptionAsync(Guid id, Guid tierId, int sortOrder) =>
             WithConnectionAsync(connection => ExecuteAsync(
                 connection,
                 $"""
-                INSERT INTO [engagement].DiscountTierGiftOptions (Id, TierId, SortOrder)
-                VALUES ('{id}', '{tierId}', {sortOrder});
+                INSERT INTO [engagement].DiscountTierGiftOptions (Id, TierId, SortOrder, Title)
+                VALUES ('{id}', '{tierId}', {sortOrder}, N'');
                 """));
 
         public Task InsertGiftItemAsync(
@@ -289,11 +296,18 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
                     ThresholdTo decimal(18,6) NULL,
                     RewardKind nvarchar(20) NOT NULL,
                     PercentValue decimal(9,4) NULL,
-                    FixedAmount decimal(18,2) NULL);
+                    FixedAmount decimal(18,2) NULL,
+                    TierOrder int NOT NULL,
+                    CalculationBasis nvarchar(10) NOT NULL);
+                CREATE TABLE [engagement].DiscountTierProducts (
+                    Id uniqueidentifier NOT NULL PRIMARY KEY,
+                    DiscountTierId uniqueidentifier NOT NULL,
+                    ProductId uniqueidentifier NOT NULL);
                 CREATE TABLE [engagement].DiscountTierGiftOptions (
                     Id uniqueidentifier NOT NULL PRIMARY KEY,
                     TierId uniqueidentifier NOT NULL,
-                    SortOrder int NOT NULL);
+                    SortOrder int NOT NULL,
+                    Title nvarchar(200) NOT NULL);
                 CREATE TABLE [engagement].DiscountTierGiftOptionItems (
                     Id uniqueidentifier NOT NULL PRIMARY KEY,
                     OptionId uniqueidentifier NOT NULL,

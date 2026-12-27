@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 
@@ -15,10 +14,12 @@ internal static class DiscountProductOwnership
         DiscountCategory category,
         IReadOnlyList<Guid> productIds,
         IReadOnlyList<Guid>? vendorIds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<Guid>? giftProductIds = null)
     {
         IReadOnlyList<Guid> vendors = vendorIds ?? [];
-        Guid[] distinctProducts = [.. productIds.Where(id => id != Guid.Empty).Distinct()];
+        Guid[] giftIds = [.. (giftProductIds ?? []).Where(id => id != Guid.Empty).Distinct()];
+        Guid[] distinctProducts = [.. productIds.Concat(giftIds).Where(id => id != Guid.Empty).Distinct()];
         if (distinctProducts.Length == 0)
         {
             return Result.Success();
@@ -50,13 +51,20 @@ internal static class DiscountProductOwnership
 
         if (missing.Count > 0)
         {
-            return Result.Failure(DiscountErrors.ProductNotFound(missing[0]));
+            return Result.Failure(
+                category == DiscountCategory.Volume
+                    ? DiscountErrors.ProductMissingFromCatalog
+                    : DiscountErrors.ProductNotFound(missing[0]));
         }
 
-        if (withoutOwner.Count > 0 && (category == DiscountCategory.Combo || vendors.Count > 0))
+        bool requireOwner = category is DiscountCategory.Combo or DiscountCategory.Volume || vendors.Count > 0;
+        if (withoutOwner.Count > 0 && requireOwner)
         {
             (Guid productId, string name) = withoutOwner[0];
-            return Result.Failure(DiscountErrors.ProductVendorUnknown(productId, name));
+            return Result.Failure(
+                category == DiscountCategory.Volume
+                    ? DiscountErrors.ProductVendorMissing
+                    : DiscountErrors.ProductVendorUnknown(productId, name));
         }
 
         Guid[] explicitVendors = [.. vendors.Where(id => id != Guid.Empty).Distinct()];
@@ -74,7 +82,7 @@ internal static class DiscountProductOwnership
             }
         }
 
-        if (category == DiscountCategory.Combo)
+        if (category is DiscountCategory.Combo or DiscountCategory.Volume)
         {
             Guid[] owners =
             [
@@ -88,6 +96,24 @@ internal static class DiscountProductOwnership
             {
                 CatalogProductLookupItem? mismatch = byId.Values
                     .FirstOrDefault(item => item.VendorId != owners[0]);
+                if (category == DiscountCategory.Volume)
+                {
+                    bool giftMismatch = giftIds.Any(id =>
+                        byId.TryGetValue(id, out CatalogProductLookupItem? gift)
+                        && gift.VendorId is Guid giftVendor
+                        && giftVendor != Guid.Empty
+                        && giftVendor != owners[0]);
+                    if (giftMismatch)
+                    {
+                        return Result.Failure(DiscountErrors.VolumeGiftVendorMismatch);
+                    }
+
+                    return Result.Failure(
+                        DiscountErrors.VolumeProductsMustShareVendor(
+                            mismatch?.Id ?? distinctProducts[0],
+                            mismatch?.Name ?? string.Empty));
+                }
+
                 return Result.Failure(
                     DiscountErrors.ComboProductsMustShareVendor(
                         mismatch?.Id ?? distinctProducts[0],

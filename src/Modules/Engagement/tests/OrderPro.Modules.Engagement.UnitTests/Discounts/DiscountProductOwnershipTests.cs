@@ -74,6 +74,74 @@ public sealed class DiscountProductOwnershipTests
     }
 
     [Fact]
+    public async Task Volume_rejects_products_from_different_vendors()
+    {
+        var productA = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var productB = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var vendorA = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var vendorB = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var catalog = new FakeCatalogApi(
+        [
+            Item(productA, "شیر", vendorA),
+            Item(productB, "نان", vendorB),
+        ]);
+
+        Result result = await DiscountProductOwnership.ValidateAsync(
+            catalog,
+            DiscountCategory.Volume,
+            [productA, productB],
+            [],
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Discounts.VolumeProductsMustShareVendor", result.Error.Code);
+        Assert.Contains("شرکت پخش", result.Error.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Volume_rejects_gift_from_another_vendor()
+    {
+        var productA = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var gift = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+        var vendorA = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var vendorB = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var catalog = new FakeCatalogApi(
+        [
+            Item(productA, "شیر", vendorA),
+            Item(gift, "هدیه", vendorB),
+        ]);
+
+        Result result = await DiscountProductOwnership.ValidateAsync(
+            catalog,
+            DiscountCategory.Volume,
+            [productA],
+            [],
+            CancellationToken.None,
+            [gift]);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Discounts.VolumeGiftVendorMismatch", result.Error.Code);
+    }
+
+    [Fact]
+    public async Task Volume_rejects_missing_catalog_product()
+    {
+        var productA = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var catalog = new FakeCatalogApi([]);
+
+        Result result = await DiscountProductOwnership.ValidateAsync(
+            catalog,
+            DiscountCategory.Volume,
+            [productA],
+            [],
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Discounts.ProductNotFound", result.Error.Code);
+        Assert.Equal("کالای انتخاب\u200Cشده در سیستم تعریف نشده است.", result.Error.Description);
+    }
+
+    [Fact]
     public async Task Product_scheme_does_not_require_vendor_ids_from_product_owners()
     {
         var productId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");

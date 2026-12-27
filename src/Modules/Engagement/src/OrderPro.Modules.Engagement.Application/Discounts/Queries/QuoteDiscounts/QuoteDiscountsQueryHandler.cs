@@ -1,10 +1,5 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
-using System.Data.Common;
 using Microsoft.Extensions.Logging;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
@@ -35,6 +30,7 @@ internal sealed class QuoteDiscountsQueryHandler(
             dbConnectionFactory,
             dateTimeProvider.UtcNow,
             request.Quote,
+            logger,
             cancellationToken);
         if (evaluation.IsFailure)
         {
@@ -87,6 +83,7 @@ internal sealed class QuoteDiscountAlternativesQueryHandler(
                     VendorIds: [.. allLines.Select(line => line.VendorId ?? Guid.Empty)],
                     FilterAudienceCategories: true),
                 cancellationToken: cancellationToken);
+        DiscountQuoteEvaluator.LogInvalidPackaging(logger, alternatives[0].Quote, candidates);
         var responses = new List<DiscountQuoteAlternativeResponse>(alternatives.Count);
         foreach (DiscountQuoteAlternative alternative in alternatives)
         {
@@ -124,6 +121,7 @@ internal static class DiscountQuoteEvaluator
         IDbConnectionFactory dbConnectionFactory,
         DateTime now,
         QuoteDiscountsInput quote,
+        ILogger? logger = null,
         CancellationToken cancellationToken = default)
     {
         string? sizeReason = DiscountQuoteSizeGuard.ValidateQuote(quote);
@@ -149,7 +147,31 @@ internal static class DiscountQuoteEvaluator
                     FilterAudienceCategories: true),
                 cancellationToken: cancellationToken);
 
+        if (logger is not null)
+        {
+            LogInvalidPackaging(logger, quote, candidates);
+        }
+
         return Evaluate(now, quote, candidates);
+    }
+
+    internal static void LogInvalidPackaging(
+        ILogger logger,
+        QuoteDiscountsInput quote,
+        IReadOnlyList<DiscountCandidate> candidates)
+    {
+        DiscountLine[] engineLines = (quote.Lines ?? [])
+            .Select(x => new DiscountLine(
+                x.ItemId,
+                x.ProductId,
+                x.VendorId,
+                x.Quantity,
+                x.UnitPriceMinorUnits,
+                x.PiecesPerCarton,
+                (x.CategoryIds ?? []).ToHashSet(),
+                x.VendorBranchId))
+            .ToArray();
+        VolumeInvalidPackagingLog.Write(logger, candidates, engineLines);
     }
 
     internal static Result<DiscountEvaluation> Evaluate(

@@ -53,6 +53,8 @@ public sealed class DiscountCandidateParitySqlTests
             var codedId = Guid.NewGuid();
             var inactiveId = Guid.NewGuid();
             var multiId = Guid.NewGuid();
+            var volumeHit = Guid.NewGuid();
+            var volumeMiss = Guid.NewGuid();
 
             var now = new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc);
             await InsertDiscountAsync(connection, publicId, "PUB", 20, now.AddDays(-1), now.AddDays(2), true, false);
@@ -65,6 +67,22 @@ public sealed class DiscountCandidateParitySqlTests
             await InsertDiscountAsync(connection, codedId, "CD", 7, null, null, true, true);
             await InsertDiscountAsync(connection, inactiveId, "IN", 40, null, null, false, false);
             await InsertDiscountAsync(connection, multiId, "MU", 10, null, null, true, false);
+            await InsertDiscountAsync(connection, volumeHit, "VH", 11, null, null, true, false, "Volume");
+            await InsertDiscountAsync(connection, volumeMiss, "VMISS", 11, null, null, true, false, "Volume");
+            var volumeHitTier = Guid.NewGuid();
+            var volumeMissTier = Guid.NewGuid();
+            await ExecuteAsync(
+                connection,
+                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, TierOrder, CalculationBasis) VALUES ('{volumeHitTier}', '{volumeHit}', 1, N'Unit');");
+            await ExecuteAsync(
+                connection,
+                $"INSERT INTO [engagement].DiscountTierProducts (Id, DiscountTierId, ProductId) VALUES ('{Guid.NewGuid()}', '{volumeHitTier}', '{productA}');");
+            await ExecuteAsync(
+                connection,
+                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, TierOrder, CalculationBasis) VALUES ('{volumeMissTier}', '{volumeMiss}', 1, N'Carton');");
+            await ExecuteAsync(
+                connection,
+                $"INSERT INTO [engagement].DiscountTierProducts (Id, DiscountTierId, ProductId) VALUES ('{Guid.NewGuid()}', '{volumeMissTier}', '{other}');");
 
             await InsertTargetAsync(connection, "DiscountProducts", "ProductId", productHit, productA);
             await InsertTargetAsync(connection, "DiscountProducts", "ProductId", productMiss, other);
@@ -212,8 +230,18 @@ public sealed class DiscountCandidateParitySqlTests
             VendorIdsJson = JsonSerializer.Serialize(vendors.Distinct())
         };
 
-        Guid[] legacy = [.. await connection.QueryAsync<Guid>(
-            new CommandDefinition(DiscountCandidateSql.LegacyCandidateSql, args, cancellationToken: cancellationToken))];
+        Guid[] expected = await ExpectedCandidateIdsAsync(
+            connection,
+            now,
+            excludeRequiresCode,
+            products,
+            categories,
+            customerCategories,
+            storeCategories,
+            vendors,
+            filterAudience,
+            customer,
+            cancellationToken);
         string groupedSql = DiscountCandidateSql.Build(
             products.Length > 0,
             categories.Length > 0,
@@ -224,10 +252,8 @@ public sealed class DiscountCandidateParitySqlTests
             new CommandDefinition(groupedSql, args, cancellationToken: cancellationToken))];
         Guid[] grouped = [.. groupedRows.Select(row => row.DiscountId)];
 
-        Assert.Equal(legacy, grouped);
-        Assert.Equal(legacy.Length, legacy.Distinct().Count());
-        Assert.Empty(legacy.Except(grouped));
-        Assert.Empty(grouped.Except(legacy));
+        Assert.Equal(expected, grouped);
+        Assert.Equal(grouped.Length, grouped.Distinct().Count());
         foreach (DiscountCandidateSelectionRow row in groupedRows)
         {
             bool restricted = await connection.ExecuteScalarAsync<int>(
@@ -291,6 +317,15 @@ public sealed class DiscountCandidateParitySqlTests
                 Id uniqueidentifier NOT NULL, DiscountId uniqueidentifier NOT NULL, StoreCategoryId uniqueidentifier NOT NULL);
             CREATE TABLE [engagement].DiscountVendors (
                 Id uniqueidentifier NOT NULL, DiscountId uniqueidentifier NOT NULL, VendorId uniqueidentifier NOT NULL);
+            CREATE TABLE [engagement].DiscountTiers (
+                Id uniqueidentifier NOT NULL PRIMARY KEY,
+                DiscountId uniqueidentifier NOT NULL,
+                TierOrder int NOT NULL,
+                CalculationBasis nvarchar(10) NOT NULL);
+            CREATE TABLE [engagement].DiscountTierProducts (
+                Id uniqueidentifier NOT NULL PRIMARY KEY,
+                DiscountTierId uniqueidentifier NOT NULL,
+                ProductId uniqueidentifier NOT NULL);
             """);
     }
 
@@ -302,7 +337,8 @@ public sealed class DiscountCandidateParitySqlTests
         DateTime? starts,
         DateTime? ends,
         bool active,
-        bool requiresCode)
+        bool requiresCode,
+        string category = "Cart")
     {
         await using var command = new SqlCommand(
             """
@@ -312,13 +348,14 @@ public sealed class DiscountCandidateParitySqlTests
                  IsActive, StartsAtUtc, EndsAtUtc, Priority, UsageLimit, UsageCount, ReservedUsageCount,
                  MaximumDiscountedQuantity, DiscountedQuantity, ReservedDiscountedQuantity, CreatedAtUtc)
             VALUES
-                (@Id, @Code, @Code, @RequiresCode, 'Cart', 'Percent', 10, 0, 0, NULL, 'Piece', 0, 0,
+                (@Id, @Code, @Code, @RequiresCode, @Category, 'Percent', 10, 0, 0, NULL, 'Piece', 0, 0,
                  @IsActive, @StartsAtUtc, @EndsAtUtc, @Priority, 0, 0, 0, 0, 0, 0, SYSUTCDATETIME());
             """,
             connection);
         command.Parameters.AddWithValue("@Id", id);
         command.Parameters.AddWithValue("@Code", code);
         command.Parameters.AddWithValue("@RequiresCode", requiresCode);
+        command.Parameters.AddWithValue("@Category", category);
         command.Parameters.AddWithValue("@IsActive", active);
         command.Parameters.AddWithValue("@StartsAtUtc", starts is DateTime startValue ? startValue : DBNull.Value);
         command.Parameters.AddWithValue("@EndsAtUtc", ends is DateTime endValue ? endValue : DBNull.Value);
@@ -339,6 +376,148 @@ public sealed class DiscountCandidateParitySqlTests
                 ? $"INSERT INTO [engagement].[DiscountProducts] (Id, DiscountId, ProductId, Quantity) VALUES ('{Guid.NewGuid()}', '{discountId}', '{targetId}', 1);"
                 : $"INSERT INTO [engagement].[{table}] (Id, DiscountId, [{column}]) VALUES ('{Guid.NewGuid()}', '{discountId}', '{targetId}');");
     }
+
+    private static async Task<Guid[]> ExpectedCandidateIdsAsync(
+        SqlConnection connection,
+        DateTime now,
+        bool excludeRequiresCode,
+        Guid[] products,
+        Guid[] categories,
+        Guid[] customerCategories,
+        Guid[] storeCategories,
+        Guid[] vendors,
+        bool filterAudience,
+        Guid customer,
+        CancellationToken cancellationToken)
+    {
+        DiscountOracleRow[] discounts = [.. await connection.QueryAsync<DiscountOracleRow>(
+            new CommandDefinition(
+                """
+                SELECT Id, Category, RequiresCode, IsActive, StartsAtUtc, EndsAtUtc, Priority
+                FROM [engagement].Discounts
+                """,
+                cancellationToken: cancellationToken))];
+        HashSet<Guid> productSet = [.. products];
+        HashSet<Guid> categorySet = [.. categories];
+        HashSet<Guid> customerCategorySet = [.. customerCategories];
+        HashSet<Guid> storeCategorySet = [.. storeCategories];
+        HashSet<Guid> vendorSet = [.. vendors];
+
+        async Task<HashSet<Guid>> Targets(string table, string column, Guid discountId)
+        {
+            Guid[] ids = [.. await connection.QueryAsync<Guid>(
+                new CommandDefinition(
+                    $"SELECT [{column}] FROM [engagement].[{table}] WHERE DiscountId = @Id",
+                    new { Id = discountId },
+                    cancellationToken: cancellationToken))];
+            return [.. ids];
+        }
+
+        var matched = new List<(int Priority, Guid Id)>();
+        foreach (DiscountOracleRow discount in discounts)
+        {
+            if (!discount.IsActive)
+            {
+                continue;
+            }
+
+            if (excludeRequiresCode && discount.RequiresCode)
+            {
+                continue;
+            }
+
+            if (discount.StartsAtUtc is DateTime start && start > now)
+            {
+                continue;
+            }
+
+            if (discount.EndsAtUtc is DateTime end && end < now)
+            {
+                continue;
+            }
+
+            if (products.Length > 0)
+            {
+                if (string.Equals(discount.Category, "Volume", StringComparison.OrdinalIgnoreCase))
+                {
+                    Guid[] tierProducts = [.. await connection.QueryAsync<Guid>(
+                        new CommandDefinition(
+                            """
+                            SELECT tp.ProductId
+                            FROM [engagement].DiscountTiers AS t
+                            INNER JOIN [engagement].DiscountTierProducts AS tp ON tp.DiscountTierId = t.Id
+                            WHERE t.DiscountId = @Id
+                            """,
+                            new { discount.Id },
+                            cancellationToken: cancellationToken))];
+                    if (!tierProducts.Any(productSet.Contains))
+                    {
+                        continue;
+                    }
+                }
+                else
+                {
+                    HashSet<Guid> targeted = await Targets("DiscountProducts", "ProductId", discount.Id);
+                    if (targeted.Count > 0 && !targeted.Overlaps(productSet))
+                    {
+                        continue;
+                    }
+                }
+            }
+
+            if (categories.Length > 0)
+            {
+                HashSet<Guid> targeted = await Targets("DiscountCatalogCategories", "CategoryId", discount.Id);
+                if (targeted.Count > 0 && !targeted.Overlaps(categorySet))
+                {
+                    continue;
+                }
+            }
+
+            if (filterAudience)
+            {
+                HashSet<Guid> customerCats = await Targets("DiscountCustomerCategories", "CustomerCategoryId", discount.Id);
+                if (customerCats.Count > 0 && !customerCats.Overlaps(customerCategorySet))
+                {
+                    continue;
+                }
+
+                HashSet<Guid> storeCats = await Targets("DiscountStoreCategories", "StoreCategoryId", discount.Id);
+                if (storeCats.Count > 0 && !storeCats.Overlaps(storeCategorySet))
+                {
+                    continue;
+                }
+            }
+
+            if (vendors.Length > 0)
+            {
+                HashSet<Guid> targeted = await Targets("DiscountVendors", "VendorId", discount.Id);
+                if (targeted.Count > 0 && !targeted.Overlaps(vendorSet))
+                {
+                    continue;
+                }
+            }
+
+            HashSet<Guid> customers = await Targets("DiscountCustomers", "CustomerId", discount.Id);
+            if (customers.Count > 0 && (customer == Guid.Empty || !customers.Contains(customer)))
+            {
+                continue;
+            }
+
+            matched.Add((discount.Priority, discount.Id));
+        }
+
+        return [.. matched.OrderByDescending(row => row.Priority).ThenBy(row => row.Id).Select(row => row.Id)];
+    }
+
+    private sealed record DiscountOracleRow(
+        Guid Id,
+        string Category,
+        bool RequiresCode,
+        bool IsActive,
+        DateTime? StartsAtUtc,
+        DateTime? EndsAtUtc,
+        int Priority);
 
     private static async Task InsertCustomerAsync(SqlConnection connection, Guid discountId, Guid customerId)
     {

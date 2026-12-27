@@ -1,13 +1,42 @@
+using OrderPro.Modules.Engagement.Domain.Discounts;
+
 namespace OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
 internal static class VolumeTierProducts
 {
     public static Guid[] Collect(IReadOnlyList<DiscountTierInput>? tiers) =>
+        [.. CollectEligible(tiers).Concat(CollectGifts(tiers)).Distinct()];
+
+    public static Guid[] CollectEligible(IReadOnlyList<DiscountTierInput>? tiers) =>
         [
             .. (tiers ?? [])
-                .SelectMany(tier => (tier.ProductIds ?? [])
-                    .Concat((tier.GiftOptions ?? []).SelectMany(option =>
-                        (option.Items ?? []).Select(item => item.ProductId))))
+                .SelectMany(tier => tier.ProductIds ?? [])
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+        ];
+
+    public static Guid[] CollectGifts(IReadOnlyList<DiscountTierInput>? tiers) =>
+        [
+            .. (tiers ?? [])
+                .SelectMany(tier => (tier.GiftOptions ?? []).SelectMany(option =>
+                    (option.Items ?? []).Select(item => item.ProductId)))
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+        ];
+
+    public static Guid[] CollectEligible(Discount discount) =>
+        [
+            .. discount.Tiers
+                .SelectMany(tier => tier.ProductIds)
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+        ];
+
+    public static Guid[] CollectGifts(Discount discount) =>
+        [
+            .. discount.Tiers
+                .SelectMany(tier => tier.GiftOptions.SelectMany(option =>
+                    option.Items.Select(item => item.ProductId)))
                 .Where(id => id != Guid.Empty)
                 .Distinct()
         ];

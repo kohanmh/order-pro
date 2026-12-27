@@ -15,4 +15,7 @@ public sealed record ProductResponse(
     Guid? VendorId = null,
     string VendorName = "",
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    string? ImagePath = null);
+    string? ImagePath = null,
+    Guid? BrandId = null,
+    string BrandName = "",
+    int PiecesPerCarton = 0);

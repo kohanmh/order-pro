@@ -278,14 +278,12 @@ public sealed class CartonVolumeDiscountTests
         DiscountLine otherBranch = first with { ItemId = Guid.NewGuid(), VendorBranchId = Guid.NewGuid() };
 
         Assert.Equal(0, EvaluateDetailed(discount, [unknown, first, otherBranch]).DiscountMinorUnits);
-        DiscountEvaluation result = EvaluateDetailed(discount, [unknown, first, second, otherBranch]);
+        Assert.Equal(0, EvaluateDetailed(discount, [unknown, first, second, otherBranch]).DiscountMinorUnits);
+        DiscountEvaluation result = EvaluateDetailed(discount, [first, second, otherBranch]);
         Assert.Equal(1400, result.DiscountMinorUnits);
         Assert.DoesNotContain(Assert.Single(result.Applied).Allocations, line => line.ItemId == otherBranch.ItemId);
-        Assert.DoesNotContain(
-            Assert.Single(result.Applied).Allocations,
-            line => line.ItemId == unknown.ItemId && line.AmountMinorUnits > 0);
         Assert.Equal(result.DiscountMinorUnits,
-            EvaluateDetailed(discount, [otherBranch, second, first, unknown]).DiscountMinorUnits);
+            EvaluateDetailed(discount, [otherBranch, second, first]).DiscountMinorUnits);
     }
 
     [Theory]

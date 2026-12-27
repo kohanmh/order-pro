@@ -1,5 +1,4 @@
 using System.Numerics;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 
 namespace OrderPro.Modules.Engagement.Domain.Discounts;
@@ -26,14 +25,13 @@ public static class VolumeTierMetricCalculator
 
     private static VolumeTierMetric MeasureCarton(IReadOnlyList<DiscountLine> eligible)
     {
-        DiscountLine[] measurable = [.. eligible.Where(line => line.PiecesPerCarton > 0)];
-        if (measurable.Length == 0)
+        if (eligible.Any(line => line.PiecesPerCarton <= 0))
         {
             return VolumeTierMetric.Invalid(VolumeCalculationBasis.Carton, "InvalidPackaging");
         }
 
         (BigInteger numerator, BigInteger denominator) =
-            PositiveFractionMath.Sum(measurable.Select(line => (line.Quantity, line.PiecesPerCarton)));
+            PositiveFractionMath.Sum(eligible.Select(line => (line.Quantity, line.PiecesPerCarton)));
         return VolumeTierMetric.Carton(numerator, denominator);
     }
 }

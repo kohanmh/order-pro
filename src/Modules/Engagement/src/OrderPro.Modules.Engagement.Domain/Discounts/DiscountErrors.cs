@@ -95,6 +95,29 @@ public static class DiscountErrors
     public static Error ComboProductsMustShareVendor(Guid productId, string productName) =>
         Error.Problem("Discounts.ComboProductsMustShareVendor", string.IsNullOrWhiteSpace(productName) ? $"در طرح ترکیبی همه کالاها باید متعلق به یک شرکت پخش باشند. کالا ({productId}) با بقیه سازگار نیست." : $"در طرح ترکیبی همه کالاها باید متعلق به یک شرکت پخش باشند. کالای «{productName}» با بقیه سازگار نیست.");
 
+    public static Error VolumeProductsMustShareVendor(Guid productId, string productName) =>
+        Error.Problem(
+            "Discounts.VolumeProductsMustShareVendor",
+            string.IsNullOrWhiteSpace(productName)
+                ? $"تمام کالاهای این طرح باید متعلق به یک شرکت پخش باشند. کالا ({productId}) با بقیه سازگار نیست."
+                : $"تمام کالاهای این طرح باید متعلق به یک شرکت پخش باشند. کالای «{productName}» ({productId}) با بقیه سازگار نیست.");
+
+    public static readonly Error VolumeGiftVendorMismatch =
+        Error.Problem("Discounts.VolumeGiftVendorMismatch", "شرکت پخش کالای جایزه با شرکت پخش طرح مطابقت ندارد.");
+
+    public static readonly Error ProductMissingFromCatalog =
+        Error.Problem("Discounts.ProductNotFound", "کالای انتخاب\u200Cشده در سیستم تعریف نشده است.");
+
+    public static readonly Error ProductVendorMissing =
+        Error.Problem("Discounts.ProductVendorUnknown", "کالای انتخاب\u200Cشده فاقد شرکت پخش معتبر است.");
+
+    public static Error InvalidCartonPackaging(string productNames) =>
+        Error.Problem(
+            "Discounts.InvalidCartonPackaging",
+            string.IsNullOrWhiteSpace(productNames)
+                ? "تعداد در کارتن کالاهای پله کارتنی نامعتبر است."
+                : $"تعداد در کارتن این کالاها نامعتبر است: {productNames}");
+
     public static readonly Error InvalidAllocation =
     Error.Problem("Discounts.InvalidAllocation", "تخصیص تخفیف نامعتبر است.");
 

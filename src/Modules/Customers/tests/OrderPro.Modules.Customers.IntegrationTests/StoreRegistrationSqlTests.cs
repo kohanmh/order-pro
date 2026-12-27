@@ -103,6 +103,19 @@ public sealed class StoreRegistrationSqlTests
             Result<CreateMyStoreResponse> replay = await sender.Send(command, ct);
             Assert.Equal(operation, replay.Value.StoreId);
             Assert.Equal(branchId, Assert.Single(replay.Value.Coverage, item => item.CandidateCount == 1).BranchId);
+            Assert.Null(await inquiryStore.GetAsync(verificationId, ct));
+            Result<CreateMyStoreResponse> replayAfterRemoval = await sender.Send(command, ct);
+            Assert.True(replayAfterRemoval.IsSuccess, replayAfterRemoval.Error.Code);
+            Assert.Equal(operation, replayAfterRemoval.Value.StoreId);
+            Result<CreateMyStoreResponse> differentData = await sender.Send(command with { Name = "QA store changed" }, ct);
+            Assert.True(differentData.IsFailure);
+            Assert.Equal(CustomerErrors.IdempotencyConflict, differentData.Error);
+            Result<CreateMyStoreResponse> otherCustomer = await sender.Send(
+                command with { CustomerId = Guid.NewGuid() },
+                ct);
+            Assert.True(otherCustomer.IsFailure);
+            Assert.Equal(1, await context.Set<Store>().CountAsync(row => row.Id == operation, ct));
+            Assert.Equal(1, await context.Set<StoreVendorBranch>().CountAsync(row => row.StoreId == operation, ct));
             StoreVendorBranch mapping = Assert.Single(await context.Set<StoreVendorBranch>()
                 .Where(row => row.StoreId == operation).ToListAsync(ct));
             Assert.Equal(branchId, mapping.VendorBranchId);

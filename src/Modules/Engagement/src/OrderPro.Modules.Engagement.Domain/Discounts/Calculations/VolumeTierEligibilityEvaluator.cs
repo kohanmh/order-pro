@@ -33,11 +33,24 @@ public static class VolumeTierEligibilityEvaluator
         }
 
         HashSet<Guid> productSet = productIds.ToHashSet();
-        DiscountLine[] eligible =
+        DiscountLine[] scoped =
         [
-            .. scope.Where(line => productSet.Contains(line.ProductId)
-                && (tier.CalculationBasis != VolumeCalculationBasis.Carton || line.PiecesPerCarton > 0))
+            .. scope.Where(line => productSet.Contains(line.ProductId))
         ];
+        if (tier.CalculationBasis == VolumeCalculationBasis.Carton
+            && scoped.Any(line => line.PiecesPerCarton <= 0))
+        {
+            return Ineligible(
+                discountId,
+                tier,
+                0,
+                tier.ThresholdFrom,
+                "InvalidPackaging",
+                productIds,
+                [.. scoped.Select(line => line.ItemId)]);
+        }
+
+        DiscountLine[] eligible = scoped;
         VolumeTierMetric metric = VolumeTierMetricCalculator.Measure(tier, eligible);
         if (!metric.IsValid)
         {

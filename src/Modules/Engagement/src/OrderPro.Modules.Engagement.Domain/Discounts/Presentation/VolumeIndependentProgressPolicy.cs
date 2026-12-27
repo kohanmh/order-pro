@@ -94,10 +94,7 @@ public static class VolumeIndependentProgressPolicy
         }
 
         VolumeTierProgressView? selected = tiers.FirstOrDefault(tier => tier.IsSelected);
-        VolumeTierProgressView? next = tiers
-            .Where(tier => !tier.IsEligible && !tier.ExceededMaximum && (selected is null || tier.TierOrder > selected.TierOrder))
-            .OrderBy(tier => tier.TierOrder)
-            .FirstOrDefault();
+        VolumeTierProgressView? next = VolumeSuggestedTierPolicy.SelectNext(tiers, lines);
         VolumeTierProgressView focus = next ?? selected ?? tiers[0];
         string unit = focus.CalculationBasis switch
         {
