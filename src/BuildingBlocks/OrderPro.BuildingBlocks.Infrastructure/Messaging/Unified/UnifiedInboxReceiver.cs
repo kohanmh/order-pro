@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.EventBus;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
@@ -71,23 +72,71 @@ internal sealed class UnifiedInboxReceiver<TDbContext, TUnitOfWork>(
         string[] keys = ResolveHandlerKeys(envelope, receipt);
         string digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             $"{(int)envelope.ConfirmationMode}:{envelope.Content}")));
+        bool fast = receipt is not null && settings.ProcessConfirmationsOnReceive;
+        var moduleTag = new KeyValuePair<string, object?>("module", routes.Module);
+        int attempt = 0;
+        while (true)
+        {
+            bool commitStarted = false;
+            try
+            {
+                await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+                (OutboxStatus? recovery, MessagingConfirmation.Update? confirmation) =
+                    await StoreAsync(envelope, receipt, keys, digest, fast, transaction, ct);
+                commitStarted = true;
+                await transaction.CommitAsync(ct);
+                confirmation?.RecordCommitted(moduleTag);
+                if (recovery == OutboxStatus.DeadLetter)
+                {
+                    UnifiedMessagingDiagnostics.DeadLetters.Add(1, moduleTag, new("kind", "confirmation"));
+                }
+                else if (recovery == OutboxStatus.RetryScheduled)
+                {
+                    UnifiedMessagingDiagnostics.ConfirmationRetries.Add(1, moduleTag, new("side", "destination"));
+                }
+
+                UnifiedMessagingDiagnostics.RecordStage(routes.Module,
+                    receipt is null ? "inbox.persist" : "confirmation.receive", started);
+                return;
+            }
+            catch (Exception exception) when (fast && !commitStarted && attempt < 2 && !ct.IsCancellationRequested
+                && PersistenceExceptionClassifier.IsDeadlockVictim(exception))
+            {
+                // SQL rolled back the pre-commit attempt. Retain the delivery identity and discard its tracked insert.
+                db.ChangeTracker.Clear();
+                UnifiedMessagingDiagnostics.Retries.Add(1, moduleTag, new("kind", "confirmation_receive_sql_deadlock"));
+                uint jitter = unchecked((uint)envelope.MessageId.GetHashCode()) % 20;
+                await Task.Delay(TimeSpan.FromMilliseconds((20 << attempt) + jitter), ct);
+                attempt++;
+            }
+        }
+    }
+
+    private async Task<(OutboxStatus? Recovery, MessagingConfirmation.Update? Confirmation)> StoreAsync(
+        ModuleMessageEnvelope envelope, ModuleMessageEnvelope.Receipt? receipt, string[] keys, string digest,
+        bool fast, IDbContextTransaction transaction, CancellationToken ct)
+    {
         string inbox = MessagingSql.Table<InboxMessage>(db);
         string outbox = MessagingSql.Table<OutboxMessage>(db);
-        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         DbConnection connection = db.Database.GetDbConnection();
-        List<StoredInbox> existing = (await connection.QueryAsync<StoredInbox>(new CommandDefinition($"""
+        string validateOriginal = $"""
             IF @OriginalMessageId IS NOT NULL AND NOT EXISTS (
                 SELECT 1 FROM {outbox} WITH (READCOMMITTEDLOCK)
                 WHERE Id = @OriginalMessageId AND EventId = @EventId AND SourceModule = @Target
                     AND TargetModule = @Source AND EventKind = 1 AND ConfirmationMode = 1 AND Status IN (1,3,4,5,6)
             )
                 THROW 51101, 'Confirmation does not match a sent module delivery.', 1;
+            """;
 
+        string lockInbox = $"""
             -- Lock the message identity's index range, including when the Inbox is empty.
             SELECT HandlerKey, EventId, SourceModule, PayloadHash, Type, ContractVersion
             FROM {inbox} WITH (UPDLOCK, HOLDLOCK, FORCESEEK)
-            WHERE MessageId = @MessageId AND MessageId IS NOT NULL AND HandlerKey IS NOT NULL
-            """, new
+            WHERE MessageId = @MessageId AND MessageId IS NOT NULL AND HandlerKey IS NOT NULL;
+            """;
+        // The fast path holds Inbox identity before touching Outbox, like the receipt worker.
+        string select = fast ? lockInbox + "\n" + validateOriginal : validateOriginal + "\n" + lockInbox;
+        List<StoredInbox> existing = (await connection.QueryAsync<StoredInbox>(new CommandDefinition(select, new
             {
                 envelope.MessageId, envelope.EventId, Source = envelope.SourceModule, Target = envelope.TargetModule,
                 OriginalMessageId = receipt?.MessageId
@@ -104,11 +153,18 @@ internal sealed class UnifiedInboxReceiver<TDbContext, TUnitOfWork>(
             UnifiedMessagingDiagnostics.Duplicates.Add(1, new KeyValuePair<string, object?>("module", routes.Module));
         }
 
+        MessagingConfirmation.Update? confirmation = null;
         foreach (string key in keys)
         {
             if (existing.Exists(row => row.HandlerKey == key))
             {
                 continue;
+            }
+
+            // Existing rows, including a leased or expired legacy receipt, remain with the Inbox worker.
+            if (fast)
+            {
+                confirmation = await MessagingConfirmation.ApplyAsync(db, transaction.GetDbTransaction(), receipt!, routes.Module, ct);
             }
 
             db.Set<InboxMessage>().Add(new InboxMessage
@@ -124,7 +180,9 @@ internal sealed class UnifiedInboxReceiver<TDbContext, TUnitOfWork>(
                 SourceModule = envelope.SourceModule,
                 CorrelationId = envelope.CorrelationId,
                 CausationId = envelope.CausationId,
-                Status = InboxStatus.Pending
+                Status = fast ? InboxStatus.Processed : InboxStatus.Pending,
+                OccurredOnUtc = confirmation?.ProcessedAtUtc ?? default,
+                ProcessedOnUtc = confirmation?.ProcessedAtUtc
             });
         }
 
@@ -137,17 +195,7 @@ internal sealed class UnifiedInboxReceiver<TDbContext, TUnitOfWork>(
         }
 
         await unitOfWork.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        if (confirmationRecovery == OutboxStatus.DeadLetter)
-        {
-            UnifiedMessagingDiagnostics.DeadLetters.Add(1, new("module", routes.Module), new("kind", "confirmation"));
-        }
-        else if (confirmationRecovery == OutboxStatus.RetryScheduled)
-        {
-            UnifiedMessagingDiagnostics.ConfirmationRetries.Add(1, new("module", routes.Module), new("side", "destination"));
-        }
-        UnifiedMessagingDiagnostics.RecordStage(routes.Module,
-            envelope.Contract == ModuleMessagingRoutes.ConfirmationContract ? "confirmation.receive" : "inbox.persist", started);
+        return (confirmationRecovery, confirmation);
     }
 
     private string[] ResolveHandlerKeys(ModuleMessageEnvelope envelope, ModuleMessageEnvelope.Receipt? receipt)
@@ -155,11 +203,7 @@ internal sealed class UnifiedInboxReceiver<TDbContext, TUnitOfWork>(
         if (receipt is not null)
         {
             if (envelope.ConfirmationMode != ConfirmationMode.None || envelope.ContractVersion != 1
-                || receipt.Mode != ConfirmationMode.InboxPersisted || receipt.EventId != envelope.EventId
-                || receipt.MessageId == Guid.Empty || receipt.OriginalSource != routes.Module
-                || receipt.Destination != envelope.SourceModule
-                || envelope.MessageId != UnifiedEventPublisher<TDbContext, TDbContext>.StableDeliveryId(
-                    receipt.MessageId, receipt.Destination, receipt.OriginalSource, "confirmation"))
+                || !MessagingConfirmation.Matches<TDbContext>(receipt, envelope.MessageId, envelope.EventId, routes.Module, envelope.SourceModule))
             {
                 throw new InvalidOperationException("Invalid inbox confirmation.");
             }

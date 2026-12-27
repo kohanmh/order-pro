@@ -292,6 +292,16 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                     b.HasIndex("Status", "NextAttemptAtUtc", "OccurredOnUtc")
                         .HasFilter("[Status] IS NOT NULL");
 
+                    b.HasIndex(new[] { "EventKind", "NextAttemptAtUtc", "OccurredOnUtc", "Id" }, "IX_OutboxMessages_EventKindActiveClaim")
+                        .HasFilter("[Status] IN (0,1,3,5) AND [EventKind] IN (1,2)");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "EventKind", "NextAttemptAtUtc", "OccurredOnUtc", "Id" }, "IX_OutboxMessages_EventKindActiveClaim"), new[] { "Status", "LeaseUntilUtc", "AttemptCount", "ConfirmationAttemptCount" });
+
+                    b.HasIndex(new[] { "NextAttemptAtUtc", "OccurredOnUtc", "Id" }, "IX_OutboxMessages_NonConfirmPendingClaim")
+                        .HasFilter("[Status] = 0 AND [ConfirmationMode] = 0 AND [EventKind] IN (1,2)");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "NextAttemptAtUtc", "OccurredOnUtc", "Id" }, "IX_OutboxMessages_NonConfirmPendingClaim"), new[] { "EventKind", "AttemptCount", "LeaseUntilUtc" });
+
                     b.ToTable("OutboxMessages", "customers");
                 });
 

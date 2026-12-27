@@ -102,6 +102,14 @@ Migration runner برای DDL در Schema `customers` مجوز `CREATE TABLE` د
 2. Verify مجوزها، شناسهٔ منطقی روی هر دو اتصال و اتصال `Strong` به Primary را بررسی کنید. قبل از فعال‌سازی، topology و ACL حساب RabbitMQ، وضعیت backlog، artifact و تنظیمات Unified را با مجوز محیط تطبیق دهید.
 3. پس از راه‌اندازی کنترل‌شده، دریافت پیام v1 مجاز، ثبت Inbox پیش از ACK، اثر یکتا و Replay تاریخی را بررسی کنید. آستانه‌های توقف را از baseline مصوب مقصد بگیرید و backlog، سن pending/unconfirmed، Retry، DeadLetter، Lease، deadlock و lock wait، Pool، RabbitMQ ready/unacked و خطاهای برنامه را پایش کنید.
 
+### ایندکس Claim پنجرهٔ تأیید
+
+پس از ثبت Finalize و پیش از فعال‌سازی محدودیت ارسال Customers، اسکریپت idempotent ایندکس را با حساب Migration روی پایگاه تأییدشده اجرا کنید. وجود ایندکس `IX_OutboxMessages_NonConfirmPendingClaim` و ثبت Migration را بررسی کنید. ایندکس فقط ردیف‌های Pending بدون تأیید، شامل رسیدهای انتشار، را نگه می‌دارد. درج این ردیف‌ها و خروجشان از Pending هزینهٔ نگهداری ایندکس دارند. [اسکریپت نصب ایندکس](../../../../../scripts/migrations/Customers/20261226213624_IndexUnifiedNonConfirmPendingClaim_idempotent.sql)
+
+در صورت استفاده از `sqlcmd`، اسکریپت‌های این بخش را با `-I` و گزینه‌های ANSI استاندارد اتصال اجرا کنید تا `QUOTED_IDENTIFIER` برای ایندکس فیلترشده روشن باشد.
+
+برای بازگشت، ابتدا محدودیت ارسال را غیرفعال کنید یا نسخهٔ قبلی برنامه را برگردانید. پس از تأیید اینکه `20261226213624_IndexUnifiedNonConfirmPendingClaim` آخرین Migration اعمال‌شدهٔ Customers است، اسکریپت بازگشت را با حساب Migration اجرا کنید. اسکریپت فقط ایندکس جدید و سطر تاریخچهٔ آن را حذف می‌کند. [اسکریپت بازگشت ایندکس](../../../../../scripts/migrations/Customers/20261226213624_IndexUnifiedNonConfirmPendingClaim_rollback.sql)
+
 ## Backup، Broker و بازگشت
 
 تعریف‌های RabbitMQ شامل تنظیمات topology است. برای پیام‌های آماده، راهبرد مصوب نگه‌داری backlog روی Queueهای durable با جلوگیری از نویسندهٔ ناسازگار، یا راهکار Backup/restore دادهٔ Broker متناسب با نوع صف و نسخه را روی Broker ایزوله راستی‌آزمایی کنید. در صورت نگه‌داری درجا، baseline قبل/بعد شامل پیام‌های ready و unacked و وضعیت Replica/Quorum است. برای انتقال فقط ابزار مجاز با کنترل MessageId، ترتیب و اثر تکرار قابل پذیرش است. purge، auto replay و export definitions به‌عنوان Backup پیام، بخشی از Runbook نیستند.

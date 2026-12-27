@@ -6,10 +6,21 @@ namespace OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 
 public static class ModuleMessagingModel
 {
+    internal const string NonConfirmPendingClaimIndex = "IX_OutboxMessages_NonConfirmPendingClaim";
+    private const string EventKindActiveClaimIndex = "IX_OutboxMessages_EventKindActiveClaim";
+
     public static void ConfigureModuleMessaging(this ModelBuilder builder, string schema) =>
         ConfigureModuleMessaging(builder, schema, useCoveringInboxClaimIndex: false);
 
-    public static void ConfigureModuleMessaging(this ModelBuilder builder, string schema, bool useCoveringInboxClaimIndex)
+    public static void ConfigureModuleMessaging(this ModelBuilder builder, string schema, bool useCoveringInboxClaimIndex) =>
+        ConfigureModuleMessaging(builder, schema, useCoveringInboxClaimIndex, useNonConfirmPendingClaimIndex: false);
+
+    public static void ConfigureModuleMessaging(this ModelBuilder builder, string schema, bool useCoveringInboxClaimIndex,
+        bool useNonConfirmPendingClaimIndex) => ConfigureModuleMessaging(
+            builder, schema, useCoveringInboxClaimIndex, useNonConfirmPendingClaimIndex, useEventKindActiveClaimIndex: false);
+
+    public static void ConfigureModuleMessaging(this ModelBuilder builder, string schema, bool useCoveringInboxClaimIndex,
+        bool useNonConfirmPendingClaimIndex, bool useEventKindActiveClaimIndex)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(schema);
@@ -73,6 +84,20 @@ public static class ModuleMessagingModel
             outbox.HasIndex(row => new { row.NextAttemptAtUtc, row.OccurredOnUtc, row.Id })
                 .IncludeProperties(row => new { row.Status, row.EventKind, row.LeaseUntilUtc, row.AttemptCount, row.ConfirmationAttemptCount })
                 .HasFilter("[Status] IN (0,1,3,5)");
+            if (useNonConfirmPendingClaimIndex)
+            {
+                outbox.HasIndex(row => new { row.NextAttemptAtUtc, row.OccurredOnUtc, row.Id }, NonConfirmPendingClaimIndex)
+                    .IncludeProperties(row => new { row.EventKind, row.AttemptCount, row.LeaseUntilUtc })
+                    .HasFilter("[Status] = 0 AND [ConfirmationMode] = 0 AND [EventKind] IN (1,2)");
+            }
+
+            if (useEventKindActiveClaimIndex)
+            {
+                // Prioritized workers seek a distinct EventKind for both fresh and due candidates.
+                outbox.HasIndex(row => new { row.EventKind, row.NextAttemptAtUtc, row.OccurredOnUtc, row.Id }, EventKindActiveClaimIndex)
+                    .IncludeProperties(row => new { row.Status, row.LeaseUntilUtc, row.AttemptCount, row.ConfirmationAttemptCount })
+                    .HasFilter("[Status] IN (0,1,3,5) AND [EventKind] IN (1,2)");
+            }
         });
 
         builder.Entity<IdempotencyRecord>(record =>

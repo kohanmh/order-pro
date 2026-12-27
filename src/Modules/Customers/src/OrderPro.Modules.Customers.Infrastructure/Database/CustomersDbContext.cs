@@ -17,6 +17,8 @@ public sealed class CustomersDbContext(
 
         modelBuilder.ConfigureModuleMessaging(
             Schemas.Customers,
-            useCoveringInboxClaimIndex: true);
+            useCoveringInboxClaimIndex: true,
+            useNonConfirmPendingClaimIndex: true,
+            useEventKindActiveClaimIndex: true);
     }
 }

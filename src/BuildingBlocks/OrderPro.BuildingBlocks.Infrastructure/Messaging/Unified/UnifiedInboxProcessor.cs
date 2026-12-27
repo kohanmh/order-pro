@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.EventBus;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
@@ -23,22 +25,35 @@ internal sealed class UnifiedInboxProcessor<TDbContext, TUnitOfWork>(
     ModuleMessagingRoutes routes, ModuleMessagingOptions settings, ILogger<UnifiedInboxProcessor<TDbContext, TUnitOfWork>> logger)
     where TDbContext : DbContext where TUnitOfWork : class, ICommandUnitOfWork
 {
-    internal async Task<int> ProcessBatchAsync(CancellationToken ct)
+    internal async Task<int> ProcessBatchAsync(CancellationToken ct, ConfirmationPriority? priority = null)
     {
         string table = MessagingSql.Table<InboxMessage>(db);
-        string claimHead = MessagingSql.FairClaim(table, """
+        const string eligibility = """
             Status IN (0,1,2) AND AttemptCount < @MaxAttempts AND (LeaseUntilUtc IS NULL OR LeaseUntilUtc <= SYSUTCDATETIME())
-            """);
+            """;
         int processed = 0;
-        for (; processed < settings.Delivery.BatchSize; processed++)
+        bool batch = settings.ClaimBatchSize > 1;
+        while (processed < settings.Delivery.BatchSize)
         {
+            int take = Math.Min(settings.ClaimBatchSize, settings.Delivery.BatchSize - processed);
             long claimStarted = Stopwatch.GetTimestamp();
             var lease = Guid.NewGuid();
-            InboxWork? claim;
+            List<InboxWork> claims;
             await db.Database.OpenConnectionAsync(ct);
             try
             {
-                claim = await db.Database.GetDbConnection().QuerySingleOrDefaultAsync<InboxWork>(new CommandDefinition($"""
+                const string receipts = " AND HandlerKey=@confirmationHandler";
+                const string ordinary = " AND (HandlerKey<>@confirmationHandler OR HandlerKey IS NULL)";
+                string claimHead = batch
+                    ? MessagingSql.BatchClaim(table, eligibility, "ISNULL(HandlerKey,N'')=@confirmationHandler", priority is not null)
+                    : priority?.PreferReceipt switch
+                {
+                    true => MessagingSql.FairClaim(table, eligibility, receipts, ordinary),
+                    false => MessagingSql.FairClaim(table, eligibility, ordinary, receipts),
+                    null => MessagingSql.FairClaim(table, eligibility)
+                };
+                string claimOrder = batch ? "next.ClaimOrder" : "CONVERT(bigint,1)";
+                claims = (await db.Database.GetDbConnection().QueryAsync<InboxWork>(new CommandDefinition($"""
                     -- A pooled session can retain Serializable from Inbox work. READPAST requires Read Committed here.
                     SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
 
@@ -48,31 +63,43 @@ internal sealed class UnifiedInboxProcessor<TDbContext, TUnitOfWork>(
                         LastAttemptAtUtc=SYSUTCDATETIME(), AttemptCount=AttemptCount+1
                     OUTPUT inserted.Id, inserted.MessageId, inserted.Content, inserted.Type, inserted.ContractVersion,
                         inserted.HandlerKey, inserted.EventId, inserted.SourceModule,
-                        inserted.AttemptCount, deleted.Status AS PreviousStatus
+                        inserted.AttemptCount, deleted.Status AS PreviousStatus, {claimOrder} AS ClaimOrder
                     FROM {table} delivery INNER JOIN next_message next ON delivery.Id=next.Id;
-                    """, new { lease, settings.Delivery.MaxAttempts, settings.Delivery.LeaseSeconds, settings.FreshHeadStartSeconds }, cancellationToken: ct));
+                    """, new
+                    {
+                        lease, take, turn = priority?.Turn ?? 0, burst = priority?.Burst ?? 1,
+                        settings.Delivery.MaxAttempts, settings.Delivery.LeaseSeconds, settings.FreshHeadStartSeconds,
+                        confirmationHandler = ModuleMessagingRoutes.ConfirmationHandler
+                    }, cancellationToken: ct))).AsList();
             }
             finally
             {
                 await db.Database.CloseConnectionAsync();
             }
 
-            if (claim is null)
+            if (claims.Count == 0)
             {
                 break;
             }
 
-            UnifiedMessagingDiagnostics.RecordStage(routes.Module,
-                claim.HandlerKey == ModuleMessagingRoutes.ConfirmationHandler ? "confirmation.inbox_claim" : "inbox.claim", claimStarted);
-            UnifiedMessagingDiagnostics.Claims.Add(1, ModuleTag,
-                new("kind", claim.HandlerKey == ModuleMessagingRoutes.ConfirmationHandler ? "confirmation_inbox" : "inbox"),
-                new("state", claim.PreviousStatus == InboxStatus.Pending ? "new" : "retry"));
-            if (claim.PreviousStatus == InboxStatus.Processing)
+            string stage = claims[0].HandlerKey == ModuleMessagingRoutes.ConfirmationHandler
+                ? "confirmation.inbox_claim" : "inbox.claim";
+            UnifiedMessagingDiagnostics.RecordStage(routes.Module, batch ? "inbox.claim_batch" : stage, claimStarted);
+            foreach (InboxWork claim in claims.OrderBy(item => item.ClaimOrder))
             {
-                UnifiedMessagingDiagnostics.LeaseReclaims.Add(1, ModuleTag, new("kind", "inbox"));
-            }
+                ct.ThrowIfCancellationRequested();
+                priority?.Advance();
+                UnifiedMessagingDiagnostics.Claims.Add(1, ModuleTag,
+                    new("kind", claim.HandlerKey == ModuleMessagingRoutes.ConfirmationHandler ? "confirmation_inbox" : "inbox"),
+                    new("state", claim.PreviousStatus == InboxStatus.Pending ? "new" : "retry"));
+                if (claim.PreviousStatus == InboxStatus.Processing)
+                {
+                    UnifiedMessagingDiagnostics.LeaseReclaims.Add(1, ModuleTag, new("kind", "inbox"));
+                }
 
-            await ProcessAsync(table, claim, lease, ct);
+                await ProcessAsync(table, claim, lease, ct);
+                processed++;
+            }
         }
 
         return processed;
@@ -80,7 +107,55 @@ internal sealed class UnifiedInboxProcessor<TDbContext, TUnitOfWork>(
 
     private async Task ProcessAsync(string table, InboxWork claim, Guid lease, CancellationToken ct)
     {
+        const int maxDeadlockRetries = 2;
         long started = Stopwatch.GetTimestamp();
+        bool isConfirmation = claim.HandlerKey == ModuleMessagingRoutes.ConfirmationHandler;
+        try
+        {
+            for (int retry = 0; retry <= maxDeadlockRetries; retry++)
+            {
+                try
+                {
+                    await ProcessTransactionAsync(table, claim, lease, isConfirmation, ct);
+                    return;
+                }
+                catch (Exception exception) when (isConfirmation && retry < maxDeadlockRetries && !ct.IsCancellationRequested
+                    && PersistenceExceptionClassifier.IsDeadlockVictim(exception))
+                {
+                    // SQL Server rolled back this database-only receipt attempt. Reuse the same lease
+                    // and message identity, and let the next attempt validate the lease again.
+                    UnifiedMessagingDiagnostics.Retries.Add(1, ModuleTag, new("kind", "confirmation_sql_deadlock"));
+                    LogDeadlockRetry(claim.Id, retry + 1, PersistenceExceptionClassifier.Classify(exception).ProviderErrorNumber);
+                    uint jitter = unchecked((uint)claim.Id.GetHashCode()) % 20;
+                    await Task.Delay(TimeSpan.FromMilliseconds((20 << retry) + jitter), ct);
+                }
+            }
+        }
+        catch (Exception exception) when (!ct.IsCancellationRequested)
+        {
+            await RecordFailureAsync(table, claim, lease, exception, ct);
+        }
+        finally
+        {
+            if (isConfirmation)
+            {
+                UnifiedMessagingDiagnostics.RecordStage(routes.Module, "confirmation.process", started);
+            }
+            UnifiedMessagingDiagnostics.InboxLatency.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, ModuleTag);
+        }
+    }
+
+    private void LogDeadlockRetry(Guid inboxId, int retry, int? sqlErrorNumber)
+    {
+        if (logger.IsEnabled(LogLevel.Warning))
+        {
+            logger.LogWarning("Inbox {Module} confirmation {InboxId} retry {Retry}. SQL error: {SqlErrorNumber}",
+                routes.Module, inboxId, retry, sqlErrorNumber);
+        }
+    }
+
+    private async Task ProcessTransactionAsync(string table, InboxWork claim, Guid lease, bool isConfirmation, CancellationToken ct)
+    {
         try
         {
             await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
@@ -99,15 +174,15 @@ internal sealed class UnifiedInboxProcessor<TDbContext, TUnitOfWork>(
             }
 
             transactions.Bind(transaction.TransactionId);
-            ConfirmationUpdate? confirmation = null;
-            if (claim.HandlerKey == ModuleMessagingRoutes.ConfirmationHandler)
+            MessagingConfirmation.Update? confirmation = null;
+            if (isConfirmation)
             {
                 if (claim.Type != ModuleMessagingRoutes.ConfirmationContract || claim.ContractVersion != 1)
                 {
                     throw new JsonException("Unsupported stored confirmation contract identity.");
                 }
 
-                confirmation = await ConfirmAsync(connection, sqlTransaction, claim, ct);
+                confirmation = await ConfirmAsync(sqlTransaction, claim, ct);
             }
             else
             {
@@ -144,76 +219,32 @@ internal sealed class UnifiedInboxProcessor<TDbContext, TUnitOfWork>(
 
             ct.ThrowIfCancellationRequested();
             await transaction.CommitAsync(ct);
-            if (confirmation is not null)
-            {
-                UnifiedMessagingDiagnostics.ConfirmationLatency.Record(Math.Max(confirmation.Milliseconds, 0), ModuleTag);
-                if (confirmation.WasDeadLetter)
-                {
-                    UnifiedMessagingDiagnostics.LateConfirmations.Add(1, ModuleTag);
-                }
-            }
-        }
-        catch (Exception exception) when (!ct.IsCancellationRequested)
-        {
-            await RecordFailureAsync(table, claim, lease, exception, ct);
+            confirmation?.RecordCommitted(ModuleTag);
         }
         finally
         {
             transactions.DiscardChanges();
             transactions.Release();
-            if (claim.HandlerKey == ModuleMessagingRoutes.ConfirmationHandler)
-            {
-                UnifiedMessagingDiagnostics.RecordStage(routes.Module, "confirmation.process", started);
-            }
-            UnifiedMessagingDiagnostics.InboxLatency.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, ModuleTag);
         }
     }
 
-    private async Task<ConfirmationUpdate?> ConfirmAsync(DbConnection connection, DbTransaction transaction, InboxWork claim, CancellationToken ct)
+    private Task<MessagingConfirmation.Update> ConfirmAsync(DbTransaction transaction, InboxWork claim, CancellationToken ct)
     {
         ModuleMessageEnvelope.Receipt receipt = UnifiedInboxReceiver<TDbContext, TUnitOfWork>.ReadReceipt(claim.Content);
-        if (receipt.Mode != ConfirmationMode.InboxPersisted || receipt.EventId != claim.EventId || receipt.MessageId == Guid.Empty
-            || receipt.OriginalSource != routes.Module || receipt.Destination != claim.SourceModule
-            || claim.MessageId != UnifiedEventPublisher<TDbContext, TDbContext>.StableDeliveryId(
-                receipt.MessageId, receipt.Destination, receipt.OriginalSource, "confirmation"))
+        if (!MessagingConfirmation.Matches<TDbContext>(receipt, claim.MessageId, claim.EventId, routes.Module, claim.SourceModule))
         {
             throw new JsonException("Stored inbox confirmation does not match its original delivery identity.");
         }
 
-        string outbox = MessagingSql.Table<OutboxMessage>(db);
-        long updateStarted = Stopwatch.GetTimestamp();
-        ConfirmationUpdate? update = await connection.QuerySingleOrDefaultAsync<ConfirmationUpdate>(new CommandDefinition($"""
-            UPDATE {outbox}
-            SET Status=4, ConfirmedAtUtc=SYSUTCDATETIME(), NextAttemptAtUtc=NULL,
-                LeaseId=NULL, LeaseUntilUtc=NULL, Error=NULL
-            OUTPUT DATEDIFF_BIG(millisecond,inserted.OccurredOnUtc,inserted.ConfirmedAtUtc) AS Milliseconds,
-                CONVERT(bit,CASE WHEN deleted.Status=6 OR deleted.DeadLetteredAtUtc IS NOT NULL THEN 1 ELSE 0 END) AS WasDeadLetter
-            WHERE Id=@MessageId AND EventId=@EventId AND SourceModule=@OriginalSource AND TargetModule=@Destination
-              AND EventKind=1 AND ConfirmationMode=1 AND Status IN (1,3,5,6);
-            """, receipt, transaction, cancellationToken: ct));
-        UnifiedMessagingDiagnostics.RecordStage(routes.Module, "confirmation.outbox_update", updateStarted);
-        if (update is not null)
-        {
-            return update;
-        }
-
-        bool confirmed = await connection.ExecuteScalarAsync<bool>(new CommandDefinition($"""
-            SELECT CONVERT(bit, CASE WHEN EXISTS (
-                SELECT 1 FROM {outbox} WHERE Id=@MessageId AND EventId=@EventId
-                    AND SourceModule=@OriginalSource AND TargetModule=@Destination AND EventKind=1 AND ConfirmationMode=1 AND Status=4
-            ) THEN 1 ELSE 0 END);
-            """, receipt, transaction, cancellationToken: ct));
-        if (!confirmed)
-        {
-            throw new JsonException("Confirmation does not match an original module delivery.");
-        }
-
-        return null;
+        return MessagingConfirmation.ApplyAsync(db, transaction, receipt, routes.Module, ct);
     }
 
     private async Task RecordFailureAsync(string table, InboxWork claim, Guid lease, Exception exception, CancellationToken ct)
     {
-        string failure = exception.GetType().Name;
+        int? sqlErrorNumber = PersistenceExceptionClassifier.Classify(exception).ProviderErrorNumber;
+        string failure = sqlErrorNumber is int number
+            ? string.Create(CultureInfo.InvariantCulture, $"{exception.GetType().Name}:{number}")
+            : exception.GetType().Name;
         bool permanent = exception is JsonException || claim.AttemptCount >= settings.Delivery.MaxAttempts;
         await db.Database.OpenConnectionAsync(ct);
         try
@@ -250,14 +281,14 @@ internal sealed class UnifiedInboxProcessor<TDbContext, TUnitOfWork>(
 
         if (logger.IsEnabled(LogLevel.Warning))
         {
-            logger.LogWarning("Inbox {Module} failed for row {InboxId}. Type: {Failure}", routes.Module, claim.Id, failure);
+            logger.LogWarning("Inbox {Module} failed for row {InboxId}. Type: {Failure}; SQL error: {SqlErrorNumber}",
+                routes.Module, claim.Id, exception.GetType().Name, sqlErrorNumber);
         }
     }
 
     private KeyValuePair<string, object?> ModuleTag => new("module", routes.Module);
 
-    private sealed record ConfirmationUpdate(long Milliseconds, bool WasDeadLetter);
     private sealed record InboxWork(Guid Id, Guid? MessageId, string Content, string Type, int ContractVersion, string HandlerKey, Guid EventId, string SourceModule,
-        int AttemptCount, InboxStatus PreviousStatus);
+        int AttemptCount, InboxStatus PreviousStatus, long ClaimOrder);
 }
 #pragma warning restore S2077

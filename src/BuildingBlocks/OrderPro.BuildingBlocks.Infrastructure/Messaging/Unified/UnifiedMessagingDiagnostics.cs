@@ -33,6 +33,7 @@ internal static class UnifiedMessagingDiagnostics
     internal static readonly Gauge<long> InboxFailed = Meter.CreateGauge<long>("orderpro.messaging.inbox.failed");
     internal static readonly Gauge<long> OutboxPending = Meter.CreateGauge<long>("orderpro.messaging.outbox.pending");
     internal static readonly Gauge<long> OutboxAwaiting = Meter.CreateGauge<long>("orderpro.messaging.outbox.awaiting_confirmation");
+    internal static readonly Gauge<int> ConfirmationOccupancy = Meter.CreateGauge<int>("orderpro.messaging.confirmation.admission_sample");
     internal static readonly Gauge<long> OutboxConfirmed = Meter.CreateGauge<long>("orderpro.messaging.outbox.confirmed");
     internal static readonly Gauge<long> OutboxFailed = Meter.CreateGauge<long>("orderpro.messaging.outbox.failed");
     internal static readonly Gauge<long> OldestPending = Meter.CreateGauge<long>("orderpro.messaging.oldest_pending_ms", "ms");

@@ -13,9 +13,10 @@ namespace OrderPro.Modules.Customers.IntegrationTests;
 public sealed partial class CustomersCommandPersistenceSqlTests
 {
     [Theory]
-    [InlineData("restart")]
-    [InlineData("unroutable")]
-    public async Task Unified_retries_when_rabbitmq_is_disconnected_or_the_queue_is_unroutable(string phase)
+    [InlineData("restart", false)]
+    [InlineData("unroutable", false)]
+    [InlineData("restart", true)]
+    public async Task Unified_retries_when_rabbitmq_is_disconnected_or_the_queue_is_unroutable(string phase, bool fast)
     {
         Uri rabbit = GetOutageRabbit();
         Uri management = GetOutageManagement();
@@ -37,6 +38,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             string connection = GetOutageConnection(owner);
             var options = new ModuleMessagingOptions
             {
+                ProcessConfirmationsOnReceive = fast,
                 ConfirmationTimeoutSeconds = 6,
                 Delivery = new ModuleOutboxOptions
                 {
@@ -102,6 +104,14 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                     {
                         await northWorker.StartAsync(token);
                         await WaitForRecoveredProbeAsync(source, north, probe.Id, originalMessage, token);
+                        if (fast)
+                        {
+                            Assert.Equal(1, await source.Database.SqlQuery<int>($"""
+                                SELECT COUNT(*) AS [Value] FROM UnifiedSource.InboxMessages
+                                WHERE CausationId={originalMessage} AND HandlerKey=N'orderpro.inbox-persisted'
+                                    AND Status=3 AND ProcessedOnUtc IS NOT NULL AND AttemptCount=0
+                                """).SingleAsync(token));
+                        }
                     }
                     finally
                     {

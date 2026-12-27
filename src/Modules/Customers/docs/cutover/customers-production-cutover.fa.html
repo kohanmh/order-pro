@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>آمادگی Cutover ماژول Customers</title>
+<style>
+body{margin:0;background:#f6f8fa;color:#172338;font:16px/1.85 Tahoma,sans-serif}
+main{max-width:1024px;margin:auto;padding:2rem min(5vw,2rem)}
+header,section{background:white;border:1px solid #d9e1ea;padding:1rem 1.4rem;margin:1rem 0;border-radius:.6rem}
+h1,h2{line-height:1.45;margin:.4rem 0} h2{font-size:1.25rem} a{color:#174b97}
+table{width:100%;border-collapse:collapse} th,td{text-align:start;border-bottom:1px solid #d9e1ea;padding:.45rem .7rem;vertical-align:top}
+code{direction:ltr;unicode-bidi:isolate} .scroll{overflow:auto} .pass{color:#14623c} .open{color:#854717}
+</style>
+</head>
+<body><main>
+<header>
+<h1>آمادگی Cutover ماژول Customers</h1>
+<p>پایلوت Customers روی <code>fix/agents</code> و کامیت <code>3b72c56d</code> بررسی شد. تمرین محلی موفق بود. گیت انتشار عملیاتی تا تأیید مقصد، artifact و پنجرهٔ نگهداری باز است.</p>
+<p><a href="customers-production-cutover-runbook.md">Runbook، چک‌لیست و بازیابی</a> · <a href="customers-messaging-inventory.sql">موجودی فقط‌خواندنی SQL</a> · <a href="https://azure.pakhshmart.com/GOL_Collection/Simorgh.Pro/_workitems/edit/16601">تسک Cutover</a></p>
+</header>
+<section>
+<h2>شاهد اجرای ایزوله</h2>
+<p>۲۲ دسامبر ۲۰۲۶. SQL Server Express LocalDB <code>17.0.4025.3</code>، RabbitMQ <code>4.1</code>، دیتابیس دورریختنی و Broker مستقل. مدل پایه و Patch گیت‌دار در درخت جدا از شاخهٔ کار ساخته شدند.</p>
+<div class="scroll"><table>
+<thead><tr><th>گام</th><th>زمان تجمعی</th><th>شاهد</th></tr></thead>
+<tbody>
+<tr><td>Schema قدیمی و Backup قبل از گذار</td><td>۴٫۰۸ ثانیه</td><td><code>COPY_ONLY / CHECKSUM</code>، <code>VERIFYONLY</code>، Restore مستقل و <code>CHECKDB</code>. Receipt تاریخی در Restore خوانده شد.</td></tr>
+<tr><td>Staging و Backfill</td><td>۷٫۸۹ ثانیه</td><td>اسکریپت موجودی مقصد اشتباه را با <code>51011</code> رد کرد. مهاجرت نهایی قبل از آرشیو با <code>51006</code> رد شد.</td></tr>
+<tr><td>نسخهٔ گذار و Backup پس از اولین commit</td><td>۱۰٫۵۷ ثانیه</td><td>ثبت v1 و Replay موفق بود. Restore دوم یک Receipt جدید و دو Inbox تکمیل‌شده داشت. Restore قبل از گذار آن اثر جدید را نداشت.</td></tr>
+<tr><td>Restart واقعی Broker</td><td>۱۶٫۳۳ ثانیه</td><td>پیام پایدار نمونه در صف durable پس از Restart قابل دریافت بود. آزمون‌های جداگانهٔ رگرسیون خطای SQL، reconnect، Retry و Recovery را پوشش دادند.</td></tr>
+<tr><td>خاموش کردن fallback و آرشیو آزمایشی</td><td>۱۸٫۸۸ ثانیه</td><td>خواندن Receipt و Replay برقرار ماند. هر هفت جدول سازگاری در Archive حفظ شدند. اسکریپت آرشیو و SQL نهایی هرکدام دو بار اجرا شدند.</td></tr>
+<tr><td>نسخهٔ Unified-only و Restart</td><td>۲۳٫۲۹ ثانیه</td><td>تطابق EF Snapshot و Startup تأیید شد. همان EventId با MessageIdهای حمل متفاوت در مجموع هشت Inbox تکمیل‌شده و یک اثر ثبت مشتری داشت.</td></tr>
+</tbody></table></div>
+<p>زمان‌ها برای fixture مصنوعی‌اند و برای تعیین پنجرهٔ نگهداری محیط مقصد استفاده نمی‌شوند.</p>
+</section>
+<section>
+<h2>نتیجهٔ آشتی‌سازی و موجودی نهایی</h2>
+<div class="scroll"><table><thead><tr><th>مورد</th><th>قبل</th><th>بعد در محیط ایزوله</th></tr></thead>
+<tbody>
+<tr><td>Receipt تاریخی</td><td>یک Receipt قدیمی با شناسهٔ ثابت</td><td>شناسه و ResourceId در IdempotencyRecords هم‌ارز بودند و نسخهٔ اصلی در Archive ماند.</td></tr>
+<tr><td>Inbox تاریخی با Handler ناشناخته</td><td>یک Inbox دارای DeadLetter و یک رسید Handler ناشناخته</td><td>Inbox با همان شناسه و حالت تاریخی در جدول مشترک ماند. رسید Handler در Archive نگه‌داری شد.</td></tr>
+<tr><td>Module Outbox تاریخی</td><td>یک DeadLetter با چهار تلاش</td><td>همان شناسه، تعداد تلاش و زمان شکست در Archive بررسی شدند.</td></tr>
+<tr><td>جدول‌های فعال Messaging</td><td>دو جدول مشترک و هفت جدول سازگاری، پیش از Staging</td><td><code>customers.InboxMessages</code>، <code>customers.OutboxMessages</code> و <code>customers.IdempotencyRecords</code>. هفت جدول سازگاری در <code>customers_messaging_archive</code>.</td></tr>
+</tbody></table></div>
+<p>در تمرین، ردیف‌های تاریخی ناشناخته به‌عنوان شواهد حفظ شدند. تعیین تکلیف تاریخچهٔ واقعی و checkpointهای Native به مالک داده و preflight محیط مقصد وابسته است.</p>
+</section>
+<section>
+<h2>ماتریس پذیرش و گیت انتشار</h2>
+<div class="scroll"><table><thead><tr><th>معیار</th><th>نتیجه</th><th>مبنای تصمیم</th></tr></thead>
+<tbody>
+<tr><td>معماری، Build Solution، رگرسیون</td><td class="pass">PASS</td><td>صفر خطا و هشدار در Build. ۳۱۶ موفق، صفر ناموفق، صفر Skip. اختلاف با baseline برابر صفر.</td></tr>
+<tr><td>Preflight محیط عملیاتی</td><td class="open">PENDING</td><td>SQL، Cluster/vhost، Replicaها و تنظیمات واقعی باید توسط مالک عملیات تأیید شوند.</td></tr>
+<tr><td>Backup و Restore</td><td class="pass">PASS ایزوله</td><td>دو Restore جدا موفق. Backup مقصد، RPO/RTO و مسئول اجرا در محیط عملیاتی در انتظار تأییدند.</td></tr>
+<tr><td>آشتی‌سازی تاریخی</td><td class="pass">PASS ایزوله</td><td>هم‌ارزی Receipt و حفظ تاریخچهٔ fixture. آشتی‌سازی دادهٔ مقصد و امضای مالک داده PENDING است.</td></tr>
+<tr><td>تمرین Cutover</td><td class="pass">PASS ایزوله</td><td>گذار، خاموش‌کردن fallback، آرشیو، اجرای تکراری SQL و Restart نامزد روی همان پایگاه آزموده شدند.</td></tr>
+<tr><td>مجوز RabbitMQ</td><td class="pass">PASS ایزوله</td><td>تست حساب محدود در رگرسیون گذشت. ACL، TLS و مرز اعتماد در مقصد PENDING است.</td></tr>
+<tr><td>Cutover، Smoke و Stabilization محیط عملیاتی</td><td class="open">BLOCKED</td><td>تأیید مقصد، release، پنجره و آستانه‌های مصوب لازم است.</td></tr>
+<tr><td>Archive و استقرار Unified-only محیط عملیاتی</td><td class="open">BLOCKED</td><td>مرحلهٔ گذار باید تثبیت و انتقال جدول‌ها جداگانه تأیید شود.</td></tr>
+</tbody></table></div>
+<p>مبنای نامزد <code>3b72c56de399fa583c81bb19d1905a02e3c83cb8</code> است. SHA-256 فایل Patch برابر <code>6B1D153361500949AE47E3B4029169AADFD6654D76EE8F0E384E75C596A48AB2</code> است. این Patch فقط برای نامزد پس از Archive است. Build آزمایشگاهی جای نسخه‌بندی artifact استقرار را نمی‌گیرد.</p>
+</section>
+</main></body></html>

@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Nodes;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
@@ -14,9 +16,13 @@ namespace OrderPro.Modules.Customers.IntegrationTests;
 public sealed partial class CustomersCommandPersistenceSqlTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Unified_confirmation_is_monotonic_and_conflicting_identity_cannot_pin_a_valid_delivery(bool deadLetter)
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, true)]
+    public async Task Unified_confirmation_is_monotonic_and_conflicting_identity_cannot_pin_a_valid_delivery(
+        bool deadLetter, bool fast, bool existingLease)
     {
         Uri rabbit = GetOutageRabbit();
         await WithDatabaseAsync(async (owner, ct) =>
@@ -27,6 +33,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             string connection = GetOutageConnection(owner);
             var options = new ModuleMessagingOptions
             {
+                ProcessConfirmationsOnReceive = fast,
                 ConfirmationTimeoutSeconds = 120, Delivery = new ModuleOutboxOptions
                 {
                     BatchSize = 4, MaxAttempts = 5, LeaseSeconds = 80, PublishTimeoutSeconds = 65, PollMilliseconds = 75
@@ -72,6 +79,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                     confirmation with { TargetModule = "south" },
                     confirmation with { SourceModule = "south" },
                     confirmation with { MessageId = Guid.NewGuid() },
+                    confirmation with { ContractVersion = 2 },
                     confirmation with { EventId = conflictingEvent, Content = body.ToJsonString() },
                     confirmation with { ConfirmationMode = ConfirmationMode.InboxPersisted }
                 ];
@@ -80,6 +88,49 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 Assert.Equal(0, await source.Database.SqlQuery<int>($"""
                     SELECT COUNT(*) AS [Value] FROM UnifiedSource.InboxMessages WHERE MessageId={confirmation.MessageId}
                     """).SingleAsync(token));
+
+                if (fast)
+                {
+                    // Pending is not a sent delivery, even with an otherwise valid receipt.
+                    await source.Database.ExecuteSqlInterpolatedAsync($"""
+                        UPDATE UnifiedSource.OutboxMessages SET Status=0,LeaseUntilUtc=DATEADD(hour,1,SYSUTCDATETIME())
+                        WHERE Id={original}
+                        """, token);
+                    await SendConfirmationAsync(endpoint, confirmation, token);
+                    await WaitUntilUnifiedAsync(() => Task.FromResult(faults.Rejected.ContainsKey(confirmation)), token);
+                    Assert.False(faults.Accepted.ContainsKey(confirmation));
+                    await source.Database.ExecuteSqlInterpolatedAsync($"""
+                        UPDATE UnifiedSource.OutboxMessages SET Status=3,LeaseUntilUtc=NULL WHERE Id={original}
+                        """, token);
+                }
+
+                if (existingLease)
+                {
+                    // This is a receipt left in the Inbox by a legacy receiver and currently owned by its worker.
+                    var lease = Guid.NewGuid();
+                    var row = Guid.NewGuid();
+                    string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"0:{confirmation.Content}")));
+                    await source.Database.ExecuteSqlInterpolatedAsync($"""
+                        INSERT INTO UnifiedSource.InboxMessages
+                            (Id,MessageId,EventId,HandlerKey,Type,Content,ContractVersion,PayloadHash,SourceModule,
+                             Status,LeaseId,LeaseUntilUtc,AttemptCount,CausationId)
+                        VALUES ({row},{confirmation.MessageId},{confirmation.EventId},N'orderpro.inbox-persisted',
+                            {confirmation.Contract},{confirmation.Content},1,{hash},{confirmation.SourceModule},1,
+                            {lease},DATEADD(hour,1,SYSUTCDATETIME()),1,{original})
+                        """, token);
+                    await SendConfirmationAsync(endpoint, confirmation, token);
+                    await WaitUntilUnifiedAsync(() => Task.FromResult(faults.Accepted.ContainsKey(confirmation)), token);
+                    Assert.Equal(1, await source.Database.SqlQuery<int>($"""
+                        SELECT COUNT(*) AS [Value] FROM UnifiedSource.InboxMessages
+                        WHERE Id={row} AND Status=1 AND LeaseId={lease} AND AttemptCount=1
+                        """).SingleAsync(token));
+                    Assert.Equal(3, await source.Database.SqlQuery<int>($"""
+                        SELECT CONVERT(int,Status) AS [Value] FROM UnifiedSource.OutboxMessages WHERE Id={original}
+                        """).SingleAsync(token));
+                    await source.Database.ExecuteSqlInterpolatedAsync($"""
+                        UPDATE UnifiedSource.InboxMessages SET LeaseUntilUtc=DATEADD(second,-1,SYSUTCDATETIME()) WHERE Id={row}
+                        """, token);
+                }
 
                 if (deadLetter)
                 {
@@ -110,7 +161,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                     await Task.WhenAll(requeue, SendConfirmationDuplicatesAsync(endpoint, confirmation, token));
                     Assert.False(await recovery.RequeueDeadLetterAsync(original, operation, outbox: true, token));
                 }
-                else
+                else if (!existingLease)
                 {
                     await using IDbContextTransaction transition = await source.Database.BeginTransactionAsync(token);
                     Assert.Equal(1, await source.Database.ExecuteSqlInterpolatedAsync($"""
@@ -123,6 +174,23 @@ public sealed partial class CustomersCommandPersistenceSqlTests
 
                 pause.Release.TrySetResult();
                 await WaitForRecoveredProbeAsync(source, north, probe.Id, original, token);
+                DateTime firstConfirmedAt = await source.Database.SqlQuery<DateTime>($"""
+                    SELECT ConfirmedAtUtc AS [Value] FROM UnifiedSource.OutboxMessages WHERE Id={original}
+                    """).SingleAsync(token);
+                JsonObject modifiedContent = JsonNode.Parse(confirmation.Content)!.AsObject();
+                modifiedContent["unexpected"] = true;
+                ModuleMessageEnvelope conflictingPayload = confirmation with { Content = modifiedContent.ToJsonString() };
+                await SendConfirmationAsync(endpoint, conflictingPayload, token);
+                await WaitUntilUnifiedAsync(() => Task.FromResult(faults.Rejected.ContainsKey(conflictingPayload)), token);
+                Assert.Equal(firstConfirmedAt, await source.Database.SqlQuery<DateTime>($"""
+                    SELECT ConfirmedAtUtc AS [Value] FROM UnifiedSource.OutboxMessages WHERE Id={original}
+                    """).SingleAsync(token));
+                if (fast)
+                {
+                    Assert.Equal(existingLease ? 2 : 0, await source.Database.SqlQuery<int>($"""
+                        SELECT AttemptCount AS [Value] FROM UnifiedSource.InboxMessages WHERE MessageId={confirmation.MessageId}
+                        """).SingleAsync(token));
+                }
                 if (deadLetter)
                 {
                     UnifiedMessagingRecovery<MessagingTestDb<UnifiedSource>> recovery =
@@ -181,9 +249,18 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     private sealed class ConfirmationFaults : IConsumeObserver
     {
         internal ConcurrentDictionary<ModuleMessageEnvelope, byte> Rejected { get; } = new();
+        internal ConcurrentDictionary<ModuleMessageEnvelope, byte> Accepted { get; } = new();
 
         public Task PreConsume<T>(ConsumeContext<T> context) where T : class => Task.CompletedTask;
-        public Task PostConsume<T>(ConsumeContext<T> context) where T : class => Task.CompletedTask;
+        public Task PostConsume<T>(ConsumeContext<T> context) where T : class
+        {
+            if (context.Message is ModuleMessageEnvelope message)
+            {
+                Accepted.TryAdd(message, 0);
+            }
+
+            return Task.CompletedTask;
+        }
 
         public Task ConsumeFault<T>(ConsumeContext<T> context, Exception exception) where T : class
         {

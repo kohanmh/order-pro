@@ -44,6 +44,12 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             await CreateUnifiedFixtureAsync<UnifiedSource>(scoped, token);
             await CreateUnifiedFixtureAsync<UnifiedNorth>(scoped, token);
             await CreateUnifiedFixtureAsync<UnifiedSouth>(scoped, token);
+            if (ReadBenchmarkSetting("ORDERPRO_UNIFIED_BATCH", 0) > 0)
+            {
+                // Enable versioned reads only for the benchmark observer in this disposable database.
+                await scoped.GetRequiredService<MessagingTestDb<UnifiedSource>>().Database
+                    .ExecuteSqlRawAsync("ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;", token);
+            }
 
             IBusControl bus = provider.GetRequiredService<IBusControl>();
             IHostedService[] workers = [.. provider.GetServices<IHostedService>()
@@ -314,7 +320,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         }
     }
 
-    private sealed class PauseUnifiedPublish(Guid eventId, CancellationToken ct) : ISendObserver
+    private sealed class PauseUnifiedPublish(Guid eventId, CancellationToken ct, string module = "source") : ISendObserver
     {
         internal TaskCompletionSource BrokerAccepted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -323,7 +329,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
 
         public async Task PostSend<T>(SendContext<T> context) where T : class
         {
-            if (context.Message is ModuleMessageEnvelope { SourceModule: "source" } envelope && envelope.EventId == eventId)
+            if (context.Message is ModuleMessageEnvelope envelope && envelope.SourceModule == module && envelope.EventId == eventId)
             {
                 BrokerAccepted.TrySetResult();
                 await Release.Task.WaitAsync(ct);
@@ -383,6 +389,14 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 InboxWorkerCount = module == "source" ? ReadBenchmarkSetting("ORDERPRO_UNIFIED_SOURCE_INBOX", 1)
                     : ReadBenchmarkSetting("ORDERPRO_UNIFIED_DEST_INBOX", 1),
                 ConfirmationTimeoutSeconds = ReadBenchmarkSetting("ORDERPRO_UNIFIED_BATCH", 0) == 0 ? 3 : 180,
+                ClaimBatchSize = module == "source"
+                    ? ReadBenchmarkSetting("ORDERPRO_UNIFIED_CLAIM_SIZE", 1)
+                    : ReadBenchmarkSetting("ORDERPRO_UNIFIED_DEST_INBOX_CLAIM_SIZE", ReadBenchmarkSetting("ORDERPRO_UNIFIED_CLAIM_SIZE", 1)),
+                ConfirmationReceiptBatchSize = module == "source" ? 1 : ReadBenchmarkSetting("ORDERPRO_UNIFIED_RECEIPT_BATCH_SIZE", 1),
+                ProcessConfirmationsOnReceive = module == "source" && ReadBenchmarkSetting("ORDERPRO_UNIFIED_FAST_CONFIRMATION", 0) == 1,
+                ConfirmationInFlightLimit = module == "source" ? ReadBenchmarkSetting("ORDERPRO_CONFIRM_WINDOW", 0) : 0,
+                ConfirmationInboxPriorityBurst = module == "source" ? ReadBenchmarkSetting("ORDERPRO_CONFIRM_PRIORITY", 0) : 0,
+                ConfirmationOutboxPriorityBurst = module == "source" ? 0 : ReadBenchmarkSetting("ORDERPRO_CONFIRM_PRIORITY", 0),
                 Delivery = new ModuleOutboxOptions
                 {
                     PollMilliseconds = 75, BatchSize = 4, MaxAttempts = 2, LeaseSeconds = 8, PublishTimeoutSeconds = 2,
@@ -438,7 +452,10 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         {
             string schema = typeof(TModule).Name;
             modelBuilder.HasDefaultSchema(schema);
-            modelBuilder.ConfigureModuleMessaging(schema, useCoveringInboxClaimIndex: true);
+            modelBuilder.ConfigureModuleMessaging(schema, useCoveringInboxClaimIndex: true,
+                useNonConfirmPendingClaimIndex: typeof(TModule) == typeof(UnifiedSource),
+                useEventKindActiveClaimIndex: typeof(TModule) != typeof(UnifiedSource)
+                    && ReadBenchmarkSetting("ORDERPRO_UNIFIED_KIND_INDEX", 0) == 1);
             modelBuilder.Entity<UnifiedEffect>().HasKey(row => row.Id);
         }
     }

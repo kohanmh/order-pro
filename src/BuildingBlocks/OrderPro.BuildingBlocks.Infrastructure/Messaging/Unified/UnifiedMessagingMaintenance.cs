@@ -28,28 +28,58 @@ internal sealed class UnifiedMessagingMaintenance<TDbContext>(
                 settings.ConfirmationRetryLimit,
                 settings.Delivery.DeliveredRetentionHours
             };
+            const string exhaustedDelivery = """
+                Status IN (0,1,3,5) AND (AttemptCount>=@MaxAttempts
+                    OR (Status=3 AND ConfirmationAttemptCount>=@ConfirmationRetryLimit AND NextAttemptAtUtc<=SYSUTCDATETIME()))
+                    AND (LeaseUntilUtc IS NULL OR LeaseUntilUtc<=SYSUTCDATETIME())
+                """;
+            const string retainedDelivery = """
+                (Status=2 AND ProcessedOnUtc<@retentionCutoff) OR (Status=4 AND ConfirmedAtUtc<@retentionCutoff)
+                """;
+            // Avoid taking update/range locks for empty maintenance passes on the
+            // batch path. A committed candidate is only a hint to run the original
+            // guarded DML, which still rechecks eligibility and receipt ownership.
+            bool usesBatch = settings.ClaimBatchSize > 1
+                || (settings.ConfirmationReceiptBatchSize > 1 && settings.ConfirmationOutboxPriorityBurst > 0);
+            string checkExhausted = usesBatch
+                ? $"IF EXISTS (SELECT 1 FROM {outbox} WITH (READCOMMITTEDLOCK) WHERE {exhaustedDelivery})"
+                : "";
+            string checkRetained = usesBatch
+                ? $"IF EXISTS (SELECT 1 FROM {outbox} WITH (READCOMMITTEDLOCK) WHERE {retainedDelivery})"
+                : "";
             MaintenanceDeadLetters deadLetters = await connection.QuerySingleAsync<MaintenanceDeadLetters>(new CommandDefinition($"""
-                DECLARE @inboxDead int, @outboxDead int;
+                DECLARE @inboxDead int, @outboxDead int=0;
                 UPDATE TOP(@BatchSize) {inbox}
                     SET Status=4, DeadLetteredAtUtc=SYSUTCDATETIME(), Error='LeaseExhausted', LeaseId=NULL, LeaseUntilUtc=NULL
                     WHERE Status IN (0,1,2) AND AttemptCount>=@MaxAttempts
                         AND (LeaseUntilUtc IS NULL OR LeaseUntilUtc<=SYSUTCDATETIME());
                 SET @inboxDead=@@ROWCOUNT;
-                UPDATE TOP(@BatchSize) {outbox}
-                    SET Status=6, DeadLetteredAtUtc=SYSUTCDATETIME(), Error='DeliveryExhausted', LeaseId=NULL, LeaseUntilUtc=NULL
-                    WHERE Status IN (0,1,3,5) AND (AttemptCount>=@MaxAttempts
-                        OR (Status=3 AND ConfirmationAttemptCount>=@ConfirmationRetryLimit AND NextAttemptAtUtc<=SYSUTCDATETIME()))
-                        AND (LeaseUntilUtc IS NULL OR LeaseUntilUtc<=SYSUTCDATETIME());
-                SET @outboxDead=@@ROWCOUNT;
-                DELETE TOP(@BatchSize) accepted FROM {inbox} accepted
-                    WHERE accepted.Status=3 AND accepted.ProcessedOnUtc<DATEADD(hour,-@DeliveredRetentionHours,SYSUTCDATETIME())
-                      AND NOT EXISTS (SELECT 1 FROM {outbox} receipt
-                          WHERE receipt.EventKind=2 AND receipt.CausationId=accepted.MessageId AND receipt.Status<>2);
-                DELETE TOP(@BatchSize) delivery FROM {outbox} delivery
-                    WHERE (delivery.Status=2 AND delivery.ProcessedOnUtc<DATEADD(hour,-@DeliveredRetentionHours,SYSUTCDATETIME())
-                           AND (ISNULL(delivery.EventKind,0)<>2 OR NOT EXISTS (
-                               SELECT 1 FROM {inbox} accepted WHERE accepted.MessageId=delivery.CausationId)))
-                       OR (delivery.Status=4 AND delivery.ConfirmedAtUtc<DATEADD(hour,-@DeliveredRetentionHours,SYSUTCDATETIME()));
+                {checkExhausted}
+                BEGIN
+                    UPDATE TOP(@BatchSize) {outbox}
+                        SET Status=6, DeadLetteredAtUtc=SYSUTCDATETIME(), Error='DeliveryExhausted', LeaseId=NULL, LeaseUntilUtc=NULL
+                        WHERE {exhaustedDelivery};
+                    SET @outboxDead=@@ROWCOUNT;
+                END;
+                DECLARE @retentionCutoff datetime2=DATEADD(hour,-@DeliveredRetentionHours,SYSUTCDATETIME());
+                -- With no old Inbox rows, do not run the anti-join. Its plan can lock Outbox
+                -- before Inbox, the reverse of the confirmation transaction.
+                IF EXISTS (SELECT 1 FROM {inbox} WITH (READCOMMITTEDLOCK)
+                    WHERE Status=3 AND ProcessedOnUtc<@retentionCutoff)
+                BEGIN
+                    DELETE TOP(@BatchSize) accepted FROM {inbox} accepted
+                        WHERE accepted.Status=3 AND accepted.ProcessedOnUtc<@retentionCutoff
+                          AND NOT EXISTS (SELECT 1 FROM {outbox} receipt
+                              WHERE receipt.EventKind=2 AND receipt.CausationId=accepted.MessageId AND receipt.Status<>2);
+                END;
+                {checkRetained}
+                BEGIN
+                    DELETE TOP(@BatchSize) delivery FROM {outbox} delivery
+                        WHERE (delivery.Status=2 AND delivery.ProcessedOnUtc<@retentionCutoff
+                               AND (ISNULL(delivery.EventKind,0)<>2 OR NOT EXISTS (
+                                   SELECT 1 FROM {inbox} accepted WHERE accepted.MessageId=delivery.CausationId)))
+                           OR (delivery.Status=4 AND delivery.ConfirmedAtUtc<@retentionCutoff);
+                END;
                 DELETE TOP(@BatchSize) FROM {receipts}
                     WHERE CompletedAtUtc IS NOT NULL AND ExpiresAtUtc<=SYSUTCDATETIME();
                 SELECT @inboxDead AS Inbox, @outboxDead AS Outbox;
@@ -64,6 +94,10 @@ internal sealed class UnifiedMessagingMaintenance<TDbContext>(
                 UnifiedMessagingDiagnostics.DeadLetters.Add(deadLetters.Outbox, tag, new("kind", "outbox_exhausted"));
             }
             QueueMetrics counts = await connection.QuerySingleAsync<QueueMetrics>(new CommandDefinition($"""
+                -- A pooled session may retain Serializable from Inbox processing. These gauges
+                -- need committed counts, not range locks held across all the counts in this SELECT.
+                SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+
                 SELECT
                     (SELECT COUNT_BIG(*) FROM {inbox} WHERE Status IN (0,2)) AS InboxPending,
                     (SELECT COUNT_BIG(*) FROM {inbox} WHERE Status=1) AS InboxProcessing,
