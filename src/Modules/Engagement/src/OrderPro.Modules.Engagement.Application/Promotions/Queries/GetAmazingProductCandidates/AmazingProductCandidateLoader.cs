@@ -122,13 +122,42 @@ internal static class AmazingProductCandidateLoader
                         WHERE vendor.DiscountId = d.Id
                           AND vendor.VendorId = @VendorId
                     )
+              )
+              AND (
+                    (
+                        @HasCustomer = 0
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM [engagement].DiscountCustomers AS dc
+                            WHERE dc.DiscountId = d.Id
+                        )
+                    )
+                    OR (
+                        @HasCustomer = 1
+                        AND (
+                            NOT EXISTS (
+                                SELECT 1
+                                FROM [engagement].DiscountCustomers AS dc
+                                WHERE dc.DiscountId = d.Id
+                            )
+                            OR EXISTS (
+                                SELECT 1
+                                FROM [engagement].DiscountCustomers AS dc
+                                WHERE dc.DiscountId = d.Id
+                                  AND dc.CustomerId = @CustomerId
+                            )
+                        )
+                    )
               );
             """;
 
         Guid vendor = vendorId is Guid id && id != Guid.Empty ? id : Guid.Empty;
+        Guid customer = customerId != Guid.Empty ? customerId : Guid.Empty;
         var candidateParameters = new
         {
             Now = now,
+            CustomerId = customer,
+            HasCustomer = customer == Guid.Empty ? 0 : 1,
             CustomerCategoryIdsJson = SerializeIds(customerCategoryIds),
             StoreCategoryIdsJson = SerializeIds(storeCategoryIds),
             CouponCodesJson = JsonSerializer.Serialize(couponCodes),
@@ -153,22 +182,12 @@ internal static class AmazingProductCandidateLoader
             return [];
         }
 
-        // Audience failure must surface. An empty map is only valid after a successful load,
-        // and then means the scheme has no customer rows.
-        IReadOnlyDictionary<Guid, bool> audience = await DiscountSchemeLoader.LoadCustomerAudienceAsync(
-            connection,
-            customerId,
-            candidateIds,
-            cancellationToken);
-
-        Guid[] eligibleIds =
-        [
-            .. candidateIds.Where(id => DiscountAudienceClassification.IsEligible(audience, id))
-        ];
+        // Customer membership is already applied in the candidate SQL. A second
+        // DiscountCustomers aggregate would re-read other customers' rows.
+        Guid[] eligibleIds = candidateIds;
         if (DiscountSchemeLoadTelemetry.Current is { } audienceTelemetry)
         {
             audienceTelemetry.AudienceMatchedCount = eligibleIds.Length;
-            audienceTelemetry.AddAudienceRejected(candidateIds.Length - eligibleIds.Length);
         }
 
         if (eligibleIds.Length == 0)

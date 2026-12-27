@@ -15,7 +15,8 @@ internal static class DiscountCandidateSql
         bool hasCategoryScope,
         bool filterAudienceCategories,
         bool hasVendorScope,
-        bool publicAudienceOnly = false)
+        bool publicAudienceOnly = false,
+        bool hasCustomer = false)
     {
         var sql = new StringBuilder();
         sql.AppendLine("SET NOCOUNT ON;");
@@ -59,12 +60,17 @@ internal static class DiscountCandidateSql
             AppendMatchTable(sql, "@mVendor", "DiscountVendors", "VendorId", "@tmpVendor");
         }
 
-        // Customer-list membership is applied after this prefilter, and only
-        // against the remaining candidate ids. Scanning DiscountCustomers for
-        // every running scheme is intentionally not part of candidate SQL.
+        // Eligibility and restriction flags come back together. EXISTS seeks
+        // DiscountCustomers by DiscountId and, for a known customer, by the
+        // composite key. The query does not aggregate other customers' rows.
         sql.AppendLine(
             """
-            SELECT d.Id
+            SELECT d.Id AS DiscountId,
+                   CAST(CASE WHEN EXISTS (
+                       SELECT 1
+                       FROM [engagement].[DiscountCustomers] AS dc
+                       WHERE dc.DiscountId = d.Id
+                   ) THEN 1 ELSE 0 END AS bit) AS HasCustomerRestrictions
             FROM [engagement].Discounts AS d
             WHERE d.IsActive = 1
               AND (@ExcludeRequiresCode = 0 OR d.RequiresCode = 0)
@@ -105,13 +111,41 @@ internal static class DiscountCandidateSql
                 """);
         }
 
+        if (publicAudienceOnly || !hasCustomer)
+        {
+            // No customer, or a public-only path: a scheme with any customer-list
+            // row is not eligible. Guid.Empty is never treated as a member.
+            sql.AppendLine(
+                """
+                  AND NOT EXISTS (SELECT 1 FROM [engagement].[DiscountCustomers] AS dc WHERE dc.DiscountId = d.Id)
+                """);
+        }
+        else
+        {
+            sql.AppendLine(
+                """
+                  AND (
+                        NOT EXISTS (
+                            SELECT 1
+                            FROM [engagement].[DiscountCustomers] AS dc
+                            WHERE dc.DiscountId = d.Id
+                        )
+                        OR EXISTS (
+                            SELECT 1
+                            FROM [engagement].[DiscountCustomers] AS dc
+                            WHERE dc.DiscountId = d.Id
+                              AND dc.CustomerId = @CustomerId
+                        )
+                  )
+                """);
+        }
+
         if (publicAudienceOnly)
         {
             // Public discovery may only see schemes with no customer, customer-group,
             // or store-group restriction. Detail rows are not loaded for the rest.
             sql.AppendLine(
                 """
-                  AND NOT EXISTS (SELECT 1 FROM [engagement].DiscountCustomers AS t WHERE t.DiscountId = d.Id)
                   AND NOT EXISTS (SELECT 1 FROM [engagement].DiscountCustomerCategories AS t WHERE t.DiscountId = d.Id)
                   AND NOT EXISTS (SELECT 1 FROM [engagement].DiscountStoreCategories AS t WHERE t.DiscountId = d.Id)
                 """);
