@@ -9,10 +9,12 @@ public sealed class AmazingProductCandidateAudienceSqlTests
     {
         string source = ReadLoaderSource();
 
-        Assert.DoesNotContain("DiscountCustomers", source);
-        Assert.Contains("LoadCustomerAudienceAsync", source);
+        Assert.Contains("FROM [engagement].DiscountCustomers AS dc", source);
+        Assert.Contains("dc.CustomerId = @CustomerId", source);
+        Assert.Contains("@HasCustomer = 0", source);
+        Assert.DoesNotContain("GROUP BY dc.DiscountId", source);
+        Assert.DoesNotContain("LoadCustomerAudienceAsync", source);
         Assert.Contains("DiscountVendors", source);
-        Assert.Contains("IsEligible", source);
         Assert.DoesNotContain("IX_DiscountCustomers_", source);
     }
 

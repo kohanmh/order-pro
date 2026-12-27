@@ -218,57 +218,29 @@ public sealed class DiscountCandidateParitySqlTests
             products.Length > 0,
             categories.Length > 0,
             filterAudience,
-            vendors.Length > 0);
-        Guid[] grouped = [.. await connection.QueryAsync<Guid>(
+            vendors.Length > 0,
+            hasCustomer: customer != Guid.Empty);
+        DiscountCandidateSelectionRow[] groupedRows = [.. await connection.QueryAsync<DiscountCandidateSelectionRow>(
             new CommandDefinition(groupedSql, args, cancellationToken: cancellationToken))];
-        grouped = await FilterCustomerAudienceAsync(connection, grouped, customer, cancellationToken);
+        Guid[] grouped = [.. groupedRows.Select(row => row.DiscountId)];
 
         Assert.Equal(legacy, grouped);
         Assert.Equal(legacy.Length, legacy.Distinct().Count());
-    }
-
-    private static async Task<Guid[]> FilterCustomerAudienceAsync(
-        SqlConnection connection,
-        Guid[] candidateIds,
-        Guid customerId,
-        CancellationToken cancellationToken)
-    {
-        if (candidateIds.Length == 0)
+        Assert.Empty(legacy.Except(grouped));
+        Assert.Empty(grouped.Except(legacy));
+        foreach (DiscountCandidateSelectionRow row in groupedRows)
         {
-            return [];
-        }
-
-        const string sql =
-            """
-            SELECT dc.DiscountId,
-                   MAX(CASE WHEN @HasCustomer = 1 AND dc.CustomerId = @CustomerId THEN 1 ELSE 0 END) AS Matched
-            FROM [engagement].DiscountCustomers AS dc
-            WHERE dc.DiscountId IN @Ids
-            GROUP BY dc.DiscountId;
-            """;
-        var restricted = new Dictionary<Guid, bool>();
-        foreach (Guid[] batch in candidateIds.Chunk(2000))
-        {
-            IEnumerable<(Guid DiscountId, int Matched)> rows = await connection.QueryAsync<(Guid DiscountId, int Matched)>(
+            bool restricted = await connection.ExecuteScalarAsync<int>(
                 new CommandDefinition(
-                    sql,
-                    new
-                    {
-                        CustomerId = customerId,
-                        HasCustomer = customerId == Guid.Empty ? 0 : 1,
-                        Ids = batch
-                    },
-                    cancellationToken: cancellationToken));
-            foreach ((Guid discountId, int matched) in rows)
+                    "SELECT CASE WHEN EXISTS (SELECT 1 FROM [engagement].DiscountCustomers WHERE DiscountId = @Id) THEN 1 ELSE 0 END;",
+                    new { Id = row.DiscountId },
+                    cancellationToken: cancellationToken)) == 1;
+            Assert.Equal(restricted, row.HasCustomerRestrictions);
+            if (restricted)
             {
-                restricted[discountId] = matched == 1;
+                Assert.NotEqual(Guid.Empty, customer);
             }
         }
-
-        return
-        [
-            .. candidateIds.Where(id => !restricted.TryGetValue(id, out bool matched) || matched)
-        ];
     }
 
     private static async Task CreateSchemaAsync(SqlConnection connection)
