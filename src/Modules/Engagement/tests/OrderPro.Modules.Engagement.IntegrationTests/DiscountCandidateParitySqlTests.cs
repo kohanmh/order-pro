@@ -1,3 +1,4 @@
+using System.Data.SqlTypes;
 using System.Text.Json;
 using Dapper;
 using Microsoft.Data.SqlClient;
@@ -35,26 +36,30 @@ public sealed class DiscountCandidateParitySqlTests
             await connection.OpenAsync(TestContext.Current.CancellationToken);
             await CreateSchemaAsync(connection);
 
-            var productA = Guid.NewGuid();
-            var productB = Guid.NewGuid();
-            var category = Guid.NewGuid();
-            var customerCategory = Guid.NewGuid();
-            var storeCategory = Guid.NewGuid();
-            var vendor = Guid.NewGuid();
-            var other = Guid.NewGuid();
+            var productA = Guid.Parse("10000000-0000-0000-0000-000000000001");
+            var productB = Guid.Parse("10000000-0000-0000-0000-000000000002");
+            var category = Guid.Parse("20000000-0000-0000-0000-000000000001");
+            var customerCategory = Guid.Parse("30000000-0000-0000-0000-000000000001");
+            var storeCategory = Guid.Parse("40000000-0000-0000-0000-000000000001");
+            var vendor = Guid.Parse("50000000-0000-0000-0000-000000000001");
+            var other = Guid.Parse("10000000-0000-0000-0000-000000000003");
 
-            var publicId = Guid.NewGuid();
-            var productHit = Guid.NewGuid();
-            var productMiss = Guid.NewGuid();
-            var categoryHit = Guid.NewGuid();
-            var vendorMiss = Guid.NewGuid();
-            var futureId = Guid.NewGuid();
-            var expiredId = Guid.NewGuid();
-            var codedId = Guid.NewGuid();
-            var inactiveId = Guid.NewGuid();
-            var multiId = Guid.NewGuid();
-            var volumeHit = Guid.NewGuid();
-            var volumeMiss = Guid.NewGuid();
+            var publicId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+            var productHit = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+            var productMiss = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+            var categoryHit = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
+            var vendorMiss = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+            var futureId = Guid.Parse("ffffffff-ffff-ffff-ffff-000000000001");
+            var expiredId = Guid.Parse("ffffffff-ffff-ffff-ffff-000000000002");
+            var codedId = Guid.Parse("ffffffff-ffff-ffff-ffff-000000000003");
+            var inactiveId = Guid.Parse("ffffffff-ffff-ffff-ffff-000000000004");
+            var multiId = Guid.Parse("ffffffff-ffff-ffff-ffff-000000000005");
+            var volumeHit = Guid.Parse("ffffffff-ffff-ffff-ffff-000000000006");
+            var volumeMiss = Guid.Parse("ffffffff-ffff-ffff-ffff-000000000007");
+            var equalPriorityCsharpFirst = Guid.Parse("00000000-0000-0000-0000-000000000001");
+            var equalPrioritySqlFirst = Guid.Parse("00000000-0000-0000-0100-000000000000");
+            var higherPriority = Guid.Parse("11111111-1111-1111-1111-111111111111");
+            var lowerPriority = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
             var now = new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc);
             await InsertDiscountAsync(connection, publicId, "PUB", 20, now.AddDays(-1), now.AddDays(2), true, false);
@@ -69,20 +74,31 @@ public sealed class DiscountCandidateParitySqlTests
             await InsertDiscountAsync(connection, multiId, "MU", 10, null, null, true, false);
             await InsertDiscountAsync(connection, volumeHit, "VH", 11, null, null, true, false, "Volume");
             await InsertDiscountAsync(connection, volumeMiss, "VMISS", 11, null, null, true, false, "Volume");
-            var volumeHitTier = Guid.NewGuid();
-            var volumeMissTier = Guid.NewGuid();
+            await InsertDiscountAsync(connection, equalPriorityCsharpFirst, "EQA", 10, null, null, true, false);
+            await InsertDiscountAsync(connection, equalPrioritySqlFirst, "EQB", 10, null, null, true, false);
+            await InsertDiscountAsync(connection, higherPriority, "HI", 50, null, null, true, false);
+            await InsertDiscountAsync(connection, lowerPriority, "LO", 1, null, null, true, false);
+            var volumeHitTier = Guid.Parse("70000000-0000-0000-0000-000000000001");
+            var volumeMissTier = Guid.Parse("70000000-0000-0000-0000-000000000002");
             await ExecuteAsync(
                 connection,
                 $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, TierOrder, CalculationBasis) VALUES ('{volumeHitTier}', '{volumeHit}', 1, N'Unit');");
             await ExecuteAsync(
                 connection,
-                $"INSERT INTO [engagement].DiscountTierProducts (Id, DiscountTierId, ProductId) VALUES ('{Guid.NewGuid()}', '{volumeHitTier}', '{productA}');");
+                $"INSERT INTO [engagement].DiscountTierProducts (Id, DiscountTierId, ProductId) VALUES ('70000000-0000-0000-0000-000000000011', '{volumeHitTier}', '{productA}');");
             await ExecuteAsync(
                 connection,
                 $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, TierOrder, CalculationBasis) VALUES ('{volumeMissTier}', '{volumeMiss}', 1, N'Carton');");
             await ExecuteAsync(
                 connection,
-                $"INSERT INTO [engagement].DiscountTierProducts (Id, DiscountTierId, ProductId) VALUES ('{Guid.NewGuid()}', '{volumeMissTier}', '{other}');");
+                $"INSERT INTO [engagement].DiscountTierProducts (Id, DiscountTierId, ProductId) VALUES ('70000000-0000-0000-0000-000000000012', '{volumeMissTier}', '{other}');");
+
+            Guid[] equalPriorityIds = [equalPriorityCsharpFirst, equalPrioritySqlFirst];
+            Guid[] csharpGuidOrder = [.. equalPriorityIds.OrderBy(id => id)];
+            Guid[] sqlServerGuidOrder = [.. equalPriorityIds.OrderBy(id => new SqlGuid(id))];
+            Assert.False(csharpGuidOrder.SequenceEqual(sqlServerGuidOrder));
+            Assert.Equal(equalPrioritySqlFirst, sqlServerGuidOrder[0]);
+            Assert.Equal(equalPriorityCsharpFirst, sqlServerGuidOrder[1]);
 
             await InsertTargetAsync(connection, "DiscountProducts", "ProductId", productHit, productA);
             await InsertTargetAsync(connection, "DiscountProducts", "ProductId", productMiss, other);
@@ -147,7 +163,11 @@ public sealed class DiscountCandidateParitySqlTests
                     TestContext.Current.CancellationToken);
             }
 
-            Guid[] largeProducts = [.. Enumerable.Range(0, 300).Select(_ => Guid.NewGuid()), productA];
+            Guid[] largeProducts =
+            [
+                .. Enumerable.Range(1, 300).Select(index => Guid.Parse($"80000000-0000-0000-0000-{index:D12}")),
+                productA
+            ];
             await AssertParityAsync(
                 connection,
                 now,
@@ -160,8 +180,8 @@ public sealed class DiscountCandidateParitySqlTests
                 filterAudience: true,
                 TestContext.Current.CancellationToken);
 
-            var customerA = Guid.NewGuid();
-            var customerB = Guid.NewGuid();
+            var customerA = Guid.Parse("60000000-0000-0000-0000-000000000001");
+            var customerB = Guid.Parse("60000000-0000-0000-0000-000000000002");
             await InsertCustomerAsync(connection, productHit, customerA);
             await InsertCustomerAsync(connection, categoryHit, customerB);
             await AssertParityAsync(
@@ -197,6 +217,128 @@ public sealed class DiscountCandidateParitySqlTests
                 master,
                 $"ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}];");
         }
+    }
+
+    [Fact]
+    public async Task Candidate_query_orders_fixed_guids_like_sql_server_uniqueidentifier()
+    {
+        string? server = Environment.GetEnvironmentVariable("ORDERPRO_ENGAGEMENT_TEST_SQLSERVER");
+        if (string.IsNullOrWhiteSpace(server))
+        {
+            Assert.Skip("ORDERPRO_ENGAGEMENT_TEST_SQLSERVER is not set.");
+        }
+
+        string database = $"OrderPro_Engagement_GuidOrder_{Guid.NewGuid():N}";
+        var masterBuilder = new SqlConnectionStringBuilder(server) { InitialCatalog = "master" };
+        var dbBuilder = new SqlConnectionStringBuilder(server) { InitialCatalog = database };
+        await using (var master = new SqlConnection(masterBuilder.ConnectionString))
+        {
+            await master.OpenAsync(TestContext.Current.CancellationToken);
+            await ExecuteAsync(master, $"CREATE DATABASE [{database}];");
+        }
+
+        try
+        {
+            await using var connection = new SqlConnection(dbBuilder.ConnectionString);
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            await CreateSchemaAsync(connection);
+
+            var productA = Guid.Parse("10000000-0000-0000-0000-000000000001");
+            var category = Guid.Parse("20000000-0000-0000-0000-000000000001");
+            var customerCategory = Guid.Parse("30000000-0000-0000-0000-000000000001");
+            var storeCategory = Guid.Parse("40000000-0000-0000-0000-000000000001");
+            var vendor = Guid.Parse("50000000-0000-0000-0000-000000000001");
+            var customerA = Guid.Parse("60000000-0000-0000-0000-000000000001");
+            var equalPriorityCsharpFirst = Guid.Parse("00000000-0000-0000-0000-000000000001");
+            var equalPrioritySqlFirst = Guid.Parse("00000000-0000-0000-0100-000000000000");
+            var equalPriorityThird = Guid.Parse("00000000-0000-0000-0000-ff0000000000");
+            var higherPriority = Guid.Parse("11111111-1111-1111-1111-111111111111");
+            var lowerPriority = Guid.Parse("22222222-2222-2222-2222-222222222222");
+            var productHit = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+            var vendorHit = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+            var audienceHit = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
+            var customerHit = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+
+            var now = new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc);
+            await InsertDiscountAsync(connection, higherPriority, "HI", 50, null, null, true, false);
+            await InsertDiscountAsync(connection, equalPriorityCsharpFirst, "EQA", 10, null, null, true, false);
+            await InsertDiscountAsync(connection, equalPrioritySqlFirst, "EQB", 10, null, null, true, false);
+            await InsertDiscountAsync(connection, equalPriorityThird, "EQC", 10, null, null, true, false);
+            await InsertDiscountAsync(connection, lowerPriority, "LO", 1, null, null, true, false);
+            await InsertDiscountAsync(connection, productHit, "PH", 10, null, null, true, false);
+            await InsertDiscountAsync(connection, vendorHit, "VHIT", 10, null, null, true, false);
+            await InsertDiscountAsync(connection, audienceHit, "AUD", 10, null, null, true, false);
+            await InsertDiscountAsync(connection, customerHit, "CUS", 10, null, null, true, false);
+
+            await InsertTargetAsync(connection, "DiscountProducts", "ProductId", productHit, productA);
+            await InsertTargetAsync(connection, "DiscountVendors", "VendorId", vendorHit, vendor);
+            await InsertTargetAsync(connection, "DiscountCatalogCategories", "CategoryId", audienceHit, category);
+            await InsertTargetAsync(connection, "DiscountCustomerCategories", "CustomerCategoryId", audienceHit, customerCategory);
+            await InsertTargetAsync(connection, "DiscountStoreCategories", "StoreCategoryId", audienceHit, storeCategory);
+            await InsertCustomerAsync(connection, customerHit, customerA);
+
+            Guid[] equalPriorityIds = [equalPriorityCsharpFirst, equalPrioritySqlFirst, equalPriorityThird];
+            Guid[] csharpGuidOrder = [.. equalPriorityIds.OrderBy(id => id)];
+            Guid[] sqlServerGuidOrder = [.. equalPriorityIds.OrderBy(id => new SqlGuid(id))];
+            Assert.False(csharpGuidOrder.SequenceEqual(sqlServerGuidOrder));
+
+            await AssertParityAsync(
+                connection,
+                now,
+                excludeRequiresCode: true,
+                [productA],
+                [category],
+                [customerCategory],
+                [storeCategory],
+                [vendor],
+                filterAudience: true,
+                TestContext.Current.CancellationToken,
+                customerA);
+
+            Guid[] expected = await ExpectedCandidateIdsAsync(
+                connection,
+                now,
+                excludeRequiresCode: true,
+                [productA],
+                [category],
+                [customerCategory],
+                [storeCategory],
+                [vendor],
+                filterAudience: true,
+                customerA,
+                TestContext.Current.CancellationToken);
+            Guid[] csharpOrdered = [.. expected.OrderByDescending(id => PriorityOf(id, higherPriority, lowerPriority)).ThenBy(id => id)];
+            Assert.False(expected.SequenceEqual(csharpOrdered));
+            Assert.Equal(higherPriority, expected[0]);
+            Assert.Equal(lowerPriority, expected[^1]);
+            Assert.Contains(equalPrioritySqlFirst, expected);
+            Assert.Contains(equalPriorityCsharpFirst, expected);
+            Assert.True(
+                Array.IndexOf(expected, equalPrioritySqlFirst) < Array.IndexOf(expected, equalPriorityCsharpFirst));
+        }
+        finally
+        {
+            await using var master = new SqlConnection(masterBuilder.ConnectionString);
+            await master.OpenAsync(TestContext.Current.CancellationToken);
+            await ExecuteAsync(
+                master,
+                $"ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}];");
+        }
+    }
+
+    private static int PriorityOf(Guid id, Guid higherPriority, Guid lowerPriority)
+    {
+        if (id == higherPriority)
+        {
+            return 50;
+        }
+
+        if (id == lowerPriority)
+        {
+            return 1;
+        }
+
+        return 10;
     }
 
     private static async Task AssertParityAsync(
@@ -507,7 +649,7 @@ public sealed class DiscountCandidateParitySqlTests
             matched.Add((discount.Priority, discount.Id));
         }
 
-        return [.. matched.OrderByDescending(row => row.Priority).ThenBy(row => row.Id).Select(row => row.Id)];
+        return [.. matched.OrderByDescending(row => row.Priority).ThenBy(row => new SqlGuid(row.Id)).Select(row => row.Id)];
     }
 
     private sealed record DiscountOracleRow(

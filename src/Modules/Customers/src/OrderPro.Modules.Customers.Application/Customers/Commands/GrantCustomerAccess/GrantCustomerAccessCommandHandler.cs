@@ -12,9 +12,25 @@ internal sealed class GrantCustomerAccessCommandHandler(
     ICustomerAccessRepository accessRepository,
     IUnitOfWork unitOfWork) : ICommandHandler<GrantCustomerAccessCommand>
 {
-    public async Task<Result> Handle(GrantCustomerAccessCommand request, CancellationToken cancellationToken)
+    public Task<Result> Handle(GrantCustomerAccessCommand request, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteRegistrationAsync(
+            ct => GrantAsync(request, ct), CustomerErrors.ConcurrencyConflict, cancellationToken);
+
+    private async Task<Result> GrantAsync(GrantCustomerAccessCommand request, CancellationToken cancellationToken)
     {
-        foreach (GrantCustomerAccessAssignment assignment in request.Assignments)
+        GrantCustomerAccessAssignment[] assignments = [.. request.Assignments.OrderBy(item => item.CustomerId)];
+        foreach (GrantCustomerAccessAssignment assignment in assignments)
+        {
+            if (!await customerRepository.ExistsAsync(assignment.CustomerId, cancellationToken))
+            {
+                return Result.Failure(CustomerErrors.NotFound(assignment.CustomerId));
+            }
+
+            await customerRepository.LockAsync(assignment.CustomerId, cancellationToken);
+        }
+
+        unitOfWork.ClearChanges();
+        foreach (GrantCustomerAccessAssignment assignment in assignments)
         {
             if (!await customerRepository.ExistsAsync(assignment.CustomerId, cancellationToken))
             {
@@ -38,7 +54,6 @@ internal sealed class GrantCustomerAccessCommandHandler(
             }
         }
 
-        await unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }
 }

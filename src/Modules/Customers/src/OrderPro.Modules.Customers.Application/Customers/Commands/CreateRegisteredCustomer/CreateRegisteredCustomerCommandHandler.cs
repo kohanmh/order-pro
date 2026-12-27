@@ -21,6 +21,8 @@ internal sealed class CreateRegisteredCustomerCommandHandler(
 
     private async Task<Result> CreateAsync(CreateRegisteredCustomerCommand request, CancellationToken cancellationToken)
     {
+        await customers.LockAsync(request.UserId, cancellationToken);
+        unitOfWork.ClearChanges();
         if (await customers.ExistsAsync(request.UserId, cancellationToken))
         {
             return await access.IsMemberAsync(request.UserId, request.UserId, cancellationToken)
@@ -36,17 +38,25 @@ internal sealed class CreateRegisteredCustomerCommandHandler(
                 return Result.Failure(RequiresReview);
             }
 
-            if (existing.Memberships.Any(member => member.UserId == request.UserId))
-            {
-                return Result.Success();
-            }
-
-            if (existing.Memberships.Count > 0)
+            await customers.LockAsync(existing.Id, cancellationToken);
+            unitOfWork.ClearChanges();
+            Customer? locked = await customers.GetForUpdateAsync(existing.Id, cancellationToken);
+            if (locked is not { IsActive: true, IsDeleted: false })
             {
                 return Result.Failure(RequiresReview);
             }
 
-            await access.GrantMembershipAsync(request.UserId, existing.Id, cancellationToken);
+            if (locked.Memberships.Any(member => member.UserId == request.UserId))
+            {
+                return Result.Success();
+            }
+
+            if (locked.Memberships.Count > 0)
+            {
+                return Result.Failure(RequiresReview);
+            }
+
+            await access.GrantMembershipAsync(request.UserId, locked.Id, cancellationToken);
             return Result.Success();
         }
 

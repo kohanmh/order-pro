@@ -86,6 +86,7 @@ public interface IOrderingCartApi
         string bearerToken,
         Guid pricingUserId = default,
         bool isVisitorSession = false,
+        Guid? vendorBranchId = null,
         CancellationToken cancellationToken = default);
 }
 

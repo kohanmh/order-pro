@@ -9,6 +9,7 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
     public void Configure(EntityTypeBuilder<Customer> builder)
     {
         builder.HasKey(c => c.Id);
+        builder.HasIndex(c => c.NationalCode);
         builder.Ignore(c => c.RemainingCredit);
         builder.Property(x => x.Code).HasMaxLength(50).IsRequired();
         builder.Property(c => c.Name).IsRequired().HasMaxLength(300);

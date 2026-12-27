@@ -322,6 +322,11 @@ internal static class IndependentVolumeSuggestionPlanner
         return [.. plans];
     }
 
+    internal const int CandidatePoolSize = 20;
+    internal const int BeamWidth = 30;
+    internal const int MaxCombinationProducts = 3;
+    internal const int MaxCombinationPlansPerTier = 8;
+
     private static void AddCombinationPlans(
         List<ComboTargetPlan> plans,
         DiscountCartonVolumeCandidate scheme,
@@ -330,127 +335,220 @@ internal static class IndependentVolumeSuggestionPlanner
         IReadOnlySet<Guid>? allowedProductIds)
     {
         HashSet<Guid> products = [.. tier.ProductIds ?? []];
-        Candidate[] tierCandidates =
+        Candidate[] existing =
         [
-            .. scoped
-                .Where(candidate => products.Contains(candidate.Offer.ProductId)
-                    && (!IsCarton(tier) || candidate.Facts.PiecesPerCarton > 0)
-                    && (allowedProductIds is null || allowedProductIds.Contains(candidate.Offer.ProductId)))
-                .OrderBy(candidate => NetUnitPrice(candidate))
-                .ThenBy(candidate => candidate.Offer.ProductId)
-                .Take(6)
+            .. scoped.Where(candidate => candidate.IsExisting && products.Contains(candidate.Offer.ProductId))
         ];
-        if (tierCandidates.Length < 2)
+        Candidate[] pool = SelectCombinationPool(tier, scoped, products, existing, allowedProductIds);
+        if (pool.Length < 2)
         {
             return;
         }
 
-        Candidate[] existing = [.. scoped.Where(candidate => candidate.IsExisting && products.Contains(candidate.Offer.ProductId))];
-        var ranked = new List<(long Cost, ComboTargetPlan Plan)>();
-        for (int left = 0; left < tierCandidates.Length; left++)
+        List<CombinationState> beam = [new CombinationState([], [], 0)];
+        var accepted = new List<(long Cost, int Changes, ComboTargetPlan Plan)>();
+        for (int depth = 1; depth <= MaxCombinationProducts; depth++)
         {
-            for (int right = left + 1; right < tierCandidates.Length; right++)
+            var expanded = new List<CombinationState>();
+            foreach (CombinationState state in beam)
             {
-                ComboTargetPlan? plan = TryPair(scheme, tier, tierCandidates[left], tierCandidates[right], existing);
-                if (plan is null)
+                for (int index = state.LastIndex + 1; index < pool.Length; index++)
                 {
-                    continue;
-                }
+                    CombinationState? next = Expand(tier, pool, existing, state, index);
+                    if (next is null)
+                    {
+                        continue;
+                    }
 
-                ranked.Add((PairCost(plan), plan));
+                    expanded.Add(next);
+                    if (next.Targets.Length >= 2 && CombinationReaches(tier, existing, pool, next))
+                    {
+                        accepted.Add((
+                            next.Cost,
+                            next.Targets.Length,
+                            new ComboTargetPlan(
+                                scheme.DiscountId,
+                                scheme.Name,
+                                [.. next.Targets.Select((target, offset) =>
+                                    PlanTarget(pool[next.Indexes[offset]], target, scheme, tier, existing))],
+                                Guid.NewGuid())));
+                    }
+                }
+            }
+
+            beam =
+            [
+                .. expanded
+                    .Where(state => state.Targets.Length < MaxCombinationProducts
+                        && !CombinationReaches(tier, existing, pool, state))
+                    .OrderBy(state => state.Cost)
+                    .ThenBy(state => state.Targets.Length)
+                    .ThenBy(state => pool[state.Indexes[0]].Offer.ProductId)
+                    .Take(BeamWidth)
+            ];
+            if (beam.Count == 0)
+            {
+                break;
             }
         }
 
-        foreach ((long _, ComboTargetPlan plan) in ranked.OrderBy(item => item.Cost).Take(4))
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach ((long _, int _, ComboTargetPlan plan) in accepted
+            .OrderBy(item => item.Cost)
+            .ThenBy(item => item.Changes)
+            .ThenBy(item => item.Plan.Targets.Count(target => target.Candidate.IsExisting))
+            .ThenBy(item => string.Join("|", item.Plan.Targets.Select(target => target.Candidate.Offer.ProductId).Order())))
         {
+            string key = string.Join(
+                "|",
+                plan.Targets
+                    .OrderBy(target => target.Candidate.Offer.ProductId)
+                    .Select(target => $"{target.Candidate.Offer.ProductId:D}:{target.TargetQuantity}"));
+            if (!seen.Add(key) || IsDominated(plan, accepted.Select(item => item.Plan)))
+            {
+                continue;
+            }
+
             plans.Add(plan);
+            if (plans.Count(item => item.DiscountId == scheme.DiscountId) >= MaxCombinationPlansPerTier)
+            {
+                break;
+            }
         }
     }
 
-    private static ComboTargetPlan? TryPair(
-        DiscountCartonVolumeCandidate scheme,
+    private static Candidate[] SelectCombinationPool(
         DiscountCartonVolumeTier tier,
-        Candidate first,
-        Candidate second,
+        Candidate[] scoped,
+        HashSet<Guid> products,
+        Candidate[] existing,
+        IReadOnlySet<Guid>? allowedProductIds)
+    {
+        Candidate[] eligible =
+        [
+            .. scoped.Where(candidate => products.Contains(candidate.Offer.ProductId)
+                && (!IsCarton(tier) || candidate.Facts.PiecesPerCarton > 0)
+                && (allowedProductIds is null || allowedProductIds.Contains(candidate.Offer.ProductId)))
+        ];
+        return
+        [
+            .. eligible
+                .OrderByDescending(candidate => candidate.IsExisting)
+                .ThenBy(candidate => EffectiveCompletionCost(tier, candidate, existing))
+                .ThenBy(candidate => candidate.Offer.ProductId)
+                .Take(CandidatePoolSize)
+        ];
+    }
+
+    private static long EffectiveCompletionCost(
+        DiscountCartonVolumeTier tier,
+        Candidate candidate,
         Candidate[] existing)
     {
-        int step = Math.Max(1, first.Facts.PackSize);
-        int ceiling = first.Facts.MaxOrderQuantity > 0
-            ? first.Facts.MaxOrderQuantity
-            : first.CurrentQuantity + (step * 8);
-        int span = Math.Max(step, ceiling - first.CurrentQuantity);
-        int stride = Math.Max(step, ((span + 7) / 8 / step) * step);
-        List<int> samples = [];
-        for (int sample = first.CurrentQuantity + stride; sample < ceiling; sample += stride)
+        int? needed = NeededQuantity(tier, candidate, existing);
+        int ceiling = candidate.Facts.MaxOrderQuantity > 0
+            ? candidate.Facts.MaxOrderQuantity
+            : candidate.CurrentQuantity + (Math.Max(1, candidate.Facts.PackSize) * 8);
+        if (needed is int target && target > candidate.CurrentQuantity && target <= ceiling)
         {
-            samples.Add(sample);
+            return checked((long)(target - candidate.CurrentQuantity) * NetUnitPrice(candidate));
         }
 
-        if (ceiling > first.CurrentQuantity)
+        int capacity = Math.Max(0, ceiling - candidate.CurrentQuantity);
+        long fullCost = checked((long)Math.Max(1, capacity) * NetUnitPrice(candidate));
+        return capacity <= 0 ? long.MaxValue : checked(fullCost + 1_000_000_000L);
+    }
+
+    private static CombinationState? Expand(
+        DiscountCartonVolumeTier tier,
+        Candidate[] pool,
+        Candidate[] existing,
+        CombinationState state,
+        int index)
+    {
+        Candidate candidate = pool[index];
+        Candidate[] adjusted =
+        [
+            .. existing.Where(item => state.Indexes.All(selected => pool[selected].ItemId != item.ItemId)
+                && item.ItemId != candidate.ItemId),
+            .. state.Indexes.Select((selected, offset) => pool[selected] with { CurrentQuantity = state.Targets[offset] })
+        ];
+        int? needed = NeededQuantity(tier, candidate, adjusted);
+        if (needed is null)
         {
-            samples.Add(ceiling);
+            return null;
         }
 
-        ComboTargetPlan? best = null;
-        long bestCost = long.MaxValue;
-        foreach (int requested in samples)
+        int ceiling = candidate.Facts.MaxOrderQuantity > 0
+            ? candidate.Facts.MaxOrderQuantity
+            : candidate.CurrentQuantity + (Math.Max(1, candidate.Facts.PackSize) * 8);
+        int requested = Math.Min(ceiling, Math.Max(candidate.CurrentQuantity + Math.Max(1, candidate.Facts.PackSize), needed.Value));
+        int target = DiscountSuggestionTargetPolicy.Resolve(
+            candidate.IsExisting,
+            candidate.CurrentQuantity,
+            candidate.Quantity,
+            requested,
+            candidate.Facts.PackSize,
+            candidate.Facts.MaxOrderQuantity);
+        if (target <= candidate.CurrentQuantity)
         {
-            int targetFirst = DiscountSuggestionTargetPolicy.Resolve(
-                first.IsExisting,
-                first.CurrentQuantity,
-                first.Quantity,
-                requested,
-                first.Facts.PackSize,
-                first.Facts.MaxOrderQuantity);
-            if (targetFirst <= first.CurrentQuantity)
-            {
-                continue;
-            }
-
-            Candidate[] afterFirst =
-            [
-                .. existing.Where(item => item.ItemId != first.ItemId),
-                first with { CurrentQuantity = targetFirst }
-            ];
-            int? neededSecond = NeededQuantity(tier, second, afterFirst);
-            if (neededSecond is null)
-            {
-                continue;
-            }
-
-            int targetSecond = DiscountSuggestionTargetPolicy.Resolve(
-                second.IsExisting,
-                second.CurrentQuantity,
-                second.Quantity,
-                Math.Max(second.Quantity, neededSecond.Value),
-                second.Facts.PackSize,
-                second.Facts.MaxOrderQuantity);
-            if (targetSecond <= second.CurrentQuantity
-                || !PairReaches(tier, existing, first, targetFirst, second, targetSecond))
-            {
-                continue;
-            }
-
-            long cost = checked(
-                ((long)(targetFirst - first.CurrentQuantity) * NetUnitPrice(first))
-                + ((long)(targetSecond - second.CurrentQuantity) * NetUnitPrice(second)));
-            if (best is not null && cost >= bestCost)
-            {
-                continue;
-            }
-
-            bestCost = cost;
-            best = new ComboTargetPlan(
-                scheme.DiscountId,
-                scheme.Name,
-                [
-                    PlanTarget(first, targetFirst, scheme, tier, existing),
-                    PlanTarget(second, targetSecond, scheme, tier, existing)
-                ],
-                Guid.NewGuid());
+            return null;
         }
 
-        return best;
+        long cost = checked(state.Cost + ((long)(target - candidate.CurrentQuantity) * NetUnitPrice(candidate)));
+        return new CombinationState([.. state.Indexes, index], [.. state.Targets, target], cost);
+    }
+
+    private static bool CombinationReaches(
+        DiscountCartonVolumeTier tier,
+        Candidate[] existing,
+        Candidate[] pool,
+        CombinationState state)
+    {
+        if (tier.MinQuantity is not decimal minimum || state.Targets.Length == 0)
+        {
+            return false;
+        }
+
+        HashSet<Guid> changed = [.. state.Indexes.Select(index => pool[index].ItemId)];
+        Candidate[] adjusted =
+        [
+            .. existing.Where(item => !changed.Contains(item.ItemId)),
+            .. state.Indexes.Select((index, offset) => pool[index] with { CurrentQuantity = state.Targets[offset] })
+        ];
+        if (IsCarton(tier))
+        {
+            if (adjusted.Any(item => item.Facts.PiecesPerCarton <= 0))
+            {
+                return false;
+            }
+
+            (System.Numerics.BigInteger numerator, System.Numerics.BigInteger denominator) = PositiveFractionMath.Sum(
+                adjusted.Select(item => (item.CurrentQuantity, item.Facts.PiecesPerCarton)));
+            return PositiveFractionMath.Compare(numerator, denominator, minimum) >= 0
+                && (tier.MaxQuantity is not decimal max
+                    || PositiveFractionMath.Compare(numerator, denominator, max) <= 0);
+        }
+
+        decimal reached = IsAmount(tier)
+            ? adjusted.Sum(item => (decimal)item.CurrentQuantity * NetUnitPrice(item))
+            : adjusted.Sum(item => (decimal)item.CurrentQuantity);
+        return reached >= minimum && (tier.MaxQuantity is not decimal ceiling || reached <= ceiling);
+    }
+
+    private static bool IsDominated(ComboTargetPlan plan, IEnumerable<ComboTargetPlan> others)
+    {
+        long cost = PairCost(plan);
+        HashSet<Guid> products = [.. plan.Targets.Select(target => target.Candidate.Offer.ProductId)];
+        return others.Any(other =>
+            !ReferenceEquals(other, plan)
+            && PairCost(other) < cost
+            && other.Targets.All(target => products.Contains(target.Candidate.Offer.ProductId)));
+    }
+
+    private sealed record CombinationState(int[] Indexes, int[] Targets, long Cost)
+    {
+        public int LastIndex => Indexes.Length == 0 ? -1 : Indexes[^1];
     }
 
     private static CandidateTargetPlan PlanTarget(
@@ -475,45 +573,6 @@ internal static class IndependentVolumeSuggestionPlanner
             tier.MinQuantity,
             tierPercent,
             tierFixed);
-    }
-
-    private static bool PairReaches(
-        DiscountCartonVolumeTier tier,
-        Candidate[] existing,
-        Candidate first,
-        int targetFirst,
-        Candidate second,
-        int targetSecond)
-    {
-        if (tier.MinQuantity is not decimal minimum)
-        {
-            return false;
-        }
-
-        Candidate[] adjusted =
-        [
-            .. existing.Where(item => item.ItemId != first.ItemId && item.ItemId != second.ItemId),
-            first with { CurrentQuantity = targetFirst },
-            second with { CurrentQuantity = targetSecond }
-        ];
-        if (IsCarton(tier))
-        {
-            if (adjusted.Any(item => item.Facts.PiecesPerCarton <= 0))
-            {
-                return false;
-            }
-
-            (BigInteger numerator, BigInteger denominator) = PositiveFractionMath.Sum(
-                adjusted.Select(item => (item.CurrentQuantity, item.Facts.PiecesPerCarton)));
-            return PositiveFractionMath.Compare(numerator, denominator, minimum) >= 0
-                && (tier.MaxQuantity is not decimal max
-                    || PositiveFractionMath.Compare(numerator, denominator, max) <= 0);
-        }
-
-        decimal reached = IsAmount(tier)
-            ? adjusted.Sum(item => (decimal)item.CurrentQuantity * NetUnitPrice(item))
-            : adjusted.Sum(item => (decimal)item.CurrentQuantity);
-        return reached >= minimum && (tier.MaxQuantity is not decimal ceiling || reached <= ceiling);
     }
 
     private static long PairCost(ComboTargetPlan plan) =>

@@ -32,6 +32,54 @@ public sealed class VolumeCombinationSuggestionTests
     }
 
     [Fact]
+    public void Carton_tier_completes_with_three_products_when_pairs_are_short()
+    {
+        var vendor = Guid.NewGuid();
+        var branch = Guid.NewGuid();
+        Candidate first = Line(Guid.NewGuid(), vendor, branch, quantity: 0, cartonSize: 12, maxOrder: 6, unitPrice: 1_000);
+        Candidate second = Line(Guid.NewGuid(), vendor, branch, quantity: 0, cartonSize: 24, maxOrder: 6, unitPrice: 1_000);
+        Candidate third = Line(Guid.NewGuid(), vendor, branch, quantity: 0, cartonSize: 16, maxOrder: 4, unitPrice: 1_000);
+        Guid[] products = [first.Offer.ProductId, second.Offer.ProductId, third.Offer.ProductId];
+        DiscountCartonVolumeCandidate scheme = new(
+            Guid.NewGuid(),
+            "Carton mix",
+            products,
+            [new DiscountCartonVolumeTier(1m, null, 0m, 5m, products, "Carton", 1, "Percent")]);
+
+        ComboTargetPlan[] plans = IndependentVolumeSuggestionPlanner.BuildCombinations(
+            [scheme], [first, second, third], branch, null);
+        Assert.Contains(plans, plan => plan.Targets.Count == 3);
+    }
+
+    [Fact]
+    public void Combination_pool_keeps_a_later_product_when_unit_price_is_not_the_best_carton_cost()
+    {
+        var vendor = Guid.NewGuid();
+        var branch = Guid.NewGuid();
+        Candidate[] cheapSmall =
+        [
+            .. Enumerable.Range(0, 6).Select(_ =>
+                Line(Guid.NewGuid(), vendor, branch, quantity: 0, cartonSize: 48, maxOrder: 2, unitPrice: 100))
+        ];
+        Candidate useful = Line(Guid.NewGuid(), vendor, branch, quantity: 0, cartonSize: 12, maxOrder: 6, unitPrice: 800);
+        Candidate partner = Line(Guid.NewGuid(), vendor, branch, quantity: 0, cartonSize: 12, maxOrder: 6, unitPrice: 900);
+        Candidate[] candidates = [.. cheapSmall, useful, partner];
+        Guid[] products = [.. candidates.Select(item => item.Offer.ProductId)];
+        DiscountCartonVolumeCandidate scheme = new(
+            Guid.NewGuid(),
+            "Carton mix",
+            products,
+            [new DiscountCartonVolumeTier(1m, null, 0m, 5m, products, "Carton", 1, "Percent")]);
+
+        ComboTargetPlan[] plans = IndependentVolumeSuggestionPlanner.BuildCombinations(
+            [scheme], candidates, branch, null);
+        Assert.Contains(
+            plans,
+            plan => plan.Targets.Any(target => target.Candidate.Offer.ProductId == useful.Offer.ProductId)
+                && plan.Targets.Any(target => target.Candidate.Offer.ProductId == partner.Offer.ProductId));
+    }
+
+    [Fact]
     public void Combination_search_stays_inside_the_tier_products()
     {
         var vendor = Guid.NewGuid();

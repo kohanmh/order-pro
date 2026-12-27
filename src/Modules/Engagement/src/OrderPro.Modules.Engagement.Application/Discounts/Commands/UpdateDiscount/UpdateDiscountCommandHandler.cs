@@ -61,31 +61,43 @@ internal sealed class UpdateDiscountCommandHandler(
             return Result.Failure(configuration.Error);
         }
 
-        Result ownership = await DiscountProductOwnership.ValidateAsync(
-            catalogApi,
-            category,
-            category == DiscountCategory.Volume
-                ? VolumeTierProducts.CollectEligible(request.Tiers)
-                : productIds,
-            request.VendorIds,
-            cancellationToken,
-            category == DiscountCategory.Volume
-                ? VolumeTierProducts.CollectGifts(request.Tiers)
-                : null);
-        if (ownership.IsFailure)
+        DiscountCatalogProducts? catalogProducts = null;
+        if (category != DiscountCategory.Volume || request.Tiers is not null)
         {
-            return Result.Failure(ownership.Error);
-        }
-
-        if (category == DiscountCategory.Volume && request.Tiers is not null)
-        {
-            Result packaging = await VolumeCartonPackaging.ValidateAsync(
+            Result<DiscountCatalogProducts> loaded = await DiscountCatalogLookup.LoadAsync(
                 catalogApi,
-                request.Tiers,
+                category == DiscountCategory.Volume
+                    ? VolumeTierProducts.CollectEligible(request.Tiers)
+                    : productIds,
+                category == DiscountCategory.Volume
+                    ? VolumeTierProducts.CollectGifts(request.Tiers)
+                    : [],
+                category == DiscountCategory.Volume
+                    ? VolumeTierProducts.CollectCarton(request.Tiers)
+                    : [],
                 cancellationToken);
-            if (packaging.IsFailure)
+            if (loaded.IsFailure)
             {
-                return Result.Failure(packaging.Error);
+                return Result.Failure(loaded.Error);
+            }
+
+            catalogProducts = loaded.Value;
+            Result ownership = DiscountProductOwnership.Validate(
+                catalogProducts,
+                category,
+                request.VendorIds);
+            if (ownership.IsFailure)
+            {
+                return Result.Failure(ownership.Error);
+            }
+
+            if (category == DiscountCategory.Volume && request.Tiers is not null)
+            {
+                Result packaging = VolumeCartonPackaging.Validate(catalogProducts);
+                if (packaging.IsFailure)
+                {
+                    return Result.Failure(packaging.Error);
+                }
             }
         }
 
@@ -221,13 +233,22 @@ internal sealed class UpdateDiscountCommandHandler(
 
         if (category == DiscountCategory.Volume && request.Tiers is null)
         {
-            Result existingOwnership = await DiscountProductOwnership.ValidateAsync(
+            Result<DiscountCatalogProducts> loaded = await DiscountCatalogLookup.LoadAsync(
                 catalogApi,
-                DiscountCategory.Volume,
                 VolumeTierProducts.CollectEligible(discount),
-                request.VendorIds,
-                cancellationToken,
-                VolumeTierProducts.CollectGifts(discount));
+                VolumeTierProducts.CollectGifts(discount),
+                VolumeTierProducts.CollectCarton(discount),
+                cancellationToken);
+            if (loaded.IsFailure)
+            {
+                return Result.Failure(loaded.Error);
+            }
+
+            catalogProducts = loaded.Value;
+            Result existingOwnership = DiscountProductOwnership.Validate(
+                catalogProducts,
+                DiscountCategory.Volume,
+                request.VendorIds);
             if (existingOwnership.IsFailure)
             {
                 return existingOwnership;
@@ -244,10 +265,23 @@ internal sealed class UpdateDiscountCommandHandler(
 
             if (category == DiscountCategory.Volume)
             {
-                Result packaging = await VolumeCartonPackaging.ValidateAsync(
-                    catalogApi,
-                    discount,
-                    cancellationToken);
+                if (catalogProducts is null)
+                {
+                    Result<DiscountCatalogProducts> loaded = await DiscountCatalogLookup.LoadAsync(
+                        catalogApi,
+                        VolumeTierProducts.CollectEligible(discount),
+                        VolumeTierProducts.CollectGifts(discount),
+                        VolumeTierProducts.CollectCarton(discount),
+                        cancellationToken);
+                    if (loaded.IsFailure)
+                    {
+                        return Result.Failure(loaded.Error);
+                    }
+
+                    catalogProducts = loaded.Value;
+                }
+
+                Result packaging = VolumeCartonPackaging.Validate(catalogProducts);
                 if (packaging.IsFailure)
                 {
                     return packaging;

@@ -40,4 +40,23 @@ internal static class VolumeTierProducts
                 .Where(id => id != Guid.Empty)
                 .Distinct()
         ];
+
+    public static Guid[] CollectCarton(IReadOnlyList<DiscountTierInput>? tiers) =>
+        [
+            .. (tiers ?? [])
+                .Where(tier => VolumeCalculationBases.TryParse(tier.CalculationBasis, out VolumeCalculationBasis basis)
+                    && basis == VolumeCalculationBasis.Carton)
+                .SelectMany(tier => tier.ProductIds ?? [])
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+        ];
+
+    public static Guid[] CollectCarton(Discount discount) =>
+        [
+            .. discount.Tiers
+                .Where(tier => tier.CalculationBasis == VolumeCalculationBasis.Carton)
+                .SelectMany(tier => tier.ProductIds)
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+        ];
 }

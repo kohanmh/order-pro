@@ -125,6 +125,7 @@ internal sealed class FakeOrderingCartApi : IOrderingCartApi
         string bearerToken,
         Guid pricingUserId = default,
         bool isVisitorSession = false,
+        Guid? vendorBranchId = null,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(Result.Success("{}"));
 

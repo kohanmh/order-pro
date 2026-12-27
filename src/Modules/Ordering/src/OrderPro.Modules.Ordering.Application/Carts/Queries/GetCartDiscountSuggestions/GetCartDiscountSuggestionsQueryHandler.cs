@@ -1072,7 +1072,13 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         {
             names.TryGetValue(item.Target.Offer.ProductId, out CatalogProductLookupItem? product);
             return new CartDiscountSuggestionResponse(
-                item.Key,
+                DiscountSuggestionIdentity.Create(
+                    request.CartId,
+                    cartRowVersion,
+                    item.Target.Offer.VendorBranchId,
+                    item.ReasonDiscountId ?? item.Target.CartonDiscountId,
+                    item.SuggestionKind,
+                    item.Targets.Select(target => (target.Offer.ProductId, target.TargetQuantity))),
                 item.Candidate.IsExisting ? item.Candidate.ItemId : Guid.Empty,
                 item.Target.Offer.VendorProductId,
                 item.Target.Offer.ProductId,
