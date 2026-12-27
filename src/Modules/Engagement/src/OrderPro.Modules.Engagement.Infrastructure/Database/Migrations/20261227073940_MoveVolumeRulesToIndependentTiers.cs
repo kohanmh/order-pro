@@ -57,85 +57,10 @@ public partial class MoveVolumeRulesToIndependentTiers : Migration
                     onDelete: ReferentialAction.Cascade);
             });
 
-        // Experimental volume schemes are discarded. Other discount types and
-        // catalog/customer/store/order rows stay untouched. Ordering tables are
-        // outside this schema and are not modified.
+        // Existing discount rows stay in place. New required tier columns are
+        // filled only so the unique index and check constraints can be created.
         migrationBuilder.Sql(
             """
-            DECLARE @VolumeIds TABLE ([Id] uniqueidentifier NOT NULL PRIMARY KEY);
-            INSERT INTO @VolumeIds ([Id])
-            SELECT [Id]
-            FROM [engagement].[Discounts]
-            WHERE [Category] = N'Volume';
-
-            DELETE oid
-            FROM [engagement].[OrderItemDiscounts] AS oid
-            INNER JOIN @VolumeIds AS v ON v.[Id] = oid.[DiscountId];
-
-            DELETE du
-            FROM [engagement].[DiscountUsages] AS du
-            INNER JOIN @VolumeIds AS v ON v.[Id] = du.[DiscountId];
-
-            DELETE dre
-            FROM [engagement].[DiscountReservationEntries] AS dre
-            INNER JOIN @VolumeIds AS v ON v.[Id] = dre.[DiscountId];
-
-            DELETE r
-            FROM [engagement].[DiscountReservations] AS r
-            WHERE NOT EXISTS (
-                SELECT 1
-                FROM [engagement].[DiscountReservationEntries] AS e
-                WHERE e.[ReservationId] = r.[Id]
-            );
-
-            DELETE i
-            FROM [engagement].[DiscountTierGiftOptionItems] AS i
-            INNER JOIN [engagement].[DiscountTierGiftOptions] AS o ON o.[Id] = i.[OptionId]
-            INNER JOIN [engagement].[DiscountTiers] AS t ON t.[Id] = o.[TierId]
-            INNER JOIN @VolumeIds AS v ON v.[Id] = t.[DiscountId];
-
-            DELETE o
-            FROM [engagement].[DiscountTierGiftOptions] AS o
-            INNER JOIN [engagement].[DiscountTiers] AS t ON t.[Id] = o.[TierId]
-            INNER JOIN @VolumeIds AS v ON v.[Id] = t.[DiscountId];
-
-            DELETE p
-            FROM [engagement].[DiscountTierProducts] AS p
-            INNER JOIN [engagement].[DiscountTiers] AS t ON t.[Id] = p.[DiscountTierId]
-            INNER JOIN @VolumeIds AS v ON v.[Id] = t.[DiscountId];
-
-            DELETE t
-            FROM [engagement].[DiscountTiers] AS t
-            INNER JOIN @VolumeIds AS v ON v.[Id] = t.[DiscountId];
-
-            DELETE p
-            FROM [engagement].[DiscountProducts] AS p
-            INNER JOIN @VolumeIds AS v ON v.[Id] = p.[DiscountId];
-
-            DELETE c
-            FROM [engagement].[DiscountCatalogCategories] AS c
-            INNER JOIN @VolumeIds AS v ON v.[Id] = c.[DiscountId];
-
-            DELETE c
-            FROM [engagement].[DiscountCustomers] AS c
-            INNER JOIN @VolumeIds AS v ON v.[Id] = c.[DiscountId];
-
-            DELETE c
-            FROM [engagement].[DiscountCustomerCategories] AS c
-            INNER JOIN @VolumeIds AS v ON v.[Id] = c.[DiscountId];
-
-            DELETE c
-            FROM [engagement].[DiscountStoreCategories] AS c
-            INNER JOIN @VolumeIds AS v ON v.[Id] = c.[DiscountId];
-
-            DELETE c
-            FROM [engagement].[DiscountVendors] AS c
-            INNER JOIN @VolumeIds AS v ON v.[Id] = c.[DiscountId];
-
-            DELETE d
-            FROM [engagement].[Discounts] AS d
-            INNER JOIN @VolumeIds AS v ON v.[Id] = d.[Id];
-
             UPDATE t
             SET [TierOrder] = numbered.[TierOrder]
             FROM [engagement].[DiscountTiers] AS t
