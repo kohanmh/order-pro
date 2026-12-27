@@ -10,13 +10,15 @@ Read `00-core.mdc`, `03-domain.mdc`, `04-application.mdc`, `07-database.mdc`, an
 
 ## 2. Inspect the nearest correct pattern
 
-Inspect the target Module's Aggregate, repository port and EF implementation, `IUnitOfWork`, validators, entry adapters, errors, and focused tests. Reuse naming and mechanisms that fit the contract; do not copy Customers-specific fields, idempotency, actor, concurrency, or routes without a requirement.
+Inspect the target Module's Aggregate, repository port and EF implementation, UnitOfWork, validators, entry adapters, errors, and focused tests. Reuse naming and mechanisms that fit the contract; do not copy Customers-specific fields, idempotency, actor, concurrency, or routes without a requirement.
 
 ## 3. Implement the Application use case
 
 Create the public sealed Command record, internal sealed handler, and a non-empty validator only when input-shape validation is needed. Put each type in its own file under the concept/use-case slice, with PascalCase names and matching folder/namespace.
 
-The handler loads and changes the Aggregate through Domain behavior and saves through the owning Module's `IUnitOfWork`. The repository is backed by EF Core in Infrastructure; Application must not inject EF/DbContext or use Dapper/SQL for a Command. Return `Result` / `Result<T>` for expected outcomes and propagate cancellation.
+For Customers, follow the [pilot rule](../rules/12-customers-reference.mdc) for repository inheritance, `ICustomersUnitOfWork` and transaction ownership.
+
+The handler loads and changes the Aggregate through Domain behavior and saves through the owning Module's UnitOfWork. The repository is backed by EF Core in Infrastructure; Application must not inject EF/DbContext or use Dapper/SQL for a Command. Return `Result` / `Result<T>` for expected outcomes and propagate cancellation.
 
 Check uniqueness against a database constraint when concurrent duplicates are possible. Add optimistic concurrency or idempotency only when the operation contract requires it, using the established mechanisms and stable errors.
 

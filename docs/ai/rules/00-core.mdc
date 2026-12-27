@@ -34,6 +34,7 @@ This file is the entry point, not a complete checklist of every convention.
 | `09-testing.mdc` | Test projects and verification by change type |
 | `10-dotnet10.mdc` | C#/.NET conventions, analyzers, and package management |
 | `11-application-slice-files.mdc` | Application file layout when adding or splitting a use case |
+| `12-customers-reference.mdc` | Customers pilot architecture and shared infrastructure |
 | [PBI delivery workflow](../workflows/pbi-delivery.md) | Conditional procedure for Azure DevOps PBI delivery |
 
 ### Resolving conflicts

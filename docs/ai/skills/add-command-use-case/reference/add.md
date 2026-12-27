@@ -18,7 +18,7 @@ Name the public record `Create<X>Command` and implement the shared `ICommand<TRe
 2. Load or validate related state through the owning Module's repository. For another co-hosted Module, use its PublicApi; use HTTP only across a real network boundary.
 3. Create the Aggregate through its factory/domain method and return its failure `Result` unchanged.
 4. If uniqueness needs a friendly pre-check, perform it through the repository, but rely on a database unique constraint for race safety and map that known constraint violation to a stable conflict Result.
-5. Add through the repository and save through `IUnitOfWork`, passing `CancellationToken`.
+5. Add through the repository and save through UnitOfWork, passing `CancellationToken`.
 
 The repository is backed by EF Core in Infrastructure. Do not inject EF/DbContext, Dapper, or SQL into the handler. Add idempotency, actor context, or other cross-cutting behavior only when the operation contract requires it and the matching rule defines the design.
 

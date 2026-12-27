@@ -18,7 +18,7 @@ Use a public sealed `Delete<X>Command` record implementing the shared Command co
 2. Return the established not-found Result when absent.
 3. Invoke the Aggregate's delete/archive operation; do not call `DbSet.Remove` or mutate state directly from Application.
 4. Return any invariant failure Result without saving.
-5. Save through `IUnitOfWork` and return `Result.Success()` (or the established success Result).
+5. Save through UnitOfWork and return `Result.Success()` (or the established success Result).
 
 The repository uses EF Core in Infrastructure. Do not inject DbContext or Dapper into the handler. Handle concurrency only when required by the operation contract and the Module's configured EF behavior.
 

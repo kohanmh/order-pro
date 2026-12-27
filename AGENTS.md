@@ -6,6 +6,8 @@ This is the repository entry point for AI tools working on the backend. `docs/ai
 
 Read [Core Engineering Principles](docs/ai/rules/00-core.mdc) for every code task. Inspect the owning Module, nearby code, and applicable tests before changing implementation.
 
+For Customers or its shared BuildingBlocks infrastructure, read the [Customers reference rule](docs/ai/rules/12-customers-reference.mdc) before editing. The pilot does not authorize migration of other modules.
+
 ## Select Rules by task
 
 Read only the Rules whose scope matches the work; each Rule begins with an explicit scope statement.

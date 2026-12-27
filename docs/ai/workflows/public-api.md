@@ -16,7 +16,7 @@ Consumers add a project reference only to the provider's PublicApi contract. Do 
 
 Implement the facade in the provider's `Application/PublicApi/` folder, one type per file. Keep it thin: translate the PublicApi call into one existing provider Command or Query through `ISender`, then return the shared `Result` contract. Do not duplicate validation, business logic, or persistence in the facade, and do not dispatch a second request from inside a use-case handler.
 
-Register the facade from the provider's Infrastructure composition root as specified by `04-application.mdc`. Keep transport and HTTP status mapping out of the contract and facade.
+Register the facade from the provider's composition root as specified by `04-application.mdc`. Keep transport and HTTP status mapping out of the contract and facade.
 
 ## 4. Check dependency graph and contract behavior
 

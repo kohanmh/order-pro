@@ -26,6 +26,8 @@ Use this single precedence order, from lowest to highest, for startup configurat
 
 For a runtime-updatable key explicitly allowlisted by the Runtime Settings catalog, the effective value is the valid database Runtime Setting first, then the resolved startup configuration above, then the documented default. Runtime Settings are not a general configuration provider: never store credentials, connection strings, or boot-only settings there. Respect the Runtime Settings cache/refresh behavior.
 
+For Customers persistence, use the module-qualified connection overrides documented in the [Customers reference rule](12-customers-reference.mdc) and its runbook.
+
 The host must add configuration providers in an order that implements this precedence in every environment. Environment variables and command-line values must remain above module JSON in Stage/production as well as local environments. Do not rely on provider load order accidentally changing by environment.
 
 Store secrets in the approved secret store for the environment (User Secrets in Development/Local/Local-stage, deployment secret store in hosted environments). Do not commit credentials or log configuration values, request headers, tokens, connection strings, SMS bodies, or secret-bearing exception data. Log the setting key or provider name only when useful; redact values and sanitize exceptions from external clients.
@@ -45,19 +47,19 @@ An existing retry/hedging policy is not evidence that it is safe. Confirm the pr
 
 ## EF Core and repositories
 
-Use one DbContext and schema per Module. Apply that Module's entity configurations and BuildingBlocks Inbox/Outbox configurations only when the Module uses those tables. Keep DbSets internal; implement Domain repository interfaces in Infrastructure and never return `IQueryable`.
+Use one DbContext and schema per Module. Apply that Module's entity configurations and BuildingBlocks Inbox/Outbox configurations only when the Module uses those tables. Keep EF sets inside approved persistence owners. Discover Customers entities through their EF configurations. Implement Domain repositories in Infrastructure and never return `IQueryable`.
 
 Configure the default schema and apply mappings from the owning Infrastructure assembly. Prefer restrictive cross-row delete behavior and do not add foreign keys to another Module's tables.
 
-Command repositories load the Aggregate needed by a Command. `Insert`/`Delete` stage changes; Application owns the use case's `IUnitOfWork` save. Migrations live in `Infrastructure/Database/Migrations/` and use the owning Module's schema for migration history.
+Command repositories load the Aggregate needed by a Command. `Insert`/`Delete` stage changes; Application owns the use case's UnitOfWork save. Migrations live in `Infrastructure/Database/Migrations/` and use the owning Module's schema for migration history.
 
-Implement read ports in the owning Infrastructure assembly with `IDapperReadExecutor<TModule>`. Register them once through `AddModuleReadPersistence` in the composition root. Keep query IDs and SQL under source control, bind runtime values as parameters, and project only the required fields. The executor owns connection and reader disposal, command timeout, cancellation, and safe diagnostics. Keep existing Inbox, Outbox, ETL, and transaction-aware Command reads on their established paths.
+Implement read ports in the owning Infrastructure assembly with `IDapperQueryExecutor<TModule>`. Register them once through `AddModuleReadPersistence` in the composition root. Keep query IDs and SQL under source control, bind runtime values as parameters, and project only the required fields. The executor owns connection and reader disposal, command timeout, cancellation, and safe diagnostics. Keep existing Inbox, Outbox, ETL, and transaction-aware Command reads on their established paths.
 
 Create migrations with the owning Infrastructure project as the target and `OrderPro.Api` as startup project. Never edit another Module's migration or create a shared migration project.
 
 ## Outbox, Inbox, and background job ownership
 
-Reuse the BuildingBlocks message types and the existing Quartz + MassTransit path. Outbox stores Domain Events atomically with the owning Module's data change; an Application Domain Event handler publishes Integration Events. Inbox records incoming Integration Events and dispatches their handlers. Keep all message SQL in the owning Module's schema. Never publish to MassTransit from a SaveChanges interceptor.
+Use each module's existing BuildingBlocks messaging path. Customers uses [Unified hosted workers](12-customers-reference.mdc). Modules with established Quartz jobs retain them until an approved migration. Outbox stores Domain Events atomically with the owning Module's data change; an Application Domain Event handler publishes Integration Events. Inbox records incoming Integration Events and dispatches their handlers. Keep all message SQL in the owning Module's schema. Never publish to MassTransit from a SaveChanges interceptor.
 
 `[DisallowConcurrentExecution]` is a Quartz-level guard for executions of the same job definition; it is not sufficient coordination between independent service processes. Correctness must come from an atomic, database-backed claim:
 

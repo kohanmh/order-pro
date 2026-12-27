@@ -87,7 +87,7 @@ MediatR (`ISender`/`IMediator`). It must not move business rules into the facade
 
 EF Core DbContext, repository implementations, migrations, named HttpClients, Outbox/Inbox, Redis if used.
 
-Depends on: Module Application, Domain, `OrderPro.BuildingBlocks.Infrastructure`.
+Depends on: Module Application, Domain, `OrderPro.BuildingBlocks.Infrastructure`, and permitted contracts. Infrastructure does not reference Presentation. In Customers, [Bootstrapper](12-customers-reference.mdc) composes both layers.
 
 Migrations:
 

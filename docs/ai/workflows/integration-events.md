@@ -23,7 +23,7 @@ Use the same event ID and UTC occurrence time for retries of the same fact. Do n
 
 ## 3. Implement the Outbox publisher path
 
-Raise a Domain Event inside the owning Aggregate after the state change succeeds. Persist the aggregate change and Outbox record atomically using the existing Module infrastructure. In an Application Domain Event handler, map that fact to the publisher-owned Integration Event and publish through `IEventBus`; do not publish from an Entity, `SaveChanges` interceptor, or directly through MassTransit's `IBus`.
+Raise a Domain Event inside the owning Aggregate after the state change succeeds. Persist the aggregate change and Outbox record atomically using the existing Module infrastructure. In an Application Domain Event handler, map that fact to the publisher-owned Integration Event and use the approved module publisher in [Integration Events](../rules/08-integration-events.mdc); do not publish from an Entity, `SaveChanges` interceptor, or directly through MassTransit's `IBus`.
 
 ## 4. Implement the Inbox consumer path
 

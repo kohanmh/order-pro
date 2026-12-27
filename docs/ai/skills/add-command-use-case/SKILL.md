@@ -24,7 +24,7 @@ Do not add all entry paths by default. Incoming event consumers follow `08-integ
 
 ## Command persistence
 
-The Application handler uses the owning Module's Domain repository and `IUnitOfWork`. The repository is implemented with EF Core in the Module's Infrastructure. Application must not inject `DbContext`, EF types, `IDbConnectionFactory`, or execute Dapper/SQL for a Command.
+The Application handler uses the owning Module's Domain repository and UnitOfWork. The repository is implemented with EF Core in the Module's Infrastructure. Application must not inject `DbContext`, EF types, `IDbConnectionFactory`, or execute Dapper/SQL for a Command.
 
 Return `Result` or `Result<T>` from the use case. Return expected validation, not-found, conflict, and domain failures through the established `Error` types; do not throw for expected outcomes. Keep invariants in Domain and input-shape validation in the Command validator.
 
@@ -43,7 +43,7 @@ Follow `11-application-slice-files.mdc`: one public Command record, one internal
 ## Persistence correctness
 
 - A repository pre-check for a unique value improves the error message but does not prevent concurrent duplicates. Enforce uniqueness with the owning database constraint/index and map its known violation to a stable `Result` conflict.
-- Add optimistic concurrency only when the operation contract requires protection from lost updates. Reuse the Module's established EF/`IUnitOfWork` handling and test the conflict outcome; do not add `RowVersion` just because another Module has it.
+- Add optimistic concurrency only when the operation contract requires protection from lost updates. Reuse the Module's established EF/UnitOfWork handling and test the conflict outcome; do not add `RowVersion` just because another Module has it.
 - Add idempotency only when the caller can retry an operation with duplicate side effects and an explicit idempotency contract is required. Reuse the same key across retries and follow the Inbox/Outbox/idempotency rules; do not infer a requirement from a neighboring implementation.
 - Pass `CancellationToken` through asynchronous repository and unit-of-work calls.
 

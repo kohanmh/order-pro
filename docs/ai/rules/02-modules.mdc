@@ -43,7 +43,7 @@ Other Modules must not reference that Aggregate, Entity, Value Object, Repositor
 Choose a communication mechanism based on deployment boundary and interaction needs:
 
 1. **In-process PublicApi** — for synchronous calls between Modules hosted in this Modular Monolith. Reference only the provider-owned PublicApi contract. Keep its implementation in the provider's Application layer and register it from that Module's composition root. Do not reference the provider's Application implementation project.
-2. **Integration Events** — for a fact that has committed and should be handled asynchronously. Use the publisher's `IntegrationEvents` contract with `IEventBus`, Outbox, MassTransit/RabbitMQ, and consumer Inbox.
+2. **Integration Events** — for a fact that has committed and should be handled asynchronously. Use the publisher's `IntegrationEvents` contract through the module's approved publisher, Outbox, MassTransit/RabbitMQ and consumer Inbox.
 3. **HTTP** — only across a network or deployment boundary, such as a separately deployed service. A Module-to-Module HTTP call is not an in-process substitute for PublicApi in this Modular Monolith.
 
 Do not use gRPC unless a separate architecture decision explicitly introduces it. Do not use an event when the caller needs an immediate response. External service/provider integrations belong behind an adapter owned by the Module responsible for that integration.
@@ -94,7 +94,7 @@ public sealed class UserRegisteredIntegrationEvent : IntegrationEvent
 * Domain Events are not cross-module contracts
 * Create the `IntegrationEvents` project only when the Module actually publishes
 
-Typical publish path: Entity `Raise` → Application `DomainEventHandler` → `IEventBus.PublishAsync`.
+Use the publisher path in [Integration Events](08-integration-events.mdc). Keep local Domain Event handling separate from typed cross-module publication.
 
 Typical consume path: Presentation/Infrastructure Inbox `IntegrationEventHandler<T>` in the **consuming** Module. Handlers must be idempotent.
 

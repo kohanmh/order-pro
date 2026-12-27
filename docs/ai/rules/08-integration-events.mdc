@@ -23,7 +23,11 @@ Each logical event has one stable `Id` and UTC occurrence time. Reuse those valu
 
 Do not publish an Integration Event just to obtain a synchronous response. Do not add a second broker, raw RabbitMQ client, or production in-memory fake bus. Saga orchestration needs an explicit architecture decision.
 
-## Outbox path
+## Customers Unified path
+
+For Customers, follow the [Customers reference rule](12-customers-reference.mdc) and [Unified Messaging ADR](../../adr/0002-unified-module-messaging.md). Stage typed outbound events through `ITransactionalEventPublisher<TModule>`. The shared interceptor stages registered local Domain Events. Unified workers handle dispatch and processing. The compatibility descriptions below apply only where the module still uses those paths.
+
+## Existing non-Unified Outbox path
 
 ```text
 Aggregate raises Domain Event
@@ -35,13 +39,15 @@ Aggregate raises Domain Event
 
 Application calls `IEventBus`; it does not call MassTransit's `IBus`. The interceptor records messages; it does not publish to the broker. Keep Outbox SQL and history in the publisher Module's schema. A crash after broker acceptance and before the Outbox row is marked processed can publish the same event again; preserve the Integration Event ID so consumers can deduplicate it.
 
-## Inbox path and idempotency keys
+## Existing non-Unified Inbox path
 
 ```text
 MassTransit consumer stores InboxMessage using IntegrationEvent.Id
   → consumer Module's Inbox job dispatches its handler
   → handler applies its local use case and records its receipt
 ```
+
+## Delivery and idempotency guarantees
 
 These keys represent different guarantees and must not be conflated:
 
@@ -52,7 +58,7 @@ These keys represent different guarantees and must not be conflated:
 | Business operation key | One domain operation, such as applying a shipment or creating an OTP delivery | Enforce uniqueness at the owning Module's state boundary; distinct events may still refer to the same operation. |
 | Provider idempotency key | One request to an external provider | Reuse the same provider-supported key across attempts; only the provider can guarantee deduplication at that boundary. |
 
-The current receipt table uses a composite key of event ID and handler name. An existence check followed by handler execution and a later receipt insert is not, by itself, safe against two workers racing. Serialize the claim or use a unique receipt/claim under a transaction. Where business state and receipt share a database, commit the state change and receipt atomically. If they cannot share a transaction (for example, the handler calls another Module's PublicApi), the receiving use case still needs a business operation key or equivalent idempotent state transition.
+Where a non-Unified module uses a handler receipt table, its composite identity is event ID and handler name. Customers uses the Unified Inbox identity documented in the ADR. An existence check followed by handler execution and a later receipt insert is not, by itself, safe against two workers racing. Serialize the claim or use a unique receipt/claim under a transaction. Where business state and receipt share a database, commit the state change and receipt atomically. If they cannot share a transaction (for example, the handler calls another Module's PublicApi), the receiving use case still needs a business operation key or equivalent idempotent state transition.
 
 Inbox deduplication protects local message handling only. It does not make an arbitrary handler's external side effect exactly-once. Prefer recording a local delivery/outbox row in the same transaction, then let its own worker deliver it. For irreversible provider calls, require provider-supported idempotency or reconciliation.
 

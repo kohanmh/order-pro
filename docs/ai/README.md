@@ -28,6 +28,7 @@ Rules are stable engineering constraints. Skills provide focused implementation 
 | Test selection and design | [09-testing.mdc](rules/09-testing.mdc) |
 | .NET and C# conventions | [10-dotnet10.mdc](rules/10-dotnet10.mdc) |
 | Application slice layout | [11-application-slice-files.mdc](rules/11-application-slice-files.mdc) |
+| Customers and its shared BuildingBlocks architecture | [12-customers-reference.mdc](rules/12-customers-reference.mdc) |
 
 ## Skills
 

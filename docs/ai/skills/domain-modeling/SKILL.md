@@ -105,13 +105,13 @@ public sealed class AccountOpenedDomainEvent(
 
 The event type belongs in its own `.cs` file; the factory shown above belongs in the Aggregate Root's separate file. For an update, mutate only after all checks pass, then raise the event before returning success. Do not raise events for rejected transitions.
 
-The Domain Event handler runs in the owning Module's Application. If another Module must react to a committed fact, Application maps it to the publisher-owned Integration Event and publishes through the existing Outbox path. Never expose a Domain Event as a cross-Module contract or publish an Integration Event directly from an Entity. See `02-modules.mdc` and `08-integration-events.mdc`.
+The Domain Event handler runs in the owning Module's Application. If another Module must react to a committed fact, Application maps it to the publisher-owned Integration Event and uses the module's approved [Outbox publication path](../../rules/08-integration-events.mdc). Never expose a Domain Event as a cross-Module contract or publish an Integration Event directly from an Entity. See `02-modules.mdc` and `08-integration-events.mdc`.
 
 For inbound events, the consumer stays outside Domain and dispatches an Application use case. That use case validates input, loads the owning Root, obtains any required synchronous foreign data through PublicApi, and passes values into Domain behavior. Domain never handles transport or fetches external data.
 
 ## Repository ports and dependencies
 
-Define a repository interface beside its Aggregate only when a use case needs to load or persist it. Express operations using Domain types and primitives; do not expose `IQueryable`, DbContext, EF, SQL, Dapper, or another Module's types. Implement the port in Infrastructure. Read models use the Application Query/Dapper path, not Domain repositories. `IUnitOfWork` is an Application/Infrastructure concern.
+Define a repository interface beside its Aggregate only when a use case needs to load or persist it. Express operations using Domain types and primitives; do not expose `IQueryable`, DbContext, EF, SQL, Dapper, or another Module's types. Implement the port in Infrastructure. Read models use the Application Query/Dapper path, not Domain repositories. UnitOfWork is an Application/Infrastructure concern.
 
 Domain depends only on `OrderPro.BuildingBlocks.Domain`. Keep persistence mappings, clock services, HTTP, messaging, and all other Module dependencies outside Domain.
 

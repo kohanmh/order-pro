@@ -25,12 +25,12 @@ Use PascalCase and a specific verb-object name. Match namespace to folder. Keep 
 
 ## Handler shape
 
-The handler uses the Domain repository port and `IUnitOfWork`; Infrastructure implements persistence with EF Core. Do not inject EF/DbContext into Application or place EF implementation code in this slice.
+The handler uses the Domain repository port and UnitOfWork; Infrastructure implements persistence with EF Core. Do not inject EF/DbContext into Application or place EF implementation code in this slice.
 
 ```csharp
 internal sealed class DeleteWidgetCommandHandler(
     IWidgetRepository repository,
-    IUnitOfWork unitOfWork) : ICommandHandler<DeleteWidgetCommand>
+    IWidgetsUnitOfWork unitOfWork) : ICommandHandler<DeleteWidgetCommand>
 {
     public async Task<Result> Handle(
         DeleteWidgetCommand request,
@@ -49,7 +49,7 @@ internal sealed class DeleteWidgetCommandHandler(
 }
 ```
 
-This is a shape example; use the actual repository, Aggregate operation, and `IUnitOfWork` signature in the target Module. If the Aggregate operation returns a `Result`, propagate its failure before saving. Never assign Aggregate state directly from the handler. Keep expected failures as `Result` values and pass cancellation through every async call.
+This is a shape example; use the actual repository, Aggregate operation, and UnitOfWork signature in the target Module. If the Aggregate operation returns a `Result`, propagate its failure before saving. Never assign Aggregate state directly from the handler. Keep expected failures as `Result` values and pass cancellation through every async call.
 
 ## Validator
 

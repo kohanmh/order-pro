@@ -32,7 +32,7 @@ Use Value Objects when they protect a real domain invariant. Keep enums local to
 
 A Domain Event records a fact that has occurred inside its owning Module. Raise it from Domain behavior when the owning Module has a reason to handle that fact. Keep the event independent of transports and other Modules; use identifiers and the minimum stable values required by its handler.
 
-Domain Events do not cross Module boundaries. When another Module must react to a committed fact, an Application `DomainEventHandler` maps the Domain Event to the publisher-owned `IntegrationEvent` and publishes it through the existing Outbox / `IEventBus` path. Never raise an Integration Event directly from an Entity. See `02-modules.mdc` and `08-integration-events.mdc` for cross-module contracts and delivery.
+Domain Events do not cross Module boundaries. When another Module must react to a committed fact, an Application `DomainEventHandler` maps the Domain Event to the publisher-owned `IntegrationEvent` and uses the module's approved [Outbox publication path](08-integration-events.mdc). Never raise an Integration Event directly from an Entity. See `02-modules.mdc` and `08-integration-events.mdc` for cross-module contracts and delivery.
 
 Domain does not consume external data or handle incoming Integration Events. An inbound consumer outside Domain dispatches an Application use case; that use case validates and coordinates the input, loads the owning Aggregate, and passes the required values to its behavior. If a use case needs synchronous foreign data, Application obtains it through the provider's PublicApi before calling Domain. Domain receives values as method arguments and never fetches them itself.
 
@@ -42,7 +42,7 @@ Every `DateTime` value in Domain represents UTC. Name timestamps with a `Utc` su
 
 ## Repository Ports
 
-Define a repository interface beside its Aggregate only when a use case must load or persist that Aggregate. Keep its API expressed in Domain types and primitives; do not expose `IQueryable`, DbContext, EF, SQL, or Dapper. Implement the interface in Infrastructure. Read models use the Application query path, not Domain repositories. `IUnitOfWork` is an Application/Infrastructure concern.
+Define a repository interface beside its Aggregate only when a use case must load or persist that Aggregate. Keep its API expressed in Domain types and primitives; do not expose `IQueryable`, DbContext, EF, SQL, or Dapper. Implement the interface in Infrastructure. Read models use the Application query path, not Domain repositories. UnitOfWork is an Application/Infrastructure concern.
 
 ## Domain Services
 

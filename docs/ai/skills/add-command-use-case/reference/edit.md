@@ -17,7 +17,7 @@ The command carries the resource ID and intended changes. Use a public sealed re
 1. Load the Aggregate through its Domain repository with the provided `CancellationToken`; return the established not-found Result if absent.
 2. Invoke Aggregate methods for the requested state change. Do not set Aggregate properties directly in the handler.
 3. Return a domain failure Result without saving when an invariant fails.
-4. Save through the owning Module's `IUnitOfWork`; persistence is implemented with EF Core in Infrastructure.
+4. Save through the owning Module's UnitOfWork; persistence is implemented with EF Core in Infrastructure.
 
 Do not inject `DbContext`, EF types, `IDbConnectionFactory`, or Dapper into a Command handler.
 
