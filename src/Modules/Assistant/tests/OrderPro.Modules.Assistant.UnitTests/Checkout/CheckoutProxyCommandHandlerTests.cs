@@ -474,6 +474,7 @@ public sealed class CheckoutProxyCommandHandlerTests
             Guid storeId,
             int limit,
             string bearerToken,
+            string? search = null,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success("""{"items":[]}"""));
 

@@ -89,7 +89,7 @@ public sealed class AssistantOrderingMigrationTests
     [Fact]
     public async Task Gateway_returns_failure_when_client_has_no_base_address()
     {
-        var gateway = new HttpAssistantGateway(new MissingBaseAddressFactory());
+        var gateway = new HttpAssistantGateway(new MissingBaseAddressFactory(), Microsoft.Extensions.Logging.Abstractions.NullLogger<HttpAssistantGateway>.Instance);
         Result<string> result = await gateway.SendAsync(
             "Assistant.Ordering",
             "GET",

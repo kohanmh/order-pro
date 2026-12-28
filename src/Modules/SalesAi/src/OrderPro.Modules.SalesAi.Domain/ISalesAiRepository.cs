@@ -29,7 +29,10 @@ public interface ISalesAiRepository
     Task<DailySalesBriefing?> GetBriefingByIdAsync(Guid id, CancellationToken cancellationToken);
     void RemoveBriefing(DailySalesBriefing briefing);
     Task<IReadOnlyList<SalesOpportunity>> ListOpenOpportunitiesAsync(Guid customerId, CancellationToken cancellationToken);
-    Task<IReadOnlyList<SalesOpportunity>> ListOpportunitiesAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<SalesOpportunity>> ListOpportunitiesAsync(
+        CancellationToken cancellationToken,
+        Guid? customerId = null,
+        Guid? storeId = null);
     Task<SalesRoi> GetRoiAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<SalesPolicy>> ListPoliciesAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<PersonalizedOffer>> ListOffersAsync(CancellationToken cancellationToken);

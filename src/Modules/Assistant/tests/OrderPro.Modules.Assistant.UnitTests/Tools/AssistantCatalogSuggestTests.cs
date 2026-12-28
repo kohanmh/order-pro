@@ -83,8 +83,70 @@ public sealed class AssistantCatalogSuggestTests
         Assert.DoesNotContain(SolidOil, productIds);
         Assert.DoesNotContain("\"available\"", result.Value, StringComparison.OrdinalIgnoreCase);
         Assert.True(http.AvailabilityPosts >= 1);
-        Assert.True(http.AvailabilityPosts <= 3, "availability must stay batched per group, not per item");
+        Assert.Equal(1, http.AvailabilityPosts);
         Assert.Equal(0, http.AvailabilityGets);
+    }
+
+    [Fact]
+    public async Task Three_group_search_prices_and_checks_stock_once()
+    {
+        var catalog = new FakeCatalog(new Dictionary<string, AssistantProductHit[]>
+        {
+            ["رب"] = [Hit(Paste, "رب")],
+            ["روغن"] = [Hit(SolidOil, "روغن جامد"), Hit(LiquidOil, "روغن مایع")],
+            ["شامپو گیاهی"] = [Hit(Shampoo, "شامپو گیاهی")]
+        });
+        FakePricingApi pricing = new(defaultBranchId: Branch);
+        var http = new FakeHttp(new Dictionary<Guid, decimal>
+        {
+            [Paste] = 100m,
+            [SolidOil] = 0m,
+            [LiquidOil] = 100m,
+            [Shampoo] = 100m
+        });
+        var scope = new AssistantToolScope(Guid.NewGuid(), CustomerId, StoreId, Guid.NewGuid(), "token");
+        int catalogCalls = 0;
+
+        using IDisposable cache = AssistantRequestCache.Enter();
+        using var args = JsonDocument.Parse("""{"queries":["رب","روغن","شامپو گیاهی"],"limit":4}""");
+        Result<string> result = await AssistantCatalogSuggest.SearchAsync(
+            catalog,
+            pricing,
+            new FakeEngagementApi(),
+            new FakeCustomerApi(),
+            new FakeOrderingCartApi(),
+            new FakeOrderingPurchaseHistoryApi(),
+            http,
+            args.RootElement,
+            scope,
+            (_, path, _) =>
+            {
+                Interlocked.Increment(ref catalogCalls);
+                string term = ExtractSearchTerm(path);
+                IReadOnlyList<AssistantProductHit> hits = catalog.HitsFor(term);
+                string json = JsonSerializer.Serialize(new
+                {
+                    items = hits.Select(hit => new { id = hit.ProductId, name = hit.Name, basePrice = hit.Price })
+                });
+                return Task.FromResult(Result.Success(json));
+            },
+            resolveBrand: null,
+            searchPages: 2,
+            pageSize: 24,
+            perGroupLimit: 4,
+            relatedStoreMinSample: 3,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(3, catalogCalls);
+        Assert.Equal(3, AssistantRequestCache.Current!.CatalogCalls);
+        Assert.True(AssistantRequestCache.Current.CatalogResponseBytes > 0);
+        Assert.InRange(catalog.FactsCalls, 1, 2);
+        Assert.InRange(pricing.ResolveBatchSizes.Count, 1, 2);
+        Assert.Equal(1, http.AvailabilityPosts);
+        using var document = JsonDocument.Parse(result.Value);
+        Assert.Equal(3, document.RootElement.GetProperty("groups").GetArrayLength());
+        Assert.DoesNotContain("available", result.Value, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -173,6 +235,8 @@ public sealed class AssistantCatalogSuggestTests
 
     private sealed class FakeCatalog(Dictionary<string, AssistantProductHit[]> byQuery) : ICatalogApi
     {
+        public int FactsCalls { get; private set; }
+
         public AssistantProductHit[] HitsFor(string searchTerm) =>
             byQuery.TryGetValue(searchTerm, out AssistantProductHit[]? hits)
                 ? hits
@@ -206,6 +270,7 @@ public sealed class AssistantCatalogSuggestTests
             Guid userId,
             CancellationToken cancellationToken = default)
         {
+            FactsCalls++;
             AssistantProductHit[] all = [.. byQuery.Values.SelectMany(hits => hits)];
             Dictionary<Guid, string> names = all.ToDictionary(hit => hit.ProductId, hit => hit.Name);
             return Task.FromResult(Result.Success<IReadOnlyList<CatalogProductDiscountFacts>>(

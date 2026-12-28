@@ -28,6 +28,8 @@ internal sealed class AssistantRequestCache
     public int PackagingHits { get; private set; }
     public int AvailabilityCalls { get; private set; }
     public int AvailabilityHits { get; private set; }
+    public int CatalogCalls { get; private set; }
+    public int CatalogResponseBytes { get; private set; }
     public int ToolCount { get; private set; }
     public int LlmRounds { get; private set; }
     public int RawPromptChars { get; private set; }
@@ -187,6 +189,18 @@ internal sealed class AssistantRequestCache
         lock (_gate)
         {
             AvailabilityCalls++;
+        }
+    }
+
+    public void NoteCatalogRead(int responseBytes)
+    {
+        lock (_gate)
+        {
+            CatalogCalls++;
+            if (responseBytes > 0)
+            {
+                CatalogResponseBytes += responseBytes;
+            }
         }
     }
 

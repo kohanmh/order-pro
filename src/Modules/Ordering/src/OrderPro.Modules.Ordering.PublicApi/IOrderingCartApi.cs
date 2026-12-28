@@ -40,6 +40,7 @@ public interface IOrderingCartApi
         Guid storeId,
         int limit,
         string bearerToken,
+        string? search = null,
         CancellationToken cancellationToken = default);
 
     Task<Result<string>> PreviewCheckoutAsync(

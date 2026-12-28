@@ -9,10 +9,11 @@ internal sealed class ListOpportunitiesQueryHandler(ISalesAiRepository store)
 {
     public async Task<Result<IReadOnlyList<ListedOpportunity>>> Handle(ListOpportunitiesQuery request, CancellationToken cancellationToken)
     {
-        IReadOnlyList<SalesOpportunity> rows = await store.ListOpportunitiesAsync(cancellationToken);
+        IReadOnlyList<SalesOpportunity> rows = await store.ListOpportunitiesAsync(
+            cancellationToken,
+            request.CustomerId,
+            request.StoreId);
         return rows
-            .Where(item => request.CustomerId is null || item.CustomerId == request.CustomerId)
-            .Where(item => request.StoreId is null || item.StoreId == request.StoreId)
             .Select(item => new ListedOpportunity(
                 item.Id,
                 item.CustomerId,
