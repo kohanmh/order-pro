@@ -32,6 +32,13 @@ internal static class AssistantHttp
             return Results.Unauthorized();
         }
 
+        HashSet<string> permissions = claims.GetPermissions();
+        if (!permissions.Contains(Permissions.CustomerAssistantWrite)
+            || !permissions.Contains(Permissions.CustomerCheckoutWrite))
+        {
+            return Results.Forbid();
+        }
+
         Result<string> result = await sender.Send(
             new CheckoutProxyCommand(cartId, claims.GetUserId(), bearer, body.GetRawText(), confirm),
             cancellationToken);

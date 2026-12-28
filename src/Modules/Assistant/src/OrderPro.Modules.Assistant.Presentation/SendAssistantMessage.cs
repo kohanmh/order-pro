@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Assistant.Application.Abstractions.Assistant;
@@ -37,7 +38,13 @@ internal sealed class SendAssistantMessage : IEndpoint
                     bearer,
                     body.ConversationId,
                     idempotency,
-                    claims.GetPermissions()),
+                    claims.GetPermissions(),
+                    VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession visitor)
+                        && visitor.CustomerId == body.CustomerId
+                        && visitor.StoreId == body.StoreId,
+                    VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession pricingVisitor)
+                        ? pricingVisitor.ActorId
+                        : claims.GetUserId()),
                 cancellationToken);
             return result.Match(
                 outcome => Results.Ok(new

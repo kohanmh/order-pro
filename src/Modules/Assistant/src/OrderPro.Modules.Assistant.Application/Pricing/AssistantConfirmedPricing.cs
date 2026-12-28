@@ -1,5 +1,7 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
+using OrderPro.Modules.Assistant.Application.Assistant;
+using OrderPro.Modules.Assistant.Application.Commerce;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.PublicApi;
@@ -38,7 +40,15 @@ internal static class AssistantConfirmedPricing
         int audienceCalls = 0;
         IReadOnlyList<Guid> customerCategories = [];
         IReadOnlyList<Guid> storeCategories = [];
-        if (customerId != Guid.Empty && storeId != Guid.Empty && userId != Guid.Empty)
+        CustomerCommerceScope? commerce = AssistantRequestCache.Current?.Commerce;
+        if (commerce is { Accessible: true }
+            && commerce.CustomerId == customerId
+            && commerce.StoreId == storeId)
+        {
+            customerCategories = commerce.CustomerCategoryIds;
+            storeCategories = commerce.StoreCategoryIds;
+        }
+        else if (customerId != Guid.Empty && storeId != Guid.Empty && userId != Guid.Empty)
         {
             audienceCalls = 1;
             CustomerStorefrontAudienceLookup lookup = await customers.GetStorefrontAudienceAsync(
@@ -67,6 +77,7 @@ internal static class AssistantConfirmedPricing
         foreach (Guid[] batch in productIds.Chunk(100))
         {
             catalogFactCalls++;
+            var factsWatch = System.Diagnostics.Stopwatch.StartNew();
             Result<IReadOnlyList<CatalogProductDiscountFacts>> loaded =
                 await catalog.GetProductDiscountFactsManyAsync(
                     batch,
@@ -74,6 +85,8 @@ internal static class AssistantConfirmedPricing
                     storeId,
                     userId,
                     cancellationToken);
+            factsWatch.Stop();
+            AssistantRequestCache.Current?.NoteStage("assistant.catalog.facts", factsWatch.ElapsedMilliseconds);
             if (loaded.IsFailure)
             {
                 continue;
@@ -111,6 +124,10 @@ internal static class AssistantConfirmedPricing
             int piecesPerCarton = facts.TryGetValue(hit.ProductId, out CatalogProductDiscountFacts? packFact)
                 ? Math.Max(0, packFact.PiecesPerCarton)
                 : 0;
+            Guid? vendorId = facts.TryGetValue(hit.ProductId, out CatalogProductDiscountFacts? vendorFact)
+                && vendorFact.VendorId != Guid.Empty
+                ? vendorFact.VendorId
+                : null;
 
             previewInputs.Add(new EngagementPricePreviewItem(
                 hit.ProductId,
@@ -118,7 +135,7 @@ internal static class AssistantConfirmedPricing
                 quantity,
                 piecesPerCarton,
                 categoryIds,
-                VendorId: null));
+                VendorId: vendorId));
         }
 
         int engagementCalls = 0;
@@ -126,6 +143,7 @@ internal static class AssistantConfirmedPricing
         foreach (EngagementPricePreviewItem[] batch in previewInputs.Chunk(100))
         {
             engagementCalls++;
+            var discountWatch = System.Diagnostics.Stopwatch.StartNew();
             IReadOnlyList<EngagementPricePreviewResult> batchResult =
                 await engagement.PreviewProductPricesAsync(
                     batch,
@@ -134,6 +152,10 @@ internal static class AssistantConfirmedPricing
                     storeCategories,
                     vendorId: null,
                     cancellationToken);
+            discountWatch.Stop();
+            AssistantRequestCache.Current?.NoteStage("assistant.discount.preview", discountWatch.ElapsedMilliseconds);
+            // Per-line VendorId is the commercial owner. A single top-level vendor
+            // must not be copied onto mixed-vendor carts.
             foreach (EngagementPricePreviewResult item in batchResult)
             {
                 previews[item.ProductId] = item;

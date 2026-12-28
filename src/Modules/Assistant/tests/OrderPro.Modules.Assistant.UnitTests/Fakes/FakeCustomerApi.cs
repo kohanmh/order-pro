@@ -40,6 +40,14 @@ internal sealed class FakeCustomerApi : ICustomerApi
         CancellationToken cancellationToken = default) =>
         Task.FromResult(true);
 
+    public Task<Result<IReadOnlyList<CustomerOrderableBranch>>> GetOrderableBranchesAsync(
+        Guid userId,
+        Guid customerId,
+        Guid storeId,
+        bool delegated = false,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Success<IReadOnlyList<CustomerOrderableBranch>>([]));
+
     public Task<CustomerStorefrontAudienceLookup> GetStorefrontAudienceAsync(
         Guid userId,
         Guid customerId,

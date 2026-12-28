@@ -49,7 +49,7 @@ internal static class AssistantCartPurchase
     private const int AvailabilityBatchLimit = 24;
 
     internal sealed record OrderabilityEvaluation(
-        IReadOnlyDictionary<Guid, (bool? Orderable, string Status)> Map,
+        IReadOnlyDictionary<(Guid ProductId, int Quantity), (bool? Orderable, string Status)> Map,
         int PricingCalls,
         int AvailabilityPosts);
 
@@ -73,7 +73,13 @@ internal static class AssistantCartPurchase
             scope,
             requests,
             cancellationToken);
-        return evaluated.Map;
+        var collapsed = new Dictionary<Guid, (bool? Orderable, string Status)>();
+        foreach (((Guid ProductId, int Quantity) key, (bool? Orderable, string Status) value) in evaluated.Map)
+        {
+            collapsed[key.ProductId] = value;
+        }
+
+        return collapsed;
     }
 
     internal static async Task<OrderabilityEvaluation> EvaluateOrderabilityDetailedAsync(
@@ -85,7 +91,7 @@ internal static class AssistantCartPurchase
         IReadOnlyList<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)> requests,
         CancellationToken cancellationToken)
     {
-        var map = new Dictionary<Guid, (bool? Orderable, string Status)>();
+        var map = new Dictionary<(Guid ProductId, int Quantity), (bool? Orderable, string Status)>();
         if (requests.Count == 0)
         {
             return new OrderabilityEvaluation(map, 0, 0);
@@ -102,7 +108,7 @@ internal static class AssistantCartPurchase
         {
             foreach ((Guid ProductId, decimal Amount, AssistantQuantityUnit Unit) request in requests)
             {
-                map[request.ProductId] = (null, "offer_or_packaging_failed");
+                map[(request.ProductId, Math.Max(1, (int)request.Amount))] = (null, "offer_or_packaging_failed");
             }
 
             return new OrderabilityEvaluation(map, 0, 0);
@@ -120,26 +126,26 @@ internal static class AssistantCartPurchase
         {
             if (line.RejectReason is not null)
             {
-                map[line.ProductId] = (false, line.RejectReason);
+                map[(line.ProductId, line.BaseQuantity)] = (false, line.RejectReason);
                 continue;
             }
 
             if (cart.IsFailure)
             {
-                map[line.ProductId] = (null, "cart_read_failed");
+                map[(line.ProductId, line.BaseQuantity)] = (null, "cart_read_failed");
                 continue;
             }
 
             Result<decimal> available = ResolveStock(stockByKey, line);
             if (available.IsFailure)
             {
-                map[line.ProductId] = (null, "availability_check_failed");
+                map[(line.ProductId, line.BaseQuantity)] = (null, "availability_check_failed");
                 continue;
             }
 
             int existing = ReadExistingCartQuantity(cart.Value, line);
             bool enough = available.Value >= line.BaseQuantity + existing;
-            map[line.ProductId] = (enough, enough ? "orderable" : "insufficient_stock");
+            map[(line.ProductId, line.BaseQuantity)] = (enough, enough ? "orderable" : "insufficient_stock");
         }
 
         return new OrderabilityEvaluation(map, prepared.Value.PricingCalls, stock.AvailabilityPosts);
@@ -1395,6 +1401,7 @@ internal static class AssistantCartPurchase
         IReadOnlyList<PreparedLine> lines,
         CancellationToken cancellationToken)
     {
+        var inventoryWatch = System.Diagnostics.Stopwatch.StartNew();
         var result = new Dictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>>();
         int posts = 0;
         foreach (IGrouping<Guid, PreparedLine> group in lines
@@ -1437,6 +1444,8 @@ internal static class AssistantCartPurchase
             }
         }
 
+        inventoryWatch.Stop();
+        AssistantRequestCache.Current?.NoteStage("assistant.inventory.check", inventoryWatch.ElapsedMilliseconds);
         return (result, posts);
     }
 

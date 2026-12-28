@@ -30,5 +30,16 @@ internal sealed class LoggingAssistantTurnMetrics(ILogger<LoggingAssistantTurnMe
             metric.EstimatedTokensAfterSummary,
             metric.CatalogCalls,
             metric.CatalogResponseBytes);
+        if (metric.Stages is { Count: > 0 })
+        {
+            foreach ((string stage, long elapsed) in metric.Stages)
+            {
+                logger.LogInformation(
+                    "AssistantTurnStage correlationId={CorrelationId} stage={Stage} durationMs={DurationMs}",
+                    metric.CorrelationId,
+                    stage,
+                    elapsed);
+            }
+        }
     }
 }

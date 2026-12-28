@@ -211,14 +211,19 @@ internal static class AssistantPricingQueries
         foreach (PricingProductOfferLine[] batch in missing.Chunk(OfferBatchSize))
         {
             cache?.IncrementPricingCalls();
+            var pricingWatch = System.Diagnostics.Stopwatch.StartNew();
             Result<IReadOnlyList<PricingResolvedProductOffer>> posted = await pricing.ResolveProductOffersAsync(
                 customerId,
                 storeId,
                 batch,
                 accessToken,
-                userId,
-                isVisitorSession: false,
+                AssistantRequestCache.Current?.PricingUserId is Guid pricingUser && pricingUser != Guid.Empty
+                    ? pricingUser
+                    : userId,
+                isVisitorSession: AssistantRequestCache.Current?.IsVisitorSession ?? false,
                 cancellationToken);
+            pricingWatch.Stop();
+            AssistantRequestCache.Current?.NoteStage("assistant.pricing.resolve", pricingWatch.ElapsedMilliseconds);
             if (posted.IsFailure)
             {
                 return posted;

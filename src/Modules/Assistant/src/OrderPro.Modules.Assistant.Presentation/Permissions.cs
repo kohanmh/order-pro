@@ -8,4 +8,7 @@ internal static class Permissions
 
     /// <summary>Customer app: assistant chat/memory/checkout assist.</summary>
     internal const string CustomerAssistantWrite = "customer-assistant:write";
+
+    /// <summary>Same checkout write permission used by Ordering HTTP.</summary>
+    internal const string CustomerCheckoutWrite = "customer-checkout:write";
 }

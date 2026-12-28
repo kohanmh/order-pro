@@ -6,6 +6,7 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Llm;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Domain.Conversations;
+using OrderPro.Modules.Assistant.Application.Commerce;
 using OrderPro.Modules.Assistant.Application.Ordering;
 using OrderPro.Modules.Assistant.Application.Tools;
 using OrderPro.Modules.Customers.PublicApi;
@@ -37,11 +38,19 @@ internal sealed class AssistantTurnRunner(
             return Result.Failure<AssistantTurnOutcome>(AssistantErrors.Disabled);
         }
 
-        if (!await customers.IsStoreAccessibleAsync(
-                request.UserId,
-                request.CustomerId,
-                request.StoreId,
-                cancellationToken))
+        var scopeWatch = System.Diagnostics.Stopwatch.StartNew();
+        CustomerCommerceScope commerce = await CustomerCommerceScopeResolver.ResolveAsync(
+            customers,
+            request.UserId,
+            request.CustomerId,
+            request.StoreId,
+            request.Permissions,
+            request.IsVisitorSession,
+            request.PricingUserId,
+            request.VisitorVendorBranchId,
+            cancellationToken);
+        scopeWatch.Stop();
+        if (!commerce.Accessible)
         {
             return Result.Failure<AssistantTurnOutcome>(AssistantErrors.Invalid);
         }
@@ -211,6 +220,8 @@ internal sealed class AssistantTurnRunner(
                 cancellationToken));
 
         using IDisposable requestCache = AssistantRequestCache.Enter();
+        AssistantRequestCache.Current?.BindCommerceScope(commerce);
+        AssistantRequestCache.Current?.NoteStage("assistant.scope.resolve", scopeWatch.ElapsedMilliseconds);
         DateTime turnStarted = clock.UtcNow;
         try
         {
@@ -323,11 +334,14 @@ internal sealed class AssistantTurnRunner(
                     break;
                 }
 
+                var modelWatch = System.Diagnostics.Stopwatch.StartNew();
                 Result<LlmCompletion> completion = await llm.CompleteAsync(
                     messages,
                     AssistantToolAccess.FilterSchemas(tools.Schemas, request.Permissions),
                     callTimeout,
                     cancellationToken);
+                modelWatch.Stop();
+                AssistantRequestCache.Current?.NoteStage("assistant.model.response", modelWatch.ElapsedMilliseconds);
                 llmRounds.Add(llm.LastTrace);
                 AssistantRequestCache.Current?.NoteLlmRound();
                 if (completion.IsFailure)
@@ -611,6 +625,7 @@ internal sealed class AssistantTurnRunner(
                 TimeSpan remaining = deadline - clock.UtcNow;
                 if (remaining > TimeSpan.Zero)
                 {
+                    var closingWatch = System.Diagnostics.Stopwatch.StartNew();
                     Result<LlmCompletion> closing = await llm.CompleteAsync(
                         messages,
                         [],
@@ -618,6 +633,8 @@ internal sealed class AssistantTurnRunner(
                             ? remaining
                             : TimeSpan.FromSeconds(llmTimeoutSeconds),
                         cancellationToken);
+                    closingWatch.Stop();
+                    AssistantRequestCache.Current?.NoteStage("assistant.model.response", closingWatch.ElapsedMilliseconds);
                     llmRounds.Add(llm.LastTrace);
                     AssistantRequestCache.Current?.NoteLlmRound();
                     if (closing.IsSuccess)
@@ -738,6 +755,8 @@ internal sealed class AssistantTurnRunner(
         long duration = (long)Math.Max(0, (clock.UtcNow - started).TotalMilliseconds);
         int rawChars = cache?.RawPromptChars ?? 0;
         int compactChars = cache?.CompactPromptChars ?? 0;
+        cache?.NoteStage("assistant.turn.total", duration);
+        IReadOnlyDictionary<string, long>? stages = cache?.Stages;
         turnMetrics.Record(new AssistantTurnMetric(
             correlationId,
             duration,
@@ -754,7 +773,8 @@ internal sealed class AssistantTurnRunner(
             Math.Max(0, rawChars / 4),
             Math.Max(0, compactChars / 4),
             cache?.CatalogCalls ?? 0,
-            cache?.CatalogResponseBytes ?? 0));
+            cache?.CatalogResponseBytes ?? 0,
+            stages));
     }
 
     private static AssistantToolScope CreateToolScope(
@@ -776,7 +796,10 @@ internal sealed class AssistantTurnRunner(
             request.Permissions,
             request.Message,
             recentUserMessages,
-            explicitCartWrite);
+            explicitCartWrite,
+            request.PricingUserId == Guid.Empty ? request.UserId : request.PricingUserId,
+            request.IsVisitorSession,
+            request.VisitorVendorBranchId);
     }
 
     private static bool IsCampaignTool(string name) =>
