@@ -20,7 +20,9 @@ internal sealed class SendMobileTurnCommandHandler(IAssistantTurnRunner runner)
                 request.IdempotencyKey,
                 CreateConversationIfMissing: false,
                 request.Lines?.Select(line => (line.ProductId, line.Quantity, line.Unit)).ToArray(),
-                request.Permissions),
+                request.Permissions,
+                request.IsVisitorSession,
+                request.PricingUserId),
             cancellationToken);
         if (result.IsFailure)
         {

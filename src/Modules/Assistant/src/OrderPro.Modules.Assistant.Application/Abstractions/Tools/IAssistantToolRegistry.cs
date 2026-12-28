@@ -11,7 +11,10 @@ public sealed record AssistantToolScope(
     IReadOnlySet<string>? Permissions = null,
     string? UserMessage = null,
     IReadOnlyList<string>? RecentUserMessages = null,
-    bool ExplicitCartWrite = false);
+    bool ExplicitCartWrite = false,
+    Guid PricingUserId = default,
+    bool IsVisitorSession = false,
+    Guid? VisitorVendorBranchId = null);
 
 public sealed record AssistantToolResult(string Name, string ArgumentsJson, string ResultJson, bool Mutating, bool Success);
 

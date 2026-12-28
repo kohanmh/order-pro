@@ -4,6 +4,7 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
 using OrderPro.Modules.Assistant.Application.Abstractions.Http;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
+using OrderPro.Modules.Assistant.Application.Commerce;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Application.Catalog;
 using OrderPro.Modules.Assistant.Application.Json;
@@ -80,7 +81,15 @@ internal static class AssistantCatalogSuggest
         IReadOnlyList<AssistantParsedRequestLine> lines = AssistantRequestLineParser.ParseGroups(
             ReadString(root, "query"),
             ReadStringList(root, "queries"));
-        if (lines.Count == 0 && string.IsNullOrWhiteSpace(brand) && string.IsNullOrWhiteSpace(category))
+        Guid[] brandIds = [.. ReadGuidList(root, "brandIds", "brand_ids")];
+        Guid[] requestedVendorIds = [.. ReadGuidList(root, "vendorIds", "vendor_ids")];
+        Guid[] vendorIds = RestrictVendorIds(requestedVendorIds);
+        if (lines.Count == 0
+            && string.IsNullOrWhiteSpace(brand)
+            && string.IsNullOrWhiteSpace(category)
+            && brandIds.Length == 0
+            && vendorIds.Length == 0
+            && !promotionOnly)
         {
             return Result.Failure<string>(AssistantErrors.Invalid);
         }
@@ -98,12 +107,23 @@ internal static class AssistantCatalogSuggest
             }
         }
 
+        if (requestedVendorIds.Length > 0 && vendorIds.Length == 0)
+        {
+            return JsonSerializer.Serialize(new
+            {
+                success = true,
+                intent = "general",
+                groups = Array.Empty<object>(),
+                items = Array.Empty<object>()
+            }, AssistantJson.Web);
+        }
+
         if (lines.Count == 0)
         {
             lines = [new AssistantParsedRequestLine(string.Empty, null, null, category.Length > 0 ? category : brand)];
         }
 
-        Guid? brandId = null;
+        Guid? brandId = brandIds.Length == 1 ? brandIds[0] : null;
         if (!string.IsNullOrWhiteSpace(brand))
         {
             if (resolveBrand is null)
@@ -154,6 +174,8 @@ internal static class AssistantCatalogSuggest
                     getCatalog,
                     line,
                     brandId,
+                    brandIds,
+                    vendorIds,
                     category,
                     pages,
                     size,
@@ -248,12 +270,12 @@ internal static class AssistantCatalogSuggest
         }
 
         var orderRequests = new List<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)>();
-        var orderedProducts = new HashSet<Guid>();
+        var orderedProducts = new HashSet<(Guid ProductId, int Quantity)>();
         foreach (((int Group, Guid ProductId) key, (decimal Amount, AssistantQuantityUnit Unit, int PricedQuantity) request) in requests)
         {
             if (!pricedByQuantity.TryGetValue((key.ProductId, request.PricedQuantity), out AssistantProductHit? hit)
                 || !string.IsNullOrWhiteSpace(hit.SkipReason)
-                || !orderedProducts.Add(key.ProductId))
+                || !orderedProducts.Add((key.ProductId, request.PricedQuantity)))
             {
                 continue;
             }
@@ -263,7 +285,7 @@ internal static class AssistantCatalogSuggest
 
         AssistantCartPurchase.OrderabilityEvaluation orderability = orderRequests.Count == 0
             ? new AssistantCartPurchase.OrderabilityEvaluation(
-                new Dictionary<Guid, (bool? Orderable, string Status)>(),
+                new Dictionary<(Guid ProductId, int Quantity), (bool? Orderable, string Status)>(),
                 0,
                 0)
             : await AssistantCartPurchase.EvaluateOrderabilityDetailedAsync(
@@ -350,6 +372,8 @@ internal static class AssistantCatalogSuggest
         Func<string, string, string, Task<Result<string>>> getCatalog,
         AssistantParsedRequestLine line,
         Guid? brandId,
+        IReadOnlyList<Guid> brandIds,
+        IReadOnlyList<Guid> vendorIds,
         string category,
         int pages,
         int pageSize,
@@ -366,6 +390,8 @@ internal static class AssistantCatalogSuggest
                 scope,
                 line.Query,
                 brandId,
+                brandIds,
+                vendorIds,
                 category,
                 page,
                 pageSize,
@@ -464,7 +490,7 @@ internal static class AssistantCatalogSuggest
                 continue;
             }
 
-            if (!orderability.Map.TryGetValue(hit.ProductId, out (bool? Orderable, string Status) decision))
+            if (!orderability.Map.TryGetValue((hit.ProductId, groupRequest.PricedQuantity), out (bool? Orderable, string Status) decision))
             {
                 continue;
             }
@@ -544,6 +570,8 @@ internal static class AssistantCatalogSuggest
         AssistantToolScope scope,
         string group,
         Guid? brandId,
+        IReadOnlyList<Guid> brandIds,
+        IReadOnlyList<Guid> vendorIds,
         string category,
         int page,
         int pageSize,
@@ -551,14 +579,28 @@ internal static class AssistantCatalogSuggest
     {
         cancellationToken.ThrowIfCancellationRequested();
         // Always use storefront-scoped catalog/products (eligibility, brandIds, paging).
-        string path =
-            $"v1/catalog/products?page={page}&pageSize={pageSize}&searchTerm={Uri.EscapeDataString(group)}&category={Uri.EscapeDataString(category ?? string.Empty)}&customerId={scope.CustomerId}&storeId={scope.StoreId}";
-        if (brandId is Guid id && id != Guid.Empty)
+        var path = new System.Text.StringBuilder(
+            $"v1/catalog/products?page={page}&pageSize={pageSize}&searchTerm={Uri.EscapeDataString(group)}&category={Uri.EscapeDataString(category ?? string.Empty)}&customerId={scope.CustomerId}&storeId={scope.StoreId}");
+        IEnumerable<Guid> brands = brandIds;
+        if (brandIds.Count == 0 && brandId is Guid resolvedBrand && resolvedBrand != Guid.Empty)
         {
-            path += $"&brandIds={id:D}";
+            brands = [resolvedBrand];
         }
 
-        Result<string> cards = await getCatalog("Assistant.Catalog", path, scope.Bearer);
+        foreach (Guid brand in brands.Where(item => item != Guid.Empty).Distinct())
+        {
+            path.Append("&brandIds=").Append(brand.ToString("D"));
+        }
+
+        foreach (Guid vendor in vendorIds.Where(item => item != Guid.Empty).Distinct())
+        {
+            path.Append("&vendorIds=").Append(vendor.ToString("D"));
+        }
+
+        var catalogWatch = System.Diagnostics.Stopwatch.StartNew();
+        Result<string> cards = await getCatalog("Assistant.Catalog", path.ToString(), scope.Bearer);
+        catalogWatch.Stop();
+        AssistantRequestCache.Current?.NoteStage("assistant.catalog.search", catalogWatch.ElapsedMilliseconds);
         AssistantRequestCache.Current?.NoteCatalogRead(cards.IsSuccess ? cards.Value.Length : 0);
         if (cards.IsFailure)
         {
@@ -837,13 +879,53 @@ internal static class AssistantCatalogSuggest
     }
 
     private static string ReadString(JsonElement root, string name) =>
-        root.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
+        root.ValueKind == JsonValueKind.Object
+        && root.TryGetProperty(name, out JsonElement value)
+        && value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? string.Empty
             : string.Empty;
 
+    private static Guid[] RestrictVendorIds(Guid[] requested)
+    {
+        CustomerCommerceScope? commerce = AssistantRequestCache.Current?.Commerce;
+        if (commerce is not { Accessible: true } || requested.Length == 0)
+        {
+            return requested;
+        }
+
+        HashSet<Guid> allowed = [.. commerce.AllowedVendorIds];
+        return [.. requested.Where(allowed.Contains)];
+    }
+
+    private static IEnumerable<Guid> ReadGuidList(JsonElement root, params string[] names)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            yield break;
+        }
+
+        foreach (string name in names)
+        {
+            if (!root.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            foreach (JsonElement item in value.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.String && Guid.TryParse(item.GetString(), out Guid parsed) && parsed != Guid.Empty)
+                {
+                    yield return parsed;
+                }
+            }
+        }
+    }
+
     private static IEnumerable<string> ReadStringList(JsonElement root, string name)
     {
-        if (!root.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.Array)
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty(name, out JsonElement value)
+            || value.ValueKind != JsonValueKind.Array)
         {
             yield break;
         }
@@ -862,12 +944,12 @@ internal static class AssistantCatalogSuggest
 
     private static int ReadInt(JsonElement root, string name, int fallback)
     {
-        if (!root.TryGetProperty(name, out JsonElement value))
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty(name, out JsonElement value))
         {
             return fallback;
         }
 
-        return value.TryGetInt32(out int number) ? number : fallback;
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number) ? number : fallback;
     }
 
     private static int? ReadInt(JsonElement root, string name)

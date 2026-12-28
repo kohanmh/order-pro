@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
@@ -31,7 +32,13 @@ internal sealed class SendMobileTurn : IEndpoint
                     body.Message,
                     idempotency,
                     body.Lines,
-                    claims.GetPermissions()),
+                    claims.GetPermissions(),
+                    VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession visitor)
+                        && visitor.CustomerId == body.CustomerId
+                        && visitor.StoreId == body.StoreId,
+                    VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession pricingVisitor)
+                        ? pricingVisitor.ActorId
+                        : claims.GetUserId()),
                 cancellationToken);
             if (result.IsFailure && result.Error.Code.Contains("RateLimited", StringComparison.Ordinal))
             {

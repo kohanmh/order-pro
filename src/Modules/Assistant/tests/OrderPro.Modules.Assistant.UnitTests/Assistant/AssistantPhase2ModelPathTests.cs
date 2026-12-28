@@ -44,7 +44,18 @@ public sealed class AssistantPhase2ModelPathTests
                 "token",
                 "پیشنهاد تخفیف سبد را بگو",
                 "phase2-cart-suggest-01",
-                CreateConversationIfMissing: true),
+                CreateConversationIfMissing: true,
+                Permissions: new HashSet<string>(StringComparer.Ordinal)
+                {
+                    "customer-assistant:write",
+                    "customer-carts:write",
+                    "customer-promotions:read",
+                    "customer-catalog:read",
+                    "customer-pricing:read",
+                    "customer-orders:read",
+                    "customer-checkout:write",
+                    "customer-finance:read"
+                }),
             TestContext.Current.CancellationToken);
 
         Assert.True(turn.IsSuccess, turn.IsFailure ? turn.Error.Description : null);
@@ -162,7 +173,12 @@ public sealed class AssistantPhase2ModelPathTests
         public Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(Guid storeId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Guid>>([]);
         public Task<bool> IsVendorAssignedToStoreAsync(Guid storeId, Guid vendorId, CancellationToken cancellationToken = default) => Task.FromResult(false);
         public Task<bool> IsStoreAccessibleAsync(Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken = default) => Task.FromResult(true);
-        public Task<CustomerStorefrontAudienceLookup> GetStorefrontAudienceAsync(Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Result<IReadOnlyList<CustomerOrderableBranch>>> GetOrderableBranchesAsync(Guid userId, Guid customerId, Guid storeId, bool delegated = false, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<CustomerOrderableBranch>>([]));
+        public Task<CustomerStorefrontAudienceLookup> GetStorefrontAudienceAsync(Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CustomerStorefrontAudienceLookup(
+                CustomerStorefrontAudienceStatus.Accessible,
+                new CustomerStorefrontAudience(customerId, storeId, [], [])));
         public Task<IReadOnlyList<Guid>> GetAssignedCustomerCategoryIdsAsync(Guid customerId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Guid>>([]);
         public Task<IReadOnlyList<Guid>> GetAssignedStoreCategoryIdsAsync(Guid storeId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Guid>>([]);
         public Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(IReadOnlyList<Guid> customerIds, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());

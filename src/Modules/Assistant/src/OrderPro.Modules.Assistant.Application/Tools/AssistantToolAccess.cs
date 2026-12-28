@@ -17,9 +17,9 @@ internal static class AssistantToolAccess
 
     internal static bool Allows(string tool, IReadOnlySet<string>? permissions)
     {
-        if (permissions is null)
+        if (permissions is null || permissions.Count == 0)
         {
-            return true;
+            return false;
         }
 
         string[] required = Required(tool);
@@ -28,9 +28,9 @@ internal static class AssistantToolAccess
 
     internal static IReadOnlyList<object> FilterSchemas(IReadOnlyList<object> schemas, IReadOnlySet<string>? permissions)
     {
-        if (permissions is null)
+        if (permissions is null || permissions.Count == 0)
         {
-            return schemas;
+            return [];
         }
 
         var visible = new List<object>();
@@ -72,14 +72,23 @@ internal static class AssistantToolAccess
 
     private static string? SchemaName(object schema)
     {
-        if (schema is not Dictionary<string, object> bag
-            || !bag.TryGetValue("function", out object? function)
-            || function is not Dictionary<string, object> body
-            || !body.TryGetValue("name", out object? name))
+        if (schema is Dictionary<string, object> bag)
         {
-            return null;
+            if (bag.TryGetValue("function", out object? function)
+                && function is Dictionary<string, object> body
+                && body.TryGetValue("name", out object? nested))
+            {
+                return nested as string ?? JsonSerializer.Serialize(nested).Trim('"');
+            }
+
+            if (bag.TryGetValue("name", out object? top))
+            {
+                return top as string ?? JsonSerializer.Serialize(top).Trim('"');
+            }
         }
 
-        return name as string ?? JsonSerializer.Serialize(name).Trim('"');
+        System.Reflection.PropertyInfo? property = schema.GetType().GetProperty("name")
+            ?? schema.GetType().GetProperty("Name");
+        return property?.GetValue(schema) as string;
     }
 }

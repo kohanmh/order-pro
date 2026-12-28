@@ -67,9 +67,9 @@ internal sealed class AssistantToolRegistry(
     public IReadOnlyList<object> Schemas { get; } =
     [
         Schema("search_products", "Search catalog for purchasable options only. Splits multi-item requests (queries[] or comma/و). Each item has price, orderabilityStatus, group, suggestionReason. Raw stock quantities are never returned. Prefer one call per customer request.",
-            Param(("query", "string"), ("queries", "array"), ("brand", "string"), ("category_slug", "string"), ("on_promotion_only", "boolean"), ("prefer_discount", "boolean"), ("limit", "integer"))),
+            Param(("query", "string"), ("queries", "array"), ("brand", "string"), ("brandIds", "array"), ("vendorIds", "array"), ("category_slug", "string"), ("on_promotion_only", "boolean"), ("prefer_discount", "boolean"), ("limit", "integer"))),
         Schema("browse_catalog", "Same as search_products for category/brand browsing. Returns purchasable priced options only.",
-            Param(("query", "string"), ("queries", "array"), ("brand", "string"), ("category_slug", "string"), ("on_promotion_only", "boolean"), ("prefer_discount", "boolean"), ("limit", "integer"))),
+            Param(("query", "string"), ("queries", "array"), ("brand", "string"), ("brandIds", "array"), ("vendorIds", "array"), ("category_slug", "string"), ("on_promotion_only", "boolean"), ("prefer_discount", "boolean"), ("limit", "integer"))),
         Schema("get_product_prices", "Resolve shop sell prices for catalog product_ids from search_products. Use this when you already have ids and need prices. Returns price, currency, vendorProductId, skipReason.",
             PriceParams(), "product_ids"),
         Schema("get_cart", "Read current cart lines and totals.", Param()),
@@ -83,7 +83,7 @@ internal sealed class AssistantToolRegistry(
         Schema("remove_from_cart", "Remove a catalog product from the live cart. product_id from search_products or get_cart. After this, stop tools and report the result.", Param(("product_id", "string")), "product_id"),
         Schema("get_recent_orders", "Recent orders: number, status, amount.", Param()),
         Schema("get_wallet_and_credit", "Wallet balance and remaining credit.", Param()),
-        Schema("get_cart_discount_hints", "Near-miss discount opportunities for the current cart (Engagement hints).", Param()),
+        Schema("get_cart_discount_hints", "Near-miss discount opportunities for the current cart from Ordering suggestions. Pass vendor_branch_id when the cart has more than one branch.", Param(("vendor_branch_id", "string"))),
         Schema("get_cart_discount_suggestions", "Validated next-tier and high-discount cart suggestions from Ordering (cap 10). Requires cart_id from get_cart. Pass vendor_branch_id when the customer asks about one branch.", Param(("cart_id", "string"), ("vendor_branch_id", "string")), "cart_id"),
         Schema("propose_customer_memory", "Propose a customer preference. category is OrderSchedule, PreferredBrand, AvoidedBrand, PreferredProduct, Packaging, or Delivery. This only proposes; it does not confirm.", Param(("category", "string"), ("value", "string")), "category", "value"),
         Schema("get_sales_policy_summary", "Active sales policy summary.", Param()),
@@ -96,8 +96,8 @@ internal sealed class AssistantToolRegistry(
         Schema("get_order_status", "Status of one store-scoped order.", Param(("order_number", "string")), "order_number"),
         Schema("get_visit_plan", "Today's visits in the configured local business day, in route order. Visitor permission is required.", Param()),
         Schema("complete_visit_mission", "Complete a FieldSales visit. outcome must be no_order, closed, owner_absent, or refused; ordered requires the checkout flow.", Param(("mission_id", "string"), ("outcome", "string")), "mission_id"),
-        Schema("fill_shelf_from_filters", "Fill the cart from brand/category/promotion filters.",
-            Param(("brand", "string"), ("category_slug", "string"), ("on_promotion_only", "boolean"), ("max_items", "integer"))),
+        Schema("fill_shelf_from_filters", "Fill the cart from brand/category/promotion filters. quantity and unit apply to every selected product. brandIds and vendorIds follow the Catalog contract.",
+            Param(("quantity", "number"), ("unit", "string"), ("max_items", "integer"), ("brand", "string"), ("brandIds", "array"), ("vendorIds", "array"), ("category", "string"), ("category_slug", "string"), ("on_promotion_only", "boolean"), ("only_available", "boolean"), ("query", "string"))),
         Schema("check_availability", "Store-scoped orderability for shown products. Pass product_id or product_ids, optional quantity and unit (piece|carton). Returns orderabilityStatus only (never raw stock). If a specific product is not orderable, purchasable substitutes may be included. Does not change the cart.", Param(("product_id", "string"), ("product_ids", "array"), ("quantity", "number"), ("unit", "string"))),
         Schema("suggest_substitutes", "Same-category/brand substitutes that are purchasable for this store. Prefer check_availability which may already attach substitutes.", Param(("product_id", "string"), ("quantity", "number"), ("unit", "string"), ("limit", "integer")), "product_id"),
         Schema("list_incoming_stock", "Incoming stock / ETA.", Param(("product_id", "string"))),
@@ -139,6 +139,10 @@ internal sealed class AssistantToolRegistry(
                 using var document = JsonDocument.Parse(
                     string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments);
                 JsonElement root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                {
+                    return Result.Failure<AssistantToolResult>(AssistantErrors.Invalid);
+                }
                 bool lineOnlyAvailable = AssistantCartPurchase.ReadBool(root, "only_available")
                     || AssistantCartPurchase.ReadBool(root, "onlyAvailable");
                 onlyAvailable = requests.Count == 0 ? lineOnlyAvailable : onlyAvailable && lineOnlyAvailable;
@@ -253,7 +257,7 @@ internal sealed class AssistantToolRegistry(
                     AssistantJson.Web),
                 AssistantStockPrivacy.Redact("add_to_cart", payload.Value),
                 Mutating.Contains("add_to_cart"),
-                ReadSuccess(payload.Value));
+                ReadSuccess("add_to_cart", payload.Value));
         }
         catch (JsonException)
         {
@@ -276,6 +280,9 @@ internal sealed class AssistantToolRegistry(
             return Result.Failure<AssistantToolResult>(AssistantErrors.UnknownTool);
         }
 
+        var toolWatch = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
         JsonDocument document;
         try
         {
@@ -289,6 +296,11 @@ internal sealed class AssistantToolRegistry(
         using (document)
         {
         JsonElement root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return Result.Failure<AssistantToolResult>(AssistantErrors.Invalid);
+        }
+
         string normalized = name.Trim().ToLowerInvariant();
         Result<AssistantToolResult>? blocked = GuardExecution(normalized, scope);
         if (blocked is not null)
@@ -318,7 +330,7 @@ internal sealed class AssistantToolRegistry(
                 scope.CustomerId,
                 scope.UserId,
                 cancellationToken),
-            "get_cart_discount_hints" => await DiscountHints(scope, cancellationToken),
+            "get_cart_discount_hints" => await DiscountHints(root, scope, cancellationToken),
             "get_cart_discount_suggestions" => await CartDiscountSuggestions(root, scope, cancellationToken),
             "propose_customer_memory" => await ProposeMemory(root, scope, cancellationToken),
             "get_sales_policy_summary" => await SalesPolicySummary(scope, cancellationToken),
@@ -370,7 +382,13 @@ internal sealed class AssistantToolRegistry(
             argumentsJson,
             payload.Value,
             IsMutating(normalized),
-            ReadSuccess(payload.Value));
+            ReadSuccess(normalized, payload.Value));
+        }
+        }
+        finally
+        {
+            toolWatch.Stop();
+            AssistantRequestCache.Current?.NoteStage("assistant.tool.execution", toolWatch.ElapsedMilliseconds);
         }
     }
 
@@ -742,6 +760,8 @@ internal sealed class AssistantToolRegistry(
             scope.StoreId,
             $"{scope.TurnId:N}-{orderId:N}",
             scope.Bearer,
+            pricingUserId: scope.PricingUserId == Guid.Empty ? scope.UserId : scope.PricingUserId,
+            isVisitorSession: scope.IsVisitorSession,
             cancellationToken: cancellationToken);
         AssistantRequestCache.Current?.InvalidateMutableReads();
         return reordered;
@@ -912,12 +932,27 @@ internal sealed class AssistantToolRegistry(
             }
         }
 
+        AssistantRequestCache? cache = AssistantRequestCache.Current;
+        string cacheKey = $"{cartId:N}:{vendorBranchId:N}";
+        if (cache is not null && cache.TryGetDiscountSuggestions(cacheKey, out Result<string> cached))
+        {
+            return cached.IsFailure
+                ? cached
+                : Result.Success(AssistantDiscountSuggestionSummary.Summarize(cached.Value));
+        }
+
+        var suggestionWatch = System.Diagnostics.Stopwatch.StartNew();
         Result<string> suggestions = await ordering.GetCartDiscountSuggestionsAsync(
             scope.UserId,
             cartId,
             scope.Bearer,
+            pricingUserId: scope.PricingUserId == Guid.Empty ? scope.UserId : scope.PricingUserId,
+            isVisitorSession: scope.IsVisitorSession,
             vendorBranchId: vendorBranchId,
             cancellationToken: cancellationToken);
+        suggestionWatch.Stop();
+        cache?.NoteStage("assistant.cart.suggestions", suggestionWatch.ElapsedMilliseconds);
+        cache?.RememberDiscountSuggestions(cacheKey, suggestions);
         return suggestions.IsFailure
             ? suggestions
             : Result.Success(AssistantDiscountSuggestionSummary.Summarize(suggestions.Value));
@@ -962,50 +997,89 @@ internal sealed class AssistantToolRegistry(
     {
         bool promotionOnly = AssistantCartPurchase.ReadBool(root, "on_promotion_only")
             || AssistantCartPurchase.ReadBool(root, "onPromotionOnly");
+        bool hasFilter = !string.IsNullOrWhiteSpace(ReadString(root, "brand"))
+            || !string.IsNullOrWhiteSpace(ReadString(root, "category_slug"))
+            || !string.IsNullOrWhiteSpace(ReadString(root, "category"))
+            || !string.IsNullOrWhiteSpace(ReadString(root, "query"))
+            || ReadGuidList(root, "brandIds", "brand_ids").Length > 0
+            || ReadGuidList(root, "vendorIds", "vendor_ids").Length > 0
+            || promotionOnly;
+        if (!hasFilter && (scope.ShownProductIds is null || scope.ShownProductIds.Count == 0))
+        {
+            return Result.Failure<string>(Error.Problem(
+                "Assistant.ShelfFilterRequired",
+                "برای پر کردن سبد باید مجموعه کالا، فیلتر یا پیشنهاد مشخص قبلی معلوم باشد."));
+        }
+
         JsonElement searchRoot = root;
-        if (promotionOnly
-            && string.IsNullOrWhiteSpace(ReadString(root, "brand"))
-            && string.IsNullOrWhiteSpace(ReadString(root, "category_slug"))
-            && string.IsNullOrWhiteSpace(ReadString(root, "query")))
+        if (string.IsNullOrWhiteSpace(ReadString(root, "category_slug"))
+            && !string.IsNullOrWhiteSpace(ReadString(root, "category")))
         {
             searchRoot = JsonSerializer.SerializeToElement(new
             {
-                query = "کالا",
-                on_promotion_only = true,
-                prefer_discount = true,
+                query = ReadString(root, "query"),
+                brand = ReadString(root, "brand"),
+                brandIds = ReadGuidList(root, "brandIds", "brand_ids"),
+                vendorIds = ReadGuidList(root, "vendorIds", "vendor_ids"),
+                category_slug = ReadString(root, "category"),
+                on_promotion_only = promotionOnly,
+                prefer_discount = promotionOnly,
                 limit = ReadInt(root, "max_items", 8)
             });
         }
 
-        Result<string> catalogJson = await SearchCatalog(searchRoot, scope, cancellationToken);
-        if (catalogJson.IsFailure)
+        Result<string> catalogJson;
+        if (!hasFilter && scope.ShownProductIds is { Count: > 0 })
         {
-            return catalogJson;
+            catalogJson = await LoadShownShelfAsync(scope, promotionOnly, cancellationToken);
+            if (catalogJson.IsFailure)
+            {
+                return catalogJson;
+            }
+        }
+        else
+        {
+            catalogJson = await SearchCatalog(searchRoot, scope, cancellationToken);
+            if (catalogJson.IsFailure)
+            {
+                return catalogJson;
+            }
         }
 
         int maxItems = Math.Clamp(ReadInt(root, "max_items", 8), 1, 24);
-        int quantity = ReadInt(root, "quantity", 1);
+        decimal quantity = AssistantCartPurchase.ReadDecimal(root, "quantity", fallback: 0m);
         if (quantity <= 0)
         {
-            return Result.Failure<string>(Error.Problem("Assistant.InvalidQuantity", "تعداد باید بزرگ\u200Cتر از صفر باشد."));
+            return Result.Failure<string>(Error.Problem(
+                "Assistant.InvalidQuantity",
+                "تعداد باید بزرگ\u200Cتر از صفر باشد. بدون تعداد مشخص سبد تغییر نمی\u200Cکند."));
         }
 
-        (Guid ProductId, int Quantity)[] lines = [.. ReadConfirmedShelfLines(catalogJson.Value, promotionOnly).Take(maxItems).Select(id => (id, quantity))];
-        if (lines.Length == 0)
+        if (!AssistantCartQuantity.TryParseUnit(ReadString(root, "unit"), out AssistantQuantityUnit unit))
+        {
+            return Result.Failure<string>(Error.Problem(
+                "Assistant.InvalidUnit",
+                "واحد باید عدد یا کارتن باشد."));
+        }
+
+        Guid[] productIds = [.. ReadConfirmedShelfLines(catalogJson.Value, promotionOnly).Take(maxItems)];
+        if (productIds.Length == 0)
         {
             return JsonSerializer.Serialize(new { success = false, outcome = "unchanged", added_count = 0 }, AssistantJson.Web);
         }
 
-        Result<string> added = await AssistantOrderingQueries.AddProductsAsync(
+        bool onlyAvailable = AssistantCartPurchase.ReadBool(root, "only_available")
+            || AssistantCartPurchase.ReadBool(root, "onlyAvailable");
+        return await AssistantCartPurchase.AddPreparedAsync(
+            catalog,
+            pricing,
             ordering,
-            scope.Bearer,
-            scope.UserId,
-            scope.CustomerId,
-            scope.StoreId,
-            lines,
+            http,
+            [.. productIds.Select(id => (id, quantity, unit))],
+            scope,
             scope.TurnId.ToString("N"),
+            onlyAvailable,
             cancellationToken);
-        return added;
     }
 
     private async Task<Result<string>> SuggestPromoted(
@@ -1019,28 +1093,61 @@ internal sealed class AssistantToolRegistry(
             return basket;
         }
 
-        Result<string> promotions = await Get("Assistant.Engagement", "v1/engagement/promotions", scope.Bearer, cancellationToken);
-        if (promotions.IsFailure)
+        var items = new List<object>();
+        OrderingTypicalBasketLine[] repeats = [.. ReadTypicalLines(basket.Value)];
+        if (repeats.Length == 0)
         {
-            return promotions;
+            return JsonSerializer.Serialize(new { success = true, status = "empty", items }, AssistantJson.Web);
         }
 
-        HashSet<Guid> promoted = ReadPromotedProductIds(promotions.Value);
-        var items = new List<object>();
-        foreach (OrderingTypicalBasketLine line in ReadTypicalLines(basket.Value))
+        Guid[] productIds = [.. repeats.Select(line => line.ProductId).Distinct()];
+        string cardsBody = JsonSerializer.Serialize(new { productIds }, AssistantJson.Web);
+        Result<string> cards = await http.SendAsync(
+            "Assistant.Catalog",
+            "POST",
+            $"v1/catalog/products/by-ids?customerId={scope.CustomerId}&storeId={scope.StoreId}",
+            scope.Bearer,
+            cardsBody,
+            cancellationToken);
+        if (cards.IsFailure)
         {
-            if (!promoted.Contains(line.ProductId))
+            return cards;
+        }
+
+        AssistantProductHit[] visible = [.. AssistantCatalogHits.Parse(cards.Value, productIds.Length)
+            .Where(hit => productIds.Contains(hit.ProductId))];
+        var quantities = repeats
+            .GroupBy(line => line.ProductId)
+            .ToDictionary(group => group.Key, group => Math.Max(1, group.First().Quantity));
+        IReadOnlyList<AssistantProductHit> priced = await AssistantPricingQueries.ApplyOffersAsync(
+            pricing,
+            scope.Bearer,
+            scope.CustomerId,
+            scope.StoreId,
+            scope.UserId,
+            visible,
+            quantities,
+            cancellationToken);
+        AssistantConfirmedPricing.ApplyResult confirmed = await AssistantConfirmedPricing.ApplyAsync(
+            engagement,
+            customers,
+            catalog,
+            scope.CustomerId,
+            scope.StoreId,
+            scope.UserId,
+            priced,
+            quantities,
+            cancellationToken);
+
+        foreach (OrderingTypicalBasketLine line in repeats)
+        {
+            AssistantProductHit? hit = confirmed.Hits.FirstOrDefault(item => item.ProductId == line.ProductId);
+            if (hit is null || !string.IsNullOrWhiteSpace(hit.SkipReason) || hit.Price is null)
             {
                 continue;
             }
 
-            Result<(decimal Amount, int Quantity)> terms = await ReadOfferTerms(line.ProductId, scope, cancellationToken);
-            if (terms.IsFailure)
-            {
-                continue;
-            }
-
-            int quantity = line.Quantity > 0 ? line.Quantity : terms.Value.Quantity;
+            int quantity = line.Quantity > 0 ? line.Quantity : 1;
             Result<string> availability = await AssistantCartPurchase.CheckAvailabilityAsync(
                 catalog,
                 pricing,
@@ -1051,7 +1158,12 @@ internal sealed class AssistantToolRegistry(
                 cancellationToken,
                 engagement,
                 customers);
-            if (availability.IsFailure || !availability.Value.Contains("orderable", StringComparison.Ordinal))
+            if (availability.IsFailure || !IsProductOrderable(availability.Value, line.ProductId))
+            {
+                continue;
+            }
+
+            if (!hit.DiscountConfirmed)
             {
                 continue;
             }
@@ -1062,8 +1174,9 @@ internal sealed class AssistantToolRegistry(
                 quantity,
                 seenIn = line.SeenIn,
                 occasionCount = line.OccasionCount,
-                price = terms.Value.Amount,
-                discountConfirmed = true,
+                price = hit.FinalUnitPrice ?? hit.Price,
+                discountConfirmed = hit.DiscountConfirmed,
+                discountPercent = hit.DiscountPercent,
                 orderabilityStatus = "orderable"
             });
         }
@@ -1076,7 +1189,13 @@ internal sealed class AssistantToolRegistry(
         }, AssistantJson.Web);
     }
 
-    private async Task<Result<string>> DiscountHints(AssistantToolScope scope, CancellationToken cancellationToken)
+    private async Task<Result<string>> DiscountHints(AssistantToolScope scope, CancellationToken cancellationToken) =>
+        await DiscountHints(default, scope, cancellationToken);
+
+    private async Task<Result<string>> DiscountHints(
+        JsonElement root,
+        AssistantToolScope scope,
+        CancellationToken cancellationToken)
     {
         Result<string> cart = await AssistantOrderingQueries.GetCartAsync(
             ordering,
@@ -1090,8 +1209,18 @@ internal sealed class AssistantToolRegistry(
             return Result.Failure<string>(cart.Error);
         }
 
+        if (!TryReadCartId(cart.Value, out Guid cartId) || cartId == Guid.Empty)
+        {
+            return Result.Failure<string>(AssistantErrors.Invalid);
+        }
+
         List<CartBranchSummary> branches = ReadCartBranches(cart.Value);
-        if (branches.Count > 1)
+        Guid? vendorBranchId = root.ValueKind == JsonValueKind.Object
+            && TryReadGuid(root, out Guid requested, "vendor_branch_id", "vendorBranchId")
+            && requested != Guid.Empty
+            ? requested
+            : null;
+        if (branches.Count > 1 && vendorBranchId is null)
         {
             return JsonSerializer.Serialize(new
             {
@@ -1106,30 +1235,34 @@ internal sealed class AssistantToolRegistry(
             return JsonSerializer.Serialize(new { success = true, status = "empty", items = Array.Empty<object>() }, AssistantJson.Web);
         }
 
-        CartBranchSummary branch = branches[0];
-        int quantity = ReadBranchQuantity(cart.Value, branch.VendorBranchId);
-        if (quantity <= 0)
+        vendorBranchId ??= branches[0].VendorBranchId;
+        if (branches.All(branch => branch.VendorBranchId != vendorBranchId))
         {
-            return JsonSerializer.Serialize(new { success = true, status = "empty", items = Array.Empty<object>() }, AssistantJson.Web);
+            return Result.Failure<string>(AssistantErrors.Invalid);
         }
 
-        Result<string> hints = await Get(
-            "Assistant.Engagement",
-            $"v1/engagement/promotions/hints?subtotalMinorUnits={Math.Max(0, branch.SubtotalMinorUnits)}&quantity={quantity}",
+        AssistantRequestCache? cache = AssistantRequestCache.Current;
+        string cacheKey = $"{cartId:N}:{vendorBranchId:N}:{ReadCartRowVersion(cart.Value)}";
+        if (cache is not null && cache.TryGetDiscountSuggestions(cacheKey, out Result<string> cached))
+        {
+            return cached.IsFailure
+                ? cached
+                : Result.Success(AssistantDiscountSuggestionSummary.Summarize(cached.Value));
+        }
+
+        var suggestionWatch = System.Diagnostics.Stopwatch.StartNew();
+        Result<string> suggestions = await ordering.GetCartDiscountSuggestionsAsync(
+            scope.UserId,
+            cartId,
             scope.Bearer,
-            cancellationToken);
-        if (hints.IsFailure)
-        {
-            return hints;
-        }
-
-        return JsonSerializer.Serialize(new
-        {
-            success = true,
-            status = "ok",
-            vendorBranchId = branch.VendorBranchId,
-            items = JsonSerializer.Deserialize<JsonElement>(hints.Value)
-        }, AssistantJson.Web);
+            vendorBranchId: vendorBranchId,
+            cancellationToken: cancellationToken);
+        suggestionWatch.Stop();
+        cache?.NoteStage("assistant.cart.suggestions", suggestionWatch.ElapsedMilliseconds);
+        cache?.RememberDiscountSuggestions(cacheKey, suggestions);
+        return suggestions.IsFailure
+            ? suggestions
+            : Result.Success(AssistantDiscountSuggestionSummary.Summarize(suggestions.Value));
     }
 
     private async Task<Result<string>> ProposeMemory(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
@@ -2118,9 +2251,8 @@ internal sealed class AssistantToolRegistry(
 
     private async Task<Result<string>> RequestCredit(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
     {
-        if (!root.TryGetProperty("terms_days", out JsonElement daysNode)
-            || !daysNode.TryGetInt32(out int days)
-            || days < 1)
+        int days = ReadInt(root, "terms_days", 0);
+        if (days < 1)
         {
             return Result.Failure<string>(Error.Problem(
                 "Assistant.InvalidCreditDays",
@@ -2501,7 +2633,7 @@ internal sealed class AssistantToolRegistry(
 
     private static string ReadString(JsonElement root, string name)
     {
-        if (!root.TryGetProperty(name, out JsonElement value))
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty(name, out JsonElement value))
         {
             return string.Empty;
         }
@@ -2511,21 +2643,26 @@ internal sealed class AssistantToolRegistry(
 
     private static int ReadInt(JsonElement root, string name, int fallback)
     {
-        if (!root.TryGetProperty(name, out JsonElement value))
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty(name, out JsonElement value))
         {
             return fallback;
         }
 
-        if (value.TryGetInt32(out int number))
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number))
         {
             return number;
         }
 
-        return int.TryParse(value.ToString(), out int parsed) ? parsed : fallback;
+        return value.ValueKind == JsonValueKind.String && int.TryParse(value.GetString(), out int parsed)
+            ? parsed
+            : fallback;
     }
 
     private static decimal ReadDecimal(JsonElement root, string name, decimal fallback) =>
-        root.TryGetProperty(name, out JsonElement value) && value.TryGetDecimal(out decimal number)
+        root.ValueKind == JsonValueKind.Object
+        && root.TryGetProperty(name, out JsonElement value)
+        && value.ValueKind == JsonValueKind.Number
+        && value.TryGetDecimal(out decimal number)
             ? number
             : fallback;
 
@@ -2542,32 +2679,118 @@ internal sealed class AssistantToolRegistry(
         return 0;
     }
 
-    internal static bool ReadSuccess(string json)
+    internal static bool ReadSuccess(string json) => ReadSuccess(tool: null, json);
+
+    internal static bool ReadSuccess(string? tool, string json)
     {
         try
         {
             using var document = JsonDocument.Parse(json);
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            JsonElement root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
             {
-                return document.RootElement.ValueKind == JsonValueKind.Array;
+                return root.ValueKind == JsonValueKind.Array;
             }
 
-            if (document.RootElement.TryGetProperty("success", out JsonElement flag)
+            if (!root.EnumerateObject().Any())
+            {
+                return false;
+            }
+
+            if (root.TryGetProperty("success", out JsonElement flag)
                 && flag.ValueKind == JsonValueKind.False)
             {
                 return false;
             }
 
-            if (LooksLikeCartMutation(document.RootElement))
+            if (LooksLikeCartMutation(root)
+                && (tool is null
+                    || tool is "add_to_cart" or "remove_from_cart" or "reorder_to_cart"
+                        or "fill_cart_from_history" or "fill_shelf_from_filters"
+                        or "apply_personalized_offer" or "apply_visit_draft_to_cart"))
             {
-                return AssistantCartMutation.HasChangeEvidence(document.RootElement);
+                return AssistantCartMutation.HasChangeEvidence(root);
             }
 
-            return true;
+            return tool switch
+            {
+                "get_order_items" or "get_order_status" => HasOrderIdentity(root),
+                "get_cart_discount_suggestions" or "get_cart_discount_hints" => HasSuggestionPayload(root),
+                "reorder_to_cart" => AssistantCartMutation.HasChangeEvidence(root) || HasOrderIdentity(root),
+                "propose_customer_memory" => root.TryGetProperty("memoryId", out _)
+                    || (root.TryGetProperty("success", out JsonElement memoryOk) && memoryOk.ValueKind == JsonValueKind.True),
+                "detect_sales_opportunities" => root.TryGetProperty("items", out _)
+                    || root.TryGetProperty("opportunities", out _)
+                    || (root.TryGetProperty("success", out JsonElement opportunityOk) && opportunityOk.ValueKind == JsonValueKind.True),
+                _ => true
+            };
         }
         catch (JsonException)
         {
             return false;
+        }
+    }
+
+    private static bool HasOrderIdentity(JsonElement root) =>
+        TryReadGuid(root, out Guid orderId, "id", "orderId", "order_id") && orderId != Guid.Empty
+        || ReadString(root, "orderNumber").Length > 0
+        || ReadString(root, "status").Length > 0
+        || (root.TryGetProperty("items", out JsonElement items) && items.ValueKind == JsonValueKind.Array && items.GetArrayLength() > 0);
+
+    private static bool HasSuggestionPayload(JsonElement root) =>
+        (root.TryGetProperty("suggestions", out JsonElement suggestions) && suggestions.ValueKind == JsonValueKind.Array)
+        || (root.TryGetProperty("items", out JsonElement items) && items.ValueKind == JsonValueKind.Array)
+        || ReadString(root, "status").Length > 0;
+
+    internal static bool IsProductOrderable(string json, Guid productId)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            JsonElement root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("items", out JsonElement items)
+                && items.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement item in items.EnumerateArray())
+                {
+                    if (TryReadGuid(item, out Guid id, "productId", "product_id") && id == productId)
+                    {
+                        return item.TryGetProperty("orderable", out JsonElement orderable)
+                            && orderable.ValueKind == JsonValueKind.True;
+                    }
+                }
+
+                return false;
+            }
+
+            if (TryReadGuid(root, out Guid single, "productId", "product_id") && single != Guid.Empty && single != productId)
+            {
+                return false;
+            }
+
+            return root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("orderable", out JsonElement flag)
+                && flag.ValueKind == JsonValueKind.True;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static string ReadCartRowVersion(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return ReadString(document.RootElement, "rowVersion").Length > 0
+                ? ReadString(document.RootElement, "rowVersion")
+                : ReadString(document.RootElement, "cartRowVersion");
+        }
+        catch (JsonException)
+        {
+            return string.Empty;
         }
     }
 
@@ -2635,6 +2858,12 @@ internal sealed class AssistantToolRegistry(
 
     private static bool TryReadGuid(JsonElement root, out Guid id, params string[] names)
     {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            id = Guid.Empty;
+            return false;
+        }
+
         foreach (string name in names)
         {
             if (!root.TryGetProperty(name, out JsonElement value))
@@ -3235,36 +3464,96 @@ internal sealed class AssistantToolRegistry(
         return value.TryGetDecimal(out decimal number) ? number : null;
     }
 
-    private async Task<Result<string>> CreditTerms(AssistantToolScope scope, CancellationToken cancellationToken)
+    private async Task<Result<string>> LoadShownShelfAsync(
+        AssistantToolScope scope,
+        bool promotionOnly,
+        CancellationToken cancellationToken)
     {
-        Result<string> account = await Get("Assistant.Finance", $"v1/finance/credit-accounts/{scope.CustomerId}", scope.Bearer, cancellationToken);
-        if (account.IsFailure)
+        Guid[] productIds = [.. scope.ShownProductIds!.Where(id => id != Guid.Empty).Distinct()];
+        if (productIds.Length == 0)
         {
-            return account.Error.Code == "Assistant.NotFound"
-                ? JsonSerializer.Serialize(new { success = false, status = "not_found" }, AssistantJson.Web)
-                : account;
+            return JsonSerializer.Serialize(new { items = Array.Empty<object>() }, AssistantJson.Web);
         }
 
+        string body = JsonSerializer.Serialize(new { productIds }, AssistantJson.Web);
+        Result<string> cards = await http.SendAsync(
+            "Assistant.Catalog",
+            "POST",
+            $"v1/catalog/products/by-ids?customerId={scope.CustomerId}&storeId={scope.StoreId}",
+            scope.Bearer,
+            body,
+            cancellationToken);
+        if (cards.IsFailure)
+        {
+            return cards;
+        }
+
+        List<AssistantProductHit> hits;
         try
         {
-            using var document = JsonDocument.Parse(account.Value);
-            JsonElement root = document.RootElement;
-            bool hasAvailable = root.TryGetProperty("availableMinorUnits", out JsonElement available) && available.TryGetInt64(out _);
-            return JsonSerializer.Serialize(new
-            {
-                success = hasAvailable,
-                status = hasAvailable ? "ok" : "incomplete",
-                availableMinorUnits = hasAvailable ? available.GetInt64() : (long?)null,
-                limitMinorUnits = root.TryGetProperty("limitMinorUnits", out JsonElement limit) && limit.TryGetInt64(out long limitValue) ? limitValue : (long?)null,
-                committedMinorUnits = root.TryGetProperty("committedMinorUnits", out JsonElement committed) && committed.TryGetInt64(out long committedValue) ? committedValue : (long?)null,
-                reservedMinorUnits = root.TryGetProperty("reservedMinorUnits", out JsonElement reserved) && reserved.TryGetInt64(out long reservedValue) ? reservedValue : (long?)null,
-                currencyConfirmed = false,
-                settlementDueDate = (string?)null
-            }, AssistantJson.Web);
+            hits = [.. AssistantCatalogHits.Parse(cards.Value, productIds.Length)
+                .Where(hit => productIds.Contains(hit.ProductId))];
         }
         catch (JsonException)
         {
-            return Result.Failure<string>(AssistantErrors.Invalid);
+            return Result.Failure<string>(Error.Problem(
+                "Assistant.CatalogPayloadInvalid",
+                "پاسخ کاتالوگ خوانده نشد."));
         }
+
+        IReadOnlyList<AssistantProductHit> priced = await AssistantPricingQueries.ApplyOffersAsync(
+            pricing,
+            scope.Bearer,
+            scope.CustomerId,
+            scope.StoreId,
+            scope.UserId,
+            hits,
+            cancellationToken);
+        AssistantConfirmedPricing.ApplyResult confirmed = await AssistantConfirmedPricing.ApplyAsync(
+            engagement,
+            customers,
+            catalog,
+            scope.CustomerId,
+            scope.StoreId,
+            scope.UserId,
+            priced,
+            quantities: null,
+            cancellationToken);
+
+        return JsonSerializer.Serialize(new
+        {
+            items = confirmed.Hits
+                .Where(hit => string.IsNullOrWhiteSpace(hit.SkipReason) && hit.Price is not null)
+                .Where(hit => !promotionOnly || hit.DiscountConfirmed)
+                .Select(hit => new
+                {
+                    productId = hit.ProductId,
+                    discountConfirmed = hit.DiscountConfirmed
+                })
+        }, AssistantJson.Web);
+    }
+
+    private async Task<Result<string>> CreditTerms(AssistantToolScope scope, CancellationToken cancellationToken)
+    {
+        Result<FinanceCreditSnapshot> account = await finance.GetCreditAccountAsync(
+            scope.CustomerId,
+            scope.UserId,
+            cancellationToken);
+        if (account.IsFailure)
+        {
+            return Result.Failure<string>(account.Error);
+        }
+
+        return JsonSerializer.Serialize(new
+        {
+            success = true,
+            status = "ok",
+            availableMinorUnits = account.Value.AvailableMinorUnits,
+            limitMinorUnits = account.Value.LimitMinorUnits,
+            committedMinorUnits = account.Value.CommittedMinorUnits,
+            reservedMinorUnits = account.Value.ReservedMinorUnits,
+            currencyConfirmed = false,
+            settlementDueDate = (string?)null
+        }, AssistantJson.Web);
     }
 }

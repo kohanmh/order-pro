@@ -22,7 +22,10 @@ internal static class AssistantOrderingQueries
         }
 
         cache?.IncrementCartCalls();
+        var cartWatch = System.Diagnostics.Stopwatch.StartNew();
         Result<string> listed = await ordering.ListCartsAsync(userId, storeId, bearer, cancellationToken);
+        cartWatch.Stop();
+        cache?.NoteStage("assistant.cart.read", cartWatch.ElapsedMilliseconds);
         if (listed.IsFailure)
         {
             return listed;
@@ -49,6 +52,7 @@ internal static class AssistantOrderingQueries
             return Result.Failure<string>(AssistantErrors.Invalid);
         }
 
+        var writeWatch = System.Diagnostics.Stopwatch.StartNew();
         Result<string> posted = await ordering.AddProductsAsync(
             userId,
             customerId,
@@ -57,9 +61,13 @@ internal static class AssistantOrderingQueries
             idempotencyKey,
             bearer,
             allowPartialStockFailures,
-            pricingUserId: userId,
-            isVisitorSession: false,
+            pricingUserId: AssistantRequestCache.Current?.PricingUserId is Guid pricingUser && pricingUser != Guid.Empty
+                ? pricingUser
+                : userId,
+            isVisitorSession: AssistantRequestCache.Current?.IsVisitorSession ?? false,
             cancellationToken);
+        writeWatch.Stop();
+        AssistantRequestCache.Current?.NoteStage("assistant.cart.write", writeWatch.ElapsedMilliseconds);
         AssistantRequestCache.Current?.InvalidateMutableReads();
         if (posted.IsFailure)
         {
@@ -148,23 +156,51 @@ internal static class AssistantOrderingQueries
         string? search = null) =>
         ordering.GetRecentOrdersAsync(userId, customerId, storeId, limit, bearer, search, cancellationToken);
 
-    internal static Task<Result<string>> PreviewCheckoutAsync(
+    internal static async Task<Result<string>> PreviewCheckoutAsync(
         IOrderingCartApi ordering,
         Guid cartId,
         Guid userId,
         string bearer,
         string bodyJson,
-        CancellationToken cancellationToken) =>
-        ordering.PreviewCheckoutAsync(userId, cartId, bearer, bodyJson, userId, false, cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        var previewWatch = System.Diagnostics.Stopwatch.StartNew();
+        Result<string> preview = await ordering.PreviewCheckoutAsync(
+            userId,
+            cartId,
+            bearer,
+            bodyJson,
+            AssistantRequestCache.Current?.PricingUserId is Guid pricingUser && pricingUser != Guid.Empty ? pricingUser : userId,
+            AssistantRequestCache.Current?.IsVisitorSession ?? false,
+            cancellationToken);
+        previewWatch.Stop();
+        AssistantRequestCache.Current?.NoteStage("assistant.checkout.preview", previewWatch.ElapsedMilliseconds);
+        return preview;
+    }
 
-    internal static Task<Result<string>> ConfirmCheckoutAsync(
+    internal static async Task<Result<string>> ConfirmCheckoutAsync(
         IOrderingCartApi ordering,
         Guid cartId,
         Guid userId,
         string bearer,
         string bodyJson,
-        CancellationToken cancellationToken) =>
-        ordering.ConfirmCheckoutAsync(userId, userId, cartId, bearer, bodyJson, null, userId, false, cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        var confirmWatch = System.Diagnostics.Stopwatch.StartNew();
+        Result<string> confirmed = await ordering.ConfirmCheckoutAsync(
+            userId,
+            userId,
+            cartId,
+            bearer,
+            bodyJson,
+            null,
+            AssistantRequestCache.Current?.PricingUserId is Guid pricingUser && pricingUser != Guid.Empty ? pricingUser : userId,
+            AssistantRequestCache.Current?.IsVisitorSession ?? false,
+            cancellationToken);
+        confirmWatch.Stop();
+        AssistantRequestCache.Current?.NoteStage("assistant.checkout.confirm", confirmWatch.ElapsedMilliseconds);
+        return confirmed;
+    }
 
     internal static string NormalizeAddJson(string payload)
     {

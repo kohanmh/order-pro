@@ -186,6 +186,7 @@ public sealed class AssistantPhase5AccessTests
             Guid.NewGuid(),
             Guid.NewGuid(),
             "token",
+            Permissions: new HashSet<string>(AssistantToolAccess.Required("request_credit_offer"), StringComparer.Ordinal),
             UserMessage: "سلام");
 
         Result<AssistantToolResult> result = await registry.ExecuteAsync(
