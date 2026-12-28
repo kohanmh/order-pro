@@ -30,7 +30,8 @@ internal sealed class SendMobileTurn : IEndpoint
                     MobileAssistantHttp.Bearer(httpContext),
                     body.Message,
                     idempotency,
-                    body.Lines),
+                    body.Lines,
+                    claims.GetPermissions()),
                 cancellationToken);
             if (result.IsFailure && result.Error.Code.Contains("RateLimited", StringComparison.Ordinal))
             {

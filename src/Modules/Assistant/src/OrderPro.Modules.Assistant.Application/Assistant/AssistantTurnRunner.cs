@@ -6,6 +6,8 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Llm;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Domain.Conversations;
+using OrderPro.Modules.Assistant.Application.Ordering;
+using OrderPro.Modules.Assistant.Application.Tools;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Identity.PublicApi;
 
@@ -26,17 +28,6 @@ internal sealed class AssistantTurnRunner(
     AssistantRuntimeOptions runtimeOptions,
     IAssistantTurnMetrics? turnMetrics = null) : IAssistantTurnRunner
 {
-    private static readonly HashSet<string> CartTools = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "add_to_cart",
-        "remove_from_cart",
-        "reorder_to_cart",
-        "fill_cart_from_history",
-        "fill_shelf_from_filters",
-        "apply_personalized_offer",
-        "apply_visit_draft_to_cart"
-    };
-
     public async Task<Result<AssistantTurnOutcome>> RunAsync(
         AssistantTurnRequest request,
         CancellationToken cancellationToken)
@@ -334,7 +325,7 @@ internal sealed class AssistantTurnRunner(
 
                 Result<LlmCompletion> completion = await llm.CompleteAsync(
                     messages,
-                    tools.Schemas,
+                    AssistantToolAccess.FilterSchemas(tools.Schemas, request.Permissions),
                     callTimeout,
                     cancellationToken);
                 llmRounds.Add(llm.LastTrace);
@@ -391,7 +382,7 @@ internal sealed class AssistantTurnRunner(
                     AssistantRequestCache.Current?.NoteTools(model.ToolCalls.Count);
                     Result<AssistantToolResult> batch = await tools.ExecuteAddProductsBatchAsync(
                         [.. model.ToolCalls.Select(call => call.ArgumentsJson)],
-                        CreateToolScope(request, turn.Id, historyForShown),
+                        CreateToolScope(request, turn.Id, historyForShown, earlierUserText),
                         cancellationToken);
                     string batchJson = batch.IsSuccess
                         ? AssistantStockPrivacy.Redact("add_to_cart", batch.Value.ResultJson)
@@ -404,15 +395,24 @@ internal sealed class AssistantTurnRunner(
                                 detail = AssistantStockPrivacy.RedactText(batch.Error.Description)
                             }));
 
-                    foreach (LlmToolCall call in model.ToolCalls)
+                    for (int callIndex = 0; callIndex < model.ToolCalls.Count; callIndex++)
                     {
+                        LlmToolCall call = model.ToolCalls[callIndex];
+                        string storedJson = callIndex == 0
+                            ? batchJson
+                            : JsonSerializer.Serialize(new
+                            {
+                                success = batch.IsSuccess && batch.Value.Success,
+                                batchedWith = model.ToolCalls[0].Id,
+                                lineIndex = callIndex
+                            });
                         Result<ConversationMessage> toolMessage = ConversationMessage.WriteTool(
                             conversation.Id,
                             turn.Id,
                             call.Id,
                             call.Name,
                             call.ArgumentsJson,
-                            batchJson,
+                            storedJson,
                             clock.UtcNow);
                         if (toolMessage.IsSuccess)
                         {
@@ -423,7 +423,7 @@ internal sealed class AssistantTurnRunner(
                         await analytics.RecordToolAsync(
                             call.Name,
                             call.ArgumentsJson,
-                            batchJson,
+                            storedJson,
                             request.UserId,
                             request.CustomerId,
                             request.StoreId,
@@ -506,7 +506,7 @@ internal sealed class AssistantTurnRunner(
                     Result<AssistantToolResult> executed = await tools.ExecuteAsync(
                         call.Name,
                         call.ArgumentsJson,
-                        CreateToolScope(request, turn.Id, historyForShown),
+                        CreateToolScope(request, turn.Id, historyForShown, earlierUserText),
                         cancellationToken);
 
                     AssistantRequestCache.Current?.NoteTools(1);
@@ -752,13 +752,17 @@ internal sealed class AssistantTurnRunner(
             cache?.AvailabilityCalls ?? 0,
             cache?.AvailabilityHits ?? 0,
             Math.Max(0, rawChars / 4),
-            Math.Max(0, compactChars / 4)));
+            Math.Max(0, compactChars / 4),
+            cache?.CatalogCalls ?? 0,
+            cache?.CatalogResponseBytes ?? 0));
     }
 
     private static AssistantToolScope CreateToolScope(
         AssistantTurnRequest request,
         Guid turnId,
-        IReadOnlyList<ConversationMessage> history)
+        IReadOnlyList<ConversationMessage> history,
+        IReadOnlyList<string>? recentUserMessages = null,
+        bool explicitCartWrite = false)
     {
         IReadOnlyList<ShownProductEntry> shown = AssistantShownProductList.FromHistory(history);
         return new AssistantToolScope(
@@ -768,7 +772,11 @@ internal sealed class AssistantTurnRunner(
             turnId,
             request.Bearer,
             AssistantShownProductList.AllowedIds(shown).ToArray(),
-            AssistantShownProductList.OrderableIds(shown).ToArray());
+            AssistantShownProductList.OrderableIds(shown).ToArray(),
+            request.Permissions,
+            request.Message,
+            recentUserMessages,
+            explicitCartWrite);
     }
 
     private static bool IsCampaignTool(string name) =>
@@ -964,7 +972,7 @@ internal sealed class AssistantTurnRunner(
             cancellationToken);
         Result<AssistantToolResult> batch = await tools.ExecuteAddProductsBatchAsync(
             arguments,
-            CreateToolScope(request, turn.Id, history),
+            CreateToolScope(request, turn.Id, history, explicitCartWrite: true),
             cancellationToken);
         string resultJson = batch.IsSuccess
             ? batch.Value.ResultJson
@@ -1024,25 +1032,8 @@ internal sealed class AssistantTurnRunner(
         return Completed(turn, conversation, replayed: false, ReadPresentations(resultJson));
     }
 
-    private static ClaimEvidence AccumulateEvidence(ClaimEvidence current, AssistantToolResult tool)
-    {
-        bool cart = current.CartMutated || CartTools.Contains(tool.Name) && tool.Success;
-        bool order = current.OrderPlaced || string.Equals(tool.Name, "place_order", StringComparison.OrdinalIgnoreCase);
-        bool price = current.HasPriceEvidence
-            || tool.Name is "search_products" or "browse_catalog" or "get_product_prices"
-                or "get_cart" or "get_recent_orders" or "get_order_items" or "check_availability"
-                or "list_personalized_offers"
-            || tool.ResultJson.Contains("price", StringComparison.OrdinalIgnoreCase);
-        bool stock = current.HasStockEvidence
-            || tool.Name is "search_products" or "browse_catalog" or "check_availability" or "list_incoming_stock"
-            || tool.ResultJson.Contains("stock", StringComparison.OrdinalIgnoreCase)
-            || tool.ResultJson.Contains("inStock", StringComparison.OrdinalIgnoreCase);
-        bool offer = current.HasOfferEvidence
-            || tool.Name.Contains("offer", StringComparison.OrdinalIgnoreCase)
-            || tool.ResultJson.Contains("discount", StringComparison.OrdinalIgnoreCase)
-            || tool.ResultJson.Contains("offer", StringComparison.OrdinalIgnoreCase);
-        return new ClaimEvidence(cart, order, price, stock, offer);
-    }
+    private static ClaimEvidence AccumulateEvidence(ClaimEvidence current, AssistantToolResult tool) =>
+        AssistantClaimEvidence.Accumulate(current, tool);
 
     private string CustomerReply(
         string userText,

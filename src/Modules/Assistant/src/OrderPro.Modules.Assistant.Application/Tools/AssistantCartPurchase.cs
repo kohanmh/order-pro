@@ -46,7 +46,7 @@ internal static class AssistantCartPurchase
         Guid? VendorBranchId,
         int Quantity);
 
-    private const int AvailabilityBatchLimit = 100;
+    private const int AvailabilityBatchLimit = 24;
 
     internal sealed record OrderabilityEvaluation(
         IReadOnlyDictionary<Guid, (bool? Orderable, string Status)> Map,
@@ -243,7 +243,7 @@ internal static class AssistantCartPurchase
             && items[0] is { } first
             && IsNotOrderablePayload(first))
         {
-            substitutes = await LoadPurchasableSubstitutesAsync(
+            Result<object[]> loaded = await LoadPurchasableSubstitutesAsync(
                 catalog,
                 pricing,
                 ordering,
@@ -255,12 +255,20 @@ internal static class AssistantCartPurchase
                 cancellationToken,
                 engagement,
                 customers);
+            if (loaded.IsSuccess)
+            {
+                substitutes = loaded.Value;
+            }
         }
 
+        bool unverified = cart.IsFailure
+            || items.Any(item => JsonSerializer.Serialize(item, AssistantJson.Web)
+                .Contains(AssistantOrderability.Unverified, StringComparison.Ordinal));
         return JsonSerializer.Serialize(
             new
             {
-                success = true,
+                success = !unverified,
+                status = unverified ? "unverified" : "ok",
                 storeId = scope.StoreId,
                 items,
                 substitutes,
@@ -300,7 +308,7 @@ internal static class AssistantCartPurchase
         }
     }
 
-    internal static Task<object[]> SuggestSubstitutesAsync(
+    internal static Task<Result<object[]>> SuggestSubstitutesAsync(
         ICatalogApi catalog,
         IPricingApi pricing,
         IOrderingCartApi ordering,
@@ -327,7 +335,7 @@ internal static class AssistantCartPurchase
             customers,
             limit);
 
-    private static async Task<object[]> LoadPurchasableSubstitutesAsync(
+    private static async Task<Result<object[]>> LoadPurchasableSubstitutesAsync(
         ICatalogApi catalog,
         IPricingApi pricing,
         IOrderingCartApi ordering,
@@ -351,7 +359,7 @@ internal static class AssistantCartPurchase
             cancellationToken);
         if (raw.IsFailure)
         {
-            return [];
+            return Result.Failure<object[]>(raw.Error);
         }
 
         IReadOnlyList<AssistantProductHit> hits;
@@ -361,13 +369,15 @@ internal static class AssistantCartPurchase
         }
         catch (JsonException)
         {
-            return [];
+            return Result.Failure<object[]>(Error.Problem(
+                "Assistant.CatalogPayloadInvalid",
+                "پاسخ جایگزین\u200Cها خوانده نشد."));
         }
 
         hits = [.. hits.Where(item => item.ProductId != productId).Take(8)];
         if (hits.Count == 0)
         {
-            return [];
+            return Result.Success<object[]>([]);
         }
 
         IReadOnlyList<AssistantProductHit> priced = await AssistantPricingQueries.ApplyOffersAsync(
@@ -410,7 +420,7 @@ internal static class AssistantCartPurchase
         ];
         if (orderable.Length == 0)
         {
-            return [];
+            return Result.Success<object[]>([]);
         }
 
         AssistantSubstituteSource source = await LoadSubstituteSourceAsync(
@@ -430,7 +440,7 @@ internal static class AssistantCartPurchase
                     item.FinalUnitPrice ?? item.Price,
                     item.DiscountConfirmed)));
         Dictionary<Guid, AssistantProductHit> byId = orderable.ToDictionary(item => item.ProductId);
-        return
+        object[] rankedItems =
         [
             .. ranked.Take(take).Select(entry =>
             {
@@ -454,6 +464,7 @@ internal static class AssistantCartPurchase
                 };
             })
         ];
+        return Result.Success(rankedItems);
     }
 
     private static async Task<AssistantSubstituteSource> LoadSubstituteSourceAsync(
@@ -1544,7 +1555,7 @@ internal static class AssistantCartPurchase
             ids.Add(single);
         }
 
-        return [.. ids.Distinct().Take(24)];
+        return [.. ids.Distinct()];
     }
 
     internal static bool TryReadGuid(JsonElement root, out Guid id, params string[] names)

@@ -77,6 +77,7 @@ internal sealed class OrderingCartApi(ISender sender) : IOrderingCartApi
         Guid storeId,
         int limit,
         string bearerToken,
+        string? search = null,
         CancellationToken cancellationToken = default)
     {
         Result<GetOrdersPageResponse> result = await sender.Send(
@@ -87,7 +88,7 @@ internal sealed class OrderingCartApi(ISender sender) : IOrderingCartApi
                 storeId,
                 FilterByCreator: false,
                 bearerToken,
-                Search: null,
+                Search: string.IsNullOrWhiteSpace(search) ? null : search.Trim(),
                 Math.Clamp(limit, 1, 20),
                 Cursor: null,
                 Status: null),

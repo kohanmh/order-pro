@@ -22,30 +22,44 @@ internal static class AssistantFinanceQueries
         Result<FinanceWalletSnapshot> wallet = await walletTask;
         Result<FinanceCreditSnapshot> credit = await creditTask;
 
+        bool walletOk = wallet.IsSuccess;
+        bool creditOk = credit.IsSuccess;
+        string status = "unavailable";
+        if (walletOk && creditOk)
+        {
+            status = "ok";
+        }
+        else if (walletOk || creditOk)
+        {
+            status = "partial";
+        }
         return JsonSerializer.Serialize(new
         {
-            success = wallet.IsSuccess || credit.IsSuccess,
-            source = FinanceReadReply.WalletSource + "+" + FinanceReadReply.CreditSource,
-            wallet = wallet.IsSuccess
+            success = walletOk || creditOk,
+            status,
+            source = "finance.wallet+finance.credit-account",
+            observedAtUtc = DateTime.UtcNow,
+            currencyConfirmed = false,
+            wallet = walletOk
                 ? (object)new
                 {
+                    status = "ok",
                     walletId = wallet.Value.WalletId,
-                    customerId = wallet.Value.CustomerId,
                     balanceMinorUnits = wallet.Value.BalanceMinorUnits,
                     isActive = wallet.Value.IsActive
                 }
-                : new { detail = wallet.Error.Code },
-            credit = credit.IsSuccess
+                : new { status = "unavailable", reason = wallet.Error.Code },
+            credit = creditOk
                 ? (object)new
                 {
+                    status = "ok",
                     id = credit.Value.Id,
-                    customerId = credit.Value.CustomerId,
                     limitMinorUnits = credit.Value.LimitMinorUnits,
                     committedMinorUnits = credit.Value.CommittedMinorUnits,
                     reservedMinorUnits = credit.Value.ReservedMinorUnits,
                     availableMinorUnits = credit.Value.AvailableMinorUnits
                 }
-                : new { detail = credit.Error.Code }
+                : new { status = "unavailable", reason = credit.Error.Code }
         });
     }
 }

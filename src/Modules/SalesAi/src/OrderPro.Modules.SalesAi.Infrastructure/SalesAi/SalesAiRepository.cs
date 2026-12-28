@@ -42,8 +42,28 @@ internal sealed class SalesAiRepository(SalesAiDbContext db) : ISalesAiRepositor
     public async Task<IReadOnlyList<SalesOpportunity>> ListOpenOpportunitiesAsync(Guid customerId, CancellationToken cancellationToken) =>
         await db.Opportunities.Where(item => item.CustomerId == customerId && item.Status == OpportunityStatus.Open).ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<SalesOpportunity>> ListOpportunitiesAsync(CancellationToken cancellationToken) =>
-        await db.Opportunities.OrderByDescending(item => item.Score).ThenByDescending(item => item.DetectedAtUtc).Take(200).ToListAsync(cancellationToken);
+    public async Task<IReadOnlyList<SalesOpportunity>> ListOpportunitiesAsync(
+        CancellationToken cancellationToken,
+        Guid? customerId = null,
+        Guid? storeId = null)
+    {
+        IQueryable<SalesOpportunity> query = db.Opportunities;
+        if (customerId is Guid customer && customer != Guid.Empty)
+        {
+            query = query.Where(item => item.CustomerId == customer);
+        }
+
+        if (storeId is Guid store && store != Guid.Empty)
+        {
+            query = query.Where(item => item.StoreId == store);
+        }
+
+        return await query
+            .OrderByDescending(item => item.Score)
+            .ThenByDescending(item => item.DetectedAtUtc)
+            .Take(200)
+            .ToListAsync(cancellationToken);
+    }
 
     public void AddBriefing(DailySalesBriefing briefing) => db.Briefings.Add(briefing);
 

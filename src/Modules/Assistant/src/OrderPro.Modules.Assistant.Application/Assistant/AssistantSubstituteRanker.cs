@@ -44,6 +44,14 @@ internal static class AssistantSubstituteRanker
 
     private static string KindFor(AssistantSubstituteSource source, AssistantSubstituteCandidate candidate)
     {
+        bool sourceSolid = source.Name.Contains("جامد", StringComparison.Ordinal);
+        bool candidateLiquid = candidate.Name.Contains("مایع", StringComparison.Ordinal)
+            || candidate.Name.Contains("مايع", StringComparison.Ordinal);
+        if (sourceSolid && candidateLiquid)
+        {
+            return Other;
+        }
+
         bool sameBrand = SameText(source.Brand, candidate.Brand);
         bool differentPack = source.PiecesPerCarton is > 0
             && candidate.PiecesPerCarton is > 0

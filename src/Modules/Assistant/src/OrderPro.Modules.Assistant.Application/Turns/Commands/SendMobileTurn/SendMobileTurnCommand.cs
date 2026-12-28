@@ -8,6 +8,7 @@ public sealed record SendMobileTurnCommand(
     string Bearer,
     string Message,
     string? IdempotencyKey,
-    IReadOnlyList<AssistantCartLine>? Lines = null) : ICommand<MobileTurnResponse>;
+    IReadOnlyList<AssistantCartLine>? Lines = null,
+    IReadOnlySet<string>? Permissions = null) : ICommand<MobileTurnResponse>;
 
 public sealed record AssistantCartLine(Guid ProductId, int Quantity, string? Unit = null);

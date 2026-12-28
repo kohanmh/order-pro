@@ -67,8 +67,18 @@ internal static class AssistantDiscountSuggestionSummary
     private static string? Read(JsonElement element, string name) =>
         element.TryGetProperty(name, out JsonElement value) ? value.ToString() : null;
 
-    private static long ReadNumber(JsonElement element, string name) =>
-        element.TryGetProperty(name, out JsonElement value) && value.TryGetInt64(out long number)
-            ? number
-            : 0;
+    private static long? ReadNumber(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out JsonElement value))
+        {
+            return null;
+        }
+
+        if (value.TryGetInt64(out long integer))
+        {
+            return integer;
+        }
+
+        return value.TryGetDecimal(out decimal amount) ? decimal.ToInt64(decimal.Truncate(amount)) : null;
+    }
 }

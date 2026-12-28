@@ -14,7 +14,9 @@ public sealed record AssistantTurnMetric(
     int AvailabilityCalls,
     int AvailabilityCacheHits,
     int EstimatedTokensBeforeSummary,
-    int EstimatedTokensAfterSummary);
+    int EstimatedTokensAfterSummary,
+    int CatalogCalls = 0,
+    int CatalogResponseBytes = 0);
 
 public interface IAssistantTurnMetrics
 {

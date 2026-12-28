@@ -86,6 +86,7 @@ internal sealed class FakeOrderingCartApi : IOrderingCartApi
         Guid storeId,
         int limit,
         string bearerToken,
+        string? search = null,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(Result.Success("""{"items":[]}"""));
 

@@ -36,7 +36,8 @@ internal sealed class SendAssistantMessage : IEndpoint
                     body.Text,
                     bearer,
                     body.ConversationId,
-                    idempotency),
+                    idempotency,
+                    claims.GetPermissions()),
                 cancellationToken);
             return result.Match(
                 outcome => Results.Ok(new

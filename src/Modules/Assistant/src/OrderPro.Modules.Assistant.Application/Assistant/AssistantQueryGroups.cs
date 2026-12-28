@@ -95,8 +95,14 @@ internal static class AssistantQueryGroups
             return false;
         }
 
-        return left.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 3
-            || right.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 3;
+        int leftWords = left.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        int rightWords = right.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        if (rightWords == 1 && leftWords >= 2 && !StartsWithQuantityPhrase(left))
+        {
+            return true;
+        }
+
+        return leftWords >= 3 || rightWords >= 3;
     }
 
     private static bool StartsWithQuantityPhrase(string value)
@@ -125,8 +131,18 @@ internal static class AssistantQueryGroups
         return false;
     }
 
-    private static string Normalize(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim();
+    private static string Normalize(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        return value.Trim()
+            .Replace('\u064A', '\u06CC')
+            .Replace('\u0643', '\u06A9')
+            .Replace('\u200C', ' ');
+    }
 
     private static List<string> Deduplicate(IReadOnlyList<string> groups)
     {

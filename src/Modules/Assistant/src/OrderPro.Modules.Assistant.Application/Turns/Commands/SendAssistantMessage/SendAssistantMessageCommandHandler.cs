@@ -17,6 +17,7 @@ internal sealed class SendAssistantMessageCommandHandler(IAssistantTurnRunner ru
                 request.Bearer,
                 request.Text,
                 request.IdempotencyKey,
-                CreateConversationIfMissing: true),
+                CreateConversationIfMissing: true,
+                Permissions: request.Permissions),
             cancellationToken);
 }

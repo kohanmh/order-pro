@@ -7,10 +7,15 @@ public sealed class AssistantToolResultTests
     [Theory]
     [InlineData("[]")]
     [InlineData("[{\"id\":\"product-1\"}]")]
-    [InlineData("null")]
-    public void ReadSuccess_accepts_non_object_success_payloads(string json)
+    public void ReadSuccess_accepts_array_read_payloads(string json)
     {
         Assert.True(AssistantToolRegistry.ReadSuccess(json));
+    }
+
+    [Fact]
+    public void ReadSuccess_rejects_null_payload()
+    {
+        Assert.False(AssistantToolRegistry.ReadSuccess("null"));
     }
 
     [Fact]
@@ -21,8 +26,15 @@ public sealed class AssistantToolResultTests
     }
 
     [Fact]
-    public void ReadSuccess_does_not_turn_malformed_tool_payload_into_a_runner_crash()
+    public void ReadSuccess_does_not_treat_malformed_tool_payload_as_success()
     {
-        Assert.True(AssistantToolRegistry.ReadSuccess("not-json"));
+        Assert.False(AssistantToolRegistry.ReadSuccess("not-json"));
+    }
+
+    [Fact]
+    public void ReadSuccess_rejects_cart_change_without_added_lines()
+    {
+        Assert.False(AssistantToolRegistry.ReadSuccess("""{"success":true,"cartId":"dddddddd-dddd-dddd-dddd-dddddddddddd","replayed":true}"""));
+        Assert.True(AssistantToolRegistry.ReadSuccess("""{"added":[{"productId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","quantity":12}]}"""));
     }
 }

@@ -28,7 +28,7 @@ internal sealed class HttpAssistantOutbound(IAssistantHttpGateway http) : IAssis
         string bearer,
         CancellationToken cancellationToken)
     {
-        string idempotency = Guid.NewGuid().ToString("N");
+        string idempotency = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(title + "|" + message + "|" + clickPath)))[..32];
         Result<string> result = await http.SendAsync(
             "Assistant.Notification",
             "POST",
