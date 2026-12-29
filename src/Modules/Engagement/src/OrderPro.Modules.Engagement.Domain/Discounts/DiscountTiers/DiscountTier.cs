@@ -15,13 +15,15 @@ public sealed class DiscountTier : Entity
     private DiscountTier(
         Guid id,
         Guid discountId,
-        decimal thresholdFrom,
+        decimal? thresholdFrom,
         decimal? thresholdTo,
         VolumeTierRewardKind rewardKind,
         decimal? percent,
         decimal? fixedAmount,
         int tierOrder,
-        VolumeCalculationBasis calculationBasis) : base(id)
+        VolumeCalculationBasis calculationBasis,
+        int? minDistinctProducts,
+        int? maxDistinctProducts) : base(id)
     {
         DiscountId = discountId;
         ThresholdFrom = thresholdFrom;
@@ -31,13 +33,17 @@ public sealed class DiscountTier : Entity
         FixedAmount = fixedAmount;
         TierOrder = tierOrder;
         CalculationBasis = calculationBasis;
+        MinDistinctProducts = minDistinctProducts;
+        MaxDistinctProducts = maxDistinctProducts;
     }
 
     public Guid DiscountId { get; private set; }
     public int TierOrder { get; private set; }
     public VolumeCalculationBasis CalculationBasis { get; private set; }
-    public decimal ThresholdFrom { get; private set; }
+    public decimal? ThresholdFrom { get; private set; }
     public decimal? ThresholdTo { get; private set; }
+    public int? MinDistinctProducts { get; private set; }
+    public int? MaxDistinctProducts { get; private set; }
     public VolumeTierRewardKind RewardKind { get; private set; }
     public decimal? Percent { get; private set; }
     public decimal? FixedAmount { get; private set; }
@@ -61,11 +67,16 @@ public sealed class DiscountTier : Entity
         _ => 0m
     };
 
-    public decimal EffectiveMinimum => ThresholdFrom;
+    public decimal EffectiveMinimum => ThresholdFrom ?? 0m;
+
+    public bool HasPurchaseThreshold => CalculationBasis != VolumeCalculationBasis.None;
+
+    public bool HasDistinctProductBounds =>
+        MinDistinctProducts is not null || MaxDistinctProducts is not null;
 
     public static Result<DiscountTier> Create(
         Guid discountId,
-        decimal thresholdFrom,
+        decimal? thresholdFrom,
         decimal? thresholdTo,
         VolumeTierRewardKind rewardKind,
         decimal? percent,
@@ -73,15 +84,25 @@ public sealed class DiscountTier : Entity
         IReadOnlyList<DiscountTierGiftOption>? giftOptions,
         int tierOrder,
         VolumeCalculationBasis calculationBasis,
-        IReadOnlyList<Guid>? productIds = null)
+        IReadOnlyList<Guid>? productIds = null,
+        int? minDistinctProducts = null,
+        int? maxDistinctProducts = null)
     {
-        if (discountId == Guid.Empty
-            || thresholdFrom <= 0
-            || !FitsColumn(thresholdFrom)
-            || thresholdTo is decimal ceiling && (ceiling < thresholdFrom || !FitsColumn(ceiling))
-            || tierOrder <= 0)
+        if (discountId == Guid.Empty || tierOrder <= 0)
         {
             return Result.Failure<DiscountTier>(DiscountErrors.InvalidTier);
+        }
+
+        Result bounds = ValidateBounds(
+            calculationBasis,
+            thresholdFrom,
+            thresholdTo,
+            minDistinctProducts,
+            maxDistinctProducts,
+            productIds);
+        if (bounds.IsFailure)
+        {
+            return Result.Failure<DiscountTier>(bounds.Error);
         }
 
         bool percentReward = rewardKind == VolumeTierRewardKind.Percent;
@@ -99,7 +120,8 @@ public sealed class DiscountTier : Entity
             return Result.Failure<DiscountTier>(DiscountErrors.InvalidTier);
         }
 
-        if (calculationBasis is not (VolumeCalculationBasis.Unit or VolumeCalculationBasis.Carton or VolumeCalculationBasis.Amount))
+        if (calculationBasis is not (VolumeCalculationBasis.Unit or VolumeCalculationBasis.Carton
+            or VolumeCalculationBasis.Amount or VolumeCalculationBasis.None))
         {
             return Result.Failure<DiscountTier>(DiscountErrors.InvalidQuantityUnit);
         }
@@ -107,13 +129,15 @@ public sealed class DiscountTier : Entity
         var tier = new DiscountTier(
             Guid.NewGuid(),
             discountId,
-            thresholdFrom,
-            thresholdTo,
+            calculationBasis == VolumeCalculationBasis.None ? null : thresholdFrom,
+            calculationBasis == VolumeCalculationBasis.None ? null : thresholdTo,
             rewardKind,
             percentReward ? percent : null,
             fixedReward ? fixedAmount : null,
             tierOrder,
-            calculationBasis);
+            calculationBasis,
+            minDistinctProducts,
+            maxDistinctProducts);
         if (giftReward)
         {
             foreach (DiscountTierGiftOption option in giftOptions!)
@@ -134,7 +158,7 @@ public sealed class DiscountTier : Entity
     public static DiscountTier Rehydrate(
         Guid id,
         Guid discountId,
-        decimal thresholdFrom,
+        decimal? thresholdFrom,
         decimal? thresholdTo,
         VolumeTierRewardKind rewardKind,
         decimal? percent,
@@ -142,7 +166,9 @@ public sealed class DiscountTier : Entity
         IReadOnlyList<DiscountTierGiftOption>? giftOptions = null,
         int tierOrder = 0,
         VolumeCalculationBasis calculationBasis = VolumeCalculationBasis.Unit,
-        IReadOnlyList<DiscountTierProduct>? products = null)
+        IReadOnlyList<DiscountTierProduct>? products = null,
+        int? minDistinctProducts = null,
+        int? maxDistinctProducts = null)
     {
         var tier = new DiscountTier(
             id,
@@ -153,7 +179,9 @@ public sealed class DiscountTier : Entity
             percent,
             fixedAmount,
             tierOrder,
-            calculationBasis);
+            calculationBasis,
+            minDistinctProducts,
+            maxDistinctProducts);
         if (giftOptions is { Count: > 0 })
         {
             tier._giftOptions.AddRange(giftOptions);
@@ -169,14 +197,80 @@ public sealed class DiscountTier : Entity
 
     public static Result ValidateWholeNumberBasis(VolumeCalculationBasis basis, decimal from, decimal? to)
     {
-        if (basis is not (VolumeCalculationBasis.Unit or VolumeCalculationBasis.Amount))
+        if (basis is VolumeCalculationBasis.None or VolumeCalculationBasis.Carton)
         {
             return Result.Success();
+        }
+
+        if (basis is not (VolumeCalculationBasis.Unit or VolumeCalculationBasis.Amount))
+        {
+            return Result.Failure(DiscountErrors.InvalidQuantityUnit);
         }
 
         return IsWhole(from) && (to is null || IsWhole(to.Value))
             ? Result.Success()
             : Result.Failure(DiscountErrors.InvalidTier);
+    }
+
+    public static Result ValidateBounds(
+        VolumeCalculationBasis calculationBasis,
+        decimal? thresholdFrom,
+        decimal? thresholdTo,
+        int? minDistinctProducts,
+        int? maxDistinctProducts,
+        IReadOnlyList<Guid>? productIds)
+    {
+        if (minDistinctProducts is int minDistinct && minDistinct < 1)
+        {
+            return Result.Failure(DiscountErrors.InvalidMinDistinctProducts);
+        }
+
+        if (maxDistinctProducts is int maxDistinct && maxDistinct < 1)
+        {
+            return Result.Failure(DiscountErrors.InvalidMaxDistinctProducts);
+        }
+
+        if (minDistinctProducts is int minBound
+            && maxDistinctProducts is int maxBound
+            && minBound > maxBound)
+        {
+            return Result.Failure(DiscountErrors.DistinctProductsMinExceedsMax);
+        }
+
+        int distinctProductCount = productIds is null
+            ? 0
+            : productIds.Where(id => id != Guid.Empty).Distinct().Count();
+        if (minDistinctProducts is int required
+            && distinctProductCount > 0
+            && required > distinctProductCount)
+        {
+            return Result.Failure(DiscountErrors.MinDistinctProductsExceedTierProducts);
+        }
+
+        if (calculationBasis == VolumeCalculationBasis.None)
+        {
+            if (thresholdFrom is not null || thresholdTo is not null)
+            {
+                return Result.Failure(DiscountErrors.NoneBasisMustOmitPurchaseBounds);
+            }
+
+            if (minDistinctProducts is null && maxDistinctProducts is null)
+            {
+                return Result.Failure(DiscountErrors.NoneBasisRequiresDistinctBounds);
+            }
+
+            return Result.Success();
+        }
+
+        if (thresholdFrom is not decimal from
+            || from <= 0
+            || !FitsColumn(from)
+            || thresholdTo is decimal ceiling && (ceiling < from || !FitsColumn(ceiling)))
+        {
+            return Result.Failure(DiscountErrors.PurchaseBoundsRequired);
+        }
+
+        return Result.Success();
     }
 
     public Result ReplaceProducts(IReadOnlyList<Guid> productIds)
@@ -190,6 +284,11 @@ public sealed class DiscountTier : Entity
         if (desired.Length != productIds.Count)
         {
             return Result.Failure(DiscountErrors.InvalidTargeting);
+        }
+
+        if (MinDistinctProducts is int required && desired.Length > 0 && required > desired.Length)
+        {
+            return Result.Failure(DiscountErrors.MinDistinctProductsExceedTierProducts);
         }
 
         _products.Clear();
@@ -208,12 +307,17 @@ public sealed class DiscountTier : Entity
     }
 
     public bool Covers(decimal metric) =>
-        metric >= ThresholdFrom && (ThresholdTo is null || metric <= ThresholdTo);
+        !HasPurchaseThreshold
+        || ThresholdFrom is decimal from
+            && metric >= from
+            && (ThresholdTo is null || metric <= ThresholdTo);
 
     public bool Covers(VolumeTierMetric metric) =>
-        metric.IsValid
-        && metric.CompareTo(ThresholdFrom) >= 0
-        && (ThresholdTo is null || metric.CompareTo(ThresholdTo.Value) <= 0);
+        !HasPurchaseThreshold
+        || metric.IsValid
+            && ThresholdFrom is decimal from
+            && metric.CompareTo(from) >= 0
+            && (ThresholdTo is null || metric.CompareTo(ThresholdTo.Value) <= 0);
 
     public bool Qualifies(int quantity, decimal amount)
     {
@@ -230,30 +334,36 @@ public sealed class DiscountTier : Entity
     public bool QualifiesCartonShare(BigInteger shareNumerator, BigInteger shareDenominator, decimal amount)
     {
         _ = amount;
-        return shareDenominator > 0
-            && PositiveFractionMath.Compare(shareNumerator, shareDenominator, ThresholdFrom) >= 0
-            && (ThresholdTo is null
-                || PositiveFractionMath.Compare(shareNumerator, shareDenominator, ThresholdTo.Value) <= 0);
+        return !HasPurchaseThreshold
+            || ThresholdFrom is decimal from
+                && shareDenominator > 0
+                && PositiveFractionMath.Compare(shareNumerator, shareDenominator, from) >= 0
+                && (ThresholdTo is null
+                    || PositiveFractionMath.Compare(shareNumerator, shareDenominator, ThresholdTo.Value) <= 0);
     }
 
     public bool CoversCartonPieces(int quantity, int piecesPerCarton) =>
         piecesPerCarton > 0 && QualifiesCartonShare(quantity, piecesPerCarton, 0);
 
     public int? FirstPiecesForMinimum(int piecesPerCarton) =>
-        PositiveFractionMath.UnitsToReachMinimum(
-            BigInteger.Zero,
-            BigInteger.One,
-            ThresholdFrom,
-            piecesPerCarton);
+        ThresholdFrom is decimal from
+            ? PositiveFractionMath.UnitsToReachMinimum(
+                BigInteger.Zero,
+                BigInteger.One,
+                from,
+                piecesPerCarton)
+            : 1;
 
     public void Apply(
-        decimal thresholdFrom,
+        decimal? thresholdFrom,
         decimal? thresholdTo,
         VolumeTierRewardKind rewardKind,
         decimal? percent,
         decimal? fixedAmount,
         int tierOrder,
-        VolumeCalculationBasis calculationBasis)
+        VolumeCalculationBasis calculationBasis,
+        int? minDistinctProducts = null,
+        int? maxDistinctProducts = null)
     {
         ThresholdFrom = thresholdFrom;
         ThresholdTo = thresholdTo;
@@ -262,11 +372,15 @@ public sealed class DiscountTier : Entity
         FixedAmount = fixedAmount;
         TierOrder = tierOrder;
         CalculationBasis = calculationBasis;
+        MinDistinctProducts = minDistinctProducts;
+        MaxDistinctProducts = maxDistinctProducts;
     }
 
     public bool HasSameBounds(DiscountTier other) =>
         ThresholdFrom == other.ThresholdFrom
         && ThresholdTo == other.ThresholdTo
+        && MinDistinctProducts == other.MinDistinctProducts
+        && MaxDistinctProducts == other.MaxDistinctProducts
         && RewardKind == other.RewardKind
         && Percent == other.Percent
         && FixedAmount == other.FixedAmount

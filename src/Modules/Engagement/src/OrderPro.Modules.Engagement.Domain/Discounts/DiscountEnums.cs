@@ -44,7 +44,8 @@ public enum VolumeCalculationBasis
 {
     Unit = 1,
     Carton = 2,
-    Amount = 3
+    Amount = 3,
+    None = 4
 }
 
 public static class VolumeCalculationBases
@@ -72,6 +73,12 @@ public static class VolumeCalculationBases
             return true;
         }
 
+        if (text.Equals(nameof(VolumeCalculationBasis.None), StringComparison.OrdinalIgnoreCase))
+        {
+            basis = VolumeCalculationBasis.None;
+            return true;
+        }
+
         basis = default;
         return false;
     }
@@ -81,7 +88,8 @@ public static class VolumeCalculationBases
         {
             VolumeCalculationBasis.Carton => DiscountQuantityUnit.Carton,
             VolumeCalculationBasis.Amount => DiscountQuantityUnit.Rial,
-            _ => DiscountQuantityUnit.Piece
+            VolumeCalculationBasis.Unit => DiscountQuantityUnit.Piece,
+            _ => throw new InvalidOperationException($"Volume calculation basis '{basis}' has no quantity unit.")
         };
 
     public static string ToWire(VolumeCalculationBasis basis) => basis.ToString();

@@ -51,13 +51,17 @@ internal sealed class GetDiscountHintsQueryHandler(
             int missingQuantity = 0;
             if (next is not null && next.CalculationBasis == VolumeCalculationBasis.Unit)
             {
-                missingQuantity = (int)Math.Max(0, decimal.Ceiling(next.ThresholdFrom - quantity));
+                missingQuantity = (int)Math.Max(0, decimal.Ceiling((next.ThresholdFrom ?? 0m) - quantity));
             }
             else if (next is not null && next.CalculationBasis == VolumeCalculationBasis.Amount)
             {
                 missingAmount = Math.Max(
                     missingAmount,
-                    (long)Math.Ceiling(Math.Max(0, next.ThresholdFrom - subtotal) * 100m));
+                    (long)Math.Ceiling(Math.Max(0, (next.ThresholdFrom ?? 0m) - subtotal) * 100m));
+            }
+            else if (next is not null && next.CalculationBasis == VolumeCalculationBasis.None)
+            {
+                missingQuantity = Math.Max(1, next.MinDistinctProducts ?? 1);
             }
             else if (next is not null)
             {

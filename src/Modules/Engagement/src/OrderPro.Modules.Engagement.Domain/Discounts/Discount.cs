@@ -345,7 +345,14 @@ public sealed class Discount : AggregateRoot
         if (_tiers.Count == 0
             || _tiers.Any(tier => tier.TierOrder <= 0)
             || _tiers.Select(tier => tier.TierOrder).Distinct().Count() != _tiers.Count
-            || _tiers.Any(tier => tier.Products.Count == 0))
+            || _tiers.Any(tier => tier.Products.Count == 0)
+            || _tiers.Any(tier => DiscountTier.ValidateBounds(
+                tier.CalculationBasis,
+                tier.ThresholdFrom,
+                tier.ThresholdTo,
+                tier.MinDistinctProducts,
+                tier.MaxDistinctProducts,
+                [.. tier.ProductIds]).IsFailure))
         {
             return Result.Failure(DiscountErrors.InvalidTier);
         }
@@ -620,7 +627,9 @@ public sealed class Discount : AggregateRoot
                     next.Percent,
                     next.FixedAmount,
                     next.TierOrder,
-                    next.CalculationBasis);
+                    next.CalculationBasis,
+                    next.MinDistinctProducts,
+                    next.MaxDistinctProducts);
                 Result products = current[index].ReplaceProducts([.. next.ProductIds]);
                 if (products.IsFailure)
                 {

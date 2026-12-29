@@ -129,7 +129,9 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                             tier.CalculationBasis,
                             tier.TierOrder,
                             tier.RewardKind,
-                            tier.TierId))
+                            tier.TierId,
+                            tier.MinDistinctProducts,
+                            tier.MaxDistinctProducts))
                         .ToArray(),
                     candidate.IsPercentReward))
                 .Where(candidate => candidate.Tiers.Count > 0)
@@ -371,7 +373,13 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                                 (option.Items ?? [])
                                     .Select(item => new CheckoutVolumeGiftItem(item.ProductId, item.Quantity, item.Unit))
                                     .ToArray()))
-                            .ToArray()))
+                            .ToArray(),
+                        reward.Name,
+                        reward.TierMinimum,
+                        reward.TierOrder,
+                        reward.MinDistinctProducts,
+                        reward.MaxDistinctProducts,
+                        reward.ActualDistinctProducts))
                     .ToArray()
             };
         return new CartPricingBundle(previews, quote);
@@ -582,7 +590,13 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         string RewardKind,
         decimal? Percent,
         long? FixedAmountMinorUnits,
-        VolumeGiftOptionBody[]? GiftOptions);
+        VolumeGiftOptionBody[]? GiftOptions,
+        string Name = "",
+        decimal? TierMinimum = null,
+        int TierOrder = 0,
+        int? MinDistinctProducts = null,
+        int? MaxDistinctProducts = null,
+        int ActualDistinctProducts = 0);
     private sealed record VolumeGiftOptionBody(Guid OptionId, VolumeGiftItemBody[]? Items);
     private sealed record VolumeGiftItemBody(Guid ProductId, int Quantity, string Unit);
     private sealed record AppliedBody(
@@ -628,7 +642,9 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         string? CalculationBasis = null,
         int TierOrder = 0,
         string? RewardKind = null,
-        Guid TierId = default);
+        Guid TierId = default,
+        int? MinDistinctProducts = null,
+        int? MaxDistinctProducts = null);
     private sealed record ComboCandidateBody(
         Guid DiscountId,
         string Name,

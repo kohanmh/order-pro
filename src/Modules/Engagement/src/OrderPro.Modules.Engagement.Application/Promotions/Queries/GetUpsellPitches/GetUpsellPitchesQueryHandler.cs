@@ -55,9 +55,9 @@ internal sealed class GetUpsellPitchesQueryHandler(
                 x.Scheme.ValueKind,
                 x.Scheme.Value,
                 checked((long)x.Scheme.MaximumDiscountAmount),
-                (int)decimal.Ceiling(x.Tiers.Min(tier => tier.ThresholdFrom)),
+                (int)decimal.Ceiling(x.Tiers.Min(tier => tier.ThresholdFrom ?? 0m)),
                 x.ProductIds,
-                [.. x.Tiers.OrderBy(tier => tier.TierOrder).Select(t => new UpsellTier((int)decimal.Ceiling(t.ThresholdFrom), t.Value))],
+                [.. x.Tiers.OrderBy(tier => tier.TierOrder).Select(t => new UpsellTier((int)decimal.Ceiling(t.ThresholdFrom ?? 0m), t.Value))],
                 x.Scheme.EndsAtUtc))
             .ToArray();
         UpsellPitch[] pitches = UpsellPitchCalculator.Calculate(

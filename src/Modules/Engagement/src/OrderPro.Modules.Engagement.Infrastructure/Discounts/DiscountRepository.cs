@@ -367,7 +367,9 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
                 tier.GiftOptions.ToArray(),
                 tier.TierOrder,
                 tier.CalculationBasis,
-                tier.Products.ToArray()));
+                tier.Products.ToArray(),
+                tier.MinDistinctProducts,
+                tier.MaxDistinctProducts));
         }
     }
 

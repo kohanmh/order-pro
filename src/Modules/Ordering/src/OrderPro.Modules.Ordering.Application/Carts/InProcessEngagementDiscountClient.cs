@@ -214,7 +214,9 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
                     tier.CalculationBasis,
                     tier.TierOrder,
                     tier.RewardKind,
-                    tier.TierId))
+                    tier.TierId,
+                    tier.MinDistinctProducts,
+                    tier.MaxDistinctProducts))
             ],
             candidate.IsPercentReward);
 
@@ -334,7 +336,12 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
                     reward.Percent, reward.FixedAmountMinorUnits,
                     [.. reward.GiftOptions.Select(option => new CheckoutVolumeGiftOption(option.OptionId,
                         [.. option.Items.Select(item => new CheckoutVolumeGiftItem(item.ProductId, item.Quantity, item.Unit))]))],
-                    reward.Name, reward.TierMinimum))
+                    reward.Name,
+                    reward.TierMinimum,
+                    reward.TierOrder,
+                    reward.MinDistinctProducts,
+                    reward.MaxDistinctProducts,
+                    reward.ActualDistinctProducts))
             ]
         };
 

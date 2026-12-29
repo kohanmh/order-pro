@@ -462,7 +462,14 @@ public sealed class DiscountCandidateParitySqlTests
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 DiscountId uniqueidentifier NOT NULL,
                 TierOrder int NOT NULL,
-                CalculationBasis nvarchar(10) NOT NULL);
+                CalculationBasis nvarchar(10) NOT NULL,
+                ThresholdFrom decimal(18,6) NULL,
+                ThresholdTo decimal(18,6) NULL,
+                RewardKind nvarchar(20) NULL,
+                PercentValue decimal(9,4) NULL,
+                FixedAmount decimal(18,2) NULL,
+                MinDistinctProducts int NULL,
+                MaxDistinctProducts int NULL);
             CREATE TABLE [engagement].DiscountTierProducts (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 DiscountTierId uniqueidentifier NOT NULL,

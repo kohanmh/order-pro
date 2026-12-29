@@ -1897,7 +1897,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                             tier.CalculationBasis,
                             tier.TierOrder,
                             tier.RewardKind,
-                            tier.TierId))
+                            tier.TierId,
+                            tier.MinDistinctProducts,
+                            tier.MaxDistinctProducts))
                     ],
                     candidate.IsPercentReward))
             ],
@@ -1916,7 +1918,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                             tier.CalculationBasis,
                             tier.TierOrder,
                             tier.RewardKind,
-                            tier.TierId))
+                            tier.TierId,
+                            tier.MinDistinctProducts,
+                            tier.MaxDistinctProducts))
                     ],
                     candidate.IsPercentReward))
             ],
@@ -1935,7 +1939,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                             tier.CalculationBasis,
                             tier.TierOrder,
                             tier.RewardKind,
-                            tier.TierId))
+                            tier.TierId,
+                            tier.MinDistinctProducts,
+                            tier.MaxDistinctProducts))
                     ],
                     candidate.IsPercentReward))
             ]);
@@ -2124,7 +2130,11 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                             ]))
                     ],
                     reward.Name,
-                    reward.TierMinimum))
+                    reward.TierMinimum,
+                    reward.TierOrder,
+                    reward.MinDistinctProducts,
+                    reward.MaxDistinctProducts,
+                    reward.ActualDistinctProducts))
             ]
         };
 
@@ -2301,7 +2311,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     plan.TierFixedAmountMinorUnits,
                     plan.TierId,
                     plan.CalculationBasis,
-                    plan.RewardKind);
+                    plan.RewardKind,
+                    plan.MinDistinctProducts,
+                    plan.MaxDistinctProducts);
         }
         finally
         {

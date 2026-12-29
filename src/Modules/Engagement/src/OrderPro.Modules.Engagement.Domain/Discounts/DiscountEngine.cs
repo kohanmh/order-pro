@@ -408,7 +408,7 @@ public static class DiscountEngine
                 0,
                 reservedQuantity,
                 weights,
-                VolumeRewards: [VolumeRewardSnapshot.Create(discount, vendorId, tier)]);
+                VolumeRewards: [VolumeRewardSnapshot.Create(discount, vendorId, tier, eligible)]);
         }
 
         long amount = TierGrant(tier, eligibleTotal);
@@ -461,12 +461,16 @@ public static class DiscountEngine
 
 file static class VolumeRewardSnapshot
 {
-    public static VolumeRewardDecision Create(Discount discount, Guid? vendorId, DiscountTier tier) =>
+    public static VolumeRewardDecision Create(
+        Discount discount,
+        Guid? vendorId,
+        DiscountTier tier,
+        IReadOnlyList<DiscountLine> eligible) =>
         new(
             discount.Id,
             vendorId,
             tier.Id,
-            VolumeCalculationBases.ToQuantityUnit(tier.CalculationBasis).ToString(),
+            VolumeCalculationBases.ToWire(tier.CalculationBasis),
             tier.RewardKind.ToString(),
             tier.Percent,
             tier.RewardKind == VolumeTierRewardKind.FixedAmount
@@ -481,5 +485,11 @@ file static class VolumeRewardSnapshot
                         .OrderBy(item => item.Id)
                         .Select(item => new VolumeGiftItemSnapshot(item.ProductId, item.Quantity, item.Unit))
                         .ToArray()))
-                .ToArray(), discount.Name, tier.MinQuantity);
+                .ToArray(),
+            discount.Name,
+            tier.MinQuantity,
+            tier.TierOrder,
+            tier.MinDistinctProducts,
+            tier.MaxDistinctProducts,
+            DistinctProductConditionPolicy.Count(eligible));
 }
