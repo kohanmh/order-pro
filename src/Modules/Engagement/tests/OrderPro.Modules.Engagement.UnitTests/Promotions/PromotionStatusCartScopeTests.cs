@@ -324,7 +324,6 @@ public sealed class PromotionStatusCartScopeTests
         var product = Guid.NewGuid();
         var vendor = Guid.NewGuid();
         DiscountCandidate candidate = Candidate([product], [vendor]);
-        candidate.Scheme.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
         DiscountTier tier = OrderPro.Modules.Engagement.UnitTests.Discounts.VolumeTierFixtures.Percent(
             candidate.Scheme.Id, 0.33m, null, 4m, 1, VolumeCalculationBasis.Carton, product);
         candidate = candidate with { Tiers = [tier] };

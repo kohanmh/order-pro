@@ -164,7 +164,6 @@ public sealed class VolumeTierAcceptanceTests
             null,
             null,
             At).Value;
-        discount.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Piece);
         return discount;
     }
 

@@ -19,7 +19,6 @@ public sealed record UpdateDiscountCommand(
     int Priority,
     int UsageLimit,
     int MaximumDiscountedQuantity,
-    string QuantityUnit,
     Guid? PaymentMethodId,
     DateTime? StartsAtUtc,
     DateTime? EndsAtUtc,

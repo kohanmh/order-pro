@@ -43,11 +43,9 @@ public sealed class CartonVolumeDiscountTests
         var productId = Guid.NewGuid();
         Assert.True(DiscountTierInputRules.IsValid(
             "Volume",
-            "Piece",
             new DiscountTierInput("5", null, "Percent", 10, null, null, 1, "Unit", [productId])));
         Assert.False(DiscountTierInputRules.IsValid(
             "Volume",
-            "Piece",
             new DiscountTierInput(null, null, "Percent", 10, null, null, 1, "Unit", [productId])));
     }
 
@@ -563,7 +561,6 @@ public sealed class CartonVolumeDiscountTests
         Result<Discount> created = Discount.Create("carton-volume", "CARTONVOL", DiscountCategory.Volume,
             PromotionValueKind.Percent, 50m, 0, 0, 0, false, false, 1, 0, null, null, At);
         Assert.True(created.IsSuccess);
-        created.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
         return created.Value;
     }
 
@@ -572,7 +569,6 @@ public sealed class CartonVolumeDiscountTests
         Result<Discount> created = Discount.Create("carton-fixed", "CARTONFIX", DiscountCategory.Volume,
             PromotionValueKind.Fixed, value, 0, 0, 0, false, false, 0, 0, null, null, At);
         Assert.True(created.IsSuccess);
-        created.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
         return created.Value;
     }
 

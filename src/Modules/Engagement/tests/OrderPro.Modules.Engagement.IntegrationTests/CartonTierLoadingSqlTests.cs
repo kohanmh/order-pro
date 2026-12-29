@@ -45,8 +45,8 @@ public sealed class CartonTierLoadingSqlTests
             var cartonProductA = Guid.NewGuid();
             var cartonProductB = Guid.NewGuid();
             var pieceProductId = Guid.NewGuid();
-            await InsertDiscountAsync(connection, cartonId, "CARTON10", "Carton");
-            await InsertDiscountAsync(connection, pieceId, "PIECE10", "Piece");
+            await InsertDiscountAsync(connection, cartonId, "CARTON10");
+            await InsertDiscountAsync(connection, pieceId, "PIECE10");
             // Carton tier: 0.125 to 0.125 at 10%.
             await ExecuteAsync(
                 connection,
@@ -71,13 +71,13 @@ public sealed class CartonTierLoadingSqlTests
                 cancellationToken: TestContext.Current.CancellationToken);
 
             DiscountCandidate carton = Assert.Single(candidates, x => x.Scheme.Id == cartonId);
-            Assert.Equal(DiscountQuantityUnit.Carton, carton.Scheme.QuantityUnit);
             DiscountTier tier = Assert.Single(carton.Tiers);
+            Assert.Equal(VolumeCalculationBasis.Carton, tier.CalculationBasis);
             Assert.Equal(0.125m, tier.MinQuantity);
             Assert.Equal(0.125m, tier.MaxQuantity);
 
             DiscountCandidate piece = Assert.Single(candidates, x => x.Scheme.Id == pieceId);
-            Assert.Equal(DiscountQuantityUnit.Piece, piece.Scheme.QuantityUnit);
+            Assert.Equal(VolumeCalculationBasis.Unit, Assert.Single(piece.Tiers).CalculationBasis);
             Assert.Equal(5m, Assert.Single(piece.Tiers).MinQuantity);
 
             // The loaded carton candidate evaluates with the exact fractional rule.
@@ -126,7 +126,6 @@ public sealed class CartonTierLoadingSqlTests
                 MinimumCartAmount decimal(18,2) NOT NULL,
                 MaximumDiscountAmount decimal(18,2) NOT NULL,
                 PaymentMethodId uniqueidentifier NULL,
-                QuantityUnit nvarchar(10) NOT NULL,
                 MinimumQuantity int NOT NULL,
                 IsExclusive bit NOT NULL,
                 IsActive bit NOT NULL,
@@ -185,19 +184,19 @@ public sealed class CartonTierLoadingSqlTests
             """);
     }
 
-    private static async Task InsertDiscountAsync(SqlConnection connection, Guid id, string code, string unit)
+    private static async Task InsertDiscountAsync(SqlConnection connection, Guid id, string code)
     {
         await ExecuteAsync(
             connection,
             $"""
             INSERT INTO [engagement].Discounts
                 (Id, Name, Code, RequiresCode, Category, ValueKind, Value, MinimumCartAmount,
-                 MaximumDiscountAmount, PaymentMethodId, QuantityUnit, MinimumQuantity, IsExclusive,
+                 MaximumDiscountAmount, PaymentMethodId, MinimumQuantity, IsExclusive,
                  IsActive, StartsAtUtc, EndsAtUtc, Priority, UsageLimit, UsageCount, ReservedUsageCount,
                  MaximumDiscountedQuantity, DiscountedQuantity, ReservedDiscountedQuantity,
                  OutsourceId, OutsourceProductDiscountGroupId, CreatedAtUtc)
             VALUES
-                ('{id}', '{code}', '{code}', 0, 'Volume', 'Percent', 50, 0, 0, NULL, '{unit}', 0, 0,
+                ('{id}', '{code}', '{code}', 0, 'Volume', 'Percent', 50, 0, 0, NULL, 0, 0,
                  1, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, NULL, NULL, SYSUTCDATETIME());
             """);
     }

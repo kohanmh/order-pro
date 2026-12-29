@@ -181,13 +181,13 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
                 $"""
                 INSERT INTO [engagement].Discounts
                     (Id, Name, Code, RequiresCode, Category, ValueKind, Value, MinimumCartAmount,
-                     MaximumDiscountAmount, PaymentMethodId, QuantityUnit, MinimumQuantity, IsExclusive,
+                     MaximumDiscountAmount, PaymentMethodId, MinimumQuantity, IsExclusive,
                      IsActive, StartsAtUtc, EndsAtUtc, Priority, UsageLimit, UsageCount, ReservedUsageCount,
                      MaximumDiscountedQuantity, DiscountedQuantity, ReservedDiscountedQuantity,
                      ComboRulesJson, OutsourceId, OutsourceProductDiscountGroupId, ImagePath, CreatedAtUtc)
                 VALUES
                     ('{id}', N'{name}', N'{code}', 0, N'{category}', N'Percent', 10, 0,
-                     0, NULL, N'Piece', 0, 0,
+                     0, NULL, 0, 0,
                      1, NULL, NULL, 1, 0, 0, 0, 0, 0, 0,
                      NULL, NULL, NULL, NULL, SYSUTCDATETIME());
                 """));
@@ -270,7 +270,6 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
                     MinimumCartAmount decimal(18,2) NOT NULL,
                     MaximumDiscountAmount decimal(18,2) NOT NULL,
                     PaymentMethodId uniqueidentifier NULL,
-                    QuantityUnit nvarchar(10) NOT NULL,
                     MinimumQuantity int NOT NULL,
                     IsExclusive bit NOT NULL,
                     IsActive bit NOT NULL,

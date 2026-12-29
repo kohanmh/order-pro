@@ -60,9 +60,8 @@ public sealed record DiscountTierGiftItemResponse(Guid ProductId, int Quantity, 
 /// </summary>
 public static class DiscountTierInputRules
 {
-    public static bool IsValid(string? category, string? quantityUnit, DiscountTierInput tier)
+    public static bool IsValid(string? category, DiscountTierInput tier)
     {
-        _ = quantityUnit;
         if (!string.Equals(category, nameof(DiscountCategory.Volume), StringComparison.OrdinalIgnoreCase)
             || !VolumeCalculationBases.TryParse(tier.CalculationBasis, out VolumeCalculationBasis basis)
             || tier.TierOrder is not int order

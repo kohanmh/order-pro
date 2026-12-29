@@ -162,7 +162,10 @@ internal static class IndependentVolumeSuggestionPlanner
                 currentShare,
                 tier.MinQuantity,
                 tierPercent,
-                tierFixed));
+                tierFixed,
+                tier.TierId == Guid.Empty ? null : tier.TierId,
+                tier.CalculationBasis,
+                tier.RewardKind));
         }
     }
 
@@ -572,7 +575,10 @@ internal static class IndependentVolumeSuggestionPlanner
             CurrentShare(tier, existing),
             tier.MinQuantity,
             tierPercent,
-            tierFixed);
+            tierFixed,
+            tier.TierId == Guid.Empty ? null : tier.TierId,
+            tier.CalculationBasis,
+            tier.RewardKind);
     }
 
     private static long PairCost(ComboTargetPlan plan) =>

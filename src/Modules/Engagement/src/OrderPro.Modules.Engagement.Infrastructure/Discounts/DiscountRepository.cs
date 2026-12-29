@@ -155,7 +155,6 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
                     .SetProperty(x => x.MinimumCartAmount, discount.MinimumCartAmount)
                     .SetProperty(x => x.MaximumDiscountAmount, discount.MaximumDiscountAmount)
                     .SetProperty(x => x.PaymentMethodId, discount.PaymentMethodId)
-                    .SetProperty(x => x.QuantityUnit, discount.QuantityUnit)
                     .SetProperty(x => x.MinimumQuantity, discount.MinimumQuantity)
                     .SetProperty(x => x.IsExclusive, discount.IsExclusive)
                     .SetProperty(x => x.IsActive, discount.IsActive)

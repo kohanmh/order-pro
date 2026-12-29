@@ -136,7 +136,6 @@ public sealed class IndependentVolumeTierTests
     private static Discount Scheme()
     {
         Discount discount = Discount.Create("volume", "VOL", DiscountCategory.Volume, PromotionValueKind.Percent, 0, 0, 0, 0, false, false, 1, 0, null, null, At).Value;
-        discount.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Piece);
         return discount;
     }
 

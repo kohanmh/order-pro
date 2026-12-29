@@ -66,7 +66,6 @@ public sealed class Discount : AggregateRoot
             decimal minimumCartAmount,
             decimal maximumDiscountAmount,
             Guid? paymentMethodId,
-            DiscountQuantityUnit quantityUnit,
             int minimumQuantity,
             bool isExclusive,
             bool isActive,
@@ -89,7 +88,6 @@ public sealed class Discount : AggregateRoot
         MinimumCartAmount = minimumCartAmount;
         MaximumDiscountAmount = maximumDiscountAmount;
         PaymentMethodId = paymentMethodId;
-        QuantityUnit = quantityUnit;
         MinimumQuantity = minimumQuantity;
         IsExclusive = isExclusive;
         IsActive = isActive;
@@ -112,7 +110,6 @@ public sealed class Discount : AggregateRoot
     public decimal MinimumCartAmount { get; private set; }
     public decimal MaximumDiscountAmount { get; private set; }
     public Guid? PaymentMethodId { get; private set; }
-    public DiscountQuantityUnit QuantityUnit { get; private set; }
     public int MinimumQuantity { get; private set; }
     public bool IsExclusive { get; private set; }
     public bool IsActive { get; private set; } = true;
@@ -233,7 +230,6 @@ public sealed class Discount : AggregateRoot
         decimal minimumCartAmount,
         decimal maximumDiscountAmount,
         Guid? paymentMethodId,
-        DiscountQuantityUnit quantityUnit,
         int minimumQuantity,
         bool isExclusive,
         bool isActive,
@@ -261,7 +257,6 @@ public sealed class Discount : AggregateRoot
             minimumCartAmount,
             maximumDiscountAmount,
             paymentMethodId,
-            quantityUnit,
             minimumQuantity,
             isExclusive,
             isActive,
@@ -294,10 +289,9 @@ public sealed class Discount : AggregateRoot
         return trimmed.Length == 0 ? null : trimmed;
     }
 
-    public void ConfigureMethodAndUnit(Guid? paymentMethodId, DiscountQuantityUnit unit)
+    public void ConfigurePaymentMethod(Guid? paymentMethodId)
     {
         PaymentMethodId = paymentMethodId;
-        QuantityUnit = unit;
     }
 
     public Result SetOutsourceKeys(decimal? outsourceId, decimal? productDiscountGroupId, decimal? productId = null)

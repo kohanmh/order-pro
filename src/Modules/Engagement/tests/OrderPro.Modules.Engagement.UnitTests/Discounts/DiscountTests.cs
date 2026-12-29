@@ -69,7 +69,6 @@ public sealed class DiscountTests
             0m,
             0m,
             null,
-            DiscountQuantityUnit.Piece,
             0,
             false,
             true,

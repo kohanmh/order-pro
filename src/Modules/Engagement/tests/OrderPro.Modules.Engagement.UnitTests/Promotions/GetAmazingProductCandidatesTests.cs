@@ -186,8 +186,7 @@ public sealed class GetAmazingProductCandidatesTests
                 DiscountCategory.Volume,
                 5,
                 PromotionValueKind.Percent,
-                DiscountQuantityUnit.Carton,
-                minimumQuantity: 2,
+                    minimumQuantity: 2,
                 tierValues: [],
                 tiers:
                 [
@@ -200,8 +199,7 @@ public sealed class GetAmazingProductCandidatesTests
                 DiscountCategory.Volume,
                 10,
                 PromotionValueKind.Percent,
-                DiscountQuantityUnit.Carton,
-                minimumQuantity: 3,
+                    minimumQuantity: 3,
                 tierValues: [],
                 tiers: [],
                 products: new Dictionary<Guid, int>())
@@ -230,13 +228,12 @@ public sealed class GetAmazingProductCandidatesTests
                 DiscountCategory.Volume,
                 50_000,
                 PromotionValueKind.Fixed,
-                DiscountQuantityUnit.Carton,
-                minimumQuantity: 1,
+                    minimumQuantity: 1,
                 tierValues: [],
                 tiers: [new AmazingDiscountTierCandidate(1.00m, null, 0, 50_000, "Carton", 1, [Guid.NewGuid()], "FixedAmount")],
                 products: new Dictionary<Guid, int>()),
             Candidate(Guid.NewGuid(), DiscountCategory.Volume, 10, PromotionValueKind.Percent,
-                DiscountQuantityUnit.Piece, 1, [],
+                1, [],
                 [new AmazingDiscountTierCandidate(1, null, 0, 10, "Unit", 1, [Guid.NewGuid()], "Percent")],
                 new Dictionary<Guid, int>())
         ];
@@ -260,14 +257,14 @@ public sealed class GetAmazingProductCandidatesTests
         AmazingDiscountCandidate[] candidates =
         [
             Candidate(pieceId, DiscountCategory.Volume, 5, PromotionValueKind.Percent,
-                DiscountQuantityUnit.Piece, 12, [],
+                12, [],
                 [
                     new AmazingDiscountTierCandidate(12, 23, 0, 3, "Unit", 1, [Guid.NewGuid()], "Percent"),
                     new AmazingDiscountTierCandidate(24, null, 0, 7, "Unit", 2, [Guid.NewGuid()], "Percent")
                 ],
                 new Dictionary<Guid, int>()),
             Candidate(rialId, DiscountCategory.Volume, 10, PromotionValueKind.Percent,
-                DiscountQuantityUnit.Rial, 0, [],
+                0, [],
                 [new AmazingDiscountTierCandidate(1_000_000, null, 0, 5, "Amount", 1, [Guid.NewGuid()], "Percent")],
                 new Dictionary<Guid, int>())
         ];
@@ -360,7 +357,6 @@ public sealed class GetAmazingProductCandidatesTests
             category,
             value,
             PromotionValueKind.Percent,
-            DiscountQuantityUnit.Piece,
             0,
             tierValues,
             [],
@@ -371,7 +367,6 @@ public sealed class GetAmazingProductCandidatesTests
         DiscountCategory category,
         decimal value,
         PromotionValueKind valueKind,
-        DiscountQuantityUnit quantityUnit,
         int minimumQuantity,
         IReadOnlyList<decimal> tierValues,
         IReadOnlyList<AmazingDiscountTierCandidate> tiers,
@@ -381,7 +376,6 @@ public sealed class GetAmazingProductCandidatesTests
             discountId.ToString(),
             category,
             valueKind,
-            quantityUnit,
             value,
             0,
             null,
