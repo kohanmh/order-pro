@@ -10,6 +10,14 @@ public interface IDiscountRepository
         IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Loads discount headers for reservation, commit, or release without
+    /// materializing audience or product collections.
+    /// </summary>
+    Task<IReadOnlyList<Discount>> GetManyForReservationAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<Discount>> GetRunningForUpdateAsync(
         DateTime now,
         CancellationToken cancellationToken = default);

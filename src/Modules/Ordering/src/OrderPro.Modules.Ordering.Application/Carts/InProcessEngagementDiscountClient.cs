@@ -239,7 +239,8 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
             cancellationToken);
         if (!reserved.Succeeded || reserved.Quote is null)
         {
-            return Result.Failure<CheckoutDiscountReservation>(OrderingErrors.DiscountReservationFailed);
+            return Result.Failure<CheckoutDiscountReservation>(
+                EngagementDiscountReservationErrors.Map(reserved.ErrorCode));
         }
 
         return new CheckoutDiscountReservation(

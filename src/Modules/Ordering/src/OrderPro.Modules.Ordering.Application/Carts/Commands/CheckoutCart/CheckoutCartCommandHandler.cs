@@ -15,11 +15,13 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
@@ -44,6 +46,7 @@ internal sealed class CheckoutCartCommandHandler(
         CheckoutCartCommand request,
         CancellationToken cancellationToken)
     {
+        var checkoutWatch = Stopwatch.StartNew();
         string notes = (request.Notes ?? string.Empty).Trim();
 
         var fingerprint = new
@@ -105,7 +108,9 @@ internal sealed class CheckoutCartCommandHandler(
             return CheckoutResponse.Submitted(replay.Value.Value);
         }
 
+        var cartWatch = Stopwatch.StartNew();
         Cart? previewCart = await carts.GetOwnedAsync(request.ActorUserId, request.CartId, cancellationToken);
+        cartWatch.Stop();
         if (previewCart is null)
         {
             return Result.Failure<CheckoutResponse>(CartErrors.NotFound(request.CartId));
@@ -136,6 +141,7 @@ internal sealed class CheckoutCartCommandHandler(
         }
 
         DateTime now = dateTimeProvider.UtcNow;
+        var prepareWatch = Stopwatch.StartNew();
         Result<CheckoutContext> context = await CheckoutWorkflow.PrepareAsync(
             previewCart,
             scoped.Value,
@@ -148,6 +154,7 @@ internal sealed class CheckoutCartCommandHandler(
             cancellationToken,
             request.PricingUserId,
             request.IsVisitorSession);
+        prepareWatch.Stop();
 
         if (context.IsFailure)
         {
@@ -218,6 +225,7 @@ internal sealed class CheckoutCartCommandHandler(
         string[] coupons = previewCart.CouponCodes.Split(
             ',',
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var reserveWatch = Stopwatch.StartNew();
         EngagementDiscountReservationResult reserved = await engagement.ReserveDiscountsAsync(
             order.Id,
             previewCart.CustomerId,
@@ -227,16 +235,23 @@ internal sealed class CheckoutCartCommandHandler(
             coupons,
             [.. context.Value.QuoteLines.Select(ToEngagementLine)],
             cancellationToken);
+        reserveWatch.Stop();
 
         if (!reserved.Succeeded || reserved.Quote is null)
         {
-            return Result.Failure<CheckoutResponse>(OrderingErrors.DiscountReservationFailed);
+            logger.LogWarning(
+                "Discount reservation failed for cart {CartId}: {ErrorCode}",
+                request.CartId,
+                reserved.ErrorCode);
+            return Result.Failure<CheckoutResponse>(EngagementDiscountReservationErrors.Map(reserved.ErrorCode));
         }
 
         CheckoutDiscountReservation reservation = ToCheckoutReservation(reserved);
 
+        var persistWatch = Stopwatch.StartNew();
         Result<CheckoutResponse> persisted = await PersistWithActiveStoreAsync(
             request, fingerprint, notes, payment.Value, delivery.Value, context.Value, order, reservation, cancellationToken);
+        persistWatch.Stop();
 
         if (persisted.IsFailure)
         {
@@ -278,12 +293,29 @@ internal sealed class CheckoutCartCommandHandler(
 
         try
         {
+            var commitWatch = Stopwatch.StartNew();
             EngagementReservationCommitResult committed = await engagement.CommitReservationAsync(
                 reservation.ReservationId,
                 order.Id,
                 CancellationToken.None);
+            commitWatch.Stop();
             if (committed.Succeeded)
             {
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation(
+                        "Checkout completed: CartId={CartId}, OrderId={OrderId}, ReservationId={ReservationId}, CartLoadMs={CartLoadMs}, PrepareMs={PrepareMs}, ReserveMs={ReserveMs}, PersistMs={PersistMs}, CommitMs={CommitMs}, TotalMs={TotalMs}",
+                        request.CartId,
+                        order.Id,
+                        reservation.ReservationId,
+                        cartWatch.ElapsedMilliseconds,
+                        prepareWatch.ElapsedMilliseconds,
+                        reserveWatch.ElapsedMilliseconds,
+                        persistWatch.ElapsedMilliseconds,
+                        commitWatch.ElapsedMilliseconds,
+                        checkoutWatch.ElapsedMilliseconds);
+                }
+
                 return persisted;
             }
 

@@ -1,14 +1,17 @@
 using OrderPro.Modules.Engagement.Domain.DiscountReservations;
 using OrderPro.Modules.Engagement.Domain.DiscountReservations.DiscountReservationEntries;
 using OrderPro.Modules.Engagement.Domain.Discounts;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
-using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
+using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Queries.QuoteDiscounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
@@ -18,7 +21,9 @@ internal sealed class ReserveDiscountsCommandHandler(
     IDiscountRepository discountRepository,
     IDiscountReservationRepository reservationRepository,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<ReserveDiscountsCommand, DiscountReservationResponse>
+    IUnitOfWork unitOfWork,
+    IDbConnectionFactory dbConnectionFactory,
+    ILogger<ReserveDiscountsCommandHandler> logger) : ICommandHandler<ReserveDiscountsCommand, DiscountReservationResponse>
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -26,6 +31,35 @@ internal sealed class ReserveDiscountsCommandHandler(
         ReserveDiscountsCommand request,
         CancellationToken cancellationToken)
     {
+        var last =
+            Result.Failure<DiscountReservationResponse>(DiscountReservationErrors.ReservationBusy);
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            last = await HandleOnceAsync(request, cancellationToken);
+            if (last.IsSuccess || !IsTransient(last.Error) || cancellationToken.IsCancellationRequested)
+            {
+                return last;
+            }
+
+            logger.LogWarning(
+                "Discount reservation retry: OrderId={OrderId}, Attempt={Attempt}, FailureCode={FailureCode}",
+                request.OrderId,
+                attempt + 1,
+                last.Error.Code);
+            if (attempt < 2)
+            {
+                await Task.Delay(25 * (attempt + 1), cancellationToken);
+            }
+        }
+
+        return last;
+    }
+
+    private async Task<Result<DiscountReservationResponse>> HandleOnceAsync(
+        ReserveDiscountsCommand request,
+        CancellationToken cancellationToken)
+    {
+        var total = Stopwatch.StartNew();
         QuoteDiscountsInput quoteInput = request.Quote;
         IReadOnlyList<QuoteDiscountLine> lines = quoteInput.Lines ?? [];
         IReadOnlyList<string> coupons = quoteInput.CouponCodes ?? [];
@@ -36,71 +70,106 @@ internal sealed class ReserveDiscountsCommandHandler(
 
         string key = request.IdempotencyKey.Trim();
         string fingerprint = Fingerprint(request.OrderId, quoteInput);
+
+        DiscountReservation? prior = await reservationRepository.GetByKeyAsync(key, cancellationToken);
+        if (prior is not null)
+        {
+            return ReplayOrConflict(prior, fingerprint);
+        }
+
+        DiscountReservation? existingOrder =
+            await reservationRepository.GetByOrderIdAsync(request.OrderId, cancellationToken);
+        if (existingOrder is not null)
+        {
+            return Result.Failure<DiscountReservationResponse>(DiscountReservationErrors.OrderAlreadyReserved);
+        }
+
+        DateTime now = dateTimeProvider.UtcNow;
+        DiscountSchemeLoadTelemetry.Begin();
+        Result<DiscountEvaluation> prepared = await DiscountQuoteEvaluator.EvaluateAsync(
+            dbConnectionFactory,
+            now,
+            quoteInput,
+            logger,
+            cancellationToken);
+        var loadTelemetry = DiscountSchemeLoadTelemetry.Snapshot();
+        if (prepared.IsFailure)
+        {
+            DiscountSchemeLoadTelemetry.End();
+            return Result.Failure<DiscountReservationResponse>(prepared.Error);
+        }
+
         IEngagementTransaction? transaction =
-            await unitOfWork.BeginSerializableTransactionAsync(cancellationToken);
+            await unitOfWork.BeginTransactionAsync(cancellationToken);
+        var transactionWatch = Stopwatch.StartNew();
         try
         {
-            if (!await unitOfWork.TryLockDiscountReservationsAsync(cancellationToken))
+            Guid[] preparedDiscountIds =
+            [
+                .. prepared.Value.Applied.Select(applied => applied.DiscountId)
+            ];
+            DiscountResourceLockResult locked = await unitOfWork.TryLockDiscountResourcesAsync(
+                DiscountReservationLock.Resources(request.OrderId, preparedDiscountIds),
+                DiscountReservationLock.TimeoutMilliseconds,
+                cancellationToken);
+            if (!locked.Granted)
             {
-                return Result.Failure<DiscountReservationResponse>(DiscountErrors.ConcurrencyConflict);
+                logger.LogWarning(
+                    "Discount reservation lock failed: OrderId={OrderId}, ResourceType={ResourceType}, LockResult={LockResult}, LockWaitMs={LockWaitMs}, CandidateCount={CandidateCount}",
+                    request.OrderId,
+                    locked.ResourceType,
+                    locked.Outcome,
+                    locked.WaitMilliseconds,
+                    loadTelemetry.CandidateDiscountCount);
+                return Result.Failure<DiscountReservationResponse>(MapLockFailure(locked));
             }
 
-            DiscountReservation? prior = await reservationRepository.GetByKeyAsync(key, cancellationToken);
+            prior = await reservationRepository.GetByKeyAsync(key, cancellationToken);
             if (prior is not null)
             {
-                if (prior.RequestFingerprint != fingerprint)
-                {
-                    return Result.Failure<DiscountReservationResponse>(DiscountReservationErrors.IdempotencyConflict);
-                }
-
                 if (transaction is not null)
                 {
                     await transaction.CommitAsync(cancellationToken);
                 }
 
-                return ToResponse(prior, true);
+                return ReplayOrConflict(prior, fingerprint);
             }
 
-            DiscountReservation? existingOrder =
-                await reservationRepository.GetByOrderIdAsync(request.OrderId, cancellationToken);
+            existingOrder = await reservationRepository.GetByOrderIdAsync(request.OrderId, cancellationToken);
             if (existingOrder is not null)
             {
                 return Result.Failure<DiscountReservationResponse>(DiscountReservationErrors.OrderAlreadyReserved);
             }
 
-            DateTime now = dateTimeProvider.UtcNow;
-            IReadOnlyList<Discount> schemes =
-                await discountRepository.GetRunningForUpdateAsync(now, cancellationToken);
-            DiscountCandidate[] candidates = schemes
-                .Select(CanonicalTargeting.ToCandidate)
-                .ToArray();
-            DiscountLine[] engineLines = lines
-                .Select(x => new DiscountLine(
-                    x.ItemId,
-                    x.ProductId,
-                    x.VendorId,
-                    x.Quantity,
-                    x.UnitPriceMinorUnits,
-                    x.PiecesPerCarton,
-                    (x.CategoryIds ?? []).ToHashSet(),
-                    x.VendorBranchId))
-                .ToArray();
-            var audience = new DiscountAudience(
-                quoteInput.CustomerId,
-                (quoteInput.CustomerCategoryIds ?? []).ToHashSet(),
-                (quoteInput.StoreCategoryIds ?? []).ToHashSet(),
-                quoteInput.PaymentMethodId,
-                coupons);
-            Result<DiscountEvaluation> evaluation = DiscountEngine.Evaluate(engineLines, audience, candidates, now);
-            if (evaluation.IsFailure)
+            DateTime revalidatedAt = dateTimeProvider.UtcNow;
+            Result<DiscountEvaluation> revalidated = await DiscountQuoteEvaluator.EvaluateAsync(
+                dbConnectionFactory,
+                revalidatedAt,
+                quoteInput,
+                logger,
+                cancellationToken);
+            if (revalidated.IsFailure)
             {
-                return Result.Failure<DiscountReservationResponse>(evaluation.Error);
+                return Result.Failure<DiscountReservationResponse>(revalidated.Error);
             }
 
-            var byId = schemes.ToDictionary(x => x.Id);
-            foreach (AppliedDiscount applied in evaluation.Value.Applied)
+            if (!SameFinancialQuote(prepared.Value, revalidated.Value))
             {
-                if (!byId.TryGetValue(applied.DiscountId, out Discount? scheme))
+                logger.LogWarning(
+                    "Discount reservation quote changed before persist: OrderId={OrderId}, PreparedDiscountCount={PreparedDiscountCount}, CurrentDiscountCount={CurrentDiscountCount}",
+                    request.OrderId,
+                    prepared.Value.Applied.Count,
+                    revalidated.Value.Applied.Count);
+                return Result.Failure<DiscountReservationResponse>(DiscountReservationErrors.SchemeChanged);
+            }
+
+            Guid[] appliedIds = [.. revalidated.Value.Applied.Select(applied => applied.DiscountId)];
+            IReadOnlyList<Discount> schemes =
+                await discountRepository.GetManyForReservationAsync(appliedIds, cancellationToken);
+            var byId = schemes.ToDictionary(x => x.Id);
+            foreach (AppliedDiscount applied in revalidated.Value.Applied)
+            {
+                if (!byId.TryGetValue(applied.DiscountId, out Discount? scheme) || !scheme.IsRunning(revalidatedAt))
                 {
                     return Result.Failure<DiscountReservationResponse>(DiscountReservationErrors.SchemeChanged);
                 }
@@ -112,7 +181,7 @@ internal sealed class ReserveDiscountsCommandHandler(
                 }
             }
 
-            DiscountQuoteResponse quote = DiscountQuoteMapper.ToResponse(evaluation.Value);
+            DiscountQuoteResponse quote = DiscountQuoteMapper.ToResponse(revalidated.Value);
             string quoteJson = JsonSerializer.Serialize(quote, Json);
             Result<DiscountReservation> created = DiscountReservation.Create(
                 request.OrderId,
@@ -120,9 +189,9 @@ internal sealed class ReserveDiscountsCommandHandler(
                 key,
                 fingerprint,
                 quoteJson,
-                evaluation.Value.SubtotalMinorUnits,
-                evaluation.Value.DiscountMinorUnits,
-                evaluation.Value.TotalMinorUnits,
+                revalidated.Value.SubtotalMinorUnits,
+                revalidated.Value.DiscountMinorUnits,
+                revalidated.Value.TotalMinorUnits,
                 now.AddMinutes(30),
                 now);
             if (created.IsFailure)
@@ -132,7 +201,7 @@ internal sealed class ReserveDiscountsCommandHandler(
 
             DiscountReservation reservation = created.Value;
             reservationRepository.Insert(reservation);
-            foreach (AppliedDiscount applied in evaluation.Value.Applied)
+            foreach (AppliedDiscount applied in revalidated.Value.Applied)
             {
                 Result<DiscountReservationEntry> entry = DiscountReservationEntry.Create(
                     reservation.Id,
@@ -153,6 +222,11 @@ internal sealed class ReserveDiscountsCommandHandler(
                 cancellationToken);
             if (saveResult.IsFailure)
             {
+                logger.LogWarning(
+                    "Discount reservation save failed: OrderId={OrderId}, FailureCode={FailureCode}, FailureStage={FailureStage}",
+                    request.OrderId,
+                    saveResult.Error.Code,
+                    "persist");
                 return Result.Failure<DiscountReservationResponse>(saveResult.Error);
             }
 
@@ -161,10 +235,32 @@ internal sealed class ReserveDiscountsCommandHandler(
                 await transaction.CommitAsync(cancellationToken);
             }
 
+            transactionWatch.Stop();
+            total.Stop();
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation(
+                    "Discount reservation completed: OrderId={OrderId}, ReservationId={ReservationId}, CandidateCount={CandidateCount}, SelectedDiscountCount={SelectedDiscountCount}, LoadedDiscountCount={LoadedDiscountCount}, LoadedTierCount={LoadedTierCount}, LoadedTargetCount={LoadedTargetCount}, LockResourceType={LockResourceType}, LockWaitMs={LockWaitMs}, LockResult={LockResult}, TransactionMs={TransactionMs}, TotalMs={TotalMs}, SqlCommandCount={SqlCommandCount}",
+                    request.OrderId,
+                    reservation.Id,
+                    loadTelemetry.CandidateDiscountCount,
+                    revalidated.Value.Applied.Count,
+                    loadTelemetry.LoadedDiscountCount,
+                    loadTelemetry.LoadedTierCount,
+                    loadTelemetry.LoadedTargetCount,
+                    locked.ResourceType,
+                    locked.WaitMilliseconds,
+                    locked.Outcome,
+                    transactionWatch.ElapsedMilliseconds,
+                    total.ElapsedMilliseconds,
+                    loadTelemetry.SqlCommandCount);
+            }
+
             return ToResponse(reservation, false, quote);
         }
         finally
         {
+            DiscountSchemeLoadTelemetry.End();
             if (transaction is not null)
             {
                 await transaction.DisposeAsync();
@@ -223,5 +319,78 @@ internal sealed class ReserveDiscountsCommandHandler(
             reservation.ExpiresAtUtc,
             replayed,
             snapshot);
+    }
+
+    private static Result<DiscountReservationResponse> ReplayOrConflict(
+        DiscountReservation prior,
+        string fingerprint)
+    {
+        if (prior.RequestFingerprint != fingerprint)
+        {
+            return Result.Failure<DiscountReservationResponse>(DiscountReservationErrors.IdempotencyConflict);
+        }
+
+        return ToResponse(prior, true);
+    }
+
+    private static bool IsTransient(Error error) =>
+        error.Code is "Discounts.ConcurrencyConflict"
+            or "Discounts.ReservationBusy"
+            or "Discounts.ReservationTimeout";
+
+    private static Error MapLockFailure(DiscountResourceLockResult locked) =>
+        locked.ResultCode switch
+        {
+            -1 => DiscountReservationErrors.ReservationTimeout,
+            -3 => DiscountErrors.ConcurrencyConflict,
+            _ => DiscountReservationErrors.ReservationBusy
+        };
+
+    private static bool SameFinancialQuote(DiscountEvaluation prepared, DiscountEvaluation current)
+    {
+        if (prepared.SubtotalMinorUnits != current.SubtotalMinorUnits
+            || prepared.DiscountMinorUnits != current.DiscountMinorUnits
+            || prepared.TotalMinorUnits != current.TotalMinorUnits
+            || prepared.Applied.Count != current.Applied.Count
+            || prepared.VolumeRewards.Count != current.VolumeRewards.Count)
+        {
+            return false;
+        }
+
+        var currentApplied = current.Applied.ToDictionary(applied => applied.DiscountId);
+        foreach (AppliedDiscount left in prepared.Applied)
+        {
+            if (!currentApplied.TryGetValue(left.DiscountId, out AppliedDiscount? right)
+                || left.AmountMinorUnits != right.AmountMinorUnits
+                || left.ReservedQuantity != right.ReservedQuantity
+                || left.AppliedTierPercent != right.AppliedTierPercent
+                || left.AppliedTierFixedAmountMinorUnits != right.AppliedTierFixedAmountMinorUnits
+                || left.Allocations.Count != right.Allocations.Count)
+            {
+                return false;
+            }
+
+            for (int allocation = 0; allocation < left.Allocations.Count; allocation++)
+            {
+                if (left.Allocations[allocation] != right.Allocations[allocation])
+                {
+                    return false;
+                }
+            }
+        }
+
+        var currentRewards =
+            current.VolumeRewards.ToDictionary(reward => reward.DiscountId);
+        foreach (VolumeRewardDecision left in prepared.VolumeRewards)
+        {
+            if (!currentRewards.TryGetValue(left.DiscountId, out VolumeRewardDecision? right)
+                || left.TierId != right.TierId
+                || left.RewardKind != right.RewardKind)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

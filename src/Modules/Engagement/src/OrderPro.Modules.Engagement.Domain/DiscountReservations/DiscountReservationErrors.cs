@@ -34,4 +34,10 @@ public static class DiscountReservationErrors
 
     public static readonly Error QuoteSnapshotInvalid =
         Error.Problem("DiscountReservations.QuoteSnapshotInvalid", "اطلاعات ثبت شده (Snapshot) پیشنهاد قیمت نامعتبر است.");
+
+    public static readonly Error ReservationBusy =
+        Error.Conflict("Discounts.ReservationBusy", "در حال حاضر امکان نهایی سازی تخفیف وجود ندارد. لطفا چند لحظه دیگر تلاش کنید.");
+
+    public static readonly Error ReservationTimeout =
+        Error.Conflict("Discounts.ReservationTimeout", "رزرو تخفیف در زمان مجاز انجام نشد. لطفاً دوباره تلاش کنید.");
 }
