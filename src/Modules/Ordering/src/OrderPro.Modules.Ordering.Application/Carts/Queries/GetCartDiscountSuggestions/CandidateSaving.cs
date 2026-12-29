@@ -252,15 +252,20 @@ internal sealed record CandidateSaving(
         {
             CartDiscountSuggestionReasonResponse? reason = Reasons.FirstOrDefault(
                 item => item.DiscountId == cartonDiscountId);
-            if (reason is null)
+            bool giftUnlocked = ProposedQuote?.VolumeRewards.Any(reward =>
+                reward.DiscountId == cartonDiscountId
+                && string.Equals(reward.RewardKind, "GiftChoice", StringComparison.OrdinalIgnoreCase)) == true;
+            if (reason is null && !giftUnlocked)
             {
                 return false;
             }
 
             // Display uses the quoted tier. A pack jump that reaches a higher
-            // applied tier of the same scheme remains valid.
-            return reason.TierPercent is not null
-                || reason.TierFixedAmountMinorUnits is not null
+            // applied tier of the same scheme remains valid. Gift rewards can
+            // apply with a zero cash amount.
+            return giftUnlocked
+                || reason?.TierPercent is not null
+                || reason?.TierFixedAmountMinorUnits is not null
                 || IncrementalSavingsMinorUnits > 0;
         }
 
@@ -341,6 +346,8 @@ internal sealed record CandidateSaving(
                     .Select(benefit => benefit.ProductId)
                     .Distinct()
                     .ToArray();
+                CheckoutVolumeReward? volumeReward = targetQuote.VolumeRewards.FirstOrDefault(
+                    reward => reward.DiscountId == item.Discount.DiscountId);
                 return new CartDiscountSuggestionReasonResponse(
                     type,
                     item.Discount.DiscountId,
@@ -351,9 +358,71 @@ internal sealed record CandidateSaving(
                     isCarton ? Target.CurrentCartonShare : null,
                     isCarton ? Target.TargetCartonShare : null,
                     isCarton ? item.Discount.AppliedTierPercent : null,
-                    isCarton ? item.Discount.AppliedTierFixedAmountMinorUnits : null);
+                    isCarton ? item.Discount.AppliedTierFixedAmountMinorUnits : null,
+                    volumeReward?.TierId ?? Target.TierId,
+                    volumeReward?.Basis ?? Target.CalculationBasis,
+                    volumeReward?.RewardKind ?? Target.RewardKind);
             })
+            .Concat(GiftReasons(targetQuote, baselineQuote, existingProducts, requiredProducts, benefitProductIds, suggestionKind))
             .ToArray();
+    }
+
+    internal bool HasNewlyUnlockedGift()
+    {
+        if (ProposedQuote is null || BaselineQuote is null)
+        {
+            return false;
+        }
+
+        HashSet<(Guid DiscountId, Guid TierId)> baseline =
+        [
+            .. BaselineQuote.VolumeRewards
+                .Where(reward => string.Equals(reward.RewardKind, "GiftChoice", StringComparison.OrdinalIgnoreCase))
+                .Select(reward => (reward.DiscountId, reward.TierId))
+        ];
+        return ProposedQuote.VolumeRewards.Any(reward =>
+            string.Equals(reward.RewardKind, "GiftChoice", StringComparison.OrdinalIgnoreCase)
+            && !baseline.Contains((reward.DiscountId, reward.TierId)));
+    }
+
+    private CartDiscountSuggestionReasonResponse[] GiftReasons(
+        CheckoutDiscountQuote targetQuote,
+        CheckoutDiscountQuote baselineQuote,
+        CartDiscountSuggestionReasonProductResponse[] existingProducts,
+        CartDiscountSuggestionReasonProductResponse[] requiredProducts,
+        Guid[] benefitProductIds,
+        string suggestionKind)
+    {
+        HashSet<Guid> appliedIds = [.. targetQuote.Applied.Select(discount => discount.DiscountId)];
+        HashSet<(Guid DiscountId, Guid TierId)> baseline =
+        [
+            .. baselineQuote.VolumeRewards.Select(reward => (reward.DiscountId, reward.TierId))
+        ];
+        return
+        [
+            .. targetQuote.VolumeRewards
+                .Where(reward =>
+                    string.Equals(reward.RewardKind, "GiftChoice", StringComparison.OrdinalIgnoreCase)
+                    && !appliedIds.Contains(reward.DiscountId)
+                    && !baseline.Contains((reward.DiscountId, reward.TierId))
+                    && (Target.CartonDiscountId is null || Target.CartonDiscountId == reward.DiscountId))
+                .Select(reward => new CartDiscountSuggestionReasonResponse(
+                    suggestionKind == CartDiscountSuggestionKinds.NextTier
+                        ? CartDiscountSuggestionReasonTypes.NextTier
+                        : CartDiscountSuggestionReasonTypes.IndependentDiscount,
+                    reward.DiscountId,
+                    string.IsNullOrWhiteSpace(reward.Name) ? Target.CartonDiscountName ?? string.Empty : reward.Name,
+                    existingProducts,
+                    requiredProducts,
+                    benefitProductIds,
+                    Target.CurrentCartonShare,
+                    Target.TargetCartonShare,
+                    null,
+                    null,
+                    reward.TierId,
+                    reward.Basis,
+                    reward.RewardKind))
+        ];
     }
 
     private static CartDiscountSuggestionReasonProductResponse ToReasonProduct(

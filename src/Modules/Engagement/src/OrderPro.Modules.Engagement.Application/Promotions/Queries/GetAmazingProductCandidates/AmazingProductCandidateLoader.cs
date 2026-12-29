@@ -14,14 +14,14 @@ internal sealed record AmazingDiscountTierCandidate(
     string CalculationBasis = "",
     int TierOrder = 0,
     IReadOnlyList<Guid>? ProductIds = null,
-    string RewardKind = "");
+    string RewardKind = "",
+    Guid TierId = default);
 
 internal sealed record AmazingDiscountCandidate(
     Guid DiscountId,
     string Name,
     DiscountCategory Category,
     PromotionValueKind ValueKind,
-    DiscountQuantityUnit QuantityUnit,
     decimal Value,
     decimal MaximumDiscountAmount,
     DateTime? EndsAtUtc,
@@ -206,7 +206,6 @@ internal static class AmazingProductCandidateLoader
                 d.Name,
                 d.Category,
                 d.ValueKind,
-                d.QuantityUnit,
                 d.Value,
                 d.MaximumDiscountAmount,
                 d.MinimumQuantity,
@@ -290,44 +289,81 @@ internal static class AmazingProductCandidateLoader
         ILookup<Guid, ProductRow> productsByDiscount = products.ToLookup(item => item.DiscountId);
         ILookup<Guid, Guid> productsByTier = tierProducts.ToLookup(item => item.DiscountTierId, item => item.ProductId);
 
-        return
-        [
-            .. discounts.Select(discount =>
+        var mapped = new List<AmazingDiscountCandidate>(discounts.Count);
+        foreach (DiscountRow discount in discounts)
+        {
+            if (!discount.TryMap(out DiscountCategory category, out PromotionValueKind valueKind))
             {
-                AmazingDiscountTierCandidate[] tierCandidates =
-                [
-                    .. tiersByDiscount[discount.Id].Select(tier => new AmazingDiscountTierCandidate(
-                        tier.MinQuantity,
-                        tier.MaxQuantity,
-                        tier.MinAmount,
-                        tier.Value,
-                        tier.CalculationBasis,
-                        tier.TierOrder,
-                        [.. productsByTier[tier.Id]],
-                        tier.RewardKind))
-                ];
-                return new AmazingDiscountCandidate(
-                    discount.Id,
-                    discount.Name,
-                    discount.Category,
-                    discount.ValueKind,
-                    discount.QuantityUnit,
-                    discount.Value,
-                    discount.MaximumDiscountAmount,
-                    discount.EndsAtUtc,
-                    discount.MinimumQuantity,
-                    [.. tierCandidates.Select(tier => tier.Value)],
-                    tierCandidates,
-                    productsByDiscount[discount.Id]
-                        .GroupBy(product => product.ProductId)
-                        .ToDictionary(
-                            group => group.Key,
-                            group => Math.Max(0, group.Last().Quantity)),
-                    discount.ComboRulesJson is null
-                        ? null
-                        : JsonSerializer.Deserialize<ComboDiscountRules>(discount.ComboRulesJson));
-            })
-        ];
+                continue;
+            }
+
+            TierRow[] discountTiers = [.. tiersByDiscount[discount.Id]];
+            if (category == DiscountCategory.Volume)
+            {
+                bool invalidVolume = discountTiers.Length == 0
+                    || discountTiers.Any(tier =>
+                        !VolumeCalculationBases.TryParse(tier.CalculationBasis, out _)
+                        || !VolumeTierRewardKinds.TryParse(tier.RewardKind, out _));
+                if (invalidVolume)
+                {
+                    if (DiscountSchemeLoadTelemetry.Current is { } skipTelemetry)
+                    {
+                        skipTelemetry.SkippedInvalidVolumeSchemeIds.Add(discount.Id);
+                        skipTelemetry.SkippedInvalidVolumeSchemeCount =
+                            skipTelemetry.SkippedInvalidVolumeSchemeIds.Count;
+                    }
+
+                    continue;
+                }
+            }
+
+            AmazingDiscountTierCandidate[] tierCandidates =
+            [
+                .. discountTiers.Select(tier => new AmazingDiscountTierCandidate(
+                    tier.MinQuantity,
+                    tier.MaxQuantity,
+                    tier.MinAmount,
+                    tier.Value,
+                    tier.CalculationBasis,
+                    tier.TierOrder,
+                    [.. productsByTier[tier.Id]],
+                    tier.RewardKind,
+                    tier.Id))
+            ];
+
+            ComboDiscountRules? comboRules = null;
+            if (discount.ComboRulesJson is not null)
+            {
+                try
+                {
+                    comboRules = JsonSerializer.Deserialize<ComboDiscountRules>(discount.ComboRulesJson);
+                }
+                catch (JsonException)
+                {
+                    continue;
+                }
+            }
+
+            mapped.Add(new AmazingDiscountCandidate(
+                discount.Id,
+                discount.Name,
+                category,
+                valueKind,
+                discount.Value,
+                discount.MaximumDiscountAmount,
+                discount.EndsAtUtc,
+                discount.MinimumQuantity,
+                [.. tierCandidates.Select(tier => tier.Value)],
+                tierCandidates,
+                productsByDiscount[discount.Id]
+                    .GroupBy(product => product.ProductId)
+                    .ToDictionary(
+                        group => group.Key,
+                        group => Math.Max(0, group.Last().Quantity)),
+                comboRules));
+        }
+
+        return mapped;
     }
 
     private static string SerializeIds(IEnumerable<Guid> ids) =>
@@ -336,14 +372,24 @@ internal static class AmazingProductCandidateLoader
     private sealed record DiscountRow(
         Guid Id,
         string Name,
-        DiscountCategory Category,
-        PromotionValueKind ValueKind,
-        DiscountQuantityUnit QuantityUnit,
+        string Category,
+        string ValueKind,
         decimal Value,
         decimal MaximumDiscountAmount,
         int MinimumQuantity,
         DateTime? EndsAtUtc,
-        string? ComboRulesJson);
+        string? ComboRulesJson)
+    {
+        public bool TryMap(out DiscountCategory category, out PromotionValueKind valueKind)
+        {
+            category = default;
+            valueKind = default;
+            return Enum.TryParse((Category ?? string.Empty).Trim(), true, out category)
+                && Enum.IsDefined(category)
+                && Enum.TryParse((ValueKind ?? string.Empty).Trim(), true, out valueKind)
+                && Enum.IsDefined(valueKind);
+        }
+    }
 
     private sealed record TierRow(
         Guid Id,

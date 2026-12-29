@@ -29,7 +29,7 @@ internal sealed class GetAdminDiscountQueryHandler(
             SELECT d.Id, d.Name, d.Code, d.Category, d.ValueKind, d.Value,
                    d.MinimumCartAmount, d.MaximumDiscountAmount, d.MinimumQuantity,
                    d.IsExclusive, d.RequiresCode, d.Priority, d.UsageLimit,
-                   d.MaximumDiscountedQuantity, d.QuantityUnit, d.PaymentMethodId,
+                   d.MaximumDiscountedQuantity, d.PaymentMethodId,
                    d.StartsAtUtc, d.EndsAtUtc, d.IsActive, d.RowVersion, d.ComboRulesJson,
                    d.ImagePath
             FROM [engagement].Discounts AS d
@@ -165,11 +165,6 @@ internal sealed class GetAdminDiscountQueryHandler(
                 vendorNames.GetValueOrDefault(vendorId) ?? string.Empty))
         ];
 
-        if (!TryMapQuantityUnit(row.QuantityUnit, out string quantityUnit))
-        {
-            return Result.Failure<GetAdminDiscountResponse>(DiscountErrors.InvalidQuantityUnit);
-        }
-
         if (!TryMapComboRules(row.ComboRulesJson, out ComboDiscountRules? comboRules))
         {
             return Result.Failure<GetAdminDiscountResponse>(DiscountErrors.InvalidComboRules);
@@ -190,7 +185,6 @@ internal sealed class GetAdminDiscountQueryHandler(
             row.Priority,
             row.UsageLimit,
             row.MaximumDiscountedQuantity,
-            quantityUnit,
             row.PaymentMethodId,
             row.StartsAtUtc,
             row.EndsAtUtc,
@@ -205,24 +199,6 @@ internal sealed class GetAdminDiscountQueryHandler(
             tiers,
             comboRules,
             DiscountImagePlanner.ToPublicOrNull(storage, row.ImagePath));
-    }
-
-    internal static bool TryMapQuantityUnit(string? raw, out string quantityUnit)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            quantityUnit = nameof(DiscountQuantityUnit.Piece);
-            return true;
-        }
-
-        if (DiscountQuantityUnits.TryParse(raw, out DiscountQuantityUnit unit))
-        {
-            quantityUnit = unit.ToString();
-            return true;
-        }
-
-        quantityUnit = string.Empty;
-        return false;
     }
 
     internal static bool TryMapComboRules(string? json, out ComboDiscountRules? comboRules)
@@ -350,7 +326,6 @@ internal sealed class DiscountAdminDetailDataRow
     public int Priority { get; init; }
     public int UsageLimit { get; init; }
     public int MaximumDiscountedQuantity { get; init; }
-    public string QuantityUnit { get; init; } = string.Empty;
     public Guid? PaymentMethodId { get; init; }
     public DateTime? StartsAtUtc { get; init; }
     public DateTime? EndsAtUtc { get; init; }

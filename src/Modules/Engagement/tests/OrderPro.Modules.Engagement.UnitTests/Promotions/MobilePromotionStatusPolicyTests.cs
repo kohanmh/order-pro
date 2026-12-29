@@ -191,7 +191,7 @@ public sealed class MobilePromotionStatusPolicyTests
             null,
             At);
         Assert.True(created.IsSuccess);
-        created.Value.ConfigureMethodAndUnit(paymentMethodId, DiscountQuantityUnit.Piece);
+        created.Value.ConfigurePaymentMethod(paymentMethodId);
         Guid first = productId ?? Guid.NewGuid();
         Guid[] products = second is Guid other ? [first, other] : [first];
         Assert.True(created.Value.ReplaceTiers([

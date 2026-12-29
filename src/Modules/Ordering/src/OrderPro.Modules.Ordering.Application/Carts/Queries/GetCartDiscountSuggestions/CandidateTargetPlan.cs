@@ -8,4 +8,7 @@ internal sealed record CandidateTargetPlan(
     decimal? CurrentCartonShare = null,
     decimal? TargetCartonShare = null,
     decimal? TierPercent = null,
-    long? TierFixedAmountMinorUnits = null);
+    long? TierFixedAmountMinorUnits = null,
+    Guid? TierId = null,
+    string? CalculationBasis = null,
+    string? RewardKind = null);

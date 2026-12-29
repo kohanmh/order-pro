@@ -428,7 +428,6 @@ public sealed class DiscountCandidateParitySqlTests
                 MinimumCartAmount decimal(18,2) NOT NULL,
                 MaximumDiscountAmount decimal(18,2) NOT NULL,
                 PaymentMethodId uniqueidentifier NULL,
-                QuantityUnit nvarchar(10) NOT NULL,
                 MinimumQuantity int NOT NULL,
                 IsExclusive bit NOT NULL,
                 IsActive bit NOT NULL,
@@ -486,11 +485,11 @@ public sealed class DiscountCandidateParitySqlTests
             """
             INSERT INTO [engagement].Discounts
                 (Id, Name, Code, RequiresCode, Category, ValueKind, Value, MinimumCartAmount,
-                 MaximumDiscountAmount, PaymentMethodId, QuantityUnit, MinimumQuantity, IsExclusive,
+                 MaximumDiscountAmount, PaymentMethodId, MinimumQuantity, IsExclusive,
                  IsActive, StartsAtUtc, EndsAtUtc, Priority, UsageLimit, UsageCount, ReservedUsageCount,
                  MaximumDiscountedQuantity, DiscountedQuantity, ReservedDiscountedQuantity, CreatedAtUtc)
             VALUES
-                (@Id, @Code, @Code, @RequiresCode, @Category, 'Percent', 10, 0, 0, NULL, 'Piece', 0, 0,
+                (@Id, @Code, @Code, @RequiresCode, @Category, 'Percent', 10, 0, 0, NULL, 0, 0,
                  @IsActive, @StartsAtUtc, @EndsAtUtc, @Priority, 0, 0, 0, 0, 0, 0, SYSUTCDATETIME());
             """,
             connection);

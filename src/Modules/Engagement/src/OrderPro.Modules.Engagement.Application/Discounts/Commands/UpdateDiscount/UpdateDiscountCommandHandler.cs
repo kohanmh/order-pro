@@ -36,10 +36,7 @@ internal sealed class UpdateDiscountCommandHandler(
         }
 
         if (!Enum.TryParse(request.Category, true, out DiscountCategory category)
-            || !Enum.TryParse(request.ValueKind, true, out PromotionValueKind valueKind)
-            || !DiscountQuantityUnits.TryParse(
-                string.IsNullOrWhiteSpace(request.QuantityUnit) ? nameof(DiscountQuantityUnit.Piece) : request.QuantityUnit,
-                out DiscountQuantityUnit unit))
+            || !Enum.TryParse(request.ValueKind, true, out PromotionValueKind valueKind))
         {
             return Result.Failure(DiscountErrors.InvalidScheme);
         }
@@ -116,7 +113,6 @@ internal sealed class UpdateDiscountCommandHandler(
             request.Priority,
             request.UsageLimit,
             request.MaximumDiscountedQuantity,
-            unit,
             request.PaymentMethodId,
             request.StartsAtUtc,
             request.EndsAtUtc,
@@ -186,7 +182,7 @@ internal sealed class UpdateDiscountCommandHandler(
             return configured;
         }
 
-        discount.ConfigureMethodAndUnit(request.PaymentMethodId, unit);
+        discount.ConfigurePaymentMethod(request.PaymentMethodId);
         Result outsource = discount.SetOutsourceKeys(request.OutsourceId, request.OutsourceProductDiscountGroupId);
         if (outsource.IsFailure)
         {

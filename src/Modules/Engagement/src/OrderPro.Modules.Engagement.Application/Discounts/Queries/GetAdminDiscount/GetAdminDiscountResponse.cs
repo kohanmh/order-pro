@@ -18,7 +18,6 @@ public sealed record GetAdminDiscountResponse(
     int Priority,
     int UsageLimit,
     int MaximumDiscountedQuantity,
-    string QuantityUnit,
     Guid? PaymentMethodId,
     DateTime? StartsAtUtc,
     DateTime? EndsAtUtc,

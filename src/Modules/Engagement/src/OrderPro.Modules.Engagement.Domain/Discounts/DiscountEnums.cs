@@ -142,17 +142,10 @@ public static class DiscountQuantityUnits
         return false;
     }
 
-    public static DiscountQuantityUnit Parse(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return DiscountQuantityUnit.Piece;
-        }
-
-        return TryParse(value, out DiscountQuantityUnit unit)
+    public static DiscountQuantityUnit Parse(string? value) =>
+        TryParse(value, out DiscountQuantityUnit unit)
             ? unit
             : throw new FormatException($"Unknown discount quantity unit: {value}");
-    }
 }
 
 public enum DiscountReservationState

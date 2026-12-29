@@ -83,6 +83,12 @@ internal sealed class QuoteDiscountAlternativesQueryHandler(
                     VendorIds: [.. allLines.Select(line => line.VendorId ?? Guid.Empty)],
                     FilterAudienceCategories: true),
                 cancellationToken: cancellationToken);
+        if (DiscountQuoteEvaluator.HasUnreliableVolumeSchemes())
+        {
+            return Result.Failure<IReadOnlyList<DiscountQuoteAlternativeResponse>>(
+                DiscountErrors.InvalidVolumeScheme);
+        }
+
         DiscountQuoteEvaluator.LogInvalidPackaging(logger, alternatives[0].Quote, candidates);
         var responses = new List<DiscountQuoteAlternativeResponse>(alternatives.Count);
         foreach (DiscountQuoteAlternative alternative in alternatives)
@@ -147,6 +153,11 @@ internal static class DiscountQuoteEvaluator
                     FilterAudienceCategories: true),
                 cancellationToken: cancellationToken);
 
+        if (HasUnreliableVolumeSchemes())
+        {
+            return Result.Failure<DiscountEvaluation>(DiscountErrors.InvalidVolumeScheme);
+        }
+
         if (logger is not null)
         {
             LogInvalidPackaging(logger, quote, candidates);
@@ -154,6 +165,9 @@ internal static class DiscountQuoteEvaluator
 
         return Evaluate(now, quote, candidates);
     }
+
+    internal static bool HasUnreliableVolumeSchemes() =>
+        DiscountSchemeLoadTelemetry.Current?.SkippedInvalidVolumeSchemeCount > 0;
 
     internal static void LogInvalidPackaging(
         ILogger logger,

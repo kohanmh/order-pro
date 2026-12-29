@@ -128,7 +128,8 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                             tier.ProductIds,
                             tier.CalculationBasis,
                             tier.TierOrder,
-                            tier.RewardKind))
+                            tier.RewardKind,
+                            tier.TierId))
                         .ToArray(),
                     candidate.IsPercentReward))
                 .Where(candidate => candidate.Tiers.Count > 0)
@@ -626,7 +627,8 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         IReadOnlyList<Guid>? ProductIds = null,
         string? CalculationBasis = null,
         int TierOrder = 0,
-        string? RewardKind = null);
+        string? RewardKind = null,
+        Guid TierId = default);
     private sealed record ComboCandidateBody(
         Guid DiscountId,
         string Name,

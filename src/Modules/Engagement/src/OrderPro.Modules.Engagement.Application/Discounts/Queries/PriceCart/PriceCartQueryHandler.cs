@@ -90,6 +90,11 @@ internal sealed class PriceCartQueryHandler(
                     FilterAudienceCategories: true),
                 cancellationToken: cancellationToken);
         load.Stop();
+        if (DiscountSchemeLoadTelemetry.Current?.SkippedInvalidVolumeSchemeCount > 0)
+        {
+            DiscountSchemeLoadTelemetry.End();
+            return Result.Failure<PriceCartResponse>(DiscountErrors.InvalidVolumeScheme);
+        }
         var telemetrySnapshot = DiscountSchemeLoadTelemetry.Snapshot();
         DiscountSchemeLoadTelemetry.End();
         cancellationToken.ThrowIfCancellationRequested();

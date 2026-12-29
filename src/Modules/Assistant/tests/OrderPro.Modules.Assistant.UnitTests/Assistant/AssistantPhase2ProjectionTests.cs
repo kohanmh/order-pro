@@ -75,6 +75,41 @@ public sealed class AssistantPhase2ProjectionTests
     }
 
     [Fact]
+    public void Discount_suggestions_keep_tier_basis_reward_and_target()
+    {
+        string summarized = AssistantDiscountSuggestionSummary.Summarize(
+            JsonSerializer.Serialize(new
+            {
+                status = "available",
+                suggestions = new[]
+                {
+                    new
+                    {
+                        suggestionId = Id,
+                        actions = new[] { new { productId = Id, targetQuantity = 12 } },
+                        additionalPayableMinorUnits = 1500,
+                        reasons = new[]
+                        {
+                            new
+                            {
+                                type = "independent_discount",
+                                discountId = Id,
+                                tierId = Id,
+                                calculationBasis = "Carton",
+                                rewardKind = "GiftChoice",
+                                targetCartonShare = 5
+                            }
+                        }
+                    }
+                }
+            }));
+        Assert.Contains("Carton", summarized, StringComparison.Ordinal);
+        Assert.Contains("GiftChoice", summarized, StringComparison.Ordinal);
+        Assert.Contains("tierId", summarized, StringComparison.Ordinal);
+        Assert.Contains("targetQuantity", summarized, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Typical_basket_array_keeps_quantity_and_purchase_counts()
     {
         string raw = JsonSerializer.Serialize(new[] { new { productId = Id, quantity = 12, seenIn = 4, occasionCount = 6 } });

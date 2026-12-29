@@ -36,6 +36,10 @@ internal sealed class DiscountSchemeLoadTelemetry
 
     public int LoadedDiscountCount { get; set; }
 
+    public int SkippedInvalidVolumeSchemeCount { get; set; }
+
+    public HashSet<Guid> SkippedInvalidVolumeSchemeIds { get; } = [];
+
     public int LoadedTierCount { get; set; }
 
     public int LoadedTargetCount { get; set; }
@@ -186,6 +190,7 @@ internal sealed class DiscountSchemeLoadTelemetry
             CandidateDiscountCount = current.CandidateDiscountCount,
             AudienceMatchedCount = current.AudienceMatchedCount,
             LoadedDiscountCount = current.LoadedDiscountCount,
+            SkippedInvalidVolumeSchemeCount = current.SkippedInvalidVolumeSchemeCount,
             LoadedTierCount = current.LoadedTierCount,
             LoadedTargetCount = current.LoadedTargetCount,
             AllowedVendorCount = current.AllowedVendorCount,

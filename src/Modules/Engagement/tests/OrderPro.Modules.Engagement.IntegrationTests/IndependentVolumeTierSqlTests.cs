@@ -114,7 +114,6 @@ public sealed class IndependentVolumeTierSqlTests
                 MinimumCartAmount decimal(18,2) NOT NULL,
                 MaximumDiscountAmount decimal(18,2) NOT NULL,
                 PaymentMethodId uniqueidentifier NULL,
-                QuantityUnit nvarchar(10) NOT NULL,
                 MinimumQuantity int NOT NULL,
                 IsExclusive bit NOT NULL,
                 IsActive bit NOT NULL,
@@ -179,11 +178,11 @@ public sealed class IndependentVolumeTierSqlTests
             $"""
             INSERT INTO [engagement].Discounts
                 (Id, Name, Code, RequiresCode, Category, ValueKind, Value, MinimumCartAmount,
-                 MaximumDiscountAmount, PaymentMethodId, QuantityUnit, MinimumQuantity, IsExclusive,
+                 MaximumDiscountAmount, PaymentMethodId, MinimumQuantity, IsExclusive,
                  IsActive, StartsAtUtc, EndsAtUtc, Priority, UsageLimit, UsageCount, ReservedUsageCount,
                  MaximumDiscountedQuantity, DiscountedQuantity, ReservedDiscountedQuantity, CreatedAtUtc)
             VALUES
-                ('{id}', '{code}', '{code}', 0, 'Volume', 'Percent', 0, 0, 0, NULL, 'Piece', 0, 0,
+                ('{id}', '{code}', '{code}', 0, 'Volume', 'Percent', 0, 0, 0, NULL, 0, 0,
                  1, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, SYSUTCDATETIME());
             """);
 

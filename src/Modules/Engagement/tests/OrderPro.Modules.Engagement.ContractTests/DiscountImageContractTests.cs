@@ -28,7 +28,6 @@ public sealed class DiscountImageContractTests
               "priority": 1,
               "usageLimit": 0,
               "maximumDiscountedQuantity": 0,
-              "quantityUnit": "Piece",
               "isActive": true,
               "idempotencyKey": "k1"
             }
@@ -58,7 +57,6 @@ public sealed class DiscountImageContractTests
               "priority": 1,
               "usageLimit": 0,
               "maximumDiscountedQuantity": 0,
-              "quantityUnit": "Piece",
               "isActive": true,
               "idempotencyKey": "k1",
               "rowVersion": "AA=="
@@ -85,7 +83,6 @@ public sealed class DiscountImageContractTests
               "priority": 1,
               "usageLimit": 0,
               "maximumDiscountedQuantity": 0,
-              "quantityUnit": "Piece",
               "isActive": true,
               "idempotencyKey": "k1",
               "rowVersion": "AA==",
@@ -113,7 +110,6 @@ public sealed class DiscountImageContractTests
               "priority": 1,
               "usageLimit": 0,
               "maximumDiscountedQuantity": 0,
-              "quantityUnit": "Piece",
               "isActive": true,
               "idempotencyKey": "k1",
               "rowVersion": "AA==",
@@ -144,7 +140,6 @@ public sealed class DiscountImageContractTests
             1,
             0,
             0,
-            "Piece",
             null,
             null,
             null,

@@ -188,8 +188,7 @@ public sealed class PromotionStatusCartReuseTests
                         Products: [],
                         CategoryIds: [],
                         Name: "name",
-                        Category: "volume",
-                        QuantityUnit: "piece"))
+                        Category: "volume"))
                 ))
             ];
             return Task.FromResult(rows);
