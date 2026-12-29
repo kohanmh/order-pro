@@ -2,8 +2,9 @@ using System.Text.Json;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.SalesAi.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Data;
+using OrderPro.Modules.SalesAi.Application.Offers;
 using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Application.Visits.Commands.PrepareVisitDraft;
@@ -12,7 +13,8 @@ internal sealed class PrepareVisitDraftCommandHandler(
     ISalesAiRepository store,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
-    ICatalogProductClient catalog)
+    ICatalogApi catalog,
+    StoreProductPurchasability purchasability)
     : ICommandHandler<PrepareVisitDraftCommand>
 {
     public async Task<Result> Handle(PrepareVisitDraftCommand request, CancellationToken cancellationToken)
@@ -65,10 +67,36 @@ internal sealed class PrepareVisitDraftCommandHandler(
         }
 
         Guid[] productIds = [.. candidates.Select(item => item.ProductId).Distinct()];
-        IReadOnlySet<Guid> orderable = await catalog.FindExistingProductIdsAsync(productIds, cancellationToken);
-        var lines = new List<string>();
-        foreach ((Guid productId, string reason, string source) in candidates.Where(item => orderable.Contains(item.ProductId)).Take(60))
+        Result<IReadOnlyList<CatalogProductLookupItem>> lookup =
+            await catalog.LookupProductsResultAsync(productIds, cancellationToken);
+        if (lookup.IsFailure)
         {
+            return Result.Failure(SalesAiErrors.ProductLookupUnknown);
+        }
+
+        HashSet<Guid> catalogIds = [.. lookup.Value.Select(item => item.Id)];
+        bool storeScoped = visit.StoreId is Guid && visit.StoreId != Guid.Empty
+            && visit.CustomerId is Guid && visit.CustomerId != Guid.Empty;
+        var lines = new List<string>();
+        foreach ((Guid productId, string reason, string source) in candidates.Where(item => catalogIds.Contains(item.ProductId)).Take(60))
+        {
+            bool orderable = false;
+            string purchaseStatus = "draft_without_store";
+            if (storeScoped)
+            {
+                StorePurchaseCheck check = await purchasability.CheckAsync(
+                    new StorePurchaseScope(
+                        visit.VisitorUserId,
+                        visit.CustomerId!.Value,
+                        visit.StoreId!.Value,
+                        productId,
+                        1,
+                        VisitorSession: true),
+                    cancellationToken);
+                orderable = check.Status == StorePurchaseStatus.Purchasable;
+                purchaseStatus = check.PublicReason;
+            }
+
             lines.Add(JsonSerializer.Serialize(new
             {
                 productId,
@@ -76,7 +104,9 @@ internal sealed class PrepareVisitDraftCommandHandler(
                 reason,
                 source,
                 listPriceMinorUnits = 0,
-                orderable = true
+                catalogPresent = true,
+                orderable,
+                purchaseStatus
             }));
         }
 

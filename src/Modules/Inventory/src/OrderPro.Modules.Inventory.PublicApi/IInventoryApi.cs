@@ -23,6 +23,30 @@ public interface IInventoryApi
         IReadOnlyList<InventoryBranchProductScope> branchProducts,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Branch-keyed storefront stock. Failure stays a failure and is not mapped
+    /// to out-of-stock. Default wraps the legacy product-id map for fakes.
+    /// </summary>
+    async Task<Result<IReadOnlyDictionary<InventoryAvailabilityKey, bool>>> GetPositiveStockMapResultAsync(
+        Guid storeId,
+        IReadOnlyList<InventoryBranchProductScope> branchProducts,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyDictionary<Guid, bool> legacy =
+            await GetPositiveStockMapAsync(storeId, branchProducts, cancellationToken);
+        var map = new Dictionary<InventoryAvailabilityKey, bool>();
+        foreach (InventoryBranchProductScope scope in branchProducts ?? [])
+        {
+            foreach (Guid productId in scope.ProductIds ?? [])
+            {
+                map[new InventoryAvailabilityKey(productId, scope.VendorBranchId)] =
+                    legacy.GetValueOrDefault(productId);
+            }
+        }
+
+        return map;
+    }
+
     Task<Result<IReadOnlyDictionary<Guid, decimal>>> GetAvailableQuantitiesAsync(
         Guid storeId,
         Guid branchId,
@@ -42,6 +66,7 @@ public interface IInventoryApi
     {
         var quantities = new Dictionary<InventoryAvailabilityKey, decimal>();
         var failed = new HashSet<InventoryAvailabilityKey>();
+        var failures = new Dictionary<InventoryAvailabilityKey, Error>();
         int batchCount = 0;
         foreach (InventoryAvailabilityKey key in keys.Distinct())
         {
@@ -64,9 +89,10 @@ public interface IInventoryApi
             else
             {
                 failed.Add(key);
+                failures[key] = result.Error;
             }
         }
 
-        return new InventoryAvailabilityLookup(quantities, failed) { BatchCount = batchCount };
+        return new InventoryAvailabilityLookup(quantities, failed) { BatchCount = batchCount, Failures = failures };
     }
 }

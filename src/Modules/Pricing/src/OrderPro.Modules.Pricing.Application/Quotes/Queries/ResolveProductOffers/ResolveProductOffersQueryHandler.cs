@@ -46,8 +46,14 @@ internal sealed class ResolveProductOffersQueryHandler(
             : [.. productIds.Where(visitorProductIds.Contains)];
 
         // Owners first (batched): ProductId -> Catalog.Product.VendorId.
-        IReadOnlyList<CatalogProductLookupItem> catalogLookups =
-            await catalogApi.LookupProductsAsync(productIds, cancellationToken);
+        Result<IReadOnlyList<CatalogProductLookupItem>> catalogLookup =
+            await catalogApi.LookupProductsResultAsync(productIds, cancellationToken);
+        if (catalogLookup.IsFailure)
+        {
+            return Result.Failure<ResolvedProductOffersResponse>(catalogLookup.Error);
+        }
+
+        IReadOnlyList<CatalogProductLookupItem> catalogLookups = catalogLookup.Value;
 
         var catalogById = catalogLookups
             .Where(x => x.Id != Guid.Empty)
@@ -74,14 +80,19 @@ internal sealed class ResolveProductOffersQueryHandler(
             return Result.Failure<ResolvedProductOffersResponse>(PricingErrors.OrderableBranchVendorMappingMissing);
         }
 
-        // (StoreId, VendorId) -> VendorBranchId is unique; resolve it per owner
-        // before any price request so unrelated branches never enter pricing.
+        // (StoreId, VendorId) -> VendorBranchId is unique. Ambiguity is not a purchase grant.
+        if (branchesResult.Value
+            .Where(branch => branch.VendorId != Guid.Empty && branch.VendorBranchId != Guid.Empty)
+            .GroupBy(branch => branch.VendorId)
+            .Any(group => group.Select(branch => branch.VendorBranchId).Distinct().Skip(1).Any()))
+        {
+            return Result.Failure<ResolvedProductOffersResponse>(PricingErrors.OrderableBranchAmbiguous);
+        }
+
         var branchByVendor = branchesResult.Value
             .Where(branch => branch.VendorId != Guid.Empty && branch.VendorBranchId != Guid.Empty)
             .GroupBy(branch => branch.VendorId)
-            .ToDictionary(
-                group => group.Key,
-                group => group.Select(branch => branch.VendorBranchId).OrderBy(id => id).First());
+            .ToDictionary(group => group.Key, group => group.Single().VendorBranchId);
 
         var scopeByProduct = new Dictionary<Guid, OfferScopePair>();
         var skipReasonByProduct = new Dictionary<Guid, string>();
@@ -210,8 +221,15 @@ internal sealed class ResolveProductOffersQueryHandler(
                 continue;
             }
 
+            OfferRow[] productOffers = [.. offers.Where(x => x.ProductId == line.ProductId)];
+            if (productOffers.Length > 1)
+            {
+                output.Add(new ResolvedProductOfferResponse(line.ProductId, line.Quantity, null, "offer_ambiguous"));
+                continue;
+            }
+
             var candidates = new List<(OfferRow Offer, decimal SellPrice, decimal UnitCost, Guid PriceId, string Source, string Reference, DateTime ValidFrom, DateTime? ValidUntil)>();
-            foreach (OfferRow offer in offers.Where(x => x.ProductId == line.ProductId))
+            foreach (OfferRow offer in productOffers)
             {
                 int effectiveMinimum = offer.MinimumQuantity
                     ?? catalogById.GetValueOrDefault(offer.ProductId)?.MinOrderQuantity
@@ -331,35 +349,17 @@ internal sealed class ResolveProductOffersQueryHandler(
                     MapCustomerError(scope.Error, PricingErrors.InvalidPricingScope));
             }
 
-            Guid[] storeBranchIds =
-            [
-                .. (await customerApi.GetStoreVendorBranchIdsAsync(request.StoreId, cancellationToken))
-                    .Where(id => id != Guid.Empty)
-                    .Distinct()
-            ];
-            if (storeBranchIds.Length == 0)
+            Result<IReadOnlyList<CustomerStoreVendorBranch>> mappings =
+                await customerApi.GetStoreVendorBranchesAsync(request.StoreId, cancellationToken);
+            if (mappings.IsFailure)
             {
-                return Array.Empty<CustomerOrderableBranch>();
+                return Result.Failure<IReadOnlyList<CustomerOrderableBranch>>(
+                    MapCustomerError(mappings.Error, PricingErrors.InvalidPricingScope));
             }
 
-            await using DbConnection connection =
-                await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-            const string sql =
-                $"""
-                SELECT
-                    vb.[Id] AS {nameof(CustomerOrderableBranch.VendorBranchId)},
-                    vb.[VendorId] AS {nameof(CustomerOrderableBranch.VendorId)}
-                FROM [pricing].VendorBranches AS vb
-                INNER JOIN [pricing].Vendors AS v ON v.[Id] = vb.[VendorId]
-                WHERE vb.[Id] IN @BranchIds
-                  AND vb.[IsActive] = 1
-                  AND v.[IsActive] = 1
-                """;
-            List<CustomerOrderableBranch> mapped = (await connection.QueryAsync<CustomerOrderableBranch>(
-                new CommandDefinition(sql, new { BranchIds = storeBranchIds }, cancellationToken: cancellationToken)))
-                .AsList();
-            return mapped
+            return mappings.Value
                 .Where(branch => branch.VendorBranchId != Guid.Empty && branch.VendorId != Guid.Empty)
+                .Select(branch => new CustomerOrderableBranch(branch.VendorBranchId, branch.VendorId))
                 .ToArray();
         }
 
@@ -383,6 +383,11 @@ internal sealed class ResolveProductOffersQueryHandler(
         if (source.Code.Contains("OrderableBranchVendorMappingMissing", StringComparison.Ordinal))
         {
             return PricingErrors.OrderableBranchVendorMappingMissing;
+        }
+
+        if (source.Code.Contains("OrderableBranchAmbiguous", StringComparison.Ordinal))
+        {
+            return PricingErrors.OrderableBranchAmbiguous;
         }
 
         return source.Code.Contains("InvalidPricingScope", StringComparison.Ordinal)

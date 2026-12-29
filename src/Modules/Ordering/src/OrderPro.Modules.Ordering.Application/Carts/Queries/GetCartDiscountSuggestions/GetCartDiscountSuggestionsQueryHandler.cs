@@ -197,9 +197,18 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
 
         if (request.VendorBranchId is Guid requestedBranch)
         {
-            IReadOnlyList<Guid> assignedBranches = requestedBranch == Guid.Empty
-                ? []
-                : await customers.GetStoreVendorBranchIdsAsync(scope.StoreId, cancellationToken);
+            Guid[] assignedBranches = [];
+            if (requestedBranch != Guid.Empty)
+            {
+                Result<IReadOnlyList<CustomerStoreVendorBranch>> mappings =
+                    await customers.GetStoreVendorBranchesAsync(scope.StoreId, cancellationToken);
+                if (mappings.IsFailure)
+                {
+                    return Result.Failure<CartDiscountSuggestionsPageResponse>(mappings.Error);
+                }
+
+                assignedBranches = [.. mappings.Value.Select(branch => branch.VendorBranchId)];
+            }
             Guid[] cartBranches =
             [
                 .. currentItems
@@ -209,7 +218,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             ];
             Error? branchError = CartSuggestionBranchGuard.Validate(
                 requestedBranch,
-                assignedBranches as Guid[] ?? [.. assignedBranches],
+                assignedBranches,
                 cartBranches);
             if (branchError is not null)
             {

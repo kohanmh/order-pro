@@ -43,48 +43,36 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
 
         (Guid? visitorVendorBranchId, IReadOnlySet<Guid>? visitorProductIds) = visitor.Value;
 
-        HashSet<Guid> allowedBranches;
-        if (request.UserId == Guid.Empty)
-        {
-            Result scope = await customerApi.EnsurePricingScopeAsync(
-                request.CustomerId,
-                request.StoreId,
-                request.UserId,
-                cancellationToken);
-            if (scope.IsFailure)
-            {
-                return Result.Failure<VerifiedOfferQuotesResponse>(
-                    MapCustomerError(scope.Error, PricingErrors.InvalidPricingScope));
-            }
-
-            allowedBranches =
-            [
-                .. (await customerApi.GetStoreVendorBranchIdsAsync(request.StoreId, cancellationToken))
-                    .Where(id => id != Guid.Empty)
-                    .Distinct()
-            ];
-        }
-        else
-        {
-            Result<IReadOnlyList<Guid>> branchResult = await customerApi.GetOrderableVendorBranchIdsAsync(
+        Result<IReadOnlyList<CustomerOrderableBranch>> currentBranches = request.UserId == Guid.Empty
+            ? await ResolveStoreBranchesAsync(request, cancellationToken)
+            : await customerApi.GetOrderableBranchesAsync(
                 request.UserId,
                 request.CustomerId,
                 request.StoreId,
                 delegated: request.IsVisitorSession,
                 cancellationToken: cancellationToken);
-            if (branchResult.IsFailure)
-            {
-                return Result.Failure<VerifiedOfferQuotesResponse>(
-                    MapCustomerError(branchResult.Error, PricingErrors.CustomerStoreAccessDenied));
-            }
-
-            allowedBranches =
-            [
-                .. branchResult.Value
-                    .Where(id => id != Guid.Empty)
-                    .Distinct()
-            ];
+        if (currentBranches.IsFailure)
+        {
+            return Result.Failure<VerifiedOfferQuotesResponse>(
+                MapCustomerError(currentBranches.Error, PricingErrors.CustomerStoreAccessDenied));
         }
+
+        if (currentBranches.Value.Any(branch => branch.VendorBranchId == Guid.Empty || branch.VendorId == Guid.Empty))
+        {
+            return Result.Failure<VerifiedOfferQuotesResponse>(PricingErrors.OrderableBranchVendorMappingMissing);
+        }
+
+        if (currentBranches.Value
+            .GroupBy(branch => branch.VendorId)
+            .Any(group => group.Select(branch => branch.VendorBranchId).Distinct().Skip(1).Any()))
+        {
+            return Result.Failure<VerifiedOfferQuotesResponse>(PricingErrors.OrderableBranchAmbiguous);
+        }
+
+        var vendorByBranch = currentBranches.Value
+            .GroupBy(branch => branch.VendorBranchId)
+            .ToDictionary(group => group.Key, group => group.Single().VendorId);
+        HashSet<Guid> allowedBranches = [.. vendorByBranch.Keys];
 
         Guid[] offerIds = [.. items.Select(item => item.VendorProductId).Distinct()];
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
@@ -117,7 +105,9 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
                 return Result.Failure<VerifiedOfferQuotesResponse>(VendorProductErrors.NotFound(offerId));
             }
 
-            if (!allowedBranches.Contains(offer.VendorBranchId))
+            if (!allowedBranches.Contains(offer.VendorBranchId)
+                || !vendorByBranch.TryGetValue(offer.VendorBranchId, out Guid mappedVendorId)
+                || mappedVendorId != offer.VendorId)
             {
                 return Result.Failure<VerifiedOfferQuotesResponse>(PricingErrors.CustomerStoreAccessDenied);
             }
@@ -137,8 +127,14 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
 
         // Catalog owner check (batched): offers under a non-owner vendor are denied.
         Guid[] offerProductIds = [.. offers.Values.Select(offer => offer.ProductId).Distinct()];
-        IReadOnlyList<CatalogProductLookupItem> ownerProducts =
-            await catalogApi.LookupProductsAsync(offerProductIds, cancellationToken);
+        Result<IReadOnlyList<CatalogProductLookupItem>> ownerLookup =
+            await catalogApi.LookupProductsResultAsync(offerProductIds, cancellationToken);
+        if (ownerLookup.IsFailure)
+        {
+            return Result.Failure<VerifiedOfferQuotesResponse>(ownerLookup.Error);
+        }
+
+        IReadOnlyList<CatalogProductLookupItem> ownerProducts = ownerLookup.Value;
         var ownerByProduct = ownerProducts
             .Where(product => product.IsActive)
             .GroupBy(product => product.Id)
@@ -229,8 +225,48 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
         [.. restrictions.Where(row => row.VendorBranchId == branchId && row.Kind == kind)
             .Select(row => row.MethodId).OrderBy(id => id)];
 
-    private static Error MapCustomerError(Error source, Error fallback) =>
-        source.Code.Contains("InvalidPricingScope", StringComparison.Ordinal) ? PricingErrors.InvalidPricingScope : fallback;
+    private async Task<Result<IReadOnlyList<CustomerOrderableBranch>>> ResolveStoreBranchesAsync(
+        ResolveVerifiedOfferQuotesQuery request,
+        CancellationToken cancellationToken)
+    {
+        Result scope = await customerApi.EnsurePricingScopeAsync(
+            request.CustomerId,
+            request.StoreId,
+            request.UserId,
+            cancellationToken);
+        if (scope.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<CustomerOrderableBranch>>(scope.Error);
+        }
+
+        Result<IReadOnlyList<CustomerStoreVendorBranch>> mappings =
+            await customerApi.GetStoreVendorBranchesAsync(request.StoreId, cancellationToken);
+        if (mappings.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<CustomerOrderableBranch>>(mappings.Error);
+        }
+
+        return mappings.Value
+            .Select(branch => new CustomerOrderableBranch(branch.VendorBranchId, branch.VendorId))
+            .ToArray();
+    }
+
+    private static Error MapCustomerError(Error source, Error fallback)
+    {
+        if (source.Code.Contains("OrderableBranchAmbiguous", StringComparison.Ordinal))
+        {
+            return PricingErrors.OrderableBranchAmbiguous;
+        }
+
+        if (source.Code.Contains("OrderableBranchVendorMappingMissing", StringComparison.Ordinal))
+        {
+            return PricingErrors.OrderableBranchVendorMappingMissing;
+        }
+
+        return source.Code.Contains("InvalidPricingScope", StringComparison.Ordinal)
+            ? PricingErrors.InvalidPricingScope
+            : fallback;
+    }
 
     private sealed record OfferRow(
         Guid Id,

@@ -7,4 +7,5 @@ public sealed record ApplyOfferToCartCommand(
     Guid? StoreId,
     string? IdempotencyKey,
     Guid? ExpectedCustomerId = null,
-    Guid? ExpectedUserId = null) : ICommand;
+    Guid? ExpectedUserId = null,
+    bool VisitorSession = false) : ICommand;

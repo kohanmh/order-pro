@@ -139,8 +139,9 @@ internal sealed class ReorderOrderCommandHandler(
         }
 
         Result<IReadOnlyList<CatalogProductDiscountFacts>> catalogFacts =
-            await catalog.GetProductDiscountFactsManyAsync(
-                [.. groups.SelectMany(group => group).Select(line => line.ProductId).Distinct()],
+            await CatalogDiscountFactsBatch.LoadAsync(
+                catalog,
+                [.. groups.SelectMany(group => group).Select(line => line.ProductId)],
                 order.CustomerId,
                 request.StoreId,
                 request.ActorUserId,
@@ -300,33 +301,21 @@ internal sealed class ReorderOrderCommandHandler(
                 existing?.Id, existing?.Quantity ?? 0, quote.Value, facts.Value));
         }
 
-        Dictionary<(Guid ProductId, Guid VendorBranchId), decimal> stockByOffer = [];
-        foreach ((Guid ProductId, Guid VendorBranchId) key in plans
-            .Select(plan => (plan.Quote.ProductId, plan.Quote.VendorBranchId))
-            .Distinct())
-        {
-            Result<decimal> stocked = await inventory.GetAvailableQuantityAsync(
-                key.ProductId,
-                request.StoreId,
-                key.VendorBranchId,
-                cancellationToken);
-            if (stocked.IsSuccess)
-            {
-                stockByOffer[key] = stocked.Value;
-            }
-        }
+        InventoryAvailabilityKey[] stockKeys =
+        [
+            .. plans
+                .Select(plan => new InventoryAvailabilityKey(plan.Quote.ProductId, plan.Quote.VendorBranchId))
+                .Distinct()
+        ];
+        InventoryAvailabilityLookup stockLookup = stockKeys.Length == 0
+            ? InventoryAvailabilityLookup.Empty
+            : await inventory.LookupAvailableQuantitiesAsync(request.StoreId, stockKeys, cancellationToken);
 
         var availablePlans = new List<PreparedLine>(plans.Count);
         foreach (PreparedLine plan in plans)
         {
-            Result<decimal> available = stockByOffer.TryGetValue(
-                (plan.Quote.ProductId, plan.Quote.VendorBranchId), out decimal stocked)
-                ? Result.Success(stocked)
-                : await inventory.GetAvailableQuantityAsync(
-                    plan.Quote.ProductId,
-                    request.StoreId,
-                    plan.Quote.VendorBranchId,
-                    cancellationToken);
+            var key = new InventoryAvailabilityKey(plan.Quote.ProductId, plan.Quote.VendorBranchId);
+            Result<decimal> available = stockLookup.QuantityOrFailure(key, CartErrors.InventoryUnavailable);
             Result stock = CartInventory.EnsureAvailable(available, plan.Quantity);
             if (stock.IsSuccess)
             {

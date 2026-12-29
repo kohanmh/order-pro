@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Domain.Categories;
 using OrderPro.Modules.Catalog.Domain.Products;
 
@@ -56,15 +57,8 @@ public static class TaxPolicy
         return defaultRate is null ? null : new EffectiveTaxRate(defaultRate, TaxRateSource.Default, null);
     }
 
-    public static decimal CalculateLineTax(decimal taxableAmount, decimal percent)
-    {
-        if (taxableAmount <= 0 || percent <= 0)
-        {
-            return 0m;
-        }
-
-        return decimal.Round(taxableAmount * percent / 100m, 2, MidpointRounding.AwayFromZero);
-    }
+    public static decimal CalculateLineTax(decimal taxableAmount, decimal percent) =>
+        CommercialMoney.DisplayTax(taxableAmount, percent);
 
     /// <summary>
     /// Catalog list prices are tax-inclusive when <paramref name="percent"/> &gt; 0.
@@ -73,15 +67,8 @@ public static class TaxPolicy
     /// Do not round the exclusive base to whole rials before re-applying tax;
     /// that invents drift (1,170,000 @ 7% → 1,170,000.06).
     /// </summary>
-    public static decimal NetFromGross(decimal grossAmount, decimal percent)
-    {
-        if (grossAmount <= 0 || percent <= 0)
-        {
-            return grossAmount < 0 ? 0m : grossAmount;
-        }
-
-        return decimal.Round(grossAmount * 100m / (100m + percent), 2, MidpointRounding.AwayFromZero);
-    }
+    public static decimal NetFromGross(decimal grossAmount, decimal percent) =>
+        CommercialMoney.DisplayNetFromGross(grossAmount, percent);
 
     private static EffectiveTaxRate? ResolveFromCategories(
         IEnumerable<Guid> assignedCategoryIds,

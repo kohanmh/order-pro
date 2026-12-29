@@ -20,4 +20,5 @@ public sealed record UpdateOfferCommand(
     string? Pitch = null,
     string? Reason = null,
     string? TermsJson = null,
-    DateTime? ExpiresAtUtc = null) : ICommand;
+    DateTime? ExpiresAtUtc = null,
+    bool VisitorSession = false) : ICommand;

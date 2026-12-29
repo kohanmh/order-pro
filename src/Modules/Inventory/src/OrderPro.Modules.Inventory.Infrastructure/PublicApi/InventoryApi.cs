@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductAvailability;
 using OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductsAvailability;
+using OrderPro.Modules.Inventory.Domain.Stock;
 using OrderPro.Modules.Inventory.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Infrastructure.PublicApi;
@@ -16,8 +17,13 @@ internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger)
         Guid? vendorBranchId = null,
         CancellationToken cancellationToken = default)
     {
+        if (vendorBranchId is not Guid branch || branch == Guid.Empty)
+        {
+            return Result.Failure<decimal>(StockErrors.BranchRequired);
+        }
+
         Result<StoreProductAvailabilityResponse> result = await sender.Send(
-            new GetStoreProductAvailabilityQuery(productId, storeId, vendorBranchId),
+            new GetStoreProductAvailabilityQuery(productId, storeId, branch),
             cancellationToken);
 
         return result.IsFailure
@@ -30,66 +36,88 @@ internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger)
         IReadOnlyList<InventoryBranchProductScope> branchProducts,
         CancellationToken cancellationToken = default)
     {
-        if (storeId == Guid.Empty)
+        Result<IReadOnlyDictionary<InventoryAvailabilityKey, bool>> result =
+            await GetPositiveStockMapResultAsync(storeId, branchProducts, cancellationToken);
+        if (result.IsFailure)
         {
             return new Dictionary<Guid, bool>();
         }
 
-        InventoryBranchProductScope[] scopes =
-        [
-            .. (branchProducts ?? [])
-                .Where(scope => scope.VendorBranchId != Guid.Empty && scope.ProductIds is not null)
-                .GroupBy(scope => scope.VendorBranchId)
-                .Select(group =>
-                {
-                    var minimums = group.SelectMany(scope => scope.ProductIds
-                            .Where(id => id != Guid.Empty)
-                            .Select(id => (Id: id, Minimum: scope.MinimumQuantities?.GetValueOrDefault(id) ?? 0)))
-                        .GroupBy(item => item.Id)
-                        .ToDictionary(items => items.Key, items => items.Min(item => item.Minimum));
-                    return new InventoryBranchProductScope(group.Key, [.. minimums.Keys])
-                    {
-                        MinimumQuantities = minimums
-                    };
-                })
-                .Where(scope => scope.ProductIds.Count > 0)
-        ];
-        if (scopes.Length == 0)
+        var merged = new Dictionary<Guid, bool>();
+        var branches = new Dictionary<Guid, HashSet<Guid>>();
+        foreach ((InventoryAvailabilityKey key, bool available) in result.Value)
         {
-            return new Dictionary<Guid, bool>();
-        }
-
-        const int chunkSize = 500;
-        var requests = new List<InventoryBranchProductScope>();
-        foreach (InventoryBranchProductScope scope in scopes)
-        {
-            for (int offset = 0; offset < scope.ProductIds.Count; offset += chunkSize)
+            if (!branches.TryGetValue(key.ProductId, out HashSet<Guid>? seen))
             {
-                requests.Add(new InventoryBranchProductScope(
-                    scope.VendorBranchId,
-                    scope.ProductIds.Skip(offset).Take(chunkSize).ToArray())
-                {
-                    MinimumQuantities = scope.MinimumQuantities
-                });
+                seen = [];
+                branches[key.ProductId] = seen;
             }
-        }
 
-        IReadOnlyDictionary<Guid, bool>[] chunks = await Task.WhenAll(
-            requests.Select(request => FetchChunkAsync(storeId, request, cancellationToken)));
-
-        var merged = scopes
-            .SelectMany(scope => scope.ProductIds)
-            .Distinct()
-            .ToDictionary(productId => productId, _ => false);
-        foreach (IReadOnlyDictionary<Guid, bool> chunk in chunks)
-        {
-            foreach ((Guid productId, bool available) in chunk)
-            {
-                merged[productId] = merged.GetValueOrDefault(productId) || available;
-            }
+            seen.Add(key.VendorBranchId);
+            merged[key.ProductId] = seen.Count == 1 && available;
         }
 
         return merged;
+    }
+
+    public async Task<Result<IReadOnlyDictionary<InventoryAvailabilityKey, bool>>> GetPositiveStockMapResultAsync(
+        Guid storeId,
+        IReadOnlyList<InventoryBranchProductScope> branchProducts,
+        CancellationToken cancellationToken = default)
+    {
+        if (storeId == Guid.Empty)
+        {
+            return Result.Success<IReadOnlyDictionary<InventoryAvailabilityKey, bool>>(
+                new Dictionary<InventoryAvailabilityKey, bool>());
+        }
+
+        InventoryBranchProductScope[] scopes = NormalizeScopes(branchProducts);
+        if (scopes.Length == 0)
+        {
+            return Result.Success<IReadOnlyDictionary<InventoryAvailabilityKey, bool>>(
+                new Dictionary<InventoryAvailabilityKey, bool>());
+        }
+
+        var keys = new List<InventoryAvailabilityKey>();
+        var minimums = new Dictionary<InventoryAvailabilityKey, int>();
+        foreach (InventoryBranchProductScope scope in scopes)
+        {
+            foreach (Guid productId in scope.ProductIds)
+            {
+                var key = new InventoryAvailabilityKey(productId, scope.VendorBranchId);
+                keys.Add(key);
+                minimums[key] = scope.MinimumQuantities?.GetValueOrDefault(productId) ?? 0;
+            }
+        }
+
+        InventoryAvailabilityLookup lookup = await LookupAvailableQuantitiesAsync(storeId, keys, cancellationToken);
+        if (lookup.FailedKeys.Count > 0)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "InventoryApi storefront stock lookup failed for {FailedCount} keys",
+                    lookup.FailedKeys.Count);
+            }
+
+            return Result.Failure<IReadOnlyDictionary<InventoryAvailabilityKey, bool>>(
+                StockErrors.InvalidOperation);
+        }
+
+        var map = new Dictionary<InventoryAvailabilityKey, bool>();
+        foreach (InventoryAvailabilityKey key in keys.Distinct())
+        {
+            if (!lookup.Quantities.TryGetValue(key, out decimal available))
+            {
+                return Result.Failure<IReadOnlyDictionary<InventoryAvailabilityKey, bool>>(
+                    StockErrors.InvalidOperation);
+            }
+
+            int minimum = minimums.GetValueOrDefault(key);
+            map[key] = available > 0 && available >= minimum;
+        }
+
+        return map;
     }
 
     public async Task<Result<IReadOnlyDictionary<Guid, decimal>>> GetAvailableQuantitiesAsync(
@@ -98,16 +126,22 @@ internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger)
         IReadOnlyList<Guid> productIds,
         CancellationToken cancellationToken = default)
     {
+        if (branchId == Guid.Empty)
+        {
+            return Result.Failure<IReadOnlyDictionary<Guid, decimal>>(StockErrors.BranchRequired);
+        }
+
         var quantities = new Dictionary<Guid, decimal>();
-        foreach (Guid[] batch in productIds.Distinct().Chunk(500))
+        foreach (Guid[] batch in productIds.Where(id => id != Guid.Empty).Distinct().Chunk(500))
         {
             try
             {
                 Result<IReadOnlyList<StoreProductAvailabilityResponse>> result = await sender.Send(
-                    new GetStoreProductsAvailabilityQuery(storeId, batch, branchId, ForReservation: true), cancellationToken);
+                    new GetStoreProductsAvailabilityQuery(storeId, batch, branchId, ForReservation: true),
+                    cancellationToken);
                 if (result.IsFailure)
                 {
-                    continue;
+                    return Result.Failure<IReadOnlyDictionary<Guid, decimal>>(result.Error);
                 }
 
                 foreach (StoreProductAvailabilityResponse row in result.Value)
@@ -118,6 +152,7 @@ internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger)
             catch (Exception exception) when (exception is DbException or HttpRequestException or TimeoutException)
             {
                 logger.LogWarning(exception, "Could not read reservation stock for branch {VendorBranchId}", branchId);
+                return Result.Failure<IReadOnlyDictionary<Guid, decimal>>(StockErrors.InvalidOperation);
             }
         }
 
@@ -131,6 +166,7 @@ internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger)
     {
         var quantities = new Dictionary<InventoryAvailabilityKey, decimal>();
         var failed = new HashSet<InventoryAvailabilityKey>();
+        var failures = new Dictionary<InventoryAvailabilityKey, Error>();
         InventoryAvailabilityKey[] distinct =
         [
             .. keys
@@ -160,22 +196,30 @@ internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger)
                     {
                         foreach (Guid productId in batch)
                         {
-                            failed.Add(new InventoryAvailabilityKey(productId, branchGroup.Key));
+                            var failedKey = new InventoryAvailabilityKey(productId, branchGroup.Key);
+                            failed.Add(failedKey);
+                            failures[failedKey] = result.Error;
                         }
 
                         continue;
                     }
 
                     var byProduct = result.Value
-                        .Where(row => row.ProductId != Guid.Empty)
+                        .Where(row => row.ProductId != Guid.Empty
+                            && (row.VendorBranchId is null || row.VendorBranchId == branchGroup.Key))
                         .GroupBy(row => row.ProductId)
                         .ToDictionary(group => group.Key, group => group.First().Available);
                     foreach (Guid productId in batch)
                     {
                         var key = new InventoryAvailabilityKey(productId, branchGroup.Key);
-                        quantities[key] = byProduct.TryGetValue(productId, out decimal available)
-                            ? available
-                            : 0m;
+                        if (byProduct.TryGetValue(productId, out decimal available))
+                        {
+                            quantities[key] = available;
+                        }
+                        else
+                        {
+                            failed.Add(key);
+                        }
                     }
                 }
                 catch (Exception exception) when (exception is DbException or HttpRequestException or TimeoutException)
@@ -186,39 +230,35 @@ internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger)
                         branchGroup.Key);
                     foreach (Guid productId in batch)
                     {
-                        failed.Add(new InventoryAvailabilityKey(productId, branchGroup.Key));
+                        var failedKey = new InventoryAvailabilityKey(productId, branchGroup.Key);
+                        failed.Add(failedKey);
+                        failures[failedKey] = StockErrors.InvalidOperation;
                     }
                 }
             }
         }
 
-        return new InventoryAvailabilityLookup(quantities, failed) { BatchCount = batchCount };
+        return new InventoryAvailabilityLookup(quantities, failed) { BatchCount = batchCount, Failures = failures };
     }
 
-    private async Task<IReadOnlyDictionary<Guid, bool>> FetchChunkAsync(
-        Guid storeId,
-        InventoryBranchProductScope scope,
-        CancellationToken cancellationToken)
-    {
-        Result<IReadOnlyList<StoreProductAvailabilityResponse>> result = await sender.Send(
-            new GetStoreProductsAvailabilityQuery(storeId, scope.ProductIds, scope.VendorBranchId),
-            cancellationToken);
-        if (result.IsFailure)
-        {
-            if (logger.IsEnabled(LogLevel.Error))
+    private static InventoryBranchProductScope[] NormalizeScopes(
+        IReadOnlyList<InventoryBranchProductScope> branchProducts) =>
+    [
+        .. (branchProducts ?? [])
+            .Where(scope => scope.VendorBranchId != Guid.Empty && scope.ProductIds is not null)
+            .GroupBy(scope => scope.VendorBranchId)
+            .Select(group =>
             {
-                logger.LogError(
-                    "InventoryApi GetPositiveStockMapAsync failed: {ErrorCode} - {ErrorMessage}",
-                    result.Error.Code,
-                    result.Error.Description);
-            }
-
-            return scope.ProductIds.ToDictionary(id => id, _ => false);
-        }
-
-        return result.Value
-            .Where(row => row.ProductId != Guid.Empty)
-            .ToDictionary(row => row.ProductId, row => row.Available > 0
-                && row.Available >= (scope.MinimumQuantities?.GetValueOrDefault(row.ProductId) ?? 0));
-    }
+                var minimums = group.SelectMany(scope => scope.ProductIds
+                        .Where(id => id != Guid.Empty)
+                        .Select(id => (Id: id, Minimum: scope.MinimumQuantities?.GetValueOrDefault(id) ?? 0)))
+                    .GroupBy(item => item.Id)
+                    .ToDictionary(items => items.Key, items => items.Min(item => item.Minimum));
+                return new InventoryBranchProductScope(group.Key, [.. minimums.Keys])
+                {
+                    MinimumQuantities = minimums
+                };
+            })
+            .Where(scope => scope.ProductIds.Count > 0)
+    ];
 }

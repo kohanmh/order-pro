@@ -166,6 +166,15 @@ public interface IPricingApi
         IReadOnlyCollection<Guid> productIds,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Resolves active offers for exact product, branch, and vendor triples.
+    /// </summary>
+    Task<Result<IReadOnlyList<PricingSupplyOffer>>> ResolveActiveSupplyPairsAsync(
+        IReadOnlyList<PricingSupplyPair> pairs,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<IReadOnlyList<PricingSupplyOffer>>(
+            Error.Problem("Pricing.SupplyPairsUnavailable", "عرضه زوج محصول و شعبه در دسترس نیست.")));
+
     Task<IReadOnlyList<PricingVendorBranchLookup>> LookupVendorBranchesAsync(
         IReadOnlyCollection<Guid> vendorBranchIds,
         CancellationToken cancellationToken = default) =>

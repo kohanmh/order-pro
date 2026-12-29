@@ -1,5 +1,7 @@
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 using Microsoft.Extensions.Logging;
@@ -8,7 +10,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 internal interface IStorefrontProductPricing
 {
-    Task<Guid[]> EligibleProductIdsAsync(
+    Task<Result<Guid[]>> EligibleProductIdsAsync(
         Guid storeId,
         Guid? vendorId,
         Guid? visitorVendorBranchId,
@@ -16,7 +18,7 @@ internal interface IStorefrontProductPricing
         IReadOnlySet<Guid>? visitorProductIds,
         CancellationToken cancellationToken);
 
-    Task<StoreProductScope> ResolveScopeAsync(
+    Task<Result<StoreProductScope>> ResolveScopeAsync(
         Guid storeId,
         Guid? vendorId,
         Guid? visitorVendorBranchId,
@@ -38,11 +40,12 @@ internal interface IStorefrontProductPricing
 internal sealed class StorefrontProductPricing(
     ICustomerApi customerApi,
     IPricingApi pricingApi,
+    ICatalogApi catalogApi,
     IProductPricePreview pricePreview,
     ILogger<StorefrontProductPricing>? logger = null)
     : IStorefrontProductPricing
 {
-    public Task<Guid[]> EligibleProductIdsAsync(
+    public Task<Result<Guid[]>> EligibleProductIdsAsync(
         Guid storeId,
         Guid? vendorId,
         Guid? visitorVendorBranchId,
@@ -50,10 +53,10 @@ internal sealed class StorefrontProductPricing(
         IReadOnlySet<Guid>? visitorProductIds,
         CancellationToken cancellationToken) =>
         StoreBranchProductResolver.EligibleProductIdsAsync(
-            customerApi, pricingApi, storeId, vendorId, visitorVendorBranchId,
+            customerApi, pricingApi, catalogApi, storeId, vendorId, visitorVendorBranchId,
             productIds, visitorProductIds, cancellationToken);
 
-    public Task<StoreProductScope> ResolveScopeAsync(
+    public Task<Result<StoreProductScope>> ResolveScopeAsync(
         Guid storeId,
         Guid? vendorId,
         Guid? visitorVendorBranchId,
@@ -65,10 +68,12 @@ internal sealed class StorefrontProductPricing(
         return StoreBranchProductResolver.ResolveAsync(
             customerApi,
             pricingApi,
+            catalogApi,
             storeId,
             vendorId,
             visitorVendorBranchId,
             scopedProductIds,
+            visitorProductIds,
             cancellationToken);
     }
 
@@ -166,10 +171,18 @@ internal sealed class StorefrontProductPricing(
         if (ambiguousIds.Length > 0)
         {
             logger?.LogWarning(
-                "Storefront has multiple orderable branches for {ProductCount} products in store {StoreId}: {ProductIds}",
+                "Storefront has multiple orderable branches for {ProductCount} products in store {StoreId}",
                 ambiguousIds.Length,
-                storeId,
-                ambiguousIds);
+                storeId);
+            HashSet<Guid> blocked = [.. ambiguousIds];
+            ProductCardResponse[] unambiguous = [.. products.Where(product => !blocked.Contains(product.Id))];
+            if (unambiguous.Length == 0)
+            {
+                return [];
+            }
+
+            return await ProductCardVendorPrices.ApplyScopedAsync(
+                pricingApi, unambiguous, scope, customerId, storeId, cancellationToken);
         }
 
         return await ProductCardVendorPrices.ApplyScopedAsync(
@@ -245,8 +258,15 @@ internal sealed class StorefrontProductPricing(
                 }
 
                 int offerMinimum = Math.Max(1, offer.MinimumQuantity ?? product.MinOrderQuantity);
-                int minimum = Math.Max(product.MinOrderQuantity, offerMinimum);
-                int firstValid = Product.FirstPackMultiple(minimum, Math.Max(1, product.PackSize));
+                OrderQuantityDecision bounds = CatalogPresentationPolicy.DescribeStorefrontQuantity(
+                    product.MinOrderQuantity,
+                    offer.MinimumQuantity,
+                    product.MaxOrderQuantity,
+                    product.PackSize);
+                int minimum = bounds.EffectiveMinimum > 0
+                    ? bounds.EffectiveMinimum
+                    : Math.Max(product.MinOrderQuantity, offerMinimum);
+                int firstValid = bounds.FirstValidQuantity ?? product.FirstValidOrderQuantity;
 
                 return product with
                 {

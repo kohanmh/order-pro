@@ -367,6 +367,53 @@ public sealed class CartonVolumeDiscountTests
     }
 
     [Fact]
+    public void Twenty_two_carton_sizes_sum_exactly_and_do_not_overflow()
+    {
+        int[] sizes = [.. Enumerable.Range(2, 22)];
+        Assert.Equal(22, sizes.Distinct().Count());
+
+        DiscountLine[] oneEach =
+        [
+            .. sizes.Select(size => new DiscountLine(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                null,
+                size,
+                10_000,
+                size,
+                new HashSet<Guid>()))
+        ];
+        VolumeTierMetric full = VolumeTierMetricCalculator.Measure(
+            VolumeTierFixtures.Percent(Guid.NewGuid(), 22m, null, 5m, 1, VolumeCalculationBasis.Carton, [.. oneEach.Select(line => line.ProductId)]),
+            oneEach);
+        Assert.True(full.IsValid);
+        Assert.Equal(0, full.CompareTo(22m));
+        Assert.Equal(1, full.CompareTo(21.999m));
+
+        DiscountLine[] huge =
+        [
+            .. sizes.Select(size => new DiscountLine(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                null,
+                int.MaxValue,
+                1,
+                size,
+                new HashSet<Guid>()))
+        ];
+        VolumeTierMetric overflow = VolumeTierMetricCalculator.Measure(
+            VolumeTierFixtures.Percent(Guid.NewGuid(), 1m, null, 5m, 1, VolumeCalculationBasis.Carton, [.. huge.Select(line => line.ProductId)]),
+            huge);
+        Assert.True(overflow.IsValid);
+        (System.Numerics.BigInteger numerator, System.Numerics.BigInteger denominator) =
+            OrderPro.BuildingBlocks.Domain.PositiveFractionMath.Sum(huge.Select(line => (line.Quantity, line.PiecesPerCarton)));
+        Assert.Equal(numerator, overflow.CartonNumerator);
+        Assert.Equal(denominator, overflow.CartonDenominator);
+        Assert.True(numerator > int.MaxValue);
+        Assert.Equal(1, overflow.CompareTo(1m));
+    }
+
+    [Fact]
     public void Fixed_amount_six_of_twelve_plus_twelve_of_twenty_four_is_one_carton()
     {
         Discount discount = CartonFixedScheme(40_000m);

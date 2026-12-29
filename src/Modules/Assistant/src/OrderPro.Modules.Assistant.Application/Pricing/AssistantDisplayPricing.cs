@@ -1,8 +1,10 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Assistant.Application.Pricing;
 
 /// <summary>
-/// Mirrors Catalog ProductDisplayPricing / TaxPolicy formulas for assistant line amounts.
-/// Does not invent a discount engine — only converts confirmed list + percent into display totals.
+/// Catalog display formulas for assistant cards. Payable reports use
+/// <see cref="CommercialMoney"/> settlement, not these display amounts.
 /// </summary>
 internal static class AssistantDisplayPricing
 {
@@ -26,8 +28,9 @@ internal static class AssistantDisplayPricing
         int qty = Math.Max(0, quantity);
         decimal tax = taxPercent > 0 ? taxPercent : 0m;
         decimal discount = discountPercent < 0 ? 0m : Math.Min(100m, discountPercent);
-        decimal listed = listedUnitPrice < 0 ? 0m : listedUnitPrice;
-        decimal baseUnit = NetFromGross(listed, tax);
+        CommercialDisplayPrices unit = CommercialMoney.DisplayUnit(listedUnitPrice, tax, discount);
+        decimal listed = unit.Price;
+        decimal baseUnit = unit.BasePrice;
 
         if (discount == 0m)
         {
@@ -44,20 +47,12 @@ internal static class AssistantDisplayPricing
                 0m);
         }
 
-        decimal discountUnit = decimal.Round(
-            baseUnit - discount * baseUnit / 100m,
-            2,
-            MidpointRounding.AwayFromZero);
-        if (discountUnit < 0m)
-        {
-            discountUnit = 0m;
-        }
-
-        decimal finalUnit = discountUnit + CalculateLineTax(discountUnit, tax);
+        decimal discountUnit = unit.DiscountPrice;
+        decimal finalUnit = unit.FinalPrice;
         decimal before = listed * qty;
         decimal finalAmount = finalUnit * qty;
         decimal discountAmount = Math.Max(0m, before - finalAmount);
-        decimal taxAmount = CalculateLineTax(discountUnit, tax) * qty;
+        decimal taxAmount = CommercialMoney.DisplayTax(discountUnit, tax) * qty;
 
         return new LineAmounts(
             listed,
@@ -71,27 +66,9 @@ internal static class AssistantDisplayPricing
             discount);
     }
 
-    /// <summary>
-    /// Catalog list prices are tax-inclusive when <paramref name="percent"/> &gt; 0.
-    /// Strip tax at 2 decimal places (AwayFromZero) — same as Catalog TaxPolicy.NetFromGross.
-    /// </summary>
-    internal static decimal NetFromGross(decimal grossAmount, decimal percent)
-    {
-        if (grossAmount <= 0 || percent <= 0)
-        {
-            return grossAmount < 0 ? 0m : grossAmount;
-        }
+    internal static decimal NetFromGross(decimal grossAmount, decimal percent) =>
+        CommercialMoney.DisplayNetFromGross(grossAmount, percent);
 
-        return decimal.Round(grossAmount * 100m / (100m + percent), 2, MidpointRounding.AwayFromZero);
-    }
-
-    internal static decimal CalculateLineTax(decimal taxableAmount, decimal percent)
-    {
-        if (taxableAmount <= 0 || percent <= 0)
-        {
-            return 0m;
-        }
-
-        return decimal.Round(taxableAmount * percent / 100m, 2, MidpointRounding.AwayFromZero);
-    }
+    internal static decimal CalculateLineTax(decimal taxableAmount, decimal percent) =>
+        CommercialMoney.DisplayTax(taxableAmount, percent);
 }

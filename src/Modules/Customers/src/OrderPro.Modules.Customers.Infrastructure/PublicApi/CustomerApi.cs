@@ -22,6 +22,7 @@ using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoresByIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetAssignedVendorIdsForStore;
 using OrderPro.Modules.Customers.Application.Stores.Queries.FindNearbyActiveStoreIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranchIds;
+using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranchMappings;
 using OrderPro.Modules.Customers.Application.Stores.Queries.IsVendorAssignedToStore;
 using OrderPro.Modules.Customers.Application.Stores.Queries.IsActiveStoreForCustomer;
 using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Queries.GetLatestVendorBranchAccessRequestStatus;
@@ -153,6 +154,36 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
 
         branchIdsCache[storeId] = result.Value;
         return result.Value;
+    }
+
+    public async Task<Result<IReadOnlyList<CustomerStoreVendorBranch>>> GetStoreVendorBranchesAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default)
+    {
+        if (storeId == Guid.Empty)
+        {
+            return Result.Success<IReadOnlyList<CustomerStoreVendorBranch>>([]);
+        }
+
+        Result<IReadOnlyList<StoreVendorBranchMappingResponse>> result =
+            await sender.Send(new GetStoreVendorBranchMappingsQuery(storeId), cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CustomerApi GetStoreVendorBranchesAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return Result.Failure<IReadOnlyList<CustomerStoreVendorBranch>>(result.Error);
+        }
+
+        return Result.Success<IReadOnlyList<CustomerStoreVendorBranch>>(
+        [
+            .. result.Value.Select(row => new CustomerStoreVendorBranch(row.VendorBranchId, row.VendorId))
+        ]);
     }
 
     public async Task<Result<IReadOnlyList<Guid>>> GetOrderableVendorBranchIdsAsync(
@@ -306,6 +337,28 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
         }
 
         return result.Value;
+    }
+
+    public async Task<Result<IReadOnlyList<Guid>>> LookupAssignedVendorIdsForStoreAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default)
+    {
+        if (storeId == Guid.Empty)
+        {
+            return Result.Success<IReadOnlyList<Guid>>([]);
+        }
+
+        Result<IReadOnlyList<Guid>> result =
+            await sender.Send(new GetAssignedVendorIdsForStoreQuery(storeId), cancellationToken);
+        if (result.IsFailure && logger.IsEnabled(LogLevel.Error))
+        {
+            logger.LogError(
+                "CustomerApi LookupAssignedVendorIdsForStoreAsync failed: {ErrorCode} - {ErrorMessage}",
+                result.Error.Code,
+                result.Error.Description);
+        }
+
+        return result;
     }
 
     public async Task<bool> IsStoreAccessibleAsync(
@@ -479,6 +532,35 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
         return [.. result.Value.Select(item => item.Id).Where(id => id != Guid.Empty).Distinct()];
     }
 
+    public async Task<Result<IReadOnlyList<Guid>>> LookupAssignedCustomerCategoryIdsAsync(
+        Guid customerId,
+        CancellationToken cancellationToken = default)
+    {
+        if (customerId == Guid.Empty)
+        {
+            return Result.Success<IReadOnlyList<Guid>>([]);
+        }
+
+        Result<IReadOnlyList<CustomerCategoryResponse>> result = await sender.Send(
+            new GetCustomerCategoriesQuery(customerId),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CustomerApi LookupAssignedCustomerCategoryIdsAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return Result.Failure<IReadOnlyList<Guid>>(result.Error);
+        }
+
+        return Result.Success<IReadOnlyList<Guid>>(
+            [.. result.Value.Select(item => item.Id).Where(id => id != Guid.Empty).Distinct()]);
+    }
+
     public async Task<IReadOnlyList<Guid>> GetAssignedStoreCategoryIdsAsync(
         Guid storeId,
         CancellationToken cancellationToken = default)
@@ -505,6 +587,35 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
         }
 
         return [.. result.Value.Select(item => item.Id).Where(id => id != Guid.Empty).Distinct()];
+    }
+
+    public async Task<Result<IReadOnlyList<Guid>>> LookupAssignedStoreCategoryIdsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default)
+    {
+        if (storeId == Guid.Empty)
+        {
+            return Result.Success<IReadOnlyList<Guid>>([]);
+        }
+
+        Result<IReadOnlyList<StoreCategoryResponse>> result = await sender.Send(
+            new GetStoreCategoriesQuery(storeId),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CustomerApi LookupAssignedStoreCategoryIdsAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return Result.Failure<IReadOnlyList<Guid>>(result.Error);
+        }
+
+        return Result.Success<IReadOnlyList<Guid>>(
+            [.. result.Value.Select(item => item.Id).Where(id => id != Guid.Empty).Distinct()]);
     }
 
     public async Task<bool> CanAccessFinancialScopeAsync(

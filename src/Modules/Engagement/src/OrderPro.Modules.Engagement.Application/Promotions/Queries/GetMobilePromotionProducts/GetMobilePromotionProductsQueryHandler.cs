@@ -168,20 +168,40 @@ internal sealed class GetMobilePromotionProductsQueryHandler(
             productIds = [.. scoped.Value];
         }
 
-        IReadOnlyList<Guid> branches = await customerApi.GetStoreVendorBranchIdsAsync(
-            request.StoreId, cancellationToken);
-        if (branches.Count == 0)
+        Result<IReadOnlyList<CustomerStoreVendorBranch>> mappings =
+            await customerApi.GetStoreVendorBranchesAsync(request.StoreId, cancellationToken);
+        if (mappings.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(mappings.Error);
+        }
+
+        var branchByVendor = mappings.Value
+            .Where(branch => branch.VendorId != Guid.Empty && branch.VendorBranchId != Guid.Empty)
+            .GroupBy(branch => branch.VendorId)
+            .ToDictionary(group => group.Key, group => group.Select(branch => branch.VendorBranchId).Distinct().ToArray())
+            .Where(pair => pair.Value.Length == 1)
+            .ToDictionary(pair => pair.Key, pair => pair.Value[0]);
+        if (mappings.Value.GroupBy(branch => branch.VendorId).Any(group => group.Select(branch => branch.VendorBranchId).Distinct().Skip(1).Any()))
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(
+                Error.Problem("Engagement.OrderableBranchAmbiguous", "برای یک تامین کننده بیش از یک شعبه به این فروشگاه متصل است."));
+        }
+
+        if (branchByVendor.Count == 0)
         {
             return Result.Success<IReadOnlyList<Guid>>([]);
         }
 
         if (productIds.Length == 0 && candidate.VendorIds.Count > 0)
         {
-            IReadOnlyList<PricingActiveBranchProduct> vendorProducts =
-                await pricingApi.GetActiveBranchProductsAsync(branches, cancellationToken);
-            productIds = [.. vendorProducts
-                .Where(item => candidate.VendorIds.Contains(item.VendorId))
-                .Select(item => item.ProductId).Distinct()];
+            Result<IReadOnlyList<CatalogProductLookupItem>> owned =
+                await catalogApi.LookupActiveOwnedProductsAsync([.. candidate.VendorIds], cancellationToken);
+            if (owned.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<Guid>>(owned.Error);
+            }
+
+            productIds = [.. owned.Value.Select(item => item.Id).Distinct()];
         }
 
         if (productIds.Length == 0)
@@ -189,15 +209,43 @@ internal sealed class GetMobilePromotionProductsQueryHandler(
             return Result.Success<IReadOnlyList<Guid>>([]);
         }
 
-        var offered = new HashSet<Guid>();
-        foreach (Guid[] batch in productIds.Chunk(500))
+        Result<IReadOnlyList<CatalogProductLookupItem>> owners =
+            await catalogApi.LookupProductsResultAsync(productIds, cancellationToken);
+        if (owners.IsFailure)
         {
-            IReadOnlyList<PricingActiveBranchProduct> products =
-                await pricingApi.GetActiveBranchProductsAsync(branches, batch, cancellationToken);
-            offered.UnionWith(products
-                .Where(item => candidate.VendorIds.Count == 0 || candidate.VendorIds.Contains(item.VendorId))
-                .Select(item => item.ProductId));
+            return Result.Failure<IReadOnlyList<Guid>>(owners.Error);
         }
-        return offered.ToArray();
+
+        PricingSupplyPair[] pairs =
+        [
+            .. owners.Value
+                .Where(item => item.IsActive
+                    && item.VendorId is Guid ownerId
+                    && ownerId != Guid.Empty
+                    && branchByVendor.ContainsKey(ownerId)
+                    && (candidate.VendorIds.Count == 0 || candidate.VendorIds.Contains(ownerId)))
+                .Select(item =>
+                {
+                    Guid ownerId = item.VendorId.GetValueOrDefault();
+                    return new PricingSupplyPair(item.Id, branchByVendor[ownerId], ownerId);
+                })
+        ];
+        if (pairs.Length == 0)
+        {
+            return Result.Success<IReadOnlyList<Guid>>([]);
+        }
+
+        Result<IReadOnlyList<PricingSupplyOffer>> offers =
+            await pricingApi.ResolveActiveSupplyPairsAsync(pairs, cancellationToken);
+        if (offers.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(offers.Error);
+        }
+
+        return offers.Value
+            .Where(offer => offer.Status == "active" && offer.VendorProductId != Guid.Empty)
+            .Select(offer => offer.ProductId)
+            .Distinct()
+            .ToArray();
     }
 }

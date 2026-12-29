@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Ordering.Domain.Carts;
 
 /// <summary>
@@ -9,15 +11,7 @@ public static class TaxInclusivePricing
 {
     public static long NetMinorUnits(long grossMinorUnits, decimal taxPercent)
     {
-        if (grossMinorUnits <= 0 || taxPercent <= 0)
-        {
-            return grossMinorUnits;
-        }
-
-        return (long)decimal.Round(
-            grossMinorUnits * 100m / (100m + taxPercent),
-            0,
-            MidpointRounding.AwayFromZero);
+        return CommercialMoney.SettlementNet(grossMinorUnits, taxPercent);
     }
 
     /// <summary>
@@ -25,14 +19,6 @@ public static class TaxInclusivePricing
     /// </summary>
     public static long GrossMinorUnits(long netMinorUnits, decimal taxPercent)
     {
-        if (netMinorUnits <= 0 || taxPercent <= 0)
-        {
-            return netMinorUnits;
-        }
-
-        return (long)decimal.Round(
-            netMinorUnits * (100m + taxPercent) / 100m,
-            0,
-            MidpointRounding.AwayFromZero);
+        return CommercialMoney.SettlementGross(netMinorUnits, taxPercent);
     }
 }

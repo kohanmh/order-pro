@@ -19,4 +19,5 @@ public sealed record ProposeOfferCommand(
     string? Pitch = null,
     string? Reason = null,
     string? TermsJson = null,
-    DateTime? ExpiresAtUtc = null) : ICommand<Guid>;
+    DateTime? ExpiresAtUtc = null,
+    bool VisitorSession = false) : ICommand<Guid>;

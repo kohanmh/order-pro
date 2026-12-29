@@ -74,8 +74,9 @@ public sealed class PricingOfferContractShapeTests
         string source = PricingApplication(
             "Quotes", "Queries", "ResolveVerifiedOfferQuotes", "ResolveVerifiedOfferQuotesQueryHandler.cs");
 
-        int lookups = source.Split("LookupProductsAsync").Length - 1;
+        int lookups = source.Split("LookupProductsResultAsync").Length - 1;
         Assert.Equal(1, lookups);
+        Assert.DoesNotContain("LookupProductsAsync(", source);
     }
 
     [Fact]

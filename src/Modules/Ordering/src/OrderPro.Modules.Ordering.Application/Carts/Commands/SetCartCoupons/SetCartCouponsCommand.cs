@@ -7,4 +7,5 @@ public sealed record SetCartCouponsCommand(
     Guid CartId,
     IReadOnlyList<string> CouponCodes,
     string RowVersion,
-    string IdempotencyKey) : ICommand<CartResponse>;
+    string IdempotencyKey,
+    string BearerToken) : ICommand<CartResponse>;

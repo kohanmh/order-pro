@@ -1,5 +1,5 @@
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.SalesAi.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Data;
 using OrderPro.Modules.SalesAi.Domain;
 
@@ -38,10 +38,10 @@ internal static class SalesOpportunityCommandSupport
         };
     }
 
-    public static async Task<Result> EnsureProductOrderableAsync(
+    public static async Task<Result> EnsureProductExistsAsync(
         ISalesAiRepository store,
         IUnitOfWork unitOfWork,
-        ICatalogProductClient catalog,
+        ICatalogApi catalog,
         Guid customerId,
         Guid? productId,
         DateTime now,
@@ -52,8 +52,22 @@ internal static class SalesOpportunityCommandSupport
             return Result.Success();
         }
 
-        IReadOnlySet<Guid> existing = await catalog.FindExistingProductIdsAsync([id], cancellationToken);
-        if (existing.Contains(id))
+        Result<IReadOnlyList<CatalogProductLookupItem>> lookup =
+            await catalog.LookupProductsResultAsync([id], cancellationToken);
+        if (lookup.IsFailure)
+        {
+            store.AddDecision(SalesDecision.Record(
+                SalesDecisionKind.Opportunity,
+                customerId,
+                id,
+                SalesDecisionOutcome.Blocked,
+                "catalog-lookup-unknown: product existence was not confirmed",
+                now));
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result.Failure(SalesAiErrors.ProductLookupUnknown);
+        }
+
+        if (lookup.Value.Any(item => item.Id == id))
         {
             return Result.Success();
         }
@@ -63,9 +77,9 @@ internal static class SalesOpportunityCommandSupport
             customerId,
             id,
             SalesDecisionOutcome.Blocked,
-            "policy-blocked: product is not orderable",
+            "catalog-missing: product is not in catalog",
             now));
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return Result.Failure(SalesAiErrors.ProductNotOrderable);
+        return Result.Failure(SalesAiErrors.ProductNotInCatalog);
     }
 }

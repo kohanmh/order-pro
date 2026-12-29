@@ -1,7 +1,23 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Catalog.Domain.Products;
 
 public static class CatalogPresentationPolicy
 {
+    /// <summary>Storefront purchase bounds. Both product and offer minima are required.</summary>
+    public static OrderQuantityDecision DescribeStorefrontQuantity(
+        int productMinimum,
+        int? offerMinimum,
+        int productMaximum,
+        int packSize) =>
+        OrderQuantityMath.Describe(
+            productMinimum,
+            offerMinimum,
+            productMaximum,
+            offerMaximum: null,
+            packSize,
+            OrderMinimumCombination.Simultaneous);
+
     public static bool AudienceMatches(
         IReadOnlySet<Guid> customerTargets,
         IReadOnlySet<Guid> storeTargets,
@@ -17,8 +33,12 @@ public static class CatalogPresentationPolicy
             return false;
         }
 
-        int first = Product.FirstPackMultiple(Math.Max(product.MinOrderQuantity, vendorMinimum), product.PackSize);
-        return product.MaxOrderQuantity == 0 || first <= product.MaxOrderQuantity;
+        OrderQuantityDecision bounds = DescribeStorefrontQuantity(
+            product.MinOrderQuantity,
+            vendorMinimum > 0 ? vendorMinimum : null,
+            product.MaxOrderQuantity,
+            product.PackSize);
+        return bounds.CanPurchase;
     }
 
     public static bool ShowsCartonBadge(Product product) => product.PackSize > 1;

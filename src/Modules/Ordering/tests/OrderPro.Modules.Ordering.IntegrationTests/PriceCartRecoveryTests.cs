@@ -30,6 +30,14 @@ public sealed class PriceCartRecoveryTests
     }
 
     [Fact]
+    public async Task Unauthorized_price_cart_is_not_a_recoverable_http_failure()
+    {
+        Result<CartPricingBundle> result = await Send(HttpStatusCode.Unauthorized, "");
+        Assert.True(result.IsFailure);
+        Assert.Equal(OrderingErrors.DiscountQuoteUnauthorized.Code, result.Error.Code);
+    }
+
+    [Fact]
     public async Task Html_bad_gateway_is_recoverable()
     {
         Result<CartPricingBundle> result = await Send(HttpStatusCode.BadGateway, "<html>down</html>");

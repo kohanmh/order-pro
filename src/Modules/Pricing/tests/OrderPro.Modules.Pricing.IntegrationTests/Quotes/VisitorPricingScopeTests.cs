@@ -153,6 +153,14 @@ public sealed class VisitorPricingScopeTests
             return Task.FromResult<IReadOnlyList<Guid>>([]);
         }
 
+        public Task<Result<IReadOnlyList<CustomerStoreVendorBranch>>> GetStoreVendorBranchesAsync(
+            Guid storeId,
+            CancellationToken cancellationToken = default)
+        {
+            StoreBranchCalls++;
+            return Task.FromResult(Result.Success<IReadOnlyList<CustomerStoreVendorBranch>>([]));
+        }
+
         public Task<ImportCustomersResponse> ImportCustomersAsync(
             ImportCustomersRequest request,
             CancellationToken cancellationToken = default) =>

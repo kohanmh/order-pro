@@ -1,4 +1,6 @@
 
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Pricing.Domain.OfferDisplayPricings;
 
 /// <summary>
@@ -26,56 +28,18 @@ public static class OfferDisplayPricing
         decimal discountPercent,
         decimal schemeMaxMarginPercent = 0m)
     {
-        decimal tax = taxPercent > 0 ? taxPercent : 0m;
+        CommercialDisplayPrices display = CommercialMoney.DisplayUnit(listedPrice, taxPercent, discountPercent);
+        decimal price = display.Price;
+        decimal basePrice = display.BasePrice;
+        decimal discountPrice = display.DiscountPrice;
+        decimal finalPrice = display.FinalPrice;
         decimal discount = discountPercent < 0 ? 0m : Math.Min(100m, discountPercent);
-        decimal price = listedPrice < 0 ? 0m : listedPrice;
-        decimal basePrice = NetFromGross(price, tax);
-        decimal discountPrice;
-        decimal finalPrice;
-        if (discount == 0m)
-        {
-            discountPrice = basePrice;
-            finalPrice = price;
-        }
-        else
-        {
-            discountPrice = decimal.Round(
-                basePrice - discount * basePrice / 100m,
-                2,
-                MidpointRounding.AwayFromZero);
-            if (discountPrice < 0m)
-            {
-                discountPrice = 0m;
-            }
-
-            finalPrice = discountPrice + LineTax(discountPrice, tax);
-        }
 
         decimal current = CurrentMarginPercent(price, finalPrice);
         decimal max = MaxMarginPercent(
             schemeMaxMarginPercent > 0 ? schemeMaxMarginPercent : discount,
             current);
         return new OfferDisplayPrices(price, basePrice, discountPrice, finalPrice, max, current);
-    }
-
-    private static decimal NetFromGross(decimal grossAmount, decimal percent)
-    {
-        if (grossAmount <= 0 || percent <= 0)
-        {
-            return grossAmount < 0 ? 0m : grossAmount;
-        }
-
-        return decimal.Round(grossAmount * 100m / (100m + percent), 2, MidpointRounding.AwayFromZero);
-    }
-
-    private static decimal LineTax(decimal taxableAmount, decimal percent)
-    {
-        if (taxableAmount <= 0 || percent <= 0)
-        {
-            return 0m;
-        }
-
-        return decimal.Round(taxableAmount * percent / 100m, 2, MidpointRounding.AwayFromZero);
     }
 
     public static decimal CurrentMarginPercent(decimal listedPrice, decimal finalPrice)

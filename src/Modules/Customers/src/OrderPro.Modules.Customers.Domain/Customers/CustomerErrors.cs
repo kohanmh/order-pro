@@ -90,6 +90,11 @@ public static class CustomerErrors
     public static readonly Error OrderingMethodsUnavailable =
         Error.Failure("Customers.OrderingMethodsUnavailable", "روش های سفارش قابل اعتبارسنجی نبودند.");
 
+    public static readonly Error OrderableBranchAmbiguous =
+        Error.Problem(
+            "Customers.OrderableBranchAmbiguous",
+            "برای یک تامین کننده بیش از یک شعبه به این فروشگاه متصل است.");
+
     public static readonly Error EmptySelection =
         Error.Problem("Customers.EmptySelection", "حداقل یک مشتری را انتخاب کنید.");
 

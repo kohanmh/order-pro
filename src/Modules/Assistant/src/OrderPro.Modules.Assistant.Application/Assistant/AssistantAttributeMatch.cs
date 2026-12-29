@@ -13,6 +13,32 @@ internal static partial class AssistantAttributeMatch
         "مایع", "جامد", "پودر", "حبه", "گرانول", "کرم", "اسپری"
     ];
 
+    internal static bool ConflictsWithRequest(string? name, string? brand, string query)
+    {
+        string haystack = $"{name} {brand}".Trim();
+        if (string.IsNullOrWhiteSpace(query) || haystack.Length == 0)
+        {
+            return false;
+        }
+
+        if (query.Contains("مایع", StringComparison.Ordinal)
+            && haystack.Contains("جامد", StringComparison.Ordinal)
+            && !haystack.Contains("مایع", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (query.Contains("جامد", StringComparison.Ordinal)
+            && haystack.Contains("مایع", StringComparison.Ordinal)
+            && !haystack.Contains("جامد", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return query.Contains("شامپو", StringComparison.Ordinal)
+            && !haystack.Contains("شامپو", StringComparison.Ordinal);
+    }
+
     internal static double Score(string? name, string? brand, string group, string brandFilter)
     {
         string haystack = $"{name} {brand}".Trim();

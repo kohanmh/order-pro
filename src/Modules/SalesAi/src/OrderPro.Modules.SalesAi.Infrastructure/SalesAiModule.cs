@@ -1,5 +1,6 @@
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
+using OrderPro.Modules.SalesAi.Application.Offers;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Catalog;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Customers;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Data;
@@ -30,6 +31,7 @@ public static class SalesAiModule
                 sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.SalesAi)));
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<SalesAiDbContext>());
         services.AddScoped<ISalesAiRepository, SalesAiRepository>();
+        services.AddScoped<StoreProductPurchasability>();
         services.AddHttpContextAccessor();
         services.AddTransient<AuthTokenHandler>();
         AddNamedClient<ICatalogProductClient, CatalogProductClient>(services, configuration, "SalesAi:Catalog:BaseUrl", "SalesAi.Catalog");

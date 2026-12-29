@@ -468,6 +468,60 @@ internal sealed class CheckoutCartCommandHandler(
             return Result.Failure<CheckoutResponse>(CartErrors.ConcurrencyConflict);
         }
 
+        Result<IReadOnlyList<VerifiedQuote>> livePrices = await CheckoutWorkflow.RecheckLivePricesAsync(
+            cart,
+            scoped.Value,
+            pricing,
+            request.BearerToken,
+            cancellationToken,
+            request.PricingUserId,
+            request.IsVisitorSession);
+        if (livePrices.IsFailure)
+        {
+            return Result.Failure<CheckoutResponse>(livePrices.Error);
+        }
+
+        IReadOnlyList<PaymentMethod> commitPayments = await payments.ListAsync(cancellationToken);
+        IReadOnlyList<DeliveryMethod> commitDeliveries = await deliveries.ListAsync(cancellationToken);
+        Result<Guid> commitPayment = CheckoutMethodResolver.ResolvePayment(commitPayments, paymentMethodId);
+        if (commitPayment.IsFailure)
+        {
+            return Result.Failure<CheckoutResponse>(commitPayment.Error);
+        }
+
+        Result<Guid> commitDelivery = CheckoutMethodResolver.ResolveDelivery(commitDeliveries, deliveryMethodId);
+        if (commitDelivery.IsFailure)
+        {
+            return Result.Failure<CheckoutResponse>(commitDelivery.Error);
+        }
+
+        Result commitProductMethods = CartPricing.ValidateMethodRestrictions(
+            preview.Facts.Values,
+            commitPayment.Value,
+            commitDelivery.Value);
+        if (commitProductMethods.IsFailure)
+        {
+            return Result.Failure<CheckoutResponse>(commitProductMethods.Error);
+        }
+
+        Result commitAudienceMethods = CartPricing.ValidateAudienceMethodRestrictions(
+            preview.Audience,
+            commitPayment.Value,
+            commitDelivery.Value);
+        if (commitAudienceMethods.IsFailure)
+        {
+            return Result.Failure<CheckoutResponse>(commitAudienceMethods.Error);
+        }
+
+        Result commitVendorMethods = CartPricing.ValidateVendorMethodRestrictions(
+            livePrices.Value,
+            commitPayment.Value,
+            commitDelivery.Value);
+        if (commitVendorMethods.IsFailure)
+        {
+            return Result.Failure<CheckoutResponse>(commitVendorMethods.Error);
+        }
+
         var allocation = reservation.Quote.Applied
             .SelectMany(x => x.Allocations)
             .GroupBy(x => x.ItemId)
@@ -757,7 +811,8 @@ internal sealed class CheckoutCartCommandHandler(
         }
 
         Guid[] productIds = [.. option.Items.Select(item => item.ProductId).Distinct()];
-        Result<IReadOnlyList<CatalogProductDiscountFacts>> facts = await catalog.GetProductDiscountFactsManyAsync(
+        Result<IReadOnlyList<CatalogProductDiscountFacts>> facts = await CatalogDiscountFactsBatch.LoadAsync(
+            catalog,
             productIds,
             cart.CustomerId,
             storeId,

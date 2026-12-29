@@ -49,15 +49,28 @@ internal sealed class CreateProductStockAlertCommandHandler(
             return Result.Failure<Guid>(ProductStockAlertErrors.AlreadyRequested);
         }
 
-        IReadOnlyList<Guid> branches = await customerApi.GetStoreVendorBranchIdsAsync(scope.StoreId, cancellationToken);
+        Result<IReadOnlyList<CustomerStoreVendorBranch>> mappings =
+            await customerApi.GetStoreVendorBranchesAsync(scope.StoreId, cancellationToken);
+        if (mappings.IsFailure)
+        {
+            return Result.Failure<Guid>(ProductErrors.SupplyScopeUnavailable);
+        }
+
+        Guid[] branches = [.. mappings.Value.Select(branch => branch.VendorBranchId).Where(id => id != Guid.Empty)];
         PricingActiveBranchProduct? offer = await pricingApi.GetActiveBranchProductAsync(
             request.VendorProductId, branches, cancellationToken);
-        if (offer is null)
+        if (offer is null
+            || !mappings.Value.Any(branch =>
+                branch.VendorBranchId == offer.VendorBranchId && branch.VendorId == offer.VendorId))
         {
             return Result.Failure<Guid>(ProductStockAlertErrors.OfferUnavailable);
         }
 
         Product? product = await products.GetForUpdateAsync(offer.ProductId, cancellationToken);
+        if (product?.VendorID != offer.VendorId)
+        {
+            return Result.Failure<Guid>(ProductStockAlertErrors.OfferUnavailable);
+        }
         if (product is not { IsActive: true } || !CatalogPresentationPolicy.AudienceMatches(
                 product.AudienceRestrictions.Where(item => item.Kind == CatalogAudienceKind.CustomerCategory).Select(item => item.AudienceId).ToHashSet(),
                 product.AudienceRestrictions.Where(item => item.Kind == CatalogAudienceKind.StoreCategory).Select(item => item.AudienceId).ToHashSet(),

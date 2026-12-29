@@ -1,11 +1,14 @@
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Inventory.Application.Stocks.Queries.Shared;
 using OrderPro.Modules.Inventory.Domain.Stock;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductAvailability;
 
 internal sealed class GetStoreProductAvailabilityQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerApi customerApi)
+    ICustomerApi customerApi,
+    ICatalogApi catalogApi)
     : IQueryHandler<GetStoreProductAvailabilityQuery, StoreProductAvailabilityResponse>
 {
     public async Task<Result<StoreProductAvailabilityResponse>> Handle(
@@ -22,9 +25,11 @@ internal sealed class GetStoreProductAvailabilityQueryHandler(
             return Result.Failure<StoreProductAvailabilityResponse>(StockErrors.StoreRequired);
         }
 
-        Result<IReadOnlyList<Guid>> branches = await StoreAvailabilityScope.ResolveVendorBranchIdsAsync(
+        Result<IReadOnlyDictionary<Guid, Guid>> branches = await StoreAvailabilityScope.ResolveProductBranchesAsync(
+            catalogApi,
             customerApi,
             request.StoreId,
+            [request.ProductId],
             request.VendorBranchId,
             cancellationToken);
         if (branches.IsFailure)
@@ -32,30 +37,25 @@ internal sealed class GetStoreProductAvailabilityQueryHandler(
             return Result.Failure<StoreProductAvailabilityResponse>(branches.Error);
         }
 
-        if (branches.Value.Count == 0)
+        if (!branches.Value.TryGetValue(request.ProductId, out Guid vendorBranchId))
         {
-            return Zero(request);
+            return Result.Failure<StoreProductAvailabilityResponse>(StockErrors.BranchRequired);
         }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<Guid> warehouseIds = await StoreAvailabilityScope.LoadWarehouseIdsAsync(
             connection,
-            branches.Value,
+            [vendorBranchId],
             cancellationToken);
         if (warehouseIds.Count == 0)
         {
-            return Zero(request);
+            return Result.Failure<StoreProductAvailabilityResponse>(StockErrors.WarehouseScopeUnknown);
         }
 
-        const string stockSql =
-            """
+        string stockSql =
+            $"""
             SELECT
-                SUM(
-                    CASE
-                        WHEN s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity < 0
-                        THEN CAST(0 AS decimal(12,2))
-                        ELSE s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity
-                    END)
+                SUM({SellableStockSql.RowAvailableS})
             FROM [inventory].Stocks AS s
             WHERE s.IsActive = 1
               AND s.ProductId = @ProductId
@@ -72,9 +72,7 @@ internal sealed class GetStoreProductAvailabilityQueryHandler(
             request.ProductId,
             request.StoreId,
             available ?? 0,
-            warehouseIds.Count);
+            warehouseIds.Count,
+            vendorBranchId);
     }
-
-    private static StoreProductAvailabilityResponse Zero(GetStoreProductAvailabilityQuery request) =>
-        new(request.ProductId, request.StoreId, 0, 0);
 }

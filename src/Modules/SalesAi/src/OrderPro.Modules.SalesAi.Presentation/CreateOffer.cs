@@ -32,7 +32,8 @@ internal sealed class CreateOffer : IEndpoint
                     UserId: claims.GetUserId(),
                     SuggestedQuantity: request.SuggestedQuantity,
                     Pitch: request.Pitch,
-                    Reason: request.Reason),
+                    Reason: request.Reason,
+                    VisitorSession: true),
                 cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
         })

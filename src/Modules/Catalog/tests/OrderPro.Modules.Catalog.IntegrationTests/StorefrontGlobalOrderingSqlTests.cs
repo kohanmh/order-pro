@@ -515,7 +515,7 @@ public sealed class StorefrontGlobalOrderingSqlTests
         private static HashSet<Guid> OfferedIds =>
             [.. Fixture.Where(row => row.Offered).Select(row => P(row.N)), P(16)];
 
-        public Task<Guid[]> EligibleProductIdsAsync(
+        public Task<Result<Guid[]>> EligibleProductIdsAsync(
             Guid storeId,
             Guid? vendorId,
             Guid? visitorVendorBranchId,
@@ -534,10 +534,10 @@ public sealed class StorefrontGlobalOrderingSqlTests
                 eligible = eligible.Where(visitorProductIds.Contains);
             }
 
-            return Task.FromResult(eligible.ToArray());
+            return Task.FromResult(Result.Success(eligible.ToArray()));
         }
 
-        public Task<StoreProductScope> ResolveScopeAsync(
+        public Task<Result<StoreProductScope>> ResolveScopeAsync(
             Guid storeId,
             Guid? vendorId,
             Guid? visitorVendorBranchId,
@@ -560,7 +560,7 @@ public sealed class StorefrontGlobalOrderingSqlTests
                         Guid.Parse($"30000000-0000-0000-0000-{id.ToString("N")[20..]}"),
                         null))
                 ]);
-            return Task.FromResult(scope);
+            return Task.FromResult(Result.Success(scope));
         }
 
         public Task<IReadOnlyList<ProductCardResponse>> ApplyAsync(

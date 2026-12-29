@@ -13,7 +13,7 @@ internal sealed class LoggingAssistantTurnMetrics(ILogger<LoggingAssistantTurnMe
         }
 
         logger.LogInformation(
-            "AssistantTurn correlationId={CorrelationId} durationMs={DurationMs} toolCount={ToolCount} llmRounds={LlmRounds} cartCalls={CartCalls} cartCacheHits={CartCacheHits} pricingCalls={PricingCalls} pricingCacheHits={PricingCacheHits} packagingCalls={PackagingCalls} packagingCacheHits={PackagingCacheHits} availabilityCalls={AvailabilityCalls} availabilityCacheHits={AvailabilityCacheHits} estimatedTokensBeforeSummary={EstimatedTokensBeforeSummary} estimatedTokensAfterSummary={EstimatedTokensAfterSummary} catalogCalls={CatalogCalls} catalogResponseBytes={CatalogResponseBytes}",
+            "AssistantTurn correlationId={CorrelationId} durationMs={DurationMs} toolCount={ToolCount} llmRounds={LlmRounds} cartCalls={CartCalls} cartCacheHits={CartCacheHits} pricingCalls={PricingCalls} pricingCacheHits={PricingCacheHits} packagingCalls={PackagingCalls} packagingCacheHits={PackagingCacheHits} availabilityCalls={AvailabilityCalls} availabilityCacheHits={AvailabilityCacheHits} estimatedTokensBeforeSummary={EstimatedTokensBeforeSummary} estimatedTokensAfterSummary={EstimatedTokensAfterSummary} catalogCalls={CatalogCalls} catalogResponseBytes={CatalogResponseBytes} toolInputChars={ToolInputChars} toolOutputChars={ToolOutputChars} modelInputChars={ModelInputChars} modelOutputChars={ModelOutputChars}",
             metric.CorrelationId,
             metric.DurationMilliseconds,
             metric.ToolCount,
@@ -29,7 +29,11 @@ internal sealed class LoggingAssistantTurnMetrics(ILogger<LoggingAssistantTurnMe
             metric.EstimatedTokensBeforeSummary,
             metric.EstimatedTokensAfterSummary,
             metric.CatalogCalls,
-            metric.CatalogResponseBytes);
+            metric.CatalogResponseBytes,
+            metric.ToolInputChars,
+            metric.ToolOutputChars,
+            metric.ModelInputChars,
+            metric.ModelOutputChars);
         if (metric.Stages is { Count: > 0 })
         {
             foreach ((string stage, long elapsed) in metric.Stages)
