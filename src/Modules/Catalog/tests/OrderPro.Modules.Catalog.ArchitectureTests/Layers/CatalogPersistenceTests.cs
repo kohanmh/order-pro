@@ -142,13 +142,14 @@ public sealed class CatalogPersistenceTests : BaseTest
     {
         using var configuration = new ConfigurationManager
         {
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=CatalogArchitecture;User ID=fixture_read;Password=unused",
             ["ConnectionStrings:WriteDatabase"] = "Server=localhost;Database=CatalogArchitecture;Integrated Security=True"
         };
 
         return new ServiceCollection()
             .AddLogging()
-            .AddSingleton<IDbConnectionFactory>(probe)
             .AddCatalogModule(configuration)
+            .AddKeyedSingleton<IDbConnectionFactory>(InfrastructureAssembly.GetType("OrderPro.Modules.Catalog.Infrastructure.CatalogQueryModule", throwOnError: true)!, probe)
             .BuildServiceProvider();
     }
 

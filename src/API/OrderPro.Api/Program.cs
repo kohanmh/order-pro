@@ -81,6 +81,7 @@ if (builder.Environment.IsDevelopment() ||
 
 string databaseConnectionString = DbConnectionFactory.GetRequiredConnectionString(builder.Configuration, "ReadDatabase");
 _ = DbConnectionFactory.GetRequiredConnectionString(builder.Configuration, "WriteDatabase");
+IConfiguration catalogConfiguration = builder.Configuration.ForModule("catalog");
 IConfiguration customersConfiguration = builder.Configuration.ForCustomers(builder.Environment, args);
 
 builder.Services.AddInfrastructure(
@@ -88,7 +89,7 @@ builder.Services.AddInfrastructure(
     [
         OrderingModule.ConfigureConsumers(redisConnectionString),
         CustomersModule.ConfigureConsumers(customersConfiguration),
-        CatalogModule.ConfigureConsumers,
+        CatalogModule.ConfigureConsumers(catalogConfiguration),
         InventoryModule.ConfigureConsumers,
         FinanceModule.ConfigureConsumers,
         NotificationModule.ConfigureConsumers
@@ -107,7 +108,7 @@ builder.Services.AddHealthChecks()
 
 builder.Services.AddIdentityModule(builder.Configuration.ForModule("identity"));
 builder.Services.AddCustomersModule(customersConfiguration);
-builder.Services.AddCatalogModule(builder.Configuration.ForModule("catalog"));
+builder.Services.AddCatalogModule(catalogConfiguration);
 builder.Services.AddOrderingModule(builder.Configuration.ForModule("ordering"));
 builder.Services.AddPricingModule(builder.Configuration.ForModule("pricing"));
 builder.Services.AddInventoryModule(builder.Configuration.ForModule("inventory"));

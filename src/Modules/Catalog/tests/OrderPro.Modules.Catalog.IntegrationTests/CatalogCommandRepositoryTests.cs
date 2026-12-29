@@ -86,7 +86,8 @@ public sealed class CatalogCommandRepositoryTests
     {
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:WriteDatabase"] = "Server=localhost;Database=ModelOnly;Integrated Security=True;TrustServerCertificate=True"
+            ["ConnectionStrings:WriteDatabase"] = "Server=localhost;Database=ModelOnly;Integrated Security=True;TrustServerCertificate=True",
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=ModelOnly;User ID=fixture_read;Password=unused"
         };
 
         return new ServiceCollection().AddLogging().AddCatalogModule(configuration).BuildServiceProvider();

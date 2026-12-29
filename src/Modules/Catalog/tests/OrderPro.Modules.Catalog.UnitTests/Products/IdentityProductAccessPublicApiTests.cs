@@ -108,7 +108,8 @@ public sealed class IdentityProductAccessPublicApiTests
 
     private static ServiceProvider CreateProvider(IIdentityApi identity)
     {
-        using var configuration = new ConfigurationManager { ["Catalog:Ordering:BaseUrl"] = "https://ordering.invalid/" };
+        using var configuration = new ConfigurationManager { ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
+            ["ConnectionStrings:WriteDatabase"] = "Server=unused;Database=unused;Integrated Security=true" };
         return new ServiceCollection()
             .AddLogging()
             .AddSingleton(identity)

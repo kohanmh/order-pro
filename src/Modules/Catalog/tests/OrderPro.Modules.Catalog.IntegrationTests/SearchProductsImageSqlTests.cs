@@ -123,12 +123,13 @@ public sealed class SearchProductsImageSqlTests
             using var configuration = new ConfigurationManager
             {
                 ["ConnectionStrings:WriteDatabase"] = testBuilder.ConnectionString,
+                ["ConnectionStrings:ReadDatabase"] = CatalogQueryTestServices.ReadPlaceholder(testBuilder.ConnectionString),
                 ["Catalog:Ordering:BaseUrl"] = "http://127.0.0.1:1/"
             };
             await using ServiceProvider provider = new ServiceCollection()
                 .AddLogging()
-                .AddScoped<IDbConnectionFactory>(_ => new DbConnectionFactory(testBuilder.ConnectionString))
                 .AddCatalogModule(configuration)
+                .AddKeyedScoped<IDbConnectionFactory>(typeof(CatalogQueryModule), (_, _) => new DbConnectionFactory(testBuilder.ConnectionString))
                 .BuildServiceProvider();
             await using AsyncServiceScope scope = provider.CreateAsyncScope();
             IProductIdSearchRepository repository = scope.ServiceProvider.GetRequiredService<IProductIdSearchRepository>();

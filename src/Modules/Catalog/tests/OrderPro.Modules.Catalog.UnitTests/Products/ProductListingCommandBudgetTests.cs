@@ -254,13 +254,14 @@ public sealed class ProductListingCommandBudgetTests
     {
         using var configuration = new ConfigurationManager
         {
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
             ["ConnectionStrings:WriteDatabase"] = "Server=unused;Database=unused;Integrated Security=true",
             ["Catalog:Ordering:BaseUrl"] = "http://127.0.0.1:1/"
         };
         return new ServiceCollection()
             .AddLogging()
-            .AddSingleton<IDbConnectionFactory>(database)
             .AddCatalogModule(configuration)
+            .AddKeyedSingleton<IDbConnectionFactory>(typeof(OrderPro.Modules.Catalog.Infrastructure.CatalogQueryModule), database)
             .BuildServiceProvider();
     }
 

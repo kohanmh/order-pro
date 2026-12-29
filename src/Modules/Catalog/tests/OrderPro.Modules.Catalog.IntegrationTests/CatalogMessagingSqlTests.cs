@@ -26,19 +26,18 @@ public sealed class CatalogMessagingSqlTests
     [Fact]
     public async Task Legacy_inbox_cutover_preserves_receipts_and_unified_worker_retries_atomically()
     {
-        if (Environment.GetEnvironmentVariable("ORDERPRO_CATALOG_COMMAND_TEST_LOCALDB") != "1")
+        string? sqlServer = Environment.GetEnvironmentVariable("ORDERPRO_CATALOG_MESSAGING_TEST_SQL");
+        if (sqlServer is null && Environment.GetEnvironmentVariable("ORDERPRO_CATALOG_COMMAND_TEST_LOCALDB") != "1")
         {
-            Assert.Skip("Enable the disposable LocalDB Catalog messaging test.");
+            Assert.Skip("Configure isolated SQL Server or enable the disposable LocalDB Catalog messaging test.");
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(45));
         CancellationToken token = timeout.Token;
-        string connectionString = new SqlConnectionStringBuilder
+        string connectionString = new SqlConnectionStringBuilder(sqlServer ?? @"Server=(localdb)\MSSQLLocalDB;Integrated Security=true")
         {
-            DataSource = @"(localdb)\MSSQLLocalDB",
             InitialCatalog = $"OrderProCatalogMessaging_{Guid.NewGuid():N}",
-            IntegratedSecurity = true,
             TrustServerCertificate = true
         }.ConnectionString;
         VendorProductCreatedIntegrationEvent pending = CreateEvent();
@@ -47,7 +46,8 @@ public sealed class CatalogMessagingSqlTests
 
         HostApplicationBuilder builder = Host.CreateApplicationBuilder();
         builder.Configuration["ConnectionStrings:WriteDatabase"] = connectionString;
-        builder.Configuration["Catalog:Inbox:IntervalInSeconds"] = "1";
+        builder.Configuration["ConnectionStrings:ReadDatabase"] = CatalogQueryTestServices.ReadPlaceholder(connectionString);
+        builder.Configuration["Catalog:Messaging:Unified:Delivery:PollMilliseconds"] = "1000";
         builder.Services.AddSingleton<IDateTimeProvider, TestClock>();
         builder.Services.AddApplication([Application.AssemblyReference.Assembly]);
         builder.Services.AddCatalogModule(builder.Configuration);
@@ -57,7 +57,7 @@ public sealed class CatalogMessagingSqlTests
         string? rabbit = Environment.GetEnvironmentVariable("ORDERPRO_CATALOG_MESSAGING_TEST_RABBITMQ");
         builder.Services.AddMassTransit(registration =>
         {
-            CatalogModule.ConfigureConsumers(registration, "test");
+            CatalogModule.ConfigureConsumers(builder.Configuration)(registration, "test");
             if (rabbit is null)
             {
                 registration.UsingInMemory((context, bus) =>

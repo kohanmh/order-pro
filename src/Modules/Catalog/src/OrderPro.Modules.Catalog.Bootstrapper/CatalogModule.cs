@@ -2,6 +2,7 @@ using System.Reflection;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
 using OrderPro.Modules.Catalog.Infrastructure;
@@ -21,6 +22,9 @@ public static class CatalogModule
         return services;
     }
 
-    public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId) =>
-        CatalogInfrastructure.ConfigureConsumers(registration, instanceId);
+    public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration)
+    {
+        ModuleMessagingOptions options = CatalogInfrastructure.GetCatalogMessagingOptions(configuration);
+        return (registration, instanceId) => CatalogInfrastructure.ConfigureConsumers(registration, instanceId, options);
+    }
 }

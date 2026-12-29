@@ -41,7 +41,8 @@ public sealed class CatalogCommandTransactionSqlTests
         }.ConnectionString;
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:WriteDatabase"] = connectionString
+            ["ConnectionStrings:WriteDatabase"] = connectionString,
+            ["ConnectionStrings:ReadDatabase"] = CatalogQueryTestServices.ReadPlaceholder(connectionString)
         };
         var interceptor = new AfterWriteInterceptor();
         await using ServiceProvider provider = new ServiceCollection()

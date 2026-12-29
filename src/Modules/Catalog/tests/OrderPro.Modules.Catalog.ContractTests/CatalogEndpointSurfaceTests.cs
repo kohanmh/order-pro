@@ -31,6 +31,8 @@ public sealed class CatalogEndpointSurfaceTests
         CancellationToken ct = TestContext.Current.CancellationToken;
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
+        builder.Configuration["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=surface;User ID=fixture_read;Password=unused";
+        builder.Configuration["ConnectionStrings:WriteDatabase"] = "Server=unused;Database=surface;Integrated Security=true";
         builder.Services.AddCatalogModule(builder.Configuration);
         builder.Services.RemoveAll<IHostedService>();
         builder.Services.AddSingleton<ICatalogImageStore, MissingImageStore>();

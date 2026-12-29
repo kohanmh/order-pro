@@ -259,14 +259,18 @@ public sealed partial class CatalogProductFlowsSqlTests
 
         private Scenario(string connection)
         {
-            using var configuration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = connection };
+            using var configuration = new ConfigurationManager
+            {
+                ["ConnectionStrings:WriteDatabase"] = connection,
+                ["ConnectionStrings:ReadDatabase"] = CatalogQueryTestServices.ReadPlaceholder(connection)
+            };
             var saveProbe = new SaveProbe(this);
             Registrations = new ServiceCollection()
                 .AddLogging()
                 .AddSingleton<IDateTimeProvider, TestClock>()
-                .AddSingleton<IDbConnectionFactory>(new DbConnectionFactory(connection))
                 .AddApplication([CatalogModule.ApplicationAssembly])
                 .AddCatalogModule(configuration)
+                .AddKeyedSingleton<IDbConnectionFactory>(typeof(OrderPro.Modules.Catalog.Infrastructure.CatalogQueryModule), new DbConnectionFactory(connection))
                 .ConfigureDbContext<CatalogDbContext>(options => options.AddInterceptors(saveProbe))
                 .AddSingleton(Stub<IPricingApi>((method, args) => method.Name switch
                 {

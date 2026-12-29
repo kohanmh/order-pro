@@ -1,3 +1,5 @@
+using Microsoft.Data.SqlClient;
+using OrderPro.BuildingBlocks.Application.Data;
 using System.Reflection;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
@@ -46,9 +48,10 @@ namespace OrderPro.Modules.Catalog.Infrastructure;
 
 public static class CatalogInfrastructure
 {
-    public static void ConfigureConsumers(IRegistrationConfigurator registrationConfigurator, string instanceId)
+    public static void ConfigureConsumers(IRegistrationConfigurator registrationConfigurator, string instanceId,
+        ModuleMessagingOptions options)
     {
-        registrationConfigurator.AddModuleEnvelopeConsumer<CatalogDbContext, IUnitOfWork>("catalog");
+        registrationConfigurator.AddModuleEnvelopeConsumer<CatalogDbContext, IUnitOfWork>("catalog", options);
         registrationConfigurator.AddModuleContractConsumer<CatalogDbContext, IUnitOfWork, VendorProductCreatedIntegrationEvent>(
             "vendor-product-created-integration-event", instanceId);
         registrationConfigurator.AddModuleContractConsumer<CatalogDbContext, IUnitOfWork, VendorProductUpdatedIntegrationEvent>(
@@ -59,17 +62,28 @@ public static class CatalogInfrastructure
 
     public static void AddCatalogInfrastructure(this IServiceCollection services, IConfiguration configuration, Assembly handlers)
     {
-        string databaseConnectionString = configuration.GetConnectionString("WriteDatabase")!;
+        (string readConnectionString, string writeConnectionString) =
+            DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
+        var readSettings = new SqlConnectionStringBuilder(readConnectionString);
+        var writeSettings = new SqlConnectionStringBuilder(writeConnectionString);
+        if (!writeSettings.IntegratedSecurity
+            && string.Equals(readSettings.UserID.Trim(), writeSettings.UserID.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Catalog ReadDatabase and WriteDatabase must use different SQL logins.");
+        }
+
+        services.AddKeyedScoped<IDbConnectionFactory>(typeof(CatalogQueryModule),
+            (_, _) => new DbConnectionFactory(readConnectionString));
 
         services.AddModuleReadPersistence<CatalogQueryModule>(configuration, "catalog", Schemas.Catalog,
-            typeof(CatalogInfrastructure).Assembly, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true);
+            typeof(CatalogInfrastructure).Assembly, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
 
         // EF Core - Write
         services.AddDbContext<CatalogDbContext>((provider, options) =>
         {
             options
                 .UseSqlServer(
-                    databaseConnectionString,
+                    writeConnectionString,
                     sqlServerOptions => sqlServerOptions
                         .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Catalog));
             options.AddModuleDomainOutbox<CatalogDbContext>(provider);
@@ -110,6 +124,31 @@ public static class CatalogInfrastructure
 
     }
 
+    public static ModuleMessagingOptions GetCatalogMessagingOptions(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        IConfigurationSection messaging = configuration.GetSection("Catalog:Messaging");
+        if (messaging.GetValue<bool>("UseConsumerOutbox") || messaging.GetValue<bool>("TransactionalOutbox:Enabled")
+            || !messaging.GetValue("Unified:Enabled", true) || messaging.GetValue<bool>("Unified:ReadLegacyReceipts"))
+        {
+            throw new InvalidOperationException("Catalog requires Unified messaging. Retired messaging modes and legacy receipt reads cannot be enabled.");
+        }
+
+        IConfigurationSection unified = messaging.GetSection("Unified");
+        IConfigurationSection inbox = configuration.GetSection("Catalog:Inbox");
+        var options = new ModuleMessagingOptions
+        {
+            Delivery = new()
+            {
+                BatchSize = unified.GetValue<int?>("Delivery:BatchSize") ?? inbox.GetValue("BatchSize", 50),
+                PollMilliseconds = unified.GetValue<int?>("Delivery:PollMilliseconds")
+                    ?? checked(inbox.GetValue("IntervalInSeconds", 5) * 1_000)
+            }
+        };
+        unified.Bind(options);
+        return options;
+    }
+
     private static void AddMessaging(IServiceCollection services, IConfiguration configuration, Assembly handlers)
     {
         foreach (Type handler in handlers.GetTypes().Where(type => !type.IsAbstract
@@ -123,16 +162,8 @@ public static class CatalogInfrastructure
         routes.AddInboxHandler<VendorProductUpdatedIntegrationEvent>(handlers, "pricing", "catalog.vendor-product-updated");
         routes.AddInboxHandler<VendorProductArchivedIntegrationEvent>(handlers, "pricing", "catalog.vendor-product-archived");
 
-        IConfigurationSection inbox = configuration.GetSection("Catalog:Inbox");
-        var options = new ModuleMessagingOptions
-        {
-            Delivery = new()
-            {
-                BatchSize = inbox.GetValue("BatchSize", 50),
-                PollMilliseconds = checked(inbox.GetValue("IntervalInSeconds", 5) * 1_000)
-            }
-        };
-        services.AddModuleMessaging<CatalogWriteModule, CatalogDbContext, IUnitOfWork>(routes, options, handlers);
+        services.AddModuleMessaging<CatalogWriteModule, CatalogDbContext, IUnitOfWork>(
+            routes, GetCatalogMessagingOptions(configuration), handlers);
     }
 }
 // => Migration & Update Database

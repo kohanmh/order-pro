@@ -1,8 +1,12 @@
 {
   "Catalog": {
-    "Inbox": {
-      "IntervalInSeconds": 5,
-      "BatchSize": 50
+    "Messaging": {
+      "Unified": {
+        "Delivery": {
+          "PollMilliseconds": 5000,
+          "BatchSize": 50
+        }
+      }
     },
     "Identity": {
       "BaseUrl": "http://localhost:5000/",
