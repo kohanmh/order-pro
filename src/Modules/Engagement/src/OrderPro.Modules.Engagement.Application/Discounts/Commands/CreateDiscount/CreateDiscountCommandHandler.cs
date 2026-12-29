@@ -328,16 +328,28 @@ internal sealed class CreateDiscountCommandHandler(
         string? maxText = tier.MaxValue ?? tier.MaxQuantity;
         if (!DiscountQuantityText.TryParse(minText, carton, out decimal? min)
             || !DiscountQuantityText.TryParse(maxText, carton, out decimal? max)
-            || min is not decimal from
             || !VolumeTierRewardKinds.TryParse(tier.RewardKind, out VolumeTierRewardKind rewardKind))
         {
             return Result.Failure<DiscountTier>(DiscountErrors.InvalidTier);
         }
 
-        Result scale = DiscountTier.ValidateWholeNumberBasis(basis, from, max);
-        if (scale.IsFailure)
+        decimal? from = basis == VolumeCalculationBasis.None ? null : min;
+        if (basis != VolumeCalculationBasis.None && from is null)
         {
-            return Result.Failure<DiscountTier>(scale.Error);
+            return Result.Failure<DiscountTier>(DiscountErrors.PurchaseBoundsRequired);
+        }
+
+        if (basis != VolumeCalculationBasis.None)
+        {
+            Result scale = DiscountTier.ValidateWholeNumberBasis(basis, from!.Value, max);
+            if (scale.IsFailure)
+            {
+                return Result.Failure<DiscountTier>(scale.Error);
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(minText) || !string.IsNullOrWhiteSpace(maxText))
+        {
+            return Result.Failure<DiscountTier>(DiscountErrors.NoneBasisMustOmitPurchaseBounds);
         }
 
         IReadOnlyList<Guid> productIds = tier.ProductIds ?? [];
@@ -366,26 +378,30 @@ internal sealed class CreateDiscountCommandHandler(
             return DiscountTier.Create(
                 discountId,
                 from,
-                max,
+                basis == VolumeCalculationBasis.None ? null : max,
                 VolumeTierRewardKind.GiftChoice,
                 null,
                 null,
                 options,
                 tierOrder,
                 basis,
-                productIds);
+                productIds,
+                tier.MinDistinctProducts,
+                tier.MaxDistinctProducts);
         }
 
         return DiscountTier.Create(
             discountId,
             from,
-            max,
+            basis == VolumeCalculationBasis.None ? null : max,
             rewardKind,
             rewardKind == VolumeTierRewardKind.Percent ? tier.Percent : null,
             rewardKind == VolumeTierRewardKind.FixedAmount ? tier.FixedAmount : null,
             [],
             tierOrder,
             basis,
-            productIds);
+            productIds,
+            tier.MinDistinctProducts,
+            tier.MaxDistinctProducts);
     }
 }

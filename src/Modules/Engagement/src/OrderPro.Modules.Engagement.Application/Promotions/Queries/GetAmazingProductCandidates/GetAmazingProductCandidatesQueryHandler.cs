@@ -320,7 +320,8 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
             .Where(candidate => candidate.Category == DiscountCategory.Volume
                 && candidate.Tiers.Any(tier =>
                     VolumeCalculationBases.TryParse(tier.CalculationBasis, out VolumeCalculationBasis basis)
-                    && VolumeCalculationBases.ToQuantityUnit(basis) == unit
+                    && (basis == VolumeCalculationBasis.None
+                        || VolumeCalculationBases.ToQuantityUnit(basis) == unit)
                     && tier.ProductIds is { Count: > 0 }))
             .Select(candidate =>
             {
@@ -348,7 +349,9 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
                         tier.CalculationBasis,
                         tier.TierOrder,
                         string.IsNullOrWhiteSpace(tier.RewardKind) ? null : tier.RewardKind,
-                        tier.TierId))
+                        tier.TierId,
+                        tier.MinDistinctProducts,
+                        tier.MaxDistinctProducts))
                 ];
                 bool isPercentReward = tiers.Length > 0
                     && tiers.All(tier =>

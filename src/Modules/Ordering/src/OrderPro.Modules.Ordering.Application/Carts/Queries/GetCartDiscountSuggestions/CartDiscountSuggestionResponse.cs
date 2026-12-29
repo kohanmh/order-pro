@@ -67,7 +67,11 @@ public sealed record CartDiscountSuggestionReasonResponse(
     long? TierFixedAmountMinorUnits = null,
     Guid? TierId = null,
     string? CalculationBasis = null,
-    string? RewardKind = null);
+    string? RewardKind = null,
+    int? CurrentDistinctProducts = null,
+    int? MinDistinctProducts = null,
+    int? MaxDistinctProducts = null,
+    int? MissingDistinctProducts = null);
 
 public sealed record CartDiscountSuggestionReasonProductResponse(
     Guid ProductId,

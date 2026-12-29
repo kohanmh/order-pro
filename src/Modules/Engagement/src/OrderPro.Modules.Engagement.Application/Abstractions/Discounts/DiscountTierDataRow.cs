@@ -4,13 +4,15 @@ internal sealed class DiscountTierDataRow
 {
     public Guid Id { get; init; }
     public Guid DiscountId { get; init; }
-    public decimal ThresholdFrom { get; init; }
+    public decimal? ThresholdFrom { get; init; }
     public decimal? ThresholdTo { get; init; }
     public string RewardKind { get; init; } = "";
     public decimal? PercentValue { get; init; }
     public decimal? FixedAmount { get; init; }
     public int TierOrder { get; init; }
     public string CalculationBasis { get; init; } = "";
+    public int? MinDistinctProducts { get; init; }
+    public int? MaxDistinctProducts { get; init; }
 }
 
 internal sealed class DiscountTierProductDataRow

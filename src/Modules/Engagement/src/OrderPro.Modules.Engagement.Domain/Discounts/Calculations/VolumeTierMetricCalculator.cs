@@ -19,6 +19,7 @@ public static class VolumeTierMetricCalculator
         {
             VolumeCalculationBasis.Carton => MeasureCarton(eligible),
             VolumeCalculationBasis.Amount => VolumeTierMetric.Amount(eligible.Sum(line => line.TotalMinorUnits)),
+            VolumeCalculationBasis.None => VolumeTierMetric.Units(eligible.Sum(line => (long)line.Quantity)),
             _ => VolumeTierMetric.Units(eligible.Sum(line => (long)line.Quantity))
         };
     }

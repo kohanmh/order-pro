@@ -47,7 +47,7 @@ internal static class IndependentVolumeSuggestionPlanner
             {
                 int winnerOrder = WinningOrder(scheme, scoped);
                 foreach (DiscountCartonVolumeTier tier in scheme.Tiers
-                    .Where(tier => tier.TierOrder > winnerOrder && tier.MinQuantity is > 0)
+                    .Where(tier => tier.TierOrder > winnerOrder && HasOpenCondition(tier))
                     .OrderBy(tier => tier.TierOrder))
                 {
                     AddTierPlans(plans, scheme, tier, scoped, allowedProductIds);
@@ -88,24 +88,12 @@ internal static class IndependentVolumeSuggestionPlanner
                 && products.Contains(item.Offer.ProductId)
                 && (!IsCarton(tier) || item.Facts.PiecesPerCarton > 0))
         ];
-        if (eligible.Length == 0 || tier.MinQuantity is not decimal minimum)
+        if (eligible.Length == 0 || !PurchaseSatisfied(tier, eligible) || !DistinctSatisfied(tier, eligible))
         {
             return false;
         }
 
-        if (IsCarton(tier))
-        {
-            (BigInteger numerator, BigInteger denominator) = PositiveFractionMath.Sum(
-                eligible.Select(item => (item.CurrentQuantity, item.Facts.PiecesPerCarton)));
-            return PositiveFractionMath.Compare(numerator, denominator, minimum) >= 0
-                && (tier.MaxQuantity is not decimal max
-                    || PositiveFractionMath.Compare(numerator, denominator, max) <= 0);
-        }
-
-        decimal current = IsAmount(tier)
-            ? eligible.Sum(item => (decimal)item.CurrentQuantity * NetUnitPrice(item))
-            : eligible.Sum(item => (decimal)item.CurrentQuantity);
-        return current >= minimum && (tier.MaxQuantity is not decimal ceiling || current <= ceiling);
+        return true;
     }
 
     private static void AddTierPlans(
@@ -128,9 +116,27 @@ internal static class IndependentVolumeSuggestionPlanner
         ];
         Candidate[] existing = [.. tierScope.Where(candidate => candidate.IsExisting)];
         decimal? currentShare = CurrentShare(tier, existing);
+        int distinct = DistinctCount(existing);
+        bool purchaseMet = PurchaseSatisfied(tier, existing);
+        bool distinctMissing = tier.MinDistinctProducts is int minDistinct && distinct < minDistinct;
+        bool maxReached = tier.MaxDistinctProducts is int maxDistinct && distinct >= maxDistinct;
         foreach (Candidate candidate in tierCandidates)
         {
+            if (distinctMissing && purchaseMet && candidate.IsExisting)
+            {
+                continue;
+            }
+
+            if (maxReached && !candidate.IsExisting)
+            {
+                continue;
+            }
+
             int? needed = NeededQuantity(tier, candidate, existing);
+            if (needed is null && (IsNone(tier) || purchaseMet && distinctMissing))
+            {
+                needed = Math.Max(candidate.Quantity, 1);
+            }
             if (needed is null || needed.Value <= candidate.CurrentQuantity)
             {
                 continue;
@@ -165,7 +171,9 @@ internal static class IndependentVolumeSuggestionPlanner
                 tierFixed,
                 tier.TierId == Guid.Empty ? null : tier.TierId,
                 tier.CalculationBasis,
-                tier.RewardKind));
+                tier.RewardKind,
+                tier.MinDistinctProducts,
+                tier.MaxDistinctProducts));
         }
     }
 
@@ -174,9 +182,9 @@ internal static class IndependentVolumeSuggestionPlanner
         Candidate candidate,
         Candidate[] existing)
     {
-        if (tier.MinQuantity is not decimal minimum)
+        if (IsNone(tier) || tier.MinQuantity is not decimal minimum)
         {
-            return null;
+            return candidate.IsExisting ? candidate.CurrentQuantity : Math.Max(candidate.Quantity, 1);
         }
 
         if (IsCarton(tier))
@@ -253,36 +261,12 @@ internal static class IndependentVolumeSuggestionPlanner
         Candidate[] existing,
         int target)
     {
-        if (tier.MinQuantity is not decimal minimum)
-        {
-            return false;
-        }
-
-        if (IsCarton(tier))
-        {
-            if (candidate.Facts.PiecesPerCarton <= 0)
-            {
-                return false;
-            }
-
-            (BigInteger numerator, BigInteger denominator) = PositiveFractionMath.Sum(
-                existing.Where(item => item.ItemId != candidate.ItemId && item.Facts.PiecesPerCarton > 0)
-                    .Select(item => (item.CurrentQuantity, item.Facts.PiecesPerCarton)));
-            PositiveFractionMath.Add(ref numerator, ref denominator, target, candidate.Facts.PiecesPerCarton);
-            return PositiveFractionMath.Compare(numerator, denominator, minimum) >= 0
-                && (tier.MaxQuantity is not decimal max
-                    || PositiveFractionMath.Compare(numerator, denominator, max) <= 0);
-        }
-
-        decimal other = IsAmount(tier)
-            ? existing.Where(item => item.ItemId != candidate.ItemId)
-                .Sum(item => (decimal)item.CurrentQuantity * NetUnitPrice(item))
-            : existing.Where(item => item.ItemId != candidate.ItemId)
-                .Sum(item => (decimal)item.CurrentQuantity);
-        decimal reached = other + (IsAmount(tier)
-            ? (decimal)target * NetUnitPrice(candidate)
-            : target);
-        return reached >= minimum && (tier.MaxQuantity is not decimal ceiling || reached <= ceiling);
+        Candidate[] after =
+        [
+            .. existing.Where(item => item.ItemId != candidate.ItemId),
+            candidate with { CurrentQuantity = target }
+        ];
+        return PurchaseSatisfied(tier, after) && DistinctSatisfied(tier, after);
     }
 
     internal static ComboTargetPlan[] BuildCombinations(
@@ -314,7 +298,7 @@ internal static class IndependentVolumeSuggestionPlanner
             {
                 int winnerOrder = WinningOrder(scheme, scoped);
                 foreach (DiscountCartonVolumeTier tier in scheme.Tiers
-                    .Where(tier => tier.TierOrder > winnerOrder && tier.MinQuantity is > 0)
+                    .Where(tier => tier.TierOrder > winnerOrder && HasOpenCondition(tier))
                     .OrderBy(tier => tier.TierOrder))
                 {
                     AddCombinationPlans(plans, scheme, tier, scoped, allowedProductIds);
@@ -508,7 +492,7 @@ internal static class IndependentVolumeSuggestionPlanner
         Candidate[] pool,
         CombinationState state)
     {
-        if (tier.MinQuantity is not decimal minimum || state.Targets.Length == 0)
+        if (state.Targets.Length == 0)
         {
             return false;
         }
@@ -519,24 +503,7 @@ internal static class IndependentVolumeSuggestionPlanner
             .. existing.Where(item => !changed.Contains(item.ItemId)),
             .. state.Indexes.Select((index, offset) => pool[index] with { CurrentQuantity = state.Targets[offset] })
         ];
-        if (IsCarton(tier))
-        {
-            if (adjusted.Any(item => item.Facts.PiecesPerCarton <= 0))
-            {
-                return false;
-            }
-
-            (System.Numerics.BigInteger numerator, System.Numerics.BigInteger denominator) = PositiveFractionMath.Sum(
-                adjusted.Select(item => (item.CurrentQuantity, item.Facts.PiecesPerCarton)));
-            return PositiveFractionMath.Compare(numerator, denominator, minimum) >= 0
-                && (tier.MaxQuantity is not decimal max
-                    || PositiveFractionMath.Compare(numerator, denominator, max) <= 0);
-        }
-
-        decimal reached = IsAmount(tier)
-            ? adjusted.Sum(item => (decimal)item.CurrentQuantity * NetUnitPrice(item))
-            : adjusted.Sum(item => (decimal)item.CurrentQuantity);
-        return reached >= minimum && (tier.MaxQuantity is not decimal ceiling || reached <= ceiling);
+        return PurchaseSatisfied(tier, adjusted) && DistinctSatisfied(tier, adjusted);
     }
 
     private static bool IsDominated(ComboTargetPlan plan, IEnumerable<ComboTargetPlan> others)
@@ -578,13 +545,60 @@ internal static class IndependentVolumeSuggestionPlanner
             tierFixed,
             tier.TierId == Guid.Empty ? null : tier.TierId,
             tier.CalculationBasis,
-            tier.RewardKind);
+            tier.RewardKind,
+            tier.MinDistinctProducts,
+            tier.MaxDistinctProducts);
     }
 
     private static long PairCost(ComboTargetPlan plan) =>
         plan.Targets.Sum(target => checked(
             (long)(target.TargetQuantity - target.Candidate.CurrentQuantity)
             * NetUnitPrice(target.Candidate)));
+
+    private static bool HasOpenCondition(DiscountCartonVolumeTier tier) =>
+        tier.MinQuantity is > 0
+        || IsNone(tier)
+        || tier.MinDistinctProducts is > 0
+        || tier.MaxDistinctProducts is > 0;
+
+    private static bool IsNone(DiscountCartonVolumeTier tier) =>
+        string.Equals(tier.CalculationBasis, "None", StringComparison.OrdinalIgnoreCase);
+
+    private static int DistinctCount(IEnumerable<Candidate> lines) =>
+        lines.Where(item => item.CurrentQuantity > 0)
+            .Select(item => item.Offer.ProductId)
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .Count();
+
+    private static bool DistinctSatisfied(DiscountCartonVolumeTier tier, IReadOnlyList<Candidate> eligible)
+    {
+        int distinct = DistinctCount(eligible);
+        return (tier.MinDistinctProducts is not int min || distinct >= min)
+            && (tier.MaxDistinctProducts is not int max || distinct <= max);
+    }
+
+    private static bool PurchaseSatisfied(DiscountCartonVolumeTier tier, Candidate[] eligible)
+    {
+        if (IsNone(tier) || tier.MinQuantity is not decimal minimum)
+        {
+            return eligible.Length > 0;
+        }
+
+        if (IsCarton(tier))
+        {
+            (BigInteger numerator, BigInteger denominator) = PositiveFractionMath.Sum(
+                eligible.Select(item => (item.CurrentQuantity, item.Facts.PiecesPerCarton)));
+            return PositiveFractionMath.Compare(numerator, denominator, minimum) >= 0
+                && (tier.MaxQuantity is not decimal max
+                    || PositiveFractionMath.Compare(numerator, denominator, max) <= 0);
+        }
+
+        decimal current = IsAmount(tier)
+            ? eligible.Sum(item => (decimal)item.CurrentQuantity * NetUnitPrice(item))
+            : eligible.Sum(item => (decimal)item.CurrentQuantity);
+        return current >= minimum && (tier.MaxQuantity is not decimal ceiling || current <= ceiling);
+    }
 
     private static bool IsCarton(DiscountCartonVolumeTier tier) =>
         string.Equals(tier.CalculationBasis, "Carton", StringComparison.OrdinalIgnoreCase);

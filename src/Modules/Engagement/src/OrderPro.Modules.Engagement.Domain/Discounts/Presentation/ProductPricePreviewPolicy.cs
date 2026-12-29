@@ -263,12 +263,25 @@ public static class ProductPricePreviewPolicy
                 return null;
             }
 
-            int amountPieces = (int)decimal.Ceiling(tier.ThresholdFrom / unitPriceMinorUnits);
+            if (tier.ThresholdFrom is not decimal amountFrom)
+            {
+                return null;
+            }
+
+            int amountPieces = (int)decimal.Ceiling(amountFrom / unitPriceMinorUnits);
             pieces = Math.Max(pieces, amountPieces);
+        }
+        else if (tier.CalculationBasis == VolumeCalculationBasis.None)
+        {
+            pieces = Math.Max(pieces, 1);
+        }
+        else if (tier.ThresholdFrom is decimal unitFrom)
+        {
+            pieces = Math.Max(pieces, (int)decimal.Ceiling(unitFrom));
         }
         else
         {
-            pieces = Math.Max(pieces, (int)decimal.Ceiling(tier.ThresholdFrom));
+            return null;
         }
 
         Guid productId = tier.ProductIds.FirstOrDefault();

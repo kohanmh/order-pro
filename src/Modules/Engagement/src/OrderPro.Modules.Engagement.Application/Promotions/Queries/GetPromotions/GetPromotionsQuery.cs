@@ -56,4 +56,13 @@ public sealed record VolumeTierProgressResponse(
     bool ExceededMaximum,
     string RewardText,
     string Status,
-    IReadOnlyList<Guid> EligibleProductIds);
+    IReadOnlyList<Guid> EligibleProductIds,
+    int DistinctProductCount = 0,
+    int? MinDistinctProducts = null,
+    int? MaxDistinctProducts = null,
+    int MissingDistinctProducts = 0,
+    int ExcessDistinctProducts = 0,
+    bool DistinctSatisfied = true,
+    bool PurchaseSatisfied = true,
+    int? DistinctProgressPercent = null,
+    int? PurchaseProgressPercent = null);

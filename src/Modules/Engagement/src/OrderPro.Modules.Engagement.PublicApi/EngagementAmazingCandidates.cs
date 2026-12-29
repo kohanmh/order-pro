@@ -9,7 +9,9 @@ public sealed record EngagementCartonVolumeTier(
     string? CalculationBasis = null,
     int TierOrder = 0,
     string? RewardKind = null,
-    Guid TierId = default);
+    Guid TierId = default,
+    int? MinDistinctProducts = null,
+    int? MaxDistinctProducts = null);
 
 public sealed record EngagementCartonVolumeCandidate(
     Guid DiscountId,

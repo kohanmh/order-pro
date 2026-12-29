@@ -16,7 +16,9 @@ internal sealed record CandidateTarget(
     long? TierFixedAmountMinorUnits = null,
     Guid? TierId = null,
     string? CalculationBasis = null,
-    string? RewardKind = null)
+    string? RewardKind = null,
+    int? MinDistinctProducts = null,
+    int? MaxDistinctProducts = null)
 {
     internal static CandidateTargetPlan Create(Candidate candidate, CartPricePreviewResult? preview)
     {
