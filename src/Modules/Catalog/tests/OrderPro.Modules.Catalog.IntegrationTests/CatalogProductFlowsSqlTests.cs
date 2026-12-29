@@ -32,7 +32,7 @@ using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.IntegrationTests;
 
-public sealed class CatalogProductFlowsSqlTests
+public sealed partial class CatalogProductFlowsSqlTests
 {
     [Fact]
     public async Task CreateProduct_commits_product_image_and_receipt_once_and_retries_after_rollback()
@@ -252,6 +252,7 @@ public sealed class CatalogProductFlowsSqlTests
         public Result<ProductCategoryGrant> Grant { get; set; } = new ProductCategoryGrant(false, []);
         public CustomerStorefrontAudienceStatus AudienceStatus { get; set; } = CustomerStorefrontAudienceStatus.Accessible;
         public ServiceProvider Services { get; }
+        public IServiceCollection Registrations { get; }
         private CustomerStorefrontAudience? AccessibleAudience => AudienceStatus == CustomerStorefrontAudienceStatus.Accessible
             ? new(CustomerId, StoreId, [], [])
             : null;
@@ -260,17 +261,23 @@ public sealed class CatalogProductFlowsSqlTests
         {
             using var configuration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = connection };
             var saveProbe = new SaveProbe(this);
-            Services = new ServiceCollection()
+            Registrations = new ServiceCollection()
                 .AddLogging()
                 .AddSingleton<IDateTimeProvider, TestClock>()
                 .AddSingleton<IDbConnectionFactory>(new DbConnectionFactory(connection))
                 .AddApplication([CatalogModule.ApplicationAssembly])
                 .AddCatalogModule(configuration)
                 .ConfigureDbContext<CatalogDbContext>(options => options.AddInterceptors(saveProbe))
-                .AddSingleton(Stub<IPricingApi>((method, _) => method.Name switch
+                .AddSingleton(Stub<IPricingApi>((method, args) => method.Name switch
                 {
                     nameof(IPricingApi.GetActiveVendorIdsAsync) => Task.FromResult<IReadOnlyList<Guid>>(VendorAvailable ? [VendorId] : []),
+                    nameof(IPricingApi.GetActiveVendorOwnersAsync) => Task.FromResult<IReadOnlyList<PricingProductVendorOwner>>(
+                        ((IReadOnlyCollection<Guid>)args[0]!).Select(id => new PricingProductVendorOwner(id, VendorId)).ToArray()),
                     nameof(IPricingApi.LookupVendorProfilesAsync) => Task.FromResult(VendorProfiles),
+                    nameof(IPricingApi.GetActiveBranchProductsAsync) => Task.FromResult<IReadOnlyList<PricingActiveBranchProduct>>(OfferProductId == Guid.Empty
+                        ? [] : [new(VendorId, BranchId, OfferProductId, OfferId, 2)]),
+                    nameof(IPricingApi.GetSelectedVendorListPricesAsync) or nameof(IPricingApi.GetVendorListPricesAsync) =>
+                        Task.FromResult<IReadOnlyList<PricingVendorListPrice>>([]),
                     nameof(IPricingApi.GetActiveBranchProductAsync) =>
                         Task.FromResult<PricingActiveBranchProduct?>(new(VendorId, BranchId, OfferProductId, OfferId, 2)),
                     _ => throw new NotSupportedException(method.Name)
@@ -279,23 +286,34 @@ public sealed class CatalogProductFlowsSqlTests
                     ? Task.FromResult(new CustomerStorefrontAudienceLookup(AudienceStatus,
                         AccessibleAudience))
                     : throw new NotSupportedException(method.Name)))
-                .AddSingleton(Stub<ICustomerDirectoryApi>((method, _) => method.Name == nameof(ICustomerDirectoryApi.GetStoreVendorBranchIdsAsync)
-                    ? Task.FromResult<IReadOnlyList<Guid>>([BranchId])
-                    : throw new NotSupportedException(method.Name)))
-                .AddSingleton(Stub<IInventoryApi>((method, _) => method.Name == nameof(IInventoryApi.GetAvailableQuantityAsync)
-                    ? Task.FromResult(Stock)
-                    : throw new NotSupportedException(method.Name)))
+                .AddSingleton(Stub<ICustomerDirectoryApi>((method, _) => method.Name switch
+                {
+                    nameof(ICustomerDirectoryApi.GetAssignedVendorIdsForStoreAsync) => Task.FromResult<IReadOnlyList<Guid>>([VendorId]),
+                    nameof(ICustomerDirectoryApi.GetStoreVendorBranchIdsAsync) => Task.FromResult<IReadOnlyList<Guid>>([BranchId]),
+                    nameof(ICustomerDirectoryApi.GetCustomerNamesAsync) or nameof(ICustomerDirectoryApi.GetCustomerCategoryNamesAsync)
+                        or nameof(ICustomerDirectoryApi.GetStoreCategoryNamesAsync) =>
+                        Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>()),
+                    _ => throw new NotSupportedException(method.Name)
+                }))
+                .AddSingleton(Stub<IInventoryApi>((method, _) => method.Name switch
+                {
+                    nameof(IInventoryApi.GetAvailableQuantityAsync) => Task.FromResult(Stock),
+                    nameof(IInventoryApi.GetPositiveStockMapAsync) =>
+                        Task.FromResult<IReadOnlyDictionary<Guid, bool>>(new Dictionary<Guid, bool>()),
+                    _ => throw new NotSupportedException(method.Name)
+                }))
                 .AddSingleton(Stub<IUserProductAccess>((method, _) => method.Name == nameof(IUserProductAccess.GetAsync)
                     ? Task.FromResult(Grant)
                     : throw new NotSupportedException(method.Name)))
                 .AddSingleton(Stub<IStorageProvider>((method, args) => method.Name switch
                 {
                     nameof(IStorageProvider.ResolveFolder) => args[0],
+                    nameof(IStorageProvider.ToPublicPath) => args[0] ?? string.Empty,
                     nameof(IStorageProvider.ExistsAsync) => Task.FromResult(ImageExists),
                     nameof(IStorageProvider.MoveAsync) => MoveImageAsync((string)args[0]!),
                     _ => throw new NotSupportedException(method.Name)
-                }))
-                .BuildServiceProvider();
+                }));
+            Services = Registrations.BuildServiceProvider();
         }
 
         public static async Task<Scenario> CreateAsync()

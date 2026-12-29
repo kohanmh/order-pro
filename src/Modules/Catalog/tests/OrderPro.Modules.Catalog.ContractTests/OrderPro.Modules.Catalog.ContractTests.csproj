@@ -12,15 +12,17 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Content Include="catalog-http-contract.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="xunit.v3.mtp-v2" />
     <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\OrderPro.Modules.Catalog.Application\OrderPro.Modules.Catalog.Application.csproj" />
+    <ProjectReference Include="..\..\src\OrderPro.Modules.Catalog.Bootstrapper\OrderPro.Modules.Catalog.Bootstrapper.csproj" />
     <ProjectReference Include="..\..\src\OrderPro.Modules.Catalog.Presentation\OrderPro.Modules.Catalog.Presentation.csproj" />
   </ItemGroup>
 </Project>

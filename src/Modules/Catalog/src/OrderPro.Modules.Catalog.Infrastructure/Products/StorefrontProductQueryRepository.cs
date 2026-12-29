@@ -130,7 +130,7 @@ internal sealed class StorefrontProductQueryRepository(IDapperQueryExecutor<Cata
             INNER JOIN [catalog].ProductCategories AS pc ON pc.ProductId = p.Id
             INNER JOIN [catalog].Categories AS c ON c.Id = pc.CategoryId AND c.IsActive = 1
             WHERE p.IsActive = 1 AND pc.CategoryId IN @CategoryIds
-            """ + StorefrontScopeSql.AudienceSql;
+            """ + " " + StorefrontScopeSql.AudienceSql;
         const string productSql =
             """
             SELECT p.Id
