@@ -894,7 +894,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 quotes[item.Key],
                 baselineQuote,
                 currentCandidates))
-            .Where(item => item.IncrementalSavingsMinorUnits > 0)
+            .Where(item => item.IncrementalSavingsMinorUnits > 0 || item.HasNewlyUnlockedGift())
             .Where(item => item.IsConfirmedForIntendedDiscount())
             .OrderBy(item => item.AdditionalPurchaseMinorUnits)
             .ThenByDescending(item => item.IncrementalSavingsMinorUnits)
@@ -1896,7 +1896,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                             tier.ProductIds,
                             tier.CalculationBasis,
                             tier.TierOrder,
-                            tier.RewardKind))
+                            tier.RewardKind,
+                            tier.TierId))
                     ],
                     candidate.IsPercentReward))
             ],
@@ -1914,7 +1915,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                             tier.ProductIds,
                             tier.CalculationBasis,
                             tier.TierOrder,
-                            tier.RewardKind))
+                            tier.RewardKind,
+                            tier.TierId))
                     ],
                     candidate.IsPercentReward))
             ],
@@ -1932,7 +1934,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                             tier.ProductIds,
                             tier.CalculationBasis,
                             tier.TierOrder,
-                            tier.RewardKind))
+                            tier.RewardKind,
+                            tier.TierId))
                     ],
                     candidate.IsPercentReward))
             ]);
@@ -2295,7 +2298,10 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     plan.CurrentCartonShare,
                     plan.TargetCartonShare,
                     plan.TierPercent,
-                    plan.TierFixedAmountMinorUnits);
+                    plan.TierFixedAmountMinorUnits,
+                    plan.TierId,
+                    plan.CalculationBasis,
+                    plan.RewardKind);
         }
         finally
         {

@@ -347,14 +347,20 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
                         tier.ProductIds,
                         tier.CalculationBasis,
                         tier.TierOrder,
-                        string.IsNullOrWhiteSpace(tier.RewardKind) ? null : tier.RewardKind))
+                        string.IsNullOrWhiteSpace(tier.RewardKind) ? null : tier.RewardKind,
+                        tier.TierId))
                 ];
+                bool isPercentReward = tiers.Length > 0
+                    && tiers.All(tier =>
+                        string.IsNullOrWhiteSpace(tier.RewardKind)
+                            ? candidate.ValueKind == PromotionValueKind.Percent
+                            : string.Equals(tier.RewardKind, "Percent", StringComparison.OrdinalIgnoreCase));
                 return new AmazingCartonVolumeCandidateResponse(
                     candidate.DiscountId,
                     candidate.Name,
                     productIds,
                     tiers,
-                    candidate.ValueKind == PromotionValueKind.Percent);
+                    isPercentReward);
             })
             .OfType<AmazingCartonVolumeCandidateResponse>()
             .ToArray();

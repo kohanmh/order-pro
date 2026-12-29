@@ -8,6 +8,9 @@ public static class DiscountErrors
     public static readonly Error InvalidScheme =
         Error.Problem("Discounts.InvalidScheme", "طرح تخفیف نامعتبر است.");
 
+    public static readonly Error InvalidVolumeScheme =
+        Error.Problem("Discounts.InvalidVolumeScheme", "طرح تخفیف حجمی نامعتبر است و محاسبه مالی قابل اعتماد نیست.");
+
     public static readonly Error InvalidText =
         Error.Problem("Discounts.InvalidText", "متن الزامی نامعتبر است.");
 

@@ -219,8 +219,7 @@ internal sealed class PromotionStatusEvaluator(
         ];
 
         PromotionCartAppliedDiscount? match = cart?.AppliedDiscounts
-            .FirstOrDefault(entry => entry.DiscountId == candidate.Scheme.Id
-                && entry.AmountMinorUnits > 0);
+            .FirstOrDefault(entry => entry.DiscountId == candidate.Scheme.Id);
         bool applied = match is not null;
         long? appliedAmount = match?.AmountMinorUnits;
         bool? comboPurchaseMet = comboQualification is null
@@ -281,7 +280,6 @@ internal sealed class PromotionStatusEvaluator(
             [.. candidate.CategoryIds],
             candidate.Scheme.Name,
             candidate.Scheme.Category.ToString(),
-            candidate.Scheme.QuantityUnit.ToString(),
             comboQualification,
             comboRewardKind == "Fixed" ? "FixedAmount" : comboRewardKind,
             comboRules?.GiftOptions,

@@ -42,7 +42,6 @@ internal static class DiscountSchemeLoader
         d.MinimumCartAmount,
         d.MaximumDiscountAmount,
         d.PaymentMethodId,
-        d.QuantityUnit,
         d.MinimumQuantity,
         d.IsExclusive,
         d.IsActive,
@@ -65,7 +64,7 @@ internal static class DiscountSchemeLoader
     public static Discount Rehydrate(DiscountDataRow row, IReadOnlyList<DiscountTier> tiers) =>
         Discount.Rehydrate(
             row.Id, row.Name, row.Code, row.RequiresCode, row.Category, row.ReadValueKind(), row.Value,
-            row.MinimumCartAmount, row.MaximumDiscountAmount, row.PaymentMethodId, row.ReadQuantityUnit(),
+            row.MinimumCartAmount, row.MaximumDiscountAmount, row.PaymentMethodId,
             row.MinimumQuantity, row.IsExclusive, row.IsActive, row.StartsAtUtc, row.EndsAtUtc,
             row.Priority, row.UsageLimit, row.UsageCount, row.ReservedUsageCount,
             row.MaximumDiscountedQuantity, row.DiscountedQuantity, row.ReservedDiscountedQuantity, tiers,
@@ -73,14 +72,21 @@ internal static class DiscountSchemeLoader
             row.ImagePath);
 
     public static DiscountTier RehydrateTier(DiscountTierDataRow row) =>
-        RehydrateTier(row, [], [], []);
+        TryRehydrateTier(row, [], [], [])
+        ?? throw new InvalidOperationException($"Discount tier {row.Id} has an invalid calculation basis or reward kind.");
 
-    private static DiscountTier RehydrateTier(
+    private static DiscountTier? TryRehydrateTier(
         DiscountTierDataRow row,
         IReadOnlyList<DiscountTierGiftOptionDataRow> options,
         IReadOnlyList<DiscountTierGiftItemDataRow> items,
         IReadOnlyList<DiscountTierProductDataRow> products)
     {
+        if (!VolumeTierRewardKinds.TryParse(row.RewardKind, out VolumeTierRewardKind kind)
+            || !VolumeCalculationBases.TryParse(row.CalculationBasis, out VolumeCalculationBasis basis))
+        {
+            return null;
+        }
+
         DiscountTierGiftOption[] gifts =
         [
             .. options.Where(option => option.TierId == row.Id).Select(option =>
@@ -108,16 +114,12 @@ internal static class DiscountSchemeLoader
             row.DiscountId,
             row.ThresholdFrom,
             row.ThresholdTo,
-            VolumeTierRewardKinds.TryParse(row.RewardKind, out VolumeTierRewardKind kind)
-                ? kind
-                : VolumeTierRewardKind.Percent,
+            kind,
             row.PercentValue,
             row.FixedAmount,
             gifts,
             row.TierOrder,
-            VolumeCalculationBases.TryParse(row.CalculationBasis, out VolumeCalculationBasis basis)
-                ? basis
-                : VolumeCalculationBasis.Unit,
+            basis,
             tierProducts);
     }
 
@@ -147,7 +149,7 @@ internal static class DiscountSchemeLoader
         const string scopedSql =
             """
             SELECT d.Id, d.Name, d.Code, d.RequiresCode, d.Category, d.ValueKind, d.Value,
-                   d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId, d.QuantityUnit,
+                   d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId,
                    d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
                    d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
                    d.DiscountedQuantity, d.ReservedDiscountedQuantity,
@@ -210,7 +212,7 @@ internal static class DiscountSchemeLoader
         const string sql =
             """
             SELECT d.Id, d.Name, d.Code, d.RequiresCode, d.Category, d.ValueKind, d.Value,
-                   d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId, d.QuantityUnit,
+                   d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId,
                    d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
                    d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
                    d.DiscountedQuantity, d.ReservedDiscountedQuantity,
@@ -252,7 +254,7 @@ internal static class DiscountSchemeLoader
         const string sql =
             """
             SELECT d.Id, d.Name, d.Code, d.RequiresCode, d.Category, d.ValueKind, d.Value,
-                   d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId, d.QuantityUnit,
+                   d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId,
                    d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
                    d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
                    d.DiscountedQuantity, d.ReservedDiscountedQuantity,
@@ -677,9 +679,22 @@ internal static class DiscountSchemeLoader
             """,
             discountIds,
             cancellationToken);
-        ILookup<Guid, DiscountTier> tiers = tierRows.ToLookup(
-            x => x.DiscountId,
-            row => RehydrateTier(row, optionRows, itemRows, tierProductRows));
+        HashSet<Guid> invalidVolumeDiscountIds = [];
+        var mappedTiers = new List<(Guid DiscountId, DiscountTier Tier)>(tierRows.Count);
+        foreach (DiscountTierDataRow row in tierRows)
+        {
+            DiscountTier? tier = TryRehydrateTier(row, optionRows, itemRows, tierProductRows);
+            if (tier is null)
+            {
+                invalidVolumeDiscountIds.Add(row.DiscountId);
+                continue;
+            }
+
+            mappedTiers.Add((row.DiscountId, tier));
+        }
+
+        ILookup<Guid, DiscountTier> tiers = mappedTiers
+            .ToLookup(item => item.DiscountId, item => item.Tier);
         var targetWatch = Stopwatch.StartNew();
         IReadOnlyDictionary<Guid, DiscountTargetSets> targets =
             await LoadTargetSetsAsync(connection, discountIds, customerId, cancellationToken);
@@ -707,6 +722,18 @@ internal static class DiscountSchemeLoader
                 }
 
                 bool volume = row.Category == DiscountCategory.Volume;
+                if (volume && (rowTiers.Length == 0 || invalidVolumeDiscountIds.Contains(row.Id)))
+                {
+                    if (DiscountSchemeLoadTelemetry.Current is { } skipTelemetry)
+                    {
+                        skipTelemetry.SkippedInvalidVolumeSchemeIds.Add(row.Id);
+                        skipTelemetry.SkippedInvalidVolumeSchemeCount =
+                            skipTelemetry.SkippedInvalidVolumeSchemeIds.Count;
+                    }
+
+                    return null;
+                }
+
                 HashSet<Guid> productIds = volume
                     ? [.. rowTiers.SelectMany(tier => tier.ProductIds)]
                     : set.ProductIds;
@@ -726,6 +753,7 @@ internal static class DiscountSchemeLoader
                     CustomerMatched = set.CustomerMatched
                 };
             })
+            .OfType<DiscountCandidate>()
             .ToArray();
     }
 

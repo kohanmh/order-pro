@@ -15,7 +15,6 @@ internal sealed class DiscountDataRow
     public decimal MinimumCartAmount { get; init; }
     public decimal MaximumDiscountAmount { get; init; }
     public Guid? PaymentMethodId { get; init; }
-    public string QuantityUnit { get; init; } = string.Empty;
     public int MinimumQuantity { get; init; }
     public bool IsExclusive { get; init; }
     public bool IsActive { get; init; }
@@ -33,6 +32,4 @@ internal sealed class DiscountDataRow
     public PromotionValueKind ReadValueKind() =>
         Enum.TryParse((ValueKind ?? string.Empty).Trim(), true, out PromotionValueKind kind)
         && Enum.IsDefined(kind) ? kind : PromotionValueKind.Fixed;
-
-    public DiscountQuantityUnit ReadQuantityUnit() => DiscountQuantityUnits.Parse(QuantityUnit);
 }
