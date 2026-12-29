@@ -25,14 +25,27 @@ internal sealed class GetVerificationPoliciesQueryHandler(IDbConnectionFactory d
                     OR LOWER(p.Name) LIKE N'%' + LOWER(@Search) + N'%'
                     OR CONVERT(nvarchar(36), p.Id) LIKE N'%' + @Search + N'%'
                 )
+                AND (@IsDefault IS NULL OR p.IsDefault = @IsDefault)
+                AND (@Mode IS NULL OR p.Mode = @Mode)
             ORDER BY p.IsDefault DESC, p.Name;
             """;
 
         List<VerificationPolicyMapper.PolicyRow> rows =
             (await connection.QueryAsync<VerificationPolicyMapper.PolicyRow>(
-                new CommandDefinition(sql, new { Search = search }, cancellationToken: cancellationToken))).AsList();
+                new CommandDefinition(
+                    sql,
+                    new
+                    {
+                        Search = search,
+                        request.IsDefault,
+                        request.Mode
+                    },
+                    cancellationToken: cancellationToken))).AsList();
         return rows.Select(row => VerificationPolicyMapper.Map(row)).ToList();
     }
 }
 
-public sealed record GetVerificationPoliciesQuery(string SearchTerm = "") : IQuery<IReadOnlyList<VisitVerificationPolicyResponse>>;
+public sealed record GetVerificationPoliciesQuery(
+    string SearchTerm = "",
+    bool? IsDefault = null,
+    string? Mode = null) : IQuery<IReadOnlyList<VisitVerificationPolicyResponse>>;

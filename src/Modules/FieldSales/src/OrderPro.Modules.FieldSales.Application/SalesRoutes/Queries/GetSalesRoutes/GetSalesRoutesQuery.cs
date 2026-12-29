@@ -19,4 +19,7 @@ public sealed record SalesRouteListItemResponse(
 public sealed record GetSalesRoutesQuery(
     int Page,
     int PageSize,
-    string SearchTerm = "") : IQuery<PaginatedResult<SalesRouteListItemResponse>>;
+    string SearchTerm = "",
+    Guid? SalesLineId = null,
+    Guid? VerificationPolicyId = null,
+    bool? IsActive = null) : IQuery<PaginatedResult<SalesRouteListItemResponse>>;
