@@ -12,6 +12,8 @@ public sealed record VisitorProfileListItemResponse(
     VisitorNamedRef? Supervisor,
     VisitorNamedRef? SalesLine,
     Guid? VendorBranchId,
+    string? VendorBranchName,
+    string? VendorBranchCode,
     decimal? OutSourceId,
     bool IsActive,
     DateTime CreatedAtUtc,
@@ -21,5 +23,7 @@ public sealed record GetVisitorProfilesQuery(
     int Page,
     int PageSize,
     string SearchTerm = "",
-    string AccessToken = "")
+    string AccessToken = "",
+    Guid? VendorBranchId = null,
+    bool? IsActive = null)
     : IQuery<PaginatedResult<VisitorProfileListItemResponse>>;

@@ -6,13 +6,15 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetVisitorProfiles;
 
 internal sealed class GetVisitorProfilesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserDirectoryClient users,
-    IIdentityApi identity)
+    IIdentityApi identity,
+    IPricingApi pricing)
     : IQueryHandler<GetVisitorProfilesQuery, PaginatedResult<VisitorProfileListItemResponse>>
 {
     public async Task<Result<PaginatedResult<VisitorProfileListItemResponse>>> Handle(
@@ -37,6 +39,9 @@ internal sealed class GetVisitorProfilesQueryHandler(
         }
 
         bool hasUserMatch = matchedUserIds.Length > 0;
+        IReadOnlyList<Guid> matchingBranchIds = search is null
+            ? []
+            : await pricing.SearchVendorBranchIdsAsync(search, cancellationToken);
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
@@ -54,14 +59,21 @@ internal sealed class GetVisitorProfilesQueryHandler(
                     OR CONVERT(nvarchar(36), p.Id) LIKE N'%' + @Search + N'%'
                     OR CONVERT(nvarchar(36), p.UserId) LIKE N'%' + @Search + N'%'
                     OR (@HasUserMatch = 1 AND p.UserId IN @UserIds)
+                    OR (@HasBranchMatches = 1 AND p.VendorBranchId IN @BranchIds)
                 )
+                AND (@VendorBranchId IS NULL OR p.VendorBranchId = @VendorBranchId)
+                AND (@IsActive IS NULL OR p.IsActive = @IsActive)
             """;
 
         var parameters = new
         {
             Search = search,
             HasUserMatch = hasUserMatch ? 1 : 0,
-            UserIds = hasUserMatch ? matchedUserIds : [Guid.Empty]
+            UserIds = hasUserMatch ? matchedUserIds : [Guid.Empty],
+            HasBranchMatches = matchingBranchIds.Count > 0 ? 1 : 0,
+            BranchIds = matchingBranchIds.Count > 0 ? matchingBranchIds : [Guid.Empty],
+            request.VendorBranchId,
+            request.IsActive
         };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
@@ -104,6 +116,10 @@ internal sealed class GetVisitorProfilesQueryHandler(
                     parameters.Search,
                     parameters.HasUserMatch,
                     parameters.UserIds,
+                    parameters.HasBranchMatches,
+                    parameters.BranchIds,
+                    request.VendorBranchId,
+                    request.IsActive,
                     Offset = (page - 1) * pageSize,
                     PageSize = pageSize
                 },
@@ -120,13 +136,31 @@ internal sealed class GetVisitorProfilesQueryHandler(
             request.AccessToken,
             cancellationToken);
 
-        List<VisitorProfileListItemResponse> items = [.. rows.Select(row => Map(row, userNames))];
+        var branches =
+            (await pricing.LookupVendorBranchesAsync(
+                rows.Where(row => row.VendorBranchId.HasValue)
+                    .Select(row => row.VendorBranchId!.Value)
+                    .Distinct()
+                    .ToArray(),
+                cancellationToken)).ToDictionary(item => item.Id);
+
+        List<VisitorProfileListItemResponse> items =
+        [
+            .. rows.Select(row =>
+                Map(
+                    row,
+                    userNames,
+                    row.VendorBranchId is Guid branchId && branches.TryGetValue(branchId, out PricingVendorBranchLookup? branch)
+                        ? branch
+                        : null))
+        ];
         return new PaginatedResult<VisitorProfileListItemResponse>(items, page, pageSize, totalCount);
     }
 
     private static VisitorProfileListItemResponse Map(
         VisitorListRow row,
-        IReadOnlyDictionary<Guid, string> userNames)
+        IReadOnlyDictionary<Guid, string> userNames,
+        PricingVendorBranchLookup? vendorBranch)
     {
         userNames.TryGetValue(row.UserId, out string? userName);
 
@@ -141,6 +175,8 @@ internal sealed class GetVisitorProfilesQueryHandler(
                 ? new VisitorNamedRef(salesLineId, row.SalesLineName ?? string.Empty)
                 : null,
             row.VendorBranchId,
+            vendorBranch?.Name,
+            vendorBranch?.Code,
             row.OutSourceId,
             row.IsActive,
             row.CreatedAtUtc,

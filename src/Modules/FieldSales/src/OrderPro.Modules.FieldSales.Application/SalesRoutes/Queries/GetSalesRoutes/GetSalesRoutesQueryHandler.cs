@@ -36,9 +36,18 @@ internal sealed class GetSalesRoutesQueryHandler(IDbConnectionFactory dbConnecti
                     OR ISNULL(policy.Name, N'') LIKE N'%' + @Search + N'%'
                     OR CONVERT(nvarchar(36), r.Id) LIKE N'%' + @Search + N'%'
                 )
+                AND (@SalesLineId IS NULL OR r.SalesLineId = @SalesLineId)
+                AND (@VerificationPolicyId IS NULL OR r.VerificationPolicyId = @VerificationPolicyId)
+                AND (@IsActive IS NULL OR r.IsActive = @IsActive)
             """;
 
-        var parameters = new { Search = term };
+        var parameters = new
+        {
+            Search = term,
+            request.SalesLineId,
+            request.VerificationPolicyId,
+            request.IsActive
+        };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
             new CommandDefinition(
@@ -77,6 +86,9 @@ internal sealed class GetSalesRoutesQueryHandler(IDbConnectionFactory dbConnecti
                 new
                 {
                     Search = term,
+                    request.SalesLineId,
+                    request.VerificationPolicyId,
+                    request.IsActive,
                     Offset = (page - 1) * pageSize,
                     PageSize = pageSize
                 },

@@ -19,14 +19,20 @@ internal sealed class GetSalesRoutes : IEndpoint
             CancellationToken cancellationToken,
             int page = 1,
             int? pageSize = 10,
-            string? searchTerm = null) =>
+            string? searchTerm = null,
+            Guid? salesLineId = null,
+            Guid? verificationPolicyId = null,
+            bool? isActive = null) =>
         {
             Result<PaginatedResult<SalesRouteListItemResponse>> result =
                 await sender.Send(
                     new GetSalesRoutesQuery(
                         Page: page,
                         PageSize: pageSize ?? 10,
-                        SearchTerm: searchTerm ?? string.Empty),
+                        SearchTerm: searchTerm ?? string.Empty,
+                        SalesLineId: salesLineId,
+                        VerificationPolicyId: verificationPolicyId,
+                        IsActive: isActive),
                     cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
