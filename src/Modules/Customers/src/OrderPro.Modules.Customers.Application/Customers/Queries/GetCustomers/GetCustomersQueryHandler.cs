@@ -11,6 +11,8 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
         CancellationToken cancellationToken)
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
+        string name = request.Name.Trim();
+        string code = request.Code.Trim();
 
         Result<(string SortKey, bool SortDescending)> sort = ResolveSort(request.SortBy, request.SortDirection);
 
@@ -37,6 +39,18 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
                 OR LOWER(c.Code) LIKE '%' + LOWER(@Search) + '%'
             )
             AND (
+                @Name IS NULL
+                OR @Name = ''
+                OR LOWER(c.Name) LIKE '%' + LOWER(@Name) + '%'
+                OR LOWER(c.FirstName) LIKE '%' + LOWER(@Name) + '%'
+                OR LOWER(c.LastName) LIKE '%' + LOWER(@Name) + '%'
+            )
+            AND (
+                @Code IS NULL
+                OR @Code = ''
+                OR LOWER(c.Code) LIKE '%' + LOWER(@Code) + '%'
+            )
+            AND (
                 @CustomerCategoryId IS NULL
                 OR EXISTS (
                     SELECT 1
@@ -58,6 +72,8 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
         var filter = new
         {
             Search = term,
+            Name = name,
+            Code = code,
             request.IsActive,
             request.CustomerCategoryId,
             request.VendorId,
@@ -92,6 +108,8 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
         var parameters = new
         {
             filter.Search,
+            filter.Name,
+            filter.Code,
             filter.IsActive,
             filter.CustomerCategoryId,
             filter.VendorId,

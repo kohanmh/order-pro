@@ -7,6 +7,8 @@ public sealed record GetCustomersQuery(
     int Page,
     int PageSize,
     string SearchTerm = "",
+    string Name = "",
+    string Code = "",
     bool? IsActive = null,
     Guid? CustomerCategoryId = null,
     Guid? VendorId = null,
