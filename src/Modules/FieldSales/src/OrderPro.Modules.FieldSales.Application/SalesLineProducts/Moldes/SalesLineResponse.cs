@@ -1,4 +1,5 @@
 ﻿using OrderPro.Modules.FieldSales.Domain.SalesLines;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.FieldSales.Application.SalesLineProducts.Moldes;
 
@@ -12,7 +13,9 @@ public sealed record SalesLineResponse(
     bool IsActive,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,
-    string RowVersion);
+    string RowVersion,
+    string? VendorBranchName = null,
+    string? VendorBranchCode = null);
 
 internal static class SalesLineMapper
 {
@@ -28,7 +31,9 @@ internal static class SalesLineMapper
             line.UpdatedAtUtc,
             Convert.ToBase64String(line.RowVersion ?? []));
 
-    internal static SalesLineResponse Map(SalesLineRow row) =>
+    internal static SalesLineResponse Map(
+        SalesLineRow row,
+        PricingVendorBranchLookup? vendorBranch = null) =>
         new(
             row.Id,
             row.Name,
@@ -38,7 +43,9 @@ internal static class SalesLineMapper
             row.IsActive,
             row.CreatedAtUtc,
             row.UpdatedAtUtc,
-            Convert.ToBase64String(row.RowVersion ?? []));
+            Convert.ToBase64String(row.RowVersion ?? []),
+            vendorBranch?.Name,
+            vendorBranch?.Code);
 
     internal sealed record SalesLineRow(
         Guid Id,

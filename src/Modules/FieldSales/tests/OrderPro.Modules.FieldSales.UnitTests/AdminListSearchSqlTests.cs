@@ -29,6 +29,8 @@ public sealed class AdminListSearchSqlTests
     public void Sales_lines_routes_policies_and_profiles_expose_SearchTerm()
     {
         Assert.Contains(nameof(GetSalesLinesQuery.SearchTerm), PropertyNames<GetSalesLinesQuery>());
+        Assert.Contains(nameof(GetSalesLinesQuery.VendorBranchId), PropertyNames<GetSalesLinesQuery>());
+        Assert.Contains(nameof(GetSalesLinesQuery.IsActive), PropertyNames<GetSalesLinesQuery>());
         Assert.Contains(nameof(GetSalesRoutesQuery.SearchTerm), PropertyNames<GetSalesRoutesQuery>());
         Assert.Contains(nameof(GetVerificationPoliciesQuery.SearchTerm), PropertyNames<GetVerificationPoliciesQuery>());
         Assert.Contains(nameof(GetVisitorProfilesQuery.SearchTerm), PropertyNames<GetVisitorProfilesQuery>());
@@ -48,6 +50,8 @@ public sealed class AdminListSearchSqlTests
         Assert.Contains("@Search IS NULL", source, StringComparison.Ordinal);
         Assert.Contains("SELECT COUNT(*) {baseSql}", source, StringComparison.Ordinal);
         Assert.Contains("ORDER BY l.Code, l.Id", source, StringComparison.Ordinal);
+        Assert.Contains("@VendorBranchId IS NULL OR l.VendorBranchId = @VendorBranchId", source, StringComparison.Ordinal);
+        Assert.Contains("@IsActive IS NULL OR l.IsActive = @IsActive", source, StringComparison.Ordinal);
     }
 
     [Fact]
