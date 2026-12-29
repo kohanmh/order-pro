@@ -18,6 +18,8 @@ internal sealed class GetCustomers : IEndpoint
                 Page: request.Page,
                 PageSize: request.PageSize ?? 10,
                 SearchTerm: request.SearchTerm ?? "",
+                Name: request.Name ?? "",
+                Code: request.Code ?? "",
                 IsActive: request.IsActive,
                 CustomerCategoryId: request.CustomerCategoryId,
                 VendorId: request.VendorId,
@@ -43,6 +45,8 @@ internal sealed class GetCustomersRequest
     public int Page { get; init; } = 1;
     public int? PageSize { get; init; } = 10;
     public string? SearchTerm { get; init; }
+    public string? Name { get; init; }
+    public string? Code { get; init; }
     public bool? IsActive { get; init; }
     public Guid? CustomerCategoryId { get; init; }
     public Guid? VendorId { get; init; }
