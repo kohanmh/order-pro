@@ -1,3 +1,4 @@
+using System.Text;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.BuildingBlocks.Application.Pagination;
 
@@ -23,51 +24,91 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
-        const string baseSql =
+        // Optional predicates stay out of the SQL when unused. A cached plan for
+        // "@VendorId IS NULL OR EXISTS (...)" scanned ~1.4M customers and took ~20s.
+        var baseSql = new StringBuilder(
             """
             FROM [customers].Customers AS c
             WHERE (@IncludeDeleted = 1 OR c.IsDeleted = 0)
             AND (@IsActive IS NULL OR c.IsActive = @IsActive)
-            AND (
-                @Search IS NULL
-                OR @Search = ''
-                OR LOWER(c.Name) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(c.FirstName) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(c.LastName) LIKE '%' + LOWER(@Search) + '%'
-                OR c.NationalCode = @Search
-                OR c.EconomicCode = @Search
-                OR LOWER(c.Code) LIKE '%' + LOWER(@Search) + '%'
-            )
-            AND (
-                @Name IS NULL
-                OR @Name = ''
-                OR LOWER(c.Name) LIKE '%' + LOWER(@Name) + '%'
-                OR LOWER(c.FirstName) LIKE '%' + LOWER(@Name) + '%'
-                OR LOWER(c.LastName) LIKE '%' + LOWER(@Name) + '%'
-            )
-            AND (
-                @Code IS NULL
-                OR @Code = ''
-                OR LOWER(c.Code) LIKE '%' + LOWER(@Code) + '%'
-            )
-            AND (
-                @CustomerCategoryId IS NULL
-                OR EXISTS (
+            """);
+
+        if (term.Length > 0)
+        {
+            baseSql.Append(
+                """
+
+                AND (
+                    LOWER(c.Name) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(c.FirstName) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(c.LastName) LIKE '%' + LOWER(@Search) + '%'
+                    OR c.NationalCode = @Search
+                    OR c.EconomicCode = @Search
+                    OR LOWER(c.Code) LIKE '%' + LOWER(@Search) + '%'
+                )
+                """);
+        }
+
+        if (name.Length > 0)
+        {
+            baseSql.Append(
+                """
+
+                AND (
+                    LOWER(c.Name) LIKE '%' + LOWER(@Name) + '%'
+                    OR LOWER(c.FirstName) LIKE '%' + LOWER(@Name) + '%'
+                    OR LOWER(c.LastName) LIKE '%' + LOWER(@Name) + '%'
+                )
+                """);
+        }
+
+        if (code.Length > 0)
+        {
+            baseSql.Append(
+                """
+
+                AND LOWER(c.Code) LIKE '%' + LOWER(@Code) + '%'
+                """);
+        }
+
+        if (request.CustomerCategoryId is not null)
+        {
+            baseSql.Append(
+                """
+
+                AND EXISTS (
                     SELECT 1
                     FROM [customers].CustomerCategoryMemberships AS m
                     WHERE m.CustomerId = c.Id AND m.CategoryId = @CustomerCategoryId)
-            )
-            AND (
-                (@VendorId IS NULL AND @VendorBranchId IS NULL)
-                OR EXISTS (
-                    SELECT 1
-                    FROM [customers].Stores AS s
-                    INNER JOIN [customers].StoreVendorBranches AS svb ON svb.StoreId = s.Id
-                    WHERE s.CustomerId = c.Id
-                      AND (@VendorId IS NULL OR svb.VendorId = @VendorId)
-                      AND (@VendorBranchId IS NULL OR svb.VendorBranchId = @VendorBranchId))
-            )
-            """;
+                """);
+        }
+
+        if (request.VendorId is not null || request.VendorBranchId is not null)
+        {
+            baseSql.Append(
+                """
+
+                AND c.Id IN (
+                    SELECT s.CustomerId
+                    FROM [customers].StoreVendorBranches AS svb
+                    INNER JOIN [customers].Stores AS s ON s.Id = svb.StoreId
+                    WHERE
+                """);
+            if (request.VendorId is not null && request.VendorBranchId is not null)
+            {
+                baseSql.Append(" svb.VendorId = @VendorId AND svb.VendorBranchId = @VendorBranchId");
+            }
+            else if (request.VendorId is not null)
+            {
+                baseSql.Append(" svb.VendorId = @VendorId");
+            }
+            else
+            {
+                baseSql.Append(" svb.VendorBranchId = @VendorBranchId");
+            }
+
+            baseSql.Append(')');
+        }
 
         var filter = new
         {
@@ -81,17 +122,24 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
             IncludeDeleted = request.IncludeDeleted ? 1 : 0
         };
 
-        string countSql = $"SELECT COUNT(*) {baseSql};";
+        string fromWhere = baseSql.ToString();
+        // SQL fragments are constants; filter values stay Dapper parameters.
+#pragma warning disable S2077
+        string countSql = string.Concat("SELECT COUNT(*) ", fromWhere, ";");
 
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, filter, cancellationToken: cancellationToken));
 
-        string dataSql =
+        string dataSql = string.Concat(
             $"""
             SELECT
                 c.Id AS {nameof(CustomerRow.Id)},
                 c.Code AS {nameof(CustomerRow.Code)},
                 c.Name AS {nameof(CustomerRow.Name)}
-            {baseSql}
+
+            """,
+            fromWhere,
+            """
+
             ORDER BY
                 CASE WHEN @SortDesc = 0 AND @SortKey = 'name' THEN c.[Name] END ASC,
                 CASE WHEN @SortDesc = 1 AND @SortKey = 'name' THEN c.[Name] END DESC,
@@ -101,7 +149,8 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
                 CASE WHEN @SortDesc = 1 THEN c.[Id] END DESC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
-            """;
+            """);
+#pragma warning restore S2077
 
         (string SortKey, bool SortDescending) = sort.Value;
 
@@ -120,8 +169,10 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };
+#pragma warning disable S2077
         List<CustomerRow> rows = (await connection.QueryAsync<CustomerRow>(
             new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+#pragma warning restore S2077
 
         var items = rows.Select(x => new CustomerItemResponse(x.Id, x.Code, x.Name)).ToList();
 

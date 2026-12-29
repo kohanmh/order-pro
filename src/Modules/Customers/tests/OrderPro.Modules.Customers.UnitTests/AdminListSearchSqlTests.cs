@@ -82,9 +82,11 @@ public sealed class AdminListSearchSqlTests
         Assert.Contains("LOWER(c.Code) LIKE '%' + LOWER(@Search) + '%'", source, StringComparison.Ordinal);
         Assert.Contains("LOWER(c.Name) LIKE '%' + LOWER(@Name) + '%'", source, StringComparison.Ordinal);
         Assert.Contains("LOWER(c.Code) LIKE '%' + LOWER(@Code) + '%'", source, StringComparison.Ordinal);
+        Assert.Contains("FROM [customers].StoreVendorBranches AS svb", source, StringComparison.Ordinal);
+        Assert.Contains("svb.VendorId = @VendorId", source, StringComparison.Ordinal);
         Assert.Contains("c.NationalCode = @Search", source, StringComparison.Ordinal);
         Assert.Contains("c.EconomicCode = @Search", source, StringComparison.Ordinal);
-        Assert.Contains("SELECT COUNT(*) {baseSql}", source, StringComparison.Ordinal);
+        Assert.Contains("string.Concat(\"SELECT COUNT(*) \", fromWhere, \";\")", source, StringComparison.Ordinal);
     }
 
     [Fact]
