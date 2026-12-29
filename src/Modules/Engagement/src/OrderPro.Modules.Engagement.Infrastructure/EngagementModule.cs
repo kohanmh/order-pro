@@ -105,27 +105,8 @@ public static class EngagementModule
                 httpClient.Timeout = TimeSpan.FromSeconds(5);
             }).AddHttpMessageHandler<AuthTokenHandler>();
 
-        services.Configure<CustomersClientOptions>(configuration.GetSection(CustomersClientOptions.SectionName));
         services.Configure<EngagementInternalOptions>(configuration.GetSection(EngagementInternalOptions.SectionName));
-        services
-            .AddHttpClient<ICustomersClient, CustomersHttpClient>("Engagement.Customers", (serviceProvider, httpClient) =>
-            {
-                CustomersClientOptions options = serviceProvider
-                    .GetRequiredService<IOptions<CustomersClientOptions>>().Value;
-                if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
-                {
-                    throw new InvalidOperationException("Engagement:Customers:BaseUrl is required.");
-                }
-
-                string absolute = baseAddress.AbsoluteUri;
-                if (!absolute.EndsWith('/'))
-                {
-                    absolute += "/";
-                }
-
-                httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
-                httpClient.Timeout = TimeSpan.FromSeconds(5);
-            });
+        services.AddScoped<ICustomersClient, CustomersDirectoryClient>();
 
         services.Configure<MarketingIntelClientOptions>(configuration.GetSection(MarketingIntelClientOptions.SectionName));
         services

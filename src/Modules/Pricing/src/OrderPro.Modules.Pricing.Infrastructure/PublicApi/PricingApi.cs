@@ -1,4 +1,8 @@
 using MediatR;
+using Microsoft.AspNetCore.Http;
+using OrderPro.BuildingBlocks.Infrastructure.Authentication;
+using OrderPro.Modules.Pricing.Application.Vendors.Queries.LookupVendors;
+using OrderPro.Modules.Pricing.Application.Vendors.Queries.ListActiveVendors;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrices;
@@ -23,8 +27,38 @@ using OrderPro.Modules.Pricing.Domain;
 
 namespace OrderPro.Modules.Pricing.Infrastructure.PublicApi;
 
-internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : IPricingApi
+internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger, IHttpContextAccessor? context = null) : IPricingApi
 {
+    public async Task<Result<IReadOnlyList<PricingVendorBranchName>>> LookupVendorsAsync(
+        IReadOnlyCollection<Guid> vendorIds, CancellationToken cancellationToken = default)
+    {
+        if (context?.HttpContext?.User.Identity?.IsAuthenticated != true)
+        {
+            return Result.Failure<IReadOnlyList<PricingVendorBranchName>>(Error.Unauthorized("Pricing.Unauthorized", "Authentication required."));
+        }
+
+        Result<IReadOnlyList<VendorLookupResponse>> result = await sender.Send(new LookupVendorsQuery(vendorIds), cancellationToken);
+        return result.IsSuccess
+            ? Result.Success<IReadOnlyList<PricingVendorBranchName>>([.. result.Value.Select(row =>
+                new PricingVendorBranchName(row.VendorId, row.VendorName, row.BranchId, row.BranchName))])
+            : Result.Failure<IReadOnlyList<PricingVendorBranchName>>(result.Error);
+    }
+
+    public async Task<Result<IReadOnlyList<PricingActiveVendor>>> ListActiveVendorsAsync(CancellationToken cancellationToken = default)
+    {
+        if (context?.HttpContext?.User is not { Identity.IsAuthenticated: true } user
+            || !user.GetPermissions().Contains("customer-pricing:read"))
+        {
+            return Result.Failure<IReadOnlyList<PricingActiveVendor>>(Error.Forbidden("Pricing.Forbidden", "Pricing access required."));
+        }
+
+        Result<IReadOnlyList<ActiveVendorResponse>> result = await sender.Send(new ListActiveVendorsQuery(), cancellationToken);
+        return result.IsSuccess
+            ? Result.Success<IReadOnlyList<PricingActiveVendor>>([.. result.Value.Select(row =>
+                new PricingActiveVendor(row.Id, row.Name, row.ImagePath))])
+            : Result.Failure<IReadOnlyList<PricingActiveVendor>>(result.Error);
+    }
+
     public async Task<Result<IReadOnlyList<PricingCoverageMatch>>> MatchCoverageAsync(
         decimal longitude, decimal latitude, CancellationToken cancellationToken = default)
     {

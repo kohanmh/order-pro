@@ -209,7 +209,7 @@ public sealed class StoreRegistrationSqlTests
         }
     }
 
-    private sealed class TestMyStorePostalInquiryStore : IMyStorePostalInquiryStore
+    internal sealed class TestMyStorePostalInquiryStore : IMyStorePostalInquiryStore
     {
         private MyStorePostalInquiryRecord? _record;
         public int ReadCount { get; private set; }
@@ -248,32 +248,50 @@ public sealed class StoreRegistrationSqlTests
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1852", Justification = "DispatchProxy generates the derived type at runtime.")]
     internal class PricingStub : DispatchProxy
     {
-        private readonly PricingVendorBranchLookup _branch =
+        public PricingVendorBranchLookup Branch { get; set; } =
             new(Guid.NewGuid(), "Branch", "B01", Guid.NewGuid(), "Vendor", true);
         private int coverageCalls;
 
         public Action? OnBranchLookup { get; set; }
         public bool DuplicateMatchForVendor { get; set; }
+        public IReadOnlyList<VendorLookup> Vendors { get; set; } = [];
+        public Func<CancellationToken, Task>? OnVendorLookup { get; set; }
         public int CoverageCalls => Volatile.Read(ref coverageCalls);
 
         protected override object Invoke(MethodInfo? targetMethod, object?[]? args) =>
             targetMethod?.Name switch
             {
+                nameof(IPricingApi.LookupVendorsAsync) => Task.FromResult(Result.Success<IReadOnlyList<PricingVendorBranchName>>(
+                    ((IReadOnlyCollection<Guid>)args![0]!).Contains(Branch.VendorId)
+                        ? [new(Branch.VendorId, Branch.VendorName, Branch.Id, Branch.Name)] : [])),
+                nameof(IPricingApi.ListActiveVendorsAsync) => Task.FromResult(Result.Success<IReadOnlyList<PricingActiveVendor>>(
+                    [new(Branch.VendorId, Branch.VendorName, null), .. Vendors.Where(v => v.IsActive).Select(v => new PricingActiveVendor(v.Id, v.Name, null))])),
                 nameof(IPricingApi.LookupVendorBranchesAsync) => LookupBranches(),
+                nameof(IPricingApi.GetVendorsAsync) => GetVendorsAsync((CancellationToken)args![0]!),
                 nameof(IPricingApi.MatchCoverageAsync) => Task.FromResult(Result.Success(Matches())),
                 _ => throw new NotSupportedException(targetMethod?.Name)
             };
 
+        private async Task<IReadOnlyList<VendorLookup>> GetVendorsAsync(CancellationToken ct)
+        {
+            if (OnVendorLookup is not null)
+            {
+                await OnVendorLookup(ct);
+            }
+
+            return Vendors;
+        }
+
         private Task<IReadOnlyList<PricingVendorBranchLookup>> LookupBranches()
         {
             OnBranchLookup?.Invoke();
-            return Task.FromResult<IReadOnlyList<PricingVendorBranchLookup>>([_branch]);
+            return Task.FromResult<IReadOnlyList<PricingVendorBranchLookup>>([Branch]);
         }
 
         private IReadOnlyList<PricingCoverageMatch> Matches()
         {
             Interlocked.Increment(ref coverageCalls);
-            PricingCoverageMatch selected = new(_branch.VendorId, _branch.VendorName, 1, _branch.Id, _branch.Name);
+            PricingCoverageMatch selected = new(Branch.VendorId, Branch.VendorName, 1, Branch.Id, Branch.Name);
             return DuplicateMatchForVendor
                 ? [selected, selected with { BranchId = Guid.NewGuid() }]
                 : [selected, new(Guid.NewGuid(), "Outside", 0, null, null), new(Guid.NewGuid(), "Boundary", 2, null, null)];

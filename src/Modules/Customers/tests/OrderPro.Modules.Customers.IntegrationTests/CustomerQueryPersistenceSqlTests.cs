@@ -12,6 +12,7 @@ using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Customers.Queries;
+using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleCustomers;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomers;
@@ -113,13 +114,14 @@ public sealed class CustomerQueryPersistenceSqlTests
             Assert.Empty((await repository.GetPageAsync(filter with { Page = int.MaxValue }, ct)).Items);
             Assert.Equal(3, (await repository.GetPageAsync(filter with { IncludeDeleted = true }, ct)).TotalCount);
 
-            SearchCustomersResponse rawSearch = await repository.SearchAsync("كيان", null, 2, false, ct);
+            var searchScope = new CustomerSearchScope(Member, CanReadDirectory: true);
+            SearchCustomersResponse rawSearch = await repository.SearchAsync(searchScope, "كيان", null, 2, false, ct);
             Assert.Equal(First, Assert.Single(rawSearch.Items).Id);
-            Assert.Empty((await repository.SearchAsync("' OR 1=1 --", null, 10, false, ct)).Items);
-            SearchCustomersResponse firstPage = await repository.SearchAsync(null, null, 1, false, ct);
+            Assert.Empty((await repository.SearchAsync(searchScope, "' OR 1=1 --", null, 10, false, ct)).Items);
+            SearchCustomersResponse firstPage = await repository.SearchAsync(searchScope, null, null, 1, false, ct);
             Assert.True(firstPage.HasNextPage);
             SearchCustomersResponse secondPage = await repository.SearchAsync(
-                null, CustomerSearchCursor.Decode(firstPage.NextCursor), 1, false, ct);
+                searchScope, null, CustomerSearchCursor.Decode(firstPage.NextCursor), 1, false, ct);
             Assert.Equal(First, Assert.Single(secondPage.Items).Id);
             Assert.False(secondPage.HasNextPage);
 
@@ -242,7 +244,8 @@ public sealed class CustomerQueryPersistenceSqlTests
             );
             CREATE TABLE [customers].CustomerMemberships (CustomerId uniqueidentifier, UserId uniqueidentifier);
             CREATE TABLE [customers].CustomerCategoryMemberships (CustomerId uniqueidentifier, CategoryId uniqueidentifier);
-            CREATE TABLE [customers].Stores (Id uniqueidentifier, CustomerId uniqueidentifier);
+            CREATE TABLE [customers].Stores (Id uniqueidentifier, CustomerId uniqueidentifier, IsActive bit);
+            CREATE TABLE [customers].StoreAccessGrants (CustomerId uniqueidentifier, UserId uniqueidentifier, StoreId uniqueidentifier);
             CREATE TABLE [customers].StoreVendorBranches (StoreId uniqueidentifier, VendorId uniqueidentifier, VendorBranchId uniqueidentifier);
             INSERT [customers].Customers (Id, Code, Name, CreatedAt, IsDeleted) VALUES
               (@First, 'A', N'كيان', '20260101', 0),
@@ -255,7 +258,7 @@ public sealed class CustomerQueryPersistenceSqlTests
             new { First, Member }, cancellationToken: cancellationToken));
     }
 
-    private sealed class TestReadConnectionFactory(string connectionString) : IDbConnectionFactory
+    internal sealed class TestReadConnectionFactory(string connectionString) : IDbConnectionFactory
     {
         public async ValueTask<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default)
         {

@@ -9,6 +9,8 @@ namespace OrderPro.BuildingBlocks.Analyzers;
 public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
 {
     private const string DbContext = "Microsoft.EntityFrameworkCore.DbContext";
+    private const string EfContextDependencies = "Microsoft.EntityFrameworkCore.Internal.IDbContextDependencies";
+    private const string EfStateManager = "Microsoft.EntityFrameworkCore.ChangeTracking.Internal.IStateManager";
     private const string DbConnection = "System.Data.Common.DbConnection";
     private const string DbSet = "Microsoft.EntityFrameworkCore.DbSet<TEntity>";
     private const string ConnectionFactory = "OrderPro.BuildingBlocks.Application.Data.IDbConnectionFactory";
@@ -83,7 +85,9 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             {
                 Report(context, LegacyMessaging);
             }
-            else if (Inherits(method.ContainingType, DbContext) && name is "SaveChanges" or "SaveChangesAsync")
+            else if ((Inherits(method.ContainingType, DbContext)
+                || (ownership.IsEnabled && IsEfContextService(method.ContainingType, EfStateManager)))
+                && name is "SaveChanges" or "SaveChangesAsync")
             {
                 Report(context, Save);
             }
@@ -150,7 +154,7 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
         {
             Report(context, Connection);
         }
-        else if ((Contains(type, DbContext) || Contains(type, DbSet)) && !ownership.OwnsContext(owner))
+        else if (IsContextType(type, ownership) && !ownership.OwnsContext(owner))
         {
             Report(context, Context);
         }
@@ -233,7 +237,7 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             return ModuleBoundary;
         }
 
-        if ((Contains(type, DbContext) || Contains(type, DbSet)) && !ownership.OwnsContext(owner))
+        if (IsContextType(type, ownership) && !ownership.OwnsContext(owner))
         {
             return Context;
         }
@@ -277,6 +281,15 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
     private static bool IsConnectionKeyOrDynamic(Optional<object?> constant) =>
         !constant.HasValue || (constant.Value is string key
             && key.StartsWith("ConnectionStrings", System.StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsContextType(ITypeSymbol? type, PersistenceOwnership ownership) =>
+        Contains(type, DbContext) || Contains(type, DbSet)
+        || (ownership.IsEnabled && (IsEfContextService(type, EfContextDependencies)
+            || IsEfContextService(type, EfStateManager)));
+
+    private static bool IsEfContextService(ITypeSymbol? type, string contract) =>
+        Contains(type, contract)
+        || (type is INamedTypeSymbol named && named.AllInterfaces.Any(item => Inherits(item, contract)));
 
     private static bool IsConnectionType(ITypeSymbol? type) => Contains(type, DbConnection)
         || Contains(type, "System.Data.Common.DbCommand") || Contains(type, "System.Data.IDbConnection")

@@ -223,8 +223,14 @@ public sealed class Store : AggregateRoot<Guid>
         string? roleCode,
         decimal discountPercent,
         bool isActive,
-        DateTime now)
+        DateTime now,
+        Guid? customerId = null)
     {
+        if (customerId == Guid.Empty)
+        {
+            return Result.Failure(StoreErrors.CustomerNotFound);
+        }
+
         if (latitude is < -90 or > 90)
         {
             return Result.Failure(StoreErrors.InvalidLatitude);
@@ -238,6 +244,11 @@ public sealed class Store : AggregateRoot<Guid>
         if (discountPercent is < 0 or > 100)
         {
             return Result.Failure(StoreErrors.InvalidDiscountPercent);
+        }
+
+        if (customerId is Guid ownerId)
+        {
+            CustomerId = ownerId;
         }
 
         Phone = (phone ?? string.Empty).Trim();

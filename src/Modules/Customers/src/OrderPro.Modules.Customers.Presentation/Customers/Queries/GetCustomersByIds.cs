@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomersByIds;
@@ -10,11 +11,17 @@ internal sealed class GetCustomersByIds : IEndpoint
     {
         app.MapPost("customers/by-ids", async (
             Request request,
+            ClaimsPrincipal principal,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            if (!CurrentUser.TryGetId(principal, out Guid userId))
+            {
+                return Results.Unauthorized();
+            }
+
             Result<IReadOnlyList<CustomerNameResponse>> result =
-                await sender.Send(new GetCustomersByIdsQuery(request.Ids ?? []), cancellationToken);
+                await sender.Send(new GetCustomersByIdsQuery(request.Ids ?? []) { CallerId = userId }, cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()

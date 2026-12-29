@@ -4,6 +4,9 @@ namespace OrderPro.Modules.Ordering.PublicApi;
 
 public interface IOrderingApi
 {
+    Task<Result<IReadOnlyList<Guid>>> GetActiveMethodIdsAsync(
+        string kind, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
     /// <summary>
     /// In-process payment method name lookup (same catalog as HTTP GET /ordering/admin/methods/payment).
     /// Failures return an empty map so callers can soft-fail display fields.

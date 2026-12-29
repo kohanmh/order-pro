@@ -1,3 +1,4 @@
+using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerStores;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetMyStores;
 using OrderPro.Modules.Customers.Application.Stores.Queries.FindNearbyActiveStoreIds;
@@ -18,15 +19,18 @@ internal interface IStoreQueryRepository : IQueryRepository
 
     Task<IReadOnlyList<StoreNameByCustomerRow>> GetStoresByCustomerIdsAsync(
         IReadOnlyList<Guid> customerIds,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        CustomerSearchScope? scope = null);
 
-    Task<IReadOnlyList<StoreNameResponse>> GetStoresByIdsAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken);
+    Task<IReadOnlyList<StoreNameResponse>> GetStoresByIdsAsync(
+        IReadOnlyList<Guid> ids, CancellationToken cancellationToken, CustomerSearchScope? scope = null);
 
     Task<IReadOnlyList<IntelligenceStoreResponse>> GetIntelligenceStoresAsync(Guid? customerId, CancellationToken cancellationToken);
 
     Task<IntelligenceStoreResponse?> GetIntelligenceStoreAsync(Guid storeId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<StoreSearchRow>> SearchStoresAsync(
+        CustomerSearchScope scope,
         Guid? customerId,
         string? search,
         DateTime? createdAt,

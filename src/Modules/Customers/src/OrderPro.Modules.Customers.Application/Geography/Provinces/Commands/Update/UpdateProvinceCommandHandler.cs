@@ -1,9 +1,11 @@
 using OrderPro.Modules.Customers.Domain.Provinces;
+using OrderPro.Modules.Customers.Domain.Countries;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.Geography.Provinces.Commands.Update;
 
 internal sealed class UpdateProvinceCommandHandler(
+    ICountryCommandRepository countryRepository,
     IProvinceCommandRepository provinceRepository,
     ICustomersUnitOfWork uow) : ICommandHandler<UpdateProvinceCommand>
 {
@@ -14,6 +16,11 @@ internal sealed class UpdateProvinceCommandHandler(
         if (province is null)
         {
             return Result.Failure(ProvinceErrors.NotFound(request.ProvinceId));
+        }
+
+        if (!await countryRepository.ExistsAsync(parent => parent.Id == request.CountryId, cancellationToken))
+        {
+            return Result.Failure(CountryErrors.NotFound(request.CountryId));
         }
 
         bool isNameUnique = await provinceRepository.IsNameUniqueAsync(request.CountryId, request.ProvinceId, request.Name, cancellationToken);

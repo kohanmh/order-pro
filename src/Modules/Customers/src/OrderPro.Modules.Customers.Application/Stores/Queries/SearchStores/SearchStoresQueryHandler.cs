@@ -1,9 +1,10 @@
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.SearchStores;
 
-internal sealed class SearchStoresQueryHandler(IStoreQueryRepository repository)
+internal sealed class SearchStoresQueryHandler(IStoreQueryRepository repository, ICustomerSearchScope authorization)
     : IQueryHandler<SearchStoresQuery, SearchStoresResponse>
 {
     private const int DefaultLimit = 20;
@@ -24,7 +25,13 @@ internal sealed class SearchStoresQueryHandler(IStoreQueryRepository repository)
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
         Guid? customerId = request.CustomerId is Guid id && id != Guid.Empty ? id : null;
 
-        var items = (await repository.SearchStoresAsync(customerId, search, request.All ? null : cursor?.CreatedAt, request.All ? null : cursor?.Id, request.All ? MaxLimit : limit + 1, cancellationToken))
+        Result<CustomerSearchScope> access = await authorization.ResolveAsync(request.UserId, cancellationToken);
+        if (access.IsFailure)
+        {
+            return Result.Failure<SearchStoresResponse>(access.Error);
+        }
+
+        var items = (await repository.SearchStoresAsync(access.Value, customerId, search, request.All ? null : cursor?.CreatedAt, request.All ? null : cursor?.Id, request.All ? MaxLimit : limit + 1, cancellationToken))
             .ToList();
 
         if (request.All)

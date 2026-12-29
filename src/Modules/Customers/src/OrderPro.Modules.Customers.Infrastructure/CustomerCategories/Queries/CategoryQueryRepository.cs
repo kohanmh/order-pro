@@ -8,6 +8,7 @@ using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.List;
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.Get;
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetAll;
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.List;
+using OrderPro.Modules.Customers.Infrastructure.Database.Queries;
 
 namespace OrderPro.Modules.Customers.Infrastructure.CustomerCategories;
 
@@ -95,9 +96,9 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
             WHERE (@Search IS NULL OR LOWER(sc.[Name]) LIKE N'%' + LOWER(@Search) + N'%')
               AND (
                     @CreatedAt IS NULL
-                    OR sc.[CreatedAt] < @CreatedAt
+                    OR sc.[CreatedAt] < CONVERT(datetime2(7), @CreatedAt, 126)
                     OR (
-                        sc.[CreatedAt] = @CreatedAt
+                        sc.[CreatedAt] = CONVERT(datetime2(7), @CreatedAt, 126)
                         AND sc.[Id] < @Id
                     )
                   )
@@ -108,7 +109,8 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
             FETCH NEXT @Take ROWS ONLY;
             """;
 
-        return executor.QueryAsync<StoreCategorySearchRow>(QueryConsistency.Eventual, "Customers.SearchStoreCategories", sql, new { Search = search, CreatedAt = createdAt, Id = id, Take = take }, cancellationToken);
+        var parameters = new { Search = search, CreatedAt = CustomerCursorTimestamp.ToParameter(createdAt), Id = id, Take = take };
+        return executor.QueryAsync<StoreCategorySearchRow>(QueryConsistency.Eventual, "Customers.SearchStoreCategories", sql, parameters, cancellationToken);
     }
 
     public Task<StoreCategoryDetailRow?> GetStoreCategoryAsync(Guid id, CancellationToken cancellationToken)

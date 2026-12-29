@@ -1,8 +1,9 @@
-using System.Linq.Expressions;
 using System.Reflection;
+using System.Linq.Expressions;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Commands.Create;
 using OrderPro.Modules.Customers.Domain.Customers;
@@ -115,17 +116,17 @@ public sealed class CreateVendorBranchAccessRequestTests
         });
         ICustomerCommandRepository customers = Stub<ICustomerCommandRepository>.Create((method, arguments) =>
         {
-            Assert.Equal(nameof(ICustomerCommandRepository.ExistsUndeletedAsync), method);
-            Assert.Equal(new object[] { _command.CustomerId, token }, arguments);
+            Assert.Equal(nameof(ICustomerCommandRepository.ExistsAsync), method);
+            Assert.IsAssignableFrom<Expression<Func<Customer, bool>>>(arguments[0]);
+            Assert.Equal(token, arguments[1]);
             return Task.FromResult(customerExists);
         });
         IStoreCommandRepository stores = Stub<IStoreCommandRepository>.Create((method, arguments) =>
         {
             if (method == nameof(IStoreCommandRepository.ExistsAsync))
             {
-                Expression<Func<Store, bool>> predicate = Assert.IsAssignableFrom<Expression<Func<Store, bool>>>(arguments[0]);
-                Assert.True(predicate.Compile()(Store.Create(_command.StoreId, _command.CustomerId, "Test store", "STORE", RequestedAt).Value));
-                Assert.Equal(token, Assert.IsType<CancellationToken>(arguments[1]));
+                Assert.IsAssignableFrom<Expression<Func<Store, bool>>>(arguments[0]);
+                Assert.Equal(token, arguments[1]);
                 return Task.FromResult(storeExists);
             }
 
@@ -133,15 +134,34 @@ public sealed class CreateVendorBranchAccessRequestTests
             Assert.Equal(new object[] { _command.StoreId, _command.VendorId, token }, arguments);
             return Task.FromResult(vendorMapped);
         });
+        ICustomerAccessCommandRepository access = Stub<ICustomerAccessCommandRepository>.Create((method, arguments) =>
+        {
+            Assert.Equal(new object[] { _command.UserId, _command.CustomerId, token }, arguments);
+            return method switch
+            {
+                nameof(ICustomerAccessCommandRepository.IsMemberAsync) => Task.FromResult(true),
+                nameof(ICustomerAccessCommandRepository.GetStoreGrantIdsAsync) => Task.FromResult<IReadOnlyList<Guid>>([]),
+                _ => throw new InvalidOperationException(method)
+            };
+        });
         ICustomersUnitOfWork unitOfWork = Stub<ICustomersUnitOfWork>.Create((_, _) => Task.CompletedTask);
         ITransactionExecutor<ICustomersUnitOfWork> transactions = Stub<ITransactionExecutor<ICustomersUnitOfWork>>.Create((method, arguments) =>
         {
             Assert.Equal(nameof(ITransactionExecutor<ICustomersUnitOfWork>.ExecuteAsync), method);
             Assert.Same(unitOfWork, arguments[0]);
             Assert.Equal(TransactionIsolation.Serializable, arguments[2]);
+            Assert.True(Assert.IsType<bool>(arguments[3]));
+            Assert.Equal(token, Assert.IsType<CancellationToken>(arguments[4]));
             return Assert.IsType<Func<CancellationToken, Task<Result>>>(arguments[1])(token);
         });
-        return new CreateVendorBranchAccessRequestCommandHandler(repository, stores, pricing, customers, unitOfWork, transactions, new FixedClock());
+        return new CreateVendorBranchAccessRequestCommandHandler(
+            repository, stores, pricing, customers, access, new MemberScope(), unitOfWork, transactions, new FixedClock());
+    }
+
+    private sealed class MemberScope : ICustomerSearchScope
+    {
+        public Task<Result<CustomerSearchScope>> ResolveAsync(Guid userId, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success(new CustomerSearchScope(userId, CanReadDirectory: false)));
     }
 
     private sealed class FixedClock : IDateTimeProvider

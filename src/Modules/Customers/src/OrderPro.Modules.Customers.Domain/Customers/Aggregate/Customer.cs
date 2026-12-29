@@ -239,17 +239,15 @@ public sealed class Customer : AggregateRoot<Guid>
 
     public void Delete(Guid? deletedByUserId, string? reason, DateTime now)
     {
-        if (IsDeleted)
+        if (!IsDeleted)
         {
-            return;
+            IsDeleted = true;
+            IsActive = false;
+            DeletedAt = now;
+            DeletedByUserId = deletedByUserId;
+            DeleteReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+            UpdatedAt = now;
         }
-
-        IsDeleted = true;
-        IsActive = false;
-        DeletedAt = now;
-        DeletedByUserId = deletedByUserId;
-        DeleteReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
-        UpdatedAt = now;
 
         foreach (Store store in _stores)
         {

@@ -1,13 +1,11 @@
-using System.Net.Http.Json;
-using System.Text.Json;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.PublicApi;
 using OrderPro.Modules.Customers.Application.Integrations.Ordering;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Integrations.Ordering;
 
-internal sealed class OrderingMethodsClient(HttpClient httpClient) : IOrderingMethodsClient
+internal sealed class OrderingMethodsClient(IOrderingApi ordering) : IOrderingMethodsClient
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
     public async Task<OrderingMethodValidationResult> ValidateAsync(
         IReadOnlyCollection<Guid> paymentMethodIds,
         IReadOnlyCollection<Guid> deliveryMethodIds,
@@ -19,7 +17,7 @@ internal sealed class OrderingMethodsClient(HttpClient httpClient) : IOrderingMe
             bool deliveriesOk = await ValidateKindAsync("delivery", deliveryMethodIds, cancellationToken);
             return new OrderingMethodValidationResult(true, paymentsOk, deliveriesOk);
         }
-        catch (HttpRequestException)
+        catch (Exception exception) when (exception is System.Data.Common.DbException or TimeoutException)
         {
             return new OrderingMethodValidationResult(false, false, false);
         }
@@ -40,30 +38,7 @@ internal sealed class OrderingMethodsClient(HttpClient httpClient) : IOrderingMe
             return true;
         }
 
-        HttpResponseMessage response = await httpClient.GetAsync(
-            $"v1/ordering/admin/methods/{kind}",
-            cancellationToken);
-
-        if (!response.IsSuccessStatusCode)
-        {
-            return false;
-        }
-
-        List<MethodRow>? methods =
-            await response.Content.ReadFromJsonAsync<List<MethodRow>>(JsonOptions, cancellationToken);
-
-        if (methods is null)
-        {
-            return false;
-        }
-
-        var active = methods
-            .Where(x => x.IsActive)
-            .Select(x => x.Id)
-            .ToHashSet();
-
-        return distinct.All(active.Contains);
+        Result<IReadOnlyList<Guid>> result = await ordering.GetActiveMethodIdsAsync(kind, cancellationToken);
+        return result.IsSuccess && distinct.All(result.Value.ToHashSet().Contains);
     }
-
-    private sealed record MethodRow(Guid Id, bool IsActive);
 }

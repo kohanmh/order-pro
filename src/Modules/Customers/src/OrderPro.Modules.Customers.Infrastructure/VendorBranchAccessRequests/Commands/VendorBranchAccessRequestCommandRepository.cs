@@ -18,6 +18,11 @@ internal sealed class VendorBranchAccessRequestCommandRepository(CommandReposito
             throw new InvalidOperationException("Staging a vendor access request requires the caller's transaction.");
         }
 
+        if (!await TryAcquireAggregateWriteLockAsync(cancellationToken))
+        {
+            return Result.Failure(VendorBranchAccessRequestErrors.ConcurrencyConflict);
+        }
+
         bool vendorIsMapped = await ExistsRelatedAsync<StoreVendorBranch>(
             mapping => mapping.StoreId == request.StoreId && mapping.VendorId == request.VendorId,
             cancellationToken);

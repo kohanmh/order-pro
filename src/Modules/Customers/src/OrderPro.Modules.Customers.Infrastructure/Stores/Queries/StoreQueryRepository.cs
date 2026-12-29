@@ -2,6 +2,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.Stores.Queries;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerStores;
+using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetMyStores;
 using OrderPro.Modules.Customers.Application.Stores.Queries.FindNearbyActiveStoreIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetIntelligenceStores;
@@ -12,6 +13,8 @@ using OrderPro.Modules.Customers.Application.Stores.Queries.GetStores;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoresByCustomerIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoresByIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.SearchStores;
+using OrderPro.Modules.Customers.Infrastructure.Customers;
+using OrderPro.Modules.Customers.Infrastructure.Database.Queries;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Stores;
 
@@ -32,29 +35,41 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
 
     public Task<IReadOnlyList<StoreNameByCustomerRow>> GetStoresByCustomerIdsAsync(
         IReadOnlyList<Guid> customerIds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        CustomerSearchScope? scope = null)
     {
         const string sql =
-            """
+            $"""
             SELECT s.CustomerId, s.Id, s.Name
             FROM [customers].Stores AS s
-            WHERE s.CustomerId IN @CustomerIds
+            INNER JOIN [customers].Customers AS c ON c.Id = s.CustomerId
+            WHERE s.CustomerId IN @CustomerIds AND {CustomerSearchAccessSql.StoreVisibility}
             ORDER BY s.Name, s.Id;
             """;
 
-        return executor.QueryAsync<StoreNameByCustomerRow>(QueryConsistency.Eventual, "Customers.GetStoresByCustomerIds", sql, new { CustomerIds = customerIds }, cancellationToken);
+        var parameters = new { CustomerIds = customerIds, CanReadDirectory = scope?.CanReadDirectory ?? true,
+            scope?.UserId, scope?.DelegatedCustomerId, scope?.DelegatedStoreId };
+        return scope is null
+            ? executor.QueryAsync<StoreNameByCustomerRow>(QueryConsistency.Eventual, "Customers.GetStoresByCustomerIds", sql, parameters, cancellationToken)
+            : executor.QueryAsync<StoreNameByCustomerRow>(QueryConsistency.Strong, "Customers.GetStoresByCustomerIds", sql, parameters, cancellationToken);
     }
 
-    public Task<IReadOnlyList<StoreNameResponse>> GetStoresByIdsAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<StoreNameResponse>> GetStoresByIdsAsync(
+        IReadOnlyList<Guid> ids, CancellationToken cancellationToken, CustomerSearchScope? scope = null)
     {
         const string sql =
-            """
+            $"""
             SELECT s.Id, s.Name
             FROM [customers].Stores AS s
-            WHERE s.Id IN @Ids;
+            INNER JOIN [customers].Customers AS c ON c.Id = s.CustomerId
+            WHERE s.Id IN @Ids AND {CustomerSearchAccessSql.StoreVisibility};
             """;
 
-        return executor.QueryAsync<StoreNameResponse>(QueryConsistency.Eventual, "Customers.GetStoresByIds", sql, new { Ids = ids }, cancellationToken);
+        var parameters = new { Ids = ids, CanReadDirectory = scope?.CanReadDirectory ?? true,
+            scope?.UserId, scope?.DelegatedCustomerId, scope?.DelegatedStoreId };
+        return scope is null
+            ? executor.QueryAsync<StoreNameResponse>(QueryConsistency.Eventual, "Customers.GetStoresByIds", sql, parameters, cancellationToken)
+            : executor.QueryAsync<StoreNameResponse>(QueryConsistency.Strong, "Customers.GetStoresByIds", sql, parameters, cancellationToken);
     }
 
     public Task<IReadOnlyList<IntelligenceStoreResponse>> GetIntelligenceStoresAsync(Guid? customerId, CancellationToken cancellationToken)
@@ -89,6 +104,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
     }
 
     public Task<IReadOnlyList<StoreSearchRow>> SearchStoresAsync(
+        CustomerSearchScope scope,
         Guid? customerId,
         string? search,
         DateTime? createdAt,
@@ -97,7 +113,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
         CancellationToken cancellationToken)
     {
         const string sql =
-            """
+            $"""
             SELECT
                 s.[Id],
                 s.[Name],
@@ -106,13 +122,14 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             INNER JOIN [customers].Customers AS c ON c.[Id] = s.[CustomerId]
             WHERE s.[IsActive] = 1
               AND c.[IsDeleted] = 0
+              AND {CustomerSearchAccessSql.StoreVisibility}
               AND (@CustomerId IS NULL OR s.[CustomerId] = @CustomerId)
               AND (@Search IS NULL OR LOWER(s.[Name]) LIKE N'%' + LOWER(@Search) + N'%')
               AND (
                     @CreatedAt IS NULL
-                    OR s.[CreatedAt] < @CreatedAt
+                    OR s.[CreatedAt] < CONVERT(datetime2(7), @CreatedAt, 126)
                     OR (
-                        s.[CreatedAt] = @CreatedAt
+                        s.[CreatedAt] = CONVERT(datetime2(7), @CreatedAt, 126)
                         AND s.[Id] < @Id
                     )
                   )
@@ -123,7 +140,19 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             FETCH NEXT @Take ROWS ONLY;
             """;
 
-        return executor.QueryAsync<StoreSearchRow>(QueryConsistency.Eventual, "Customers.SearchStores", sql, new { CustomerId = customerId, Search = search, CreatedAt = createdAt, Id = id, Take = take }, cancellationToken);
+        var parameters = new
+        {
+            scope.UserId,
+            scope.CanReadDirectory,
+            scope.DelegatedCustomerId,
+            scope.DelegatedStoreId,
+            CustomerId = customerId,
+            Search = search,
+            CreatedAt = CustomerCursorTimestamp.ToParameter(createdAt),
+            Id = id,
+            Take = take
+        };
+        return executor.QueryAsync<StoreSearchRow>(QueryConsistency.Strong, "Customers.SearchStores", sql, parameters, cancellationToken);
     }
 
     public Task<bool> ExistsForCustomerLookupAsync(Guid customerId, CancellationToken cancellationToken)

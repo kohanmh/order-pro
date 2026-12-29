@@ -33,7 +33,7 @@ public static class SalesAiModule
         services.AddHttpContextAccessor();
         services.AddTransient<AuthTokenHandler>();
         AddNamedClient<ICatalogProductClient, CatalogProductClient>(services, configuration, "SalesAi:Catalog:BaseUrl", "SalesAi.Catalog");
-        AddNamedClient<ICustomerDirectoryClient, CustomerDirectoryClient>(services, configuration, "SalesAi:Customers:BaseUrl", "SalesAi.Customers");
+        services.AddScoped<ICustomerDirectoryClient, CustomerDirectoryClient>();
         AddNamedClient<IUserDirectoryClient, UserDirectoryClient>(services, configuration, "SalesAi:Identity:BaseUrl", "SalesAi.Identity");
         AddNamedClient<ISalesCartClient, SalesCartClient>(services, configuration, "SalesAi:Ordering:BaseUrl", "SalesAi.Ordering");
         AddNamedClient<IMarketingGateClient, MarketingGateClient>(services, configuration, "SalesAi:MarketingIntel:BaseUrl", "SalesAi.MarketingIntel");

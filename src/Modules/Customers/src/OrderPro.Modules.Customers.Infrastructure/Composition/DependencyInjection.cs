@@ -22,7 +22,6 @@ using OrderPro.Modules.Customers.Infrastructure.Customers.Authorization;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 using OrderPro.Modules.Customers.Infrastructure.Geography;
-using OrderPro.Modules.Customers.Infrastructure.Http;
 using OrderPro.Modules.Customers.Infrastructure.Integrations.Ordering;
 using OrderPro.Modules.Customers.Infrastructure.Integrations.Pricing;
 using OrderPro.Modules.Customers.Infrastructure.Stores;
@@ -96,27 +95,18 @@ public static class DependencyInjection
         services.AddCustomersCommandRepositories();
         services.AddModuleBusinessIdempotency<CustomersWriteModule, CustomersDbContext>();
         services.AddScoped<IStoreDelegationScope, VisitorStoreDelegationScope>();
+        services.AddScoped<ICustomerCaller, CustomerSearchAuthorization>();
+        services.AddScoped<ICustomerSearchScope, CustomerSearchAuthorization>();
         services.AddScoped<IActiveStoreCheckoutLease, CheckoutStoreLease>();
         services.AddSingleton<IMyStorePostalInquiryStore, CachedMyStorePostalInquiryStore>();
         services.Configure<MyStorePostalInquiryOptions>(configuration.GetSection(MyStorePostalInquiryOptions.SectionName));
         services.AddSingleton<IMyStorePostalInquirySettings, MyStorePostalInquirySettings>();
         services.AddScoped<IStorePostalGeographyReader, StorePostalGeographyReader>();
 
-        //HttpClient
         services.AddHttpContextAccessor();
-        services.AddTransient<AuthTokenHandler>();
-
         services.AddHttpClient().ConfigureHttpClientDefaults(AddIdempotentRequestHedging);
-        services.AddHttpClient<IPricingClient, PricingClient>(client =>
-        {
-            client.BaseAddress = new Uri(configuration["Customers:Vendors:BaseUrl"]!);
-        }).AddHttpMessageHandler<AuthTokenHandler>();
-
-        services.AddHttpClient<IOrderingMethodsClient, OrderingMethodsClient>(client =>
-        {
-            client.BaseAddress = new Uri(configuration["Customers:Ordering:BaseUrl"]!);
-            client.Timeout = TimeSpan.FromSeconds(10);
-        }).AddHttpMessageHandler<AuthTokenHandler>();
+        services.AddScoped<IPricingClient, PricingClient>();
+        services.AddScoped<IOrderingMethodsClient, OrderingMethodsClient>();
 
         return services;
     }

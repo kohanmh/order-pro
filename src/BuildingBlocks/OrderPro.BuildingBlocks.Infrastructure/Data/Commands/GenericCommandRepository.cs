@@ -1,5 +1,8 @@
+using System.Data;
+using System.Data.Common;
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.BuildingBlocks.Infrastructure.Data;
@@ -14,6 +17,37 @@ public abstract class GenericCommandRepository<TEntity, TId, TDbContext>(Command
     private readonly TDbContext context = session.Context;
 
     protected bool HasCurrentTransaction => context.Database.CurrentTransaction is not null;
+
+    /// <summary>Serializes a check-and-insert on an aggregate whose predicate has no supporting index.</summary>
+    protected async Task<bool> TryAcquireAggregateWriteLockAsync(CancellationToken cancellationToken)
+    {
+        IDbContextTransaction transaction = context.Database.CurrentTransaction
+            ?? throw new InvalidOperationException("The aggregate write lock requires the caller's transaction.");
+        await using DbCommand command = context.Database.GetDbConnection().CreateCommand();
+        command.Transaction = transaction.GetDbTransaction();
+        command.CommandText = """
+            DECLARE @status int;
+            EXEC @status = sys.sp_getapplock @Resource = @resource, @LockMode = 'Exclusive',
+                @LockOwner = 'Transaction', @LockTimeout = 5000;
+            SELECT @status;
+            """;
+        DbParameter resource = command.CreateParameter();
+        resource.ParameterName = "@resource";
+        resource.DbType = DbType.String;
+        resource.Size = 255;
+        resource.Value = $"OrderPro:command:{typeof(TEntity).FullName}";
+        command.Parameters.Add(resource);
+
+        object? status = await command.ExecuteScalarAsync(cancellationToken);
+        return status switch
+        {
+            0 or 1 => true,
+            -1 or -3 => false,
+            -2 => throw new OperationCanceledException(cancellationToken),
+            _ => throw new InvalidOperationException($"SQL Server could not acquire the aggregate write lock ({status}).")
+        };
+    }
+
 
     protected bool IsTracked<TRelated>(TRelated entity) where TRelated : class =>
         context.Entry(entity).State != EntityState.Detached;

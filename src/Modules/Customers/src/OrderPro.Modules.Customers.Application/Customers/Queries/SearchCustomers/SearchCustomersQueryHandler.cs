@@ -1,9 +1,10 @@
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 using OrderPro.Modules.Customers.Domain.Customers;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.SearchCustomers;
 
-internal sealed class SearchCustomersQueryHandler(ICustomerQueryRepository repository)
+internal sealed class SearchCustomersQueryHandler(ICustomerQueryRepository repository, ICustomerSearchScope authorization)
     : IQueryHandler<SearchCustomersQuery, SearchCustomersResponse>
 {
     private const int DefaultLimit = 20;
@@ -19,6 +20,12 @@ internal sealed class SearchCustomersQueryHandler(ICustomerQueryRepository repos
             return Result.Failure<SearchCustomersResponse>(CustomerErrors.InvalidCursor);
         }
 
-        return await repository.SearchAsync(term.Length == 0 ? null : term, cursor, limit, request.All, cancellationToken);
+        Result<CustomerSearchScope> access = await authorization.ResolveAsync(request.UserId, cancellationToken);
+        if (access.IsFailure)
+        {
+            return Result.Failure<SearchCustomersResponse>(access.Error);
+        }
+
+        return await repository.SearchAsync(access.Value, term.Length == 0 ? null : term, cursor, limit, request.All, cancellationToken);
     }
 }

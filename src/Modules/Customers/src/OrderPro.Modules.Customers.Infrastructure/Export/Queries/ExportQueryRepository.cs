@@ -32,10 +32,10 @@ internal sealed class ExportQueryRepository(IDapperQueryExecutor<CustomersQueryM
     {
         const string sql =
             """
-            SELECT ci.Code, ci.Name, p.Code AS ProvinceCode, ci.IsActive
+            SELECT ci.Id, ci.Name, p.Code AS ProvinceCode, ci.IsActive
             FROM [customers].Cities AS ci
             INNER JOIN [customers].Provinces AS p ON p.Id = ci.ProvinceId
-            ORDER BY p.Code, ci.Code;
+            ORDER BY p.Code, ci.Id;
             """;
 
         return executor.QueryAsync<CityExportRow>(QueryConsistency.Eventual, "Customers.GetCitiesForExport", sql, null, cancellationToken);

@@ -1,9 +1,11 @@
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
+using OrderPro.Modules.Customers.Domain.Provinces;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
 
 namespace OrderPro.Modules.Customers.Application.Geography.Cities.Commands.Update;
 
 internal sealed class UpdateCityCommandHandler(
+    IProvinceCommandRepository provinceRepository,
     ICityCommandRepository cityRepository,
     ICustomersUnitOfWork uow) : ICommandHandler<UpdateCityCommand>
 {
@@ -14,6 +16,11 @@ internal sealed class UpdateCityCommandHandler(
         if (city is null)
         {
             return Result.Failure(CityErrors.NotFound(request.CityId));
+        }
+
+        if (!await provinceRepository.ExistsAsync(parent => parent.Id == request.ProvinceId, cancellationToken))
+        {
+            return Result.Failure(ProvinceErrors.NotFound(request.ProvinceId));
         }
 
         bool isDuplicate = await cityRepository.IsDuplicateAsync(request.CityId, request.Name, cancellationToken);

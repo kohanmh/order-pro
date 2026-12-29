@@ -163,7 +163,6 @@ public static class OrderingModule
             "Ordering:Catalog:BaseUrl",
             "Ordering.Catalog.Products");
 
-        AddClient<ICustomerRuleClient, CustomerRuleClient>(services, configuration, "Ordering:Customers:BaseUrl");
         AddClient<IEngagementDiscountClient, EngagementDiscountClient>(
             services,
             configuration,

@@ -25,6 +25,7 @@ using MassTransit;
 using MediatR;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Application;
@@ -274,15 +275,71 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.NotNull(consumption.CompletedAtUtc);
             Assert.Single(await context.Set<IdempotencyRecord>().AsNoTracking()
                 .Where(row => row.OperationName == "customers.create-my-store").ToListAsync(ct));
+            await using AsyncServiceScope verificationScope = provider.CreateAsyncScope();
+            CustomersDbContext committed = verificationScope.ServiceProvider.GetRequiredService<CustomersDbContext>();
+            Assert.Empty(await committed.Database.SqlQuery<int>($"""SELECT 1 AS [Value] FROM customers.OutboxMessages""").ToListAsync(ct));
+            string[] committedState = await SnapshotCustomersAsync(provider, ct);
             int pricingCalls = ((StoreRegistrationSqlTests.PricingStub)pricing).CoverageCalls;
             Result<CreateMyStoreResponse> replay = await RegisterAsync(winningCommand);
             Assert.True(replay.IsSuccess, replay.Error.Code);
             Assert.Equal(persisted.Id, replay.Value.StoreId);
             Assert.Equal(pricingCalls, ((StoreRegistrationSqlTests.PricingStub)pricing).CoverageCalls);
+            Assert.Equal(committedState, await SnapshotCustomersAsync(provider, ct));
             Assert.Equal(persisted.Id, Assert.Single(await context.Set<StoreVendorBranch>().AsNoTracking().ToListAsync(ct)).StoreId);
         }, services => services
             .AddSingleton<IMyStorePostalInquiryStore>(postalInquiry)
             .AddSingleton(pricing));
+    }
+
+    [Fact]
+    public Task Registration_commit_failure_rolls_back_both_receipts_and_allows_retry()
+    {
+        var interruption = new CustomerCommitInterruption();
+        var inquiry = new StoreRegistrationSqlTests.TestMyStorePostalInquiryStore();
+        IPricingApi pricing = DispatchProxy.Create<IPricingApi, StoreRegistrationSqlTests.PricingStub>();
+        return WithDatabaseAsync(async (provider, ct) =>
+        {
+            var customer = Guid.NewGuid();
+            var actor = Guid.NewGuid();
+            var operation = Guid.NewGuid();
+            var verification = Guid.NewGuid();
+            await using (AsyncServiceScope scope = provider.CreateAsyncScope())
+            {
+                CustomersDbContext db = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
+                db.AddRange(NewCustomer(customer), CustomerMembership.Create(actor, customer));
+                await new CustomersUnitOfWork(db).SaveChangesAsync(ct);
+            }
+
+            inquiry.Set(new(verification, customer, actor, "1234567890", "Address", 35.5m, 51.5m, null, null, null, DateTime.UtcNow.AddHours(1)));
+            var command = new CreateMyStoreCommand(actor, customer, operation, "QA store", "1234567890", null, null, null, verification);
+            string[] before = await SnapshotCustomersAsync(provider, ct);
+            interruption.Armed = true;
+            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => SendCommandAsync(provider, command, ct));
+            Assert.Equal(CustomerCommitInterruption.Message, error.Message);
+            Assert.Equal(2, interruption.PendingRows.Third);
+            Assert.Equal(before, await SnapshotCustomersAsync(provider, ct));
+
+            Result<CreateMyStoreResponse> retry = await SendCommandAsync(provider, command, ct);
+            Assert.True(retry.IsSuccess, retry.Error.Code);
+            Assert.Equal(operation, retry.Value.StoreId);
+            string[] after = await SnapshotCustomersAsync(provider, ct);
+            Assert.NotEqual(before, after);
+            await using AsyncServiceScope committedScope = provider.CreateAsyncScope();
+            CustomersDbContext committed = committedScope.ServiceProvider.GetRequiredService<CustomersDbContext>();
+            Assert.Equal(operation, Assert.Single(await committed.Set<Store>().AsNoTracking().ToListAsync(ct)).Id);
+            Assert.Equal(2, await committed.Set<IdempotencyRecord>().CountAsync(ct));
+            Assert.Empty(await committed.Database.SqlQuery<int>($"""SELECT 1 AS [Value] FROM customers.OutboxMessages""").ToListAsync(ct));
+            Assert.Equal(CustomerErrors.IdempotencyConflict,
+                (await SendCommandAsync(provider, command with { Name = "Changed" }, ct)).Error);
+            int calls = ((StoreRegistrationSqlTests.PricingStub)pricing).CoverageCalls;
+            Result<CreateMyStoreResponse> replay = await SendCommandAsync(provider, command, ct);
+            Assert.Equal(operation, replay.Value.StoreId);
+            Assert.Equal(retry.Value.Coverage.ToArray(), replay.Value.Coverage.ToArray());
+            Assert.Equal(calls, ((StoreRegistrationSqlTests.PricingStub)pricing).CoverageCalls);
+            Assert.Equal(after, await SnapshotCustomersAsync(provider, ct));
+        }, services => services.AddSingleton(pricing).AddSingleton<IMyStorePostalInquiryStore>(inquiry)
+            .AddDbContext<CustomersDbContext>(options => options.AddInterceptors(interruption)));
     }
 
     [Fact]
@@ -629,7 +686,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         Action<IServiceCollection>? configure = null,
         bool useReadDatabase = false,
         Action<ConfigurationManager>? configureSettings = null,
-        bool poolConnections = false)
+        bool poolConnections = false,
+        bool useDedicatedReadLogin = false)
     {
         string? database = Environment.GetEnvironmentVariable("ORDERPRO_READ_TEST_SQL");
         Assert.SkipWhen(string.IsNullOrWhiteSpace(database), "Requires SQL Server with permission to create a disposable database.");
@@ -639,9 +697,19 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             InitialCatalog = "OrderProCommandTest_" + Guid.NewGuid().ToString("N"),
             Pooling = poolConnections
         };
+        string readConnection = CustomersSqlFixture.ReadConnectionString(settings.InitialCatalog);
+        if (useDedicatedReadLogin)
+        {
+            string? readLogin = Environment.GetEnvironmentVariable("ORDERPRO_CUSTOMERS_TEST_READ_LOGIN_SQL");
+            Assert.SkipWhen(string.IsNullOrWhiteSpace(readLogin), "Requires the dedicated SQL test login.");
+            var read = new SqlConnectionStringBuilder(readLogin) { InitialCatalog = settings.InitialCatalog, Pooling = false };
+            Assert.Equal(settings.DataSource, read.DataSource);
+            Assert.Equal("orderpro_cust12e_query", read.UserID);
+            readConnection = read.ConnectionString;
+        }
         using var configuration = new ConfigurationManager
         {
-            ["ConnectionStrings:ReadDatabase"] = CustomersSqlFixture.ReadConnectionString(settings.InitialCatalog),
+            ["ConnectionStrings:ReadDatabase"] = readConnection,
             ["ConnectionStrings:WriteDatabase"] = settings.ConnectionString
         };
         configureSettings?.Invoke(configuration);
@@ -651,17 +719,27 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             .AddSingleton<InsertOutboxMessagesInterceptor>()
             .AddSingleton<IDateTimeProvider, TestClock>()
             .AddApplication([Application.AssemblyReference.Assembly])
-            .AddCustomersModule(configuration)
-            .AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersQueryModule), (_, _) => useReadDatabase
+            .AddCustomersModule(configuration);
+        if (!useDedicatedReadLogin)
+        {
+            services.AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersQueryModule), (_, _) => useReadDatabase
                 ? new DbConnectionFactory(settings.ConnectionString) : new FailingReadConnectionFactory());
+        }
         configure?.Invoke(services);
         await using ServiceProvider provider = services.BuildServiceProvider();
 
         await using AsyncServiceScope owner = provider.CreateAsyncScope();
         CustomersDbContext context = owner.ServiceProvider.GetRequiredService<CustomersDbContext>();
-        await context.Database.EnsureCreatedAsync(ct);
         try
         {
+            await context.Database.EnsureCreatedAsync(ct);
+            if (useDedicatedReadLogin)
+            {
+                await context.Database.ExecuteSqlRawAsync("""
+                    CREATE USER [orderpro_cust12e_query] FOR LOGIN [orderpro_cust12e_query];
+                    GRANT SELECT ON SCHEMA::[customers] TO [orderpro_cust12e_query];
+                    """, ct);
+            }
             await test(provider, ct);
         }
         finally

@@ -60,7 +60,7 @@ internal sealed class ExportCustomersMasterDataQueryHandler(IExportQueryReposito
     private async Task<(string, IReadOnlyList<string>)> ExportCities(CancellationToken cancellationToken)
     {
         var rows = (await repository.GetCitiesForExportAsync(cancellationToken))
-            .Select(x => $"{Csv(x.Code)},{Csv(x.Name)},{Csv(x.ProvinceCode)},{x.IsActive}")
+            .Select(x => $"{Csv(x.Id)},{Csv(x.Name)},{Csv(x.ProvinceCode)},{x.IsActive}")
             .ToList();
         return ("code,name,provinceCode,isActive", rows);
     }
@@ -110,7 +110,7 @@ internal sealed class ExportCustomersMasterDataQueryHandler(IExportQueryReposito
     private static string Csv(object? value)
     {
         string text = Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
-        if (text.Contains('"') || text.Contains(',') || text.Contains('\n'))
+        if (text.Contains('"') || text.Contains(',') || text.Contains('\n') || text.Contains('\r'))
         {
             return $"\"{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
         }

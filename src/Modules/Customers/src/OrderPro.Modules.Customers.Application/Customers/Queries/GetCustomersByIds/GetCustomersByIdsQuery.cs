@@ -2,4 +2,7 @@ namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomersB
 
 public sealed record CustomerNameResponse(Guid Id, string Name);
 
-public sealed record GetCustomersByIdsQuery(IReadOnlyList<Guid> Ids) : IQuery<IReadOnlyList<CustomerNameResponse>>;
+public sealed record GetCustomersByIdsQuery(IReadOnlyList<Guid> Ids) : IQuery<IReadOnlyList<CustomerNameResponse>>
+{
+    public Guid? CallerId { get; init; }
+}

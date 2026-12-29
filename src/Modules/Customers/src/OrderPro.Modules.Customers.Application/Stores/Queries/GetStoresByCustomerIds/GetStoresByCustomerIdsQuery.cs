@@ -1,7 +1,10 @@
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetStoresByCustomerIds;
 
 public sealed record GetStoresByCustomerIdsQuery(IReadOnlyList<Guid> CustomerIds)
-    : IQuery<IReadOnlyList<CustomerStoresResponse>>;
+    : IQuery<IReadOnlyList<CustomerStoresResponse>>
+{
+    public Guid? CallerId { get; init; }
+}
 
 public sealed record CustomerStoresResponse(
     Guid CustomerId,

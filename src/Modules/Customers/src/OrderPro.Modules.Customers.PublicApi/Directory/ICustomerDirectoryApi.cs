@@ -69,4 +69,25 @@ public interface ICustomerDirectoryApi
 
     Task<Result<IReadOnlyList<Guid>>> LookupStoreVendorBranchIdsAsync(
         Guid storeId, CancellationToken cancellationToken = default);
+
+    // These operations require the authenticated caller of the current request.
+    Task<IReadOnlyDictionary<Guid, string>> GetScopedCustomerNamesAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    Task<IReadOnlyDictionary<Guid, string>> GetScopedStoreNamesAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    Task<Result<bool>> ValidateCampaignCategoriesAsync(IReadOnlyList<Guid> customerCategoryIds, IReadOnlyList<Guid> storeCategoryIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    Task<Result<IReadOnlyList<Guid>>> ResolveCampaignUsersAsync(IReadOnlyList<Guid> customerCategoryIds, IReadOnlyList<Guid> storeCategoryIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    Task<IReadOnlyDictionary<Guid, string>> GetAuthorizedCustomerCategoryNamesAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    Task<DirectoryCustomer?> GetDirectoryCustomerAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    Task<DirectoryPage<DirectoryCustomer>> ListDirectoryCustomersAsync(int page, int pageSize, string searchTerm, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    Task<IReadOnlyDictionary<Guid, string>> GetAuthorizedStoreCategoryNamesAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    Task<DirectoryStore?> GetDirectoryStoreAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    Task<DirectoryPage<DirectoryStore>> ListDirectoryStoresAsync(int page, int pageSize, Guid? customerId, string searchTerm, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 }

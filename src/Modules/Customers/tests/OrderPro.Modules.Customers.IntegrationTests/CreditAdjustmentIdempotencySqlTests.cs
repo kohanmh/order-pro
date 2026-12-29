@@ -37,6 +37,13 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Result mismatch = await SendAdjustmentInScopeAsync(provider, request with { TargetBalance = applied.BalanceAfter, Description = "Different" }, ct);
             Assert.Equal(CustomerErrors.CreditIdempotencyConflict, mismatch.Error);
             Assert.Equal(1, await db.Set<CustomerCreditLedger>().CountAsync(ct));
+
+            await using AsyncServiceScope readback = provider.CreateAsyncScope();
+            ICustomerCommandRepository customers = readback.ServiceProvider.GetRequiredService<ICustomerCommandRepository>();
+            Customer saved = Assert.IsType<Customer>(await customers.GetWithCreditAsync(customer.Id, ct));
+            Assert.Equal(applied.Id, Assert.Single(saved.CreditLedgers).Id);
+            Assert.Equal(applied.BalanceAfter, saved.CurrentCredit);
+            Assert.Null(await customers.GetWithCreditAsync(Guid.NewGuid(), ct));
         });
 
     private static async Task<Result> SendAdjustmentInScopeAsync(ServiceProvider provider, AdjustCustomerCreditCommand request, CancellationToken ct)

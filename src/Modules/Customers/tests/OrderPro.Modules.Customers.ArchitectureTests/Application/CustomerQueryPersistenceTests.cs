@@ -93,7 +93,9 @@ public sealed class CustomerQueryPersistenceTests : BaseTest
         string names = string.Join("|", handlers.Select(type => Regex.Escape(type.Name)));
         Types.InAssembly(ApplicationAssembly).That().HaveNameMatching($"^({names})$")
             .Should().NotHaveDependencyOnAny("Dapper", "System.Data.Common", "Microsoft.Data.SqlClient",
-                "Microsoft.EntityFrameworkCore", typeof(IDbConnectionFactory).FullName!)
+                "Microsoft.EntityFrameworkCore", typeof(IDbConnectionFactory).FullName!, "OrderPro.BuildingBlocks.Application.Data.ITransactionExecutor",
+                "OrderPro.BuildingBlocks.Domain.IGenericCommandRepository",
+                "OrderPro.Modules.Customers.Application.Customers.Commands.Persistence")
             .GetResult().ShouldBeSuccessful();
     }
 
@@ -105,6 +107,37 @@ public sealed class CustomerQueryPersistenceTests : BaseTest
                 "Microsoft.EntityFrameworkCore", "OrderPro.Modules.Customers.Infrastructure",
                 "OrderPro.BuildingBlocks.Infrastructure", typeof(IDbConnectionFactory).FullName!)
             .GetResult().ShouldBeSuccessful();
+    }
+
+    [Fact]
+    public void Only_approved_query_adapters_can_call_the_shared_executor()
+    {
+        using var module = ModuleDefinition.ReadModule(InfrastructureAssembly.Location);
+        var allowed = InfrastructureAssembly.DefinedTypes
+            .Where(type => typeof(IQueryRepository).IsAssignableFrom(type) && !type.IsAbstract)
+            .Select(type => type.FullName!)
+            .Append("OrderPro.Modules.Customers.Infrastructure.Stores.StorePostalGeographyReader")
+            .ToHashSet(StringComparer.Ordinal);
+
+        foreach (TypeDefinition type in module.GetTypes())
+        {
+            foreach (MethodReference call in type.Methods.Where(method => method.HasBody)
+                .SelectMany(method => method.Body.Instructions)
+                .Select(instruction => instruction.Operand)
+                .OfType<MethodReference>()
+                .Where(call => call.DeclaringType.GetElementType().FullName == typeof(IDapperQueryExecutor<>).FullName))
+            {
+                TypeDefinition owner = type;
+                while (owner.DeclaringType is TypeDefinition outer)
+                {
+                    owner = outer;
+                }
+
+                Assert.True(allowed.Contains(owner.FullName), $"{owner.FullName} calls {call.FullName}");
+                GenericInstanceType executor = Assert.IsType<GenericInstanceType>(call.DeclaringType);
+                Assert.Equal(typeof(CustomersQueryModule).FullName, Assert.Single(executor.GenericArguments).FullName);
+            }
+        }
     }
 
     [Fact]

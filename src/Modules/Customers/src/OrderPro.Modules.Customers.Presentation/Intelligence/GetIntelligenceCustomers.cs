@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetIntelligenceCustomers;
@@ -8,14 +9,22 @@ internal sealed class GetIntelligenceCustomers : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("intelligence/customers", async (ISender sender, CancellationToken cancellationToken) =>
+        app.MapGet("intelligence/customers", async (
+            ClaimsPrincipal principal,
+            ISender sender,
+            CancellationToken cancellationToken) =>
         {
+            if (!CurrentUser.TryGetId(principal, out Guid userId))
+            {
+                return Results.Unauthorized();
+            }
+
             Result<IReadOnlyList<IntelligenceCustomerResponse>> result =
-                await sender.Send(new GetIntelligenceCustomersQuery(), cancellationToken);
+                await sender.Send(new GetIntelligenceCustomersQuery() { CallerId = userId }, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Read)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Intelligence);
     }

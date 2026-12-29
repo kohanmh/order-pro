@@ -251,11 +251,27 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 await bus.Publish(new CustomerMobileConfirmedIntegrationEvent(failedMobileId, DateTime.UtcNow, failedMobileUser,
                     "Test", "Rollback", "09120000002", "0010000008"), pipe => pipe.MessageId = failedMobileId, testToken);
                 await WaitForTerminalDeliveryAsync(provider, failedMobileId, testToken);
+
+                var invalidRegistrationId = Guid.NewGuid();
+                var invalidRegistrationUser = Guid.NewGuid();
+                var invalidMobileId = Guid.NewGuid();
+                await bus.Publish(new UserRegisteredIntegrationEvent(invalidRegistrationId, DateTime.UtcNow,
+                    invalidRegistrationUser, "integration@example.invalid", "", "Customer"),
+                    pipe => pipe.MessageId = invalidRegistrationId, testToken);
+                await bus.Publish(new CustomerMobileConfirmedIntegrationEvent(invalidMobileId, DateTime.UtcNow,
+                    Guid.Empty, "Test", "Invalid", "09120000003", "1234567890"),
+                    pipe => pipe.MessageId = invalidMobileId, testToken);
+                await WaitForTerminalDeliveryAsync(provider, invalidRegistrationId, testToken);
+                await WaitForTerminalDeliveryAsync(provider, invalidMobileId, testToken);
+
                 await CheckInDatabaseAsync(provider, async db =>
                 {
                     Assert.False(await db.Set<CustomerMembership>().AnyAsync(row => row.UserId == failedUser, testToken));
                     Assert.False(await db.Set<IdempotencyRecord>().AnyAsync(row => row.Id == failureId, testToken));
                     Assert.False(await db.Set<CustomerMembership>().AnyAsync(row => row.UserId == failedMobileUser, testToken));
+                    Assert.False(await db.Set<CustomerMembership>().AnyAsync(
+                        row => row.UserId == invalidRegistrationUser || row.UserId == Guid.Empty, testToken));
+                    Assert.False(await db.Set<IdempotencyRecord>().AnyAsync(row => row.Id == invalidRegistrationId, testToken));
                     Assert.Equal(0, await db.Database.SqlQuery<int>($"""
                         SELECT COUNT(*) AS [Value] FROM customers.InboxMessages
                         WHERE MessageId IN ({failureId}, {failedMobileId})

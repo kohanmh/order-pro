@@ -3,6 +3,7 @@
     <InternalsVisibleTo Include="OrderPro.Modules.SalesAi.UnitTests" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\Customers\src\OrderPro.Modules.Customers.PublicApi\OrderPro.Modules.Customers.PublicApi.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.SalesAi.Application\OrderPro.Modules.SalesAi.Application.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.SalesAi.Presentation\OrderPro.Modules.SalesAi.Presentation.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Infrastructure\OrderPro.BuildingBlocks.Infrastructure.csproj" />

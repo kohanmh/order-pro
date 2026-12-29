@@ -1,4 +1,6 @@
 using MediatR;
+using Microsoft.AspNetCore.Http;
+using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Admin;
@@ -13,8 +15,24 @@ using OrderPro.Modules.Ordering.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.PublicApi;
 
-internal sealed class OrderingApi(ISender sender, ILogger<OrderingApi> logger) : IOrderingApi
+internal sealed class OrderingApi(ISender sender, ILogger<OrderingApi> logger, IHttpContextAccessor? context = null) : IOrderingApi
 {
+    public async Task<Result<IReadOnlyList<Guid>>> GetActiveMethodIdsAsync(
+        string kind, CancellationToken cancellationToken = default)
+    {
+        if (context?.HttpContext?.User is not { Identity.IsAuthenticated: true } user
+            || !user.GetPermissions().Contains("orders-read"))
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(Error.Forbidden("Ordering.Forbidden", "Order access required."));
+        }
+
+        Result<IReadOnlyList<OrderMethodResponse>> result = await sender.Send(
+            new GetOrderMethodsQuery(kind, ActiveOnly: true), cancellationToken);
+        return result.IsSuccess
+            ? Result.Success<IReadOnlyList<Guid>>([.. result.Value.Select(method => method.Id)])
+            : Result.Failure<IReadOnlyList<Guid>>(result.Error);
+    }
+
     public Task<IReadOnlyDictionary<Guid, string>> GetPaymentMethodNamesAsync(
         IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken = default) =>

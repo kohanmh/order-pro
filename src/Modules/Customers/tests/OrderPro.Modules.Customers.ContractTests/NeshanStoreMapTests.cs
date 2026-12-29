@@ -2,6 +2,7 @@ using System.Net;
 using Asp.Versioning;
 using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.Customers.Presentation.Me;
@@ -21,6 +22,7 @@ public sealed class NeshanStoreMapTests
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["NESHAN_MAP_API_KEY"] = environmentKey,
@@ -29,12 +31,11 @@ public sealed class NeshanStoreMapTests
         });
         builder.Services.AddApiVersioning();
         await using WebApplication app = builder.Build();
-        app.Urls.Add("http://127.0.0.1:0");
         ApiVersionSet versions = app.NewApiVersionSet().HasApiVersion(new ApiVersion(1, 0)).Build();
         new NeshanStoreMap().MapEndpoint(app.MapGroup("/v{version:apiVersion}").WithApiVersionSet(versions));
 
         await app.StartAsync(ct);
-        using var client = new HttpClient { BaseAddress = new Uri(Assert.Single(app.Urls)) };
+        using HttpClient client = app.GetTestClient();
         using HttpResponseMessage response = await client.GetAsync("/v1/me/stores/neshan-map", ct);
         string html = await response.Content.ReadAsStringAsync(ct);
 

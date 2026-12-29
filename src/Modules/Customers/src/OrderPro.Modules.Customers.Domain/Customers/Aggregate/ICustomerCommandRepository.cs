@@ -6,6 +6,7 @@ public interface ICustomerCommandRepository : IGenericCommandRepository<Customer
 {
     Task<Customer?> GetWithCreditAsync(Guid id, CancellationToken cancellationToken = default);
     Task<Customer?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default);
+    Task LoadStoresForArchiveAsync(IReadOnlyCollection<Guid> customerIds, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Customer>> GetByIdsForUpdateAsync(
         IReadOnlyCollection<Guid> ids,

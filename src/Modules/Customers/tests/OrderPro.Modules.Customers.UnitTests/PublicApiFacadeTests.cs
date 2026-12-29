@@ -1,3 +1,5 @@
+using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomersByIds;
 using MediatR;
 using Microsoft.Extensions.Logging.Abstractions;
 using OrderPro.BuildingBlocks.Domain;
@@ -12,6 +14,42 @@ namespace OrderPro.Modules.Customers.UnitTests;
 
 public sealed class PublicApiFacadeTests
 {
+    [Fact]
+    public async Task Caller_directory_rejects_missing_identity_before_dispatch()
+    {
+        var sender = new RecordingSender();
+        var api = new CustomerApi(sender, NullLogger<CustomerApi>.Instance, null!);
+        var id = Guid.NewGuid();
+        CancellationToken token = TestContext.Current.CancellationToken;
+        Assert.Empty(await api.GetScopedCustomerNamesAsync([id], token));
+        Assert.Empty(await api.GetScopedStoreNamesAsync([id], token));
+        Assert.False(await api.CanCurrentUserAccessStoreAsync(id, id, token));
+        Assert.Null(await api.GetDirectoryCustomerAsync(id, token));
+        Assert.Empty((await api.ListDirectoryStoresAsync(1, 10, id, "", token)).Items);
+        Assert.True((await api.ResolveCampaignUsersAsync([id], [], token)).IsFailure);
+        Assert.Null(sender.Request);
+    }
+
+    [Fact]
+    public async Task Member_lookup_dispatches_authenticated_subject_and_admin_reads_require_permission()
+    {
+        var sender = new RecordingSender();
+        var id = Guid.NewGuid();
+        var api = new CustomerApi(sender, NullLogger<CustomerApi>.Instance, null!, new Member(id));
+        CancellationToken token = TestContext.Current.CancellationToken;
+        Assert.Empty(await api.GetAuthorizedCustomerCategoryNamesAsync([id], token));
+        Assert.Null(await api.GetDirectoryStoreAsync(id, token));
+        Assert.Null(sender.Request);
+        Assert.Equal("Member customer", (await api.GetScopedCustomerNamesAsync([id], token))[id]);
+        Assert.Equal(id, Assert.IsType<GetCustomersByIdsQuery>(sender.Request).CallerId);
+    }
+
+    private sealed record Member(Guid Id) : ICustomerCaller
+    {
+        public Guid? Subject => Id;
+        public bool HasPermission(string permission) => false;
+    }
+
     [Theory]
     [InlineData(DomainStatus.Pending, VendorBranchAccessRequestStatus.Pending)]
     [InlineData(DomainStatus.Approved, VendorBranchAccessRequestStatus.Approved)]
@@ -72,6 +110,7 @@ public sealed class PublicApiFacadeTests
             Request = request;
             object response = request switch
             {
+                GetCustomersByIdsQuery lookup => Result.Success<IReadOnlyList<CustomerNameResponse>>([new(lookup.Ids.Single(), "Member customer")]),
                 ImportCustomersCommand => Result.Failure<ImportCustomersResult>(Problem),
                 ImportStoresCommand => Result.Failure<ImportStoresResult>(Problem),
                 ImportStoreVendorBranchesCommand => Result.Failure<ImportStoreVendorBranchesResult>(Problem),

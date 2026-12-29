@@ -2,6 +2,7 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.Customers.Queries;
+using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleCustomers;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCategories;
@@ -10,6 +11,7 @@ using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomers;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomersByIds;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetIntelligenceCustomers;
 using OrderPro.Modules.Customers.Application.Customers.Queries.SearchCustomers;
+using OrderPro.Modules.Customers.Infrastructure.Database.Queries;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Customers;
 
@@ -173,10 +175,10 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
     }
 
     public async Task<SearchCustomersResponse> SearchAsync(
-        string? search, CustomerSearchCursor? cursor, int limit, bool all, CancellationToken cancellationToken)
+        CustomerSearchScope scope, string? search, CustomerSearchCursor? cursor, int limit, bool all, CancellationToken cancellationToken)
     {
         const string sql =
-            """
+            $"""
             SELECT
                 c.[Id],
                 c.[Name],
@@ -184,12 +186,13 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
             FROM [customers].Customers AS c
             WHERE c.[IsActive] = 1
               AND c.[IsDeleted] = 0
+              AND {CustomerSearchAccessSql.CustomerVisibility}
               AND (@Search IS NULL OR c.[Code]= @Search OR LOWER(c.[Name]) LIKE N'%' + LOWER(@Search) + N'%')
               AND (
                     @CreatedAt IS NULL
-                    OR c.[CreatedAt] < @CreatedAt
+                    OR c.[CreatedAt] < CONVERT(datetime2(7), @CreatedAt, 126)
                     OR (
-                        c.[CreatedAt] = @CreatedAt
+                        c.[CreatedAt] = CONVERT(datetime2(7), @CreatedAt, 126)
                         AND c.[Id] < @Id
                     )
                   )
@@ -202,13 +205,17 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
 
         var parameters = new
         {
+            scope.UserId,
+            scope.CanReadDirectory,
+            scope.DelegatedCustomerId,
+            scope.DelegatedStoreId,
             Search = search,
-            CreatedAt = all ? null : cursor?.CreatedAt,
+            CreatedAt = CustomerCursorTimestamp.ToParameter(all ? null : cursor?.CreatedAt),
             Id = all ? null : cursor?.Id,
             Take = all ? 100 : limit + 1
         };
         IReadOnlyList<CustomerSearchRow> rows = await executor.QueryAsync<CustomerSearchRow>(
-            QueryConsistency.Eventual, "Customers.SearchCustomers", sql, parameters, cancellationToken);
+            QueryConsistency.Strong, "Customers.SearchCustomers", sql, parameters, cancellationToken);
         List<CustomerSearchRow> items = [.. rows];
 
         if (all)
@@ -256,16 +263,21 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
         DateTime CreatedAt,
         byte[] RowVersion);
 
-    public Task<IReadOnlyList<CustomerNameResponse>> GetCustomersByIdsAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<CustomerNameResponse>> GetCustomersByIdsAsync(
+        IReadOnlyList<Guid> ids, CancellationToken cancellationToken, CustomerSearchScope? scope = null)
     {
         const string sql =
-            """
+            $"""
             SELECT c.Id, c.Name
             FROM [customers].Customers AS c
-            WHERE c.Id IN @Ids;
+            WHERE c.Id IN @Ids AND {CustomerSearchAccessSql.CustomerVisibility};
             """;
 
-        return executor.QueryAsync<CustomerNameResponse>(QueryConsistency.Eventual, "Customers.GetCustomersByIds", sql, new { Ids = ids }, cancellationToken);
+        var parameters = new { Ids = ids, CanReadDirectory = scope?.CanReadDirectory ?? true,
+            scope?.UserId, scope?.DelegatedCustomerId, scope?.DelegatedStoreId };
+        return scope is null
+            ? executor.QueryAsync<CustomerNameResponse>(QueryConsistency.Eventual, "Customers.GetCustomersByIds", sql, parameters, cancellationToken)
+            : executor.QueryAsync<CustomerNameResponse>(QueryConsistency.Strong, "Customers.GetCustomersByIds", sql, parameters, cancellationToken);
     }
 
     public Task<IReadOnlyList<IntelligenceCustomerResponse>> GetIntelligenceCustomersAsync(CancellationToken cancellationToken)

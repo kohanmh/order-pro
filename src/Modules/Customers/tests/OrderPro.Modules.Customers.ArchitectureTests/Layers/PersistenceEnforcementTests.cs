@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Analyzers;
@@ -174,6 +176,165 @@ public sealed class PersistenceEnforcementTests
         Assert.Single(diagnostics, diagnostic => diagnostic.Id == "OPP010");
         Assert.Contains(diagnostics, diagnostic => diagnostic.Id == "OPP011");
         Assert.Single(diagnostics, diagnostic => diagnostic.Id == "OPP012");
+    }
+
+    [Fact]
+    public async Task Pilot_rejects_all_save_overloads_and_the_EF_state_manager_interface()
+    {
+        const string source = """
+            using Microsoft.EntityFrameworkCore;
+            using Microsoft.EntityFrameworkCore.Internal;
+            using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
+            namespace OrderPro.Modules.Customers.Infrastructure
+            {
+                public sealed class Probe
+                {
+                    public void Save(object value)
+                    {
+                        var context = (DbContext)value;
+                        context.SaveChanges();
+                        context.SaveChanges(false);
+                        _ = context.SaveChangesAsync();
+                        _ = context.SaveChangesAsync(false);
+                        IStateManager manager = ((IDbContextDependencies)value).StateManager;
+                        manager.SaveChanges(false);
+                        _ = manager.SaveChangesAsync(false);
+                    }
+                }
+            }
+            """;
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(source, optIn: true);
+        Assert.Equal(6, diagnostics.Count(diagnostic => diagnostic.Id == "OPP001"));
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Id == "OPP002"
+            && diagnostic.Location.SourceTree!.GetText(TestContext.Current.CancellationToken).ToString(diagnostic.Location.SourceSpan).Contains("IDbContextDependencies", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Pilot_accepts_explicit_query_policies_and_owning_unit_of_work()
+    {
+        const string source = """
+            using System.Threading;
+            using System.Threading.Tasks;
+            using OrderPro.BuildingBlocks.Application.Data;
+            using OrderPro.BuildingBlocks.Application.Idempotency;
+            using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
+            namespace OrderPro.Modules.Customers.Infrastructure
+            {
+                public sealed class Marker {}
+                public interface ICustomersUnitOfWork { Task SaveChangesAsync(CancellationToken token); }
+                public sealed class Probe
+                {
+                    public async Task Store(ICustomersUnitOfWork unitOfWork, IBusinessIdempotencyStore<Marker> store,
+                        IDapperQueryExecutor<Marker> executor, CancellationToken token)
+                    {
+                        executor.Query(QueryConsistency.Strong);
+                        executor.Query(QueryConsistency.Eventual);
+                        await unitOfWork.SaveChangesAsync(token);
+                    }
+                }
+            }
+            namespace OrderPro.BuildingBlocks.Application.Data
+            {
+                public enum QueryConsistency { Eventual = 1, Strong = 2 }
+            }
+            namespace OrderPro.BuildingBlocks.Application.Idempotency
+            {
+                public interface IBusinessIdempotencyStore<TModule> {}
+            }
+            namespace OrderPro.BuildingBlocks.Infrastructure.Data.Queries
+            {
+                public interface IDapperQueryExecutor<TModule> { void Query(QueryConsistency policy); }
+            }
+            """;
+        Assert.Empty(await AnalyzeAsync(source, optIn: true));
+    }
+
+    [Fact]
+    public void Customers_does_not_suppress_persistence_diagnostics()
+    {
+        DirectoryInfo? root = new(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "OrderPro.slnx")))
+        {
+            root = root.Parent;
+        }
+
+        Assert.NotNull(root);
+        string module = Path.Combine(root.FullName, "src", "Modules", "Customers", "src");
+        string[] policyIds = [.. new PersistenceAnalyzer().SupportedDiagnostics.Select(rule => rule.Id)];
+        foreach (string file in Directory.EnumerateFiles(module, "*", SearchOption.AllDirectories)
+            .Where(file => !file.Split(Path.DirectorySeparatorChar).Any(fragment => fragment is "bin" or "obj")))
+        {
+            string extension = Path.GetExtension(file);
+            if (extension == ".cs")
+            {
+                string text = File.ReadAllText(file);
+                if (text.Contains("#pragma", StringComparison.Ordinal) || text.Contains("SuppressMessage", StringComparison.Ordinal))
+                {
+                    Assert.True(!SuppressesPersistence(text, policyIds), file);
+                }
+            }
+            else if (extension is ".csproj" or ".props" or ".targets" or ".globalconfig" || Path.GetFileName(file) == ".editorconfig")
+            {
+                CheckSettings(file, policyIds);
+            }
+        }
+
+        for (DirectoryInfo? ancestor = Directory.GetParent(module); ancestor is not null; ancestor = ancestor.Parent)
+        {
+            foreach (string name in new[] { ".editorconfig", ".globalconfig", "Directory.Build.props", "Directory.Build.targets" })
+            {
+                string file = Path.Combine(ancestor.FullName, name);
+                if (File.Exists(file))
+                {
+                    CheckSettings(file, policyIds);
+                }
+            }
+
+            if (ancestor.FullName == root.FullName)
+            {
+                break;
+            }
+        }
+    }
+
+    [Fact]
+    public void Suppression_guard_rejects_all_warning_pragmas_and_persistence_attributes()
+    {
+        string[] ids = ["OPP001"];
+        Assert.True(SuppressesPersistence("#pragma warning disable", ids));
+        Assert.True(SuppressesPersistence("#pragma warning disable OPP001", ids));
+        Assert.True(SuppressesPersistence(
+            """[assembly: System.Diagnostics.CodeAnalysis.SuppressMessage("Persistence", "OPP001:Direct EF save")]""", ids));
+        Assert.False(SuppressesPersistence("#pragma warning disable 612, 618", ids));
+        Assert.False(SuppressesPersistence("// #pragma warning disable OPP001", ids));
+    }
+
+    private static bool SuppressesPersistence(string source, string[] ids)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        SyntaxNode root = CSharpSyntaxTree.ParseText(source, cancellationToken: ct).GetRoot(ct);
+        return root.DescendantTrivia(descendIntoTrivia: true).Select(trivia => trivia.GetStructure())
+            .OfType<PragmaWarningDirectiveTriviaSyntax>()
+            .Any(pragma => pragma.DisableOrRestoreKeyword.IsKind(SyntaxKind.DisableKeyword)
+                && (pragma.ErrorCodes.Count == 0 || pragma.ErrorCodes.Any(code => ids.Contains(code.ToString(), StringComparer.OrdinalIgnoreCase))))
+            || root.DescendantNodes().OfType<AttributeSyntax>().Any(attribute =>
+                attribute.Name.ToString().Contains("SuppressMessage", StringComparison.Ordinal)
+                && attribute.DescendantTokens().Any(token => ids.Any(id => token.ValueText.StartsWith(id, StringComparison.OrdinalIgnoreCase))));
+    }
+
+    private static void CheckSettings(string file, string[] policyIds)
+    {
+        string text = File.ReadAllText(file);
+        Assert.DoesNotMatch(
+            "(?i)<(?:RunAnalyzers|RunAnalyzersDuringBuild|EnableNETAnalyzers)>\\s*false\\s*<", text);
+        foreach (string id in policyIds)
+        {
+            Assert.DoesNotMatch($"(?im)^\\s*dotnet_diagnostic\\.{id}\\.severity\\s*=\\s*(?!error\\b)\\w+", text);
+            Assert.DoesNotMatch($"(?is)<(?:NoWarn|WarningsNotAsErrors)>[^<]*{id}", text);
+        }
+
+        Assert.DoesNotMatch(
+            "(?im)^\\s*dotnet_analyzer_diagnostic(?:\\.category-Persistence)?\\.severity\\s*=\\s*(none|silent|suggestion|warning)\\b", text);
     }
 
     private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(

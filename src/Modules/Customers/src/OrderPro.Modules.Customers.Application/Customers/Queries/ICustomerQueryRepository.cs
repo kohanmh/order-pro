@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCategories;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCreditLedger;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomersByIds;
@@ -20,9 +21,10 @@ internal interface ICustomerQueryRepository : IQueryRepository
         CustomerPageFilter filter, CancellationToken cancellationToken);
 
     Task<SearchCustomersResponse> SearchAsync(
-        string? search, CustomerSearchCursor? cursor, int limit, bool all, CancellationToken cancellationToken);
+        CustomerSearchScope scope, string? search, CustomerSearchCursor? cursor, int limit, bool all, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<CustomerNameResponse>> GetCustomersByIdsAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CustomerNameResponse>> GetCustomersByIdsAsync(
+        IReadOnlyList<Guid> ids, CancellationToken cancellationToken, CustomerSearchScope? scope = null);
 
     Task<IReadOnlyList<IntelligenceCustomerResponse>> GetIntelligenceCustomersAsync(CancellationToken cancellationToken);
 

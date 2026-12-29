@@ -98,7 +98,7 @@ public sealed class CustomersCompositionTests : BaseTest
             ["Presentation"] = [Customers + "Application", BuildingBlocks + "Presentation",
                 "OrderPro.Modules.Identity.IntegrationEvents"],
             ["Infrastructure"] = [Customers + "Application", Customers + "Domain",
-                BuildingBlocks + "Infrastructure", "OrderPro.Modules.Identity.IntegrationEvents"],
+                BuildingBlocks + "Infrastructure", "OrderPro.Modules.Identity.IntegrationEvents", "OrderPro.Modules.Ordering.PublicApi"],
             ["Bootstrapper"] = [Customers + "Application", Customers + "Infrastructure", Customers + "Presentation"],
             ["PublicApi"] = [BuildingBlocks + "Domain"],
             ["IntegrationEvents"] = []

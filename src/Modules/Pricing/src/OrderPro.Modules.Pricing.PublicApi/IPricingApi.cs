@@ -19,6 +19,13 @@ public sealed record VendorLookup(Guid Id, string Code, string Name, bool IsActi
 
 public interface IPricingApi
 {
+    Task<Result<IReadOnlyList<PricingVendorBranchName>>> LookupVendorsAsync(
+        IReadOnlyCollection<Guid> vendorIds, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    Task<Result<IReadOnlyList<PricingActiveVendor>>> ListActiveVendorsAsync(
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
     Task<Result<IReadOnlyList<PricingCoverageMatch>>> MatchCoverageAsync(
         decimal longitude, decimal latitude, CancellationToken cancellationToken = default) =>
         Task.FromResult(Result.Failure<IReadOnlyList<PricingCoverageMatch>>(

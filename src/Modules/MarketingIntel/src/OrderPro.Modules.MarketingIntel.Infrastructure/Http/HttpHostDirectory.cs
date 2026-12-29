@@ -1,3 +1,4 @@
+using OrderPro.Modules.Customers.PublicApi;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
@@ -7,7 +8,7 @@ using OrderPro.Modules.MarketingIntel.Application.HostReads.Queries.ListHosts.Re
 
 namespace OrderPro.Modules.MarketingIntel.Infrastructure.Http;
 
-internal sealed class HttpHostDirectory(HttpClient http, IHttpContextAccessor httpContextAccessor) : IHostDirectory
+internal sealed class HttpHostDirectory(ICustomerDirectoryApi directory, HttpClient http, IHttpContextAccessor httpContextAccessor) : IHostDirectory
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -18,17 +19,13 @@ internal sealed class HttpHostDirectory(HttpClient http, IHttpContextAccessor ht
         CancellationToken cancellationToken = default)
     {
         (int safePage, int safeSize) = Clamp(page, pageSize);
-        string term = Uri.EscapeDataString(searchTerm ?? string.Empty);
-        PageDto<CustomerWire>? pageDto = await GetAsync<PageDto<CustomerWire>>(
-            $"v1/customers?page={safePage}&pageSize={safeSize}&searchTerm={term}",
-            cancellationToken);
-        List<HostCustomerResponse> items = [.. (pageDto?.Items ?? []).Select(Map)];
-        return new PaginatedResult<HostCustomerResponse>(items, pageDto?.Page ?? safePage, pageDto?.PageSize ?? safeSize, pageDto?.TotalCount ?? 0);
+        DirectoryPage<DirectoryCustomer> result = await directory.ListDirectoryCustomersAsync(safePage, safeSize, searchTerm, cancellationToken);
+        return new([.. result.Items.Select(Map)], result.Page, result.PageSize, result.TotalCount);
     }
 
     public async Task<HostCustomerResponse?> GetCustomerAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        CustomerWire? item = await GetAsync<CustomerWire>($"v1/customers/{id:D}", cancellationToken);
+        DirectoryCustomer? item = await directory.GetDirectoryCustomerAsync(id, cancellationToken);
         return item is null ? null : Map(item);
     }
 
@@ -40,27 +37,14 @@ internal sealed class HttpHostDirectory(HttpClient http, IHttpContextAccessor ht
         CancellationToken cancellationToken = default)
     {
         (int safePage, int safeSize) = Clamp(page, pageSize);
-        string term = Uri.EscapeDataString(searchTerm ?? string.Empty);
-        string customer = customerId is Guid value ? value.ToString("D") : string.Empty;
-        PageDto<StoreWire>? pageDto = await GetAsync<PageDto<StoreWire>>(
-            $"v1/stores?page={safePage}&pageSize={safeSize}&customerId={customer}&searchTerm={term}",
-            cancellationToken);
-        List<HostStoreResponse> items = [.. (pageDto?.Items ?? []).Select(Map)];
-        return new PaginatedResult<HostStoreResponse>(items, pageDto?.Page ?? safePage, pageDto?.PageSize ?? safeSize, pageDto?.TotalCount ?? 0);
+        DirectoryPage<DirectoryStore> result = await directory.ListDirectoryStoresAsync(safePage, safeSize, customerId, searchTerm, cancellationToken);
+        return new([.. result.Items.Select(Map)], result.Page, result.PageSize, result.TotalCount);
     }
 
     public async Task<HostStoreResponse?> GetStoreAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        StoreDetailWire? item = await GetAsync<StoreDetailWire>($"v1/stores/{id:D}", cancellationToken);
-        return item is null
-            ? null
-            : new HostStoreResponse(
-                item.Id,
-                item.Customer?.Id ?? Guid.Empty,
-                item.Name ?? string.Empty,
-                item.Code ?? string.Empty,
-                item.Phone ?? string.Empty,
-                item.IsActive);
+        DirectoryStore? item = await directory.GetDirectoryStoreAsync(id, cancellationToken);
+        return item is null ? null : Map(item);
     }
 
     public async Task<IReadOnlyList<HostOrderResponse>> ListOrdersAsync(
@@ -205,10 +189,10 @@ internal sealed class HttpHostDirectory(HttpClient http, IHttpContextAccessor ht
         return (normalizedPage, normalizedSize);
     }
 
-    private static HostCustomerResponse Map(CustomerWire item) =>
+    private static HostCustomerResponse Map(DirectoryCustomer item) =>
         new(item.Id, item.Code ?? string.Empty, item.Name ?? string.Empty, item.Phone ?? string.Empty, item.IsActive, item.CreatedAt);
 
-    private static HostStoreResponse Map(StoreWire item) =>
+    private static HostStoreResponse Map(DirectoryStore item) =>
         new(item.Id, item.CustomerId, item.Name ?? string.Empty, item.Code ?? string.Empty, item.Phone ?? string.Empty, item.IsActive);
 
     private static HostOrderResponse Map(OrderWire item) =>
@@ -229,12 +213,6 @@ internal sealed class HttpHostDirectory(HttpClient http, IHttpContextAccessor ht
         new(item.Id, item.Name ?? string.Empty, item.Slug ?? string.Empty, item.Sku ?? string.Empty, item.BasePrice, item.IsActive, item.CreatedAtUtc);
 
     private sealed record PageDto<T>(List<T>? Items, int Page, int PageSize, int TotalCount);
-
-    private sealed record CustomerWire(Guid Id, string? Code, string? Name, string? Phone, bool IsActive, DateTime CreatedAt);
-
-    private sealed record StoreWire(Guid Id, Guid CustomerId, string? Name, string? Code, string? Phone, bool IsActive);
-
-    private sealed record StoreDetailWire(Guid Id, NamedWire? Customer, string? Name, string? Code, string? Phone, bool IsActive);
 
     private sealed record NamedWire(Guid Id, string? Name);
 

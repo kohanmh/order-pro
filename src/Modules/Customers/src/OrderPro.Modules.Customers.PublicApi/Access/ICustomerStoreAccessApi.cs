@@ -84,4 +84,7 @@ public interface ICustomerStoreAccessApi
 
     Task<Result<VendorBranchAccessRequestStatus?>> LookupVendorBranchAccessRequestStatusAsync(
         Guid storeId, Guid customerId, Guid vendorId, CancellationToken cancellationToken = default);
+
+    // These operations require the authenticated caller of the current request.
+    Task<bool> CanCurrentUserAccessStoreAsync(Guid customerId, Guid storeId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 }

@@ -23,8 +23,6 @@ public sealed class SmsHttpClientRegistrationTests
             {
                 ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
                 ["ConnectionStrings:WriteDatabase"] = "Server=unused;Database=unused;Integrated Security=true",
-                ["Customers:Vendors:BaseUrl"] = "https://synthetic.invalid/",
-                ["Customers:Ordering:BaseUrl"] = "https://synthetic.invalid/",
                 ["Pricing:Ordering:BaseUrl"] = "https://synthetic.invalid/"
             }).Build();
         var services = new ServiceCollection();

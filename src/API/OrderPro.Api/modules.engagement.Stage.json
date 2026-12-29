@@ -7,9 +7,6 @@
         "Pricing": {
             "BaseUrl": "http://127.0.0.1:8080/"
         },
-        "Customers": {
-            "BaseUrl": "http://127.0.0.1:8080/"
-        },
         "Notification": {
             "BaseUrl": "http://127.0.0.1:8080/"
         },

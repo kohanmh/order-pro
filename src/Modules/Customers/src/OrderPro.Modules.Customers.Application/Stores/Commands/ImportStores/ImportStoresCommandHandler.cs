@@ -1,4 +1,5 @@
 using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Import;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
@@ -8,6 +9,7 @@ namespace OrderPro.Modules.Customers.Application.Stores.Commands.ImportStores;
 internal sealed class ImportStoresCommandHandler(
     IStoreCommandRepository storeRepository,
     ICustomerCommandRepository customerRepository,
+    ICityCommandRepository cityRepository,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork,
     ICustomersBulkImportSession importSession) : ICommandHandler<ImportStoresCommand, ImportStoresResult>
@@ -71,6 +73,11 @@ internal sealed class ImportStoresCommandHandler(
         }
 
         Guid[] ids = [.. chunk.Select(item => item.Id).Distinct()];
+        int[] cityIds = [.. chunk.Where(item => item.Action != ImportStoreActions.Archive)
+            .Select(item => item.CityId).OfType<int>().Distinct()];
+        IReadOnlySet<int> existingCityIds = cityIds.Length == 0
+            ? new HashSet<int>()
+            : await cityRepository.GetExistingIdsAsync(cityIds, cancellationToken);
         (Guid CustomerId, string Code)[] pairs =
         [
             .. chunk
@@ -99,6 +106,7 @@ internal sealed class ImportStoresCommandHandler(
 
         for (int i = 0; i < chunk.Count; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             int index = chunkIndexes[i];
             ImportStoreItem item = chunk[i];
             int claimedBefore = claimedPairs.Count;
@@ -112,6 +120,7 @@ internal sealed class ImportStoresCommandHandler(
                     codeOwners,
                     claimedPairs,
                     existingCustomerIds,
+                    existingCityIds,
                     now);
 
             if (apply.IsFailure)
@@ -187,6 +196,7 @@ internal sealed class ImportStoresCommandHandler(
         Dictionary<(Guid CustomerId, string Code), Guid> codeOwners,
         HashSet<(Guid CustomerId, string Code)> claimedPairs,
         IReadOnlySet<Guid> existingCustomerIds,
+        IReadOnlySet<int> existingCityIds,
         DateTime now)
     {
         string code = item.Code.Trim();
@@ -200,25 +210,21 @@ internal sealed class ImportStoresCommandHandler(
             return Result.Failure<bool>(StoreErrors.CustomerNotFound);
         }
 
-        // City master data is imported separately; FK Restrict would block store staging.
-        int? cityId = null;
+        if (item.CityId is int cityId && !existingCityIds.Contains(cityId))
+        {
+            return Result.Failure<bool>(StoreErrors.CityNotFound);
+        }
+
         (Guid CustomerId, string Code) pair = (item.CustomerId, code);
 
         Store? existing = FindExisting(item, byId, byPair);
         if (existing is not null)
         {
-            if (IsTakenByOther(codeOwners, pair, existing.Id) || !claimedPairs.Add(pair))
+            if (IsTakenByOther(codeOwners, pair, existing.Id) || claimedPairs.Contains(pair))
             {
                 return Result.Failure<bool>(StoreErrors.CodeAlreadyExists);
             }
 
-            Result assigned = existing.AssignCustomer(item.CustomerId);
-            if (assigned.IsFailure)
-            {
-                return Result.Failure<bool>(assigned.Error);
-            }
-
-            existing.UpdateIdentity(item.Name, code);
             Result configured = existing.Configure(
                 item.Phone,
                 item.Fax,
@@ -226,7 +232,7 @@ internal sealed class ImportStoresCommandHandler(
                 item.PostalCode,
                 item.Latitude,
                 item.Longitude,
-                cityId,
+                item.CityId,
                 item.TagCode,
                 item.NfcTagGuid,
                 item.VisitQrCode,
@@ -234,21 +240,24 @@ internal sealed class ImportStoresCommandHandler(
                 existing.RoleCode,
                 item.DiscountPercent,
                 item.IsActive,
-                now);
+                now,
+                customerId: item.CustomerId);
 
             if (configured.IsFailure)
             {
                 return Result.Failure<bool>(configured.Error);
             }
 
+            existing.UpdateIdentity(item.Name, code);
             storeRepository.SetOriginalRowVersion(existing, existing.RowVersion);
+            claimedPairs.Add(pair);
             codeOwners[pair] = existing.Id;
             byId[existing.Id] = existing;
             byPair[pair] = existing;
             return true;
         }
 
-        if (IsTakenByOther(codeOwners, pair, item.Id) || !claimedPairs.Add(pair))
+        if (IsTakenByOther(codeOwners, pair, item.Id) || claimedPairs.Contains(pair))
         {
             return Result.Failure<bool>(StoreErrors.CodeAlreadyExists);
         }
@@ -265,7 +274,7 @@ internal sealed class ImportStoresCommandHandler(
             item.TagCode,
             item.NfcTagGuid,
             item.VisitQrCode,
-            cityId,
+            item.CityId,
             item.Fax,
             item.Latitude,
             item.Longitude,
@@ -281,6 +290,7 @@ internal sealed class ImportStoresCommandHandler(
 
         Store store = createResult.Value;
         storeRepository.Add(store);
+        claimedPairs.Add(pair);
         byId[store.Id] = store;
         byPair[pair] = store;
         codeOwners[pair] = store.Id;

@@ -2,6 +2,7 @@ using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerCategoryMemberships;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedgers;
+using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Customers.Commands;
@@ -16,6 +17,15 @@ internal sealed class CustomerCommandRepository(CommandRepositoryContext<Custome
 
     public async Task<Customer?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default) =>
         await LoadWithAsync(x => x.Id == id, x => x.Stores, cancellationToken);
+
+    public async Task LoadStoresForArchiveAsync(IReadOnlyCollection<Guid> customerIds, CancellationToken cancellationToken = default)
+    {
+        if (customerIds.Count > 0)
+        {
+            // EF relationship fixup populates Stores on the customers already tracked by the chunk.
+            await LoadRelatedAsync<Store>(store => customerIds.Contains(store.CustomerId), cancellationToken);
+        }
+    }
 
     public async Task<IReadOnlyList<Customer>> GetByIdsForUpdateAsync(
         IReadOnlyCollection<Guid> ids,

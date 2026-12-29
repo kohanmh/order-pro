@@ -109,24 +109,7 @@ public static class FieldSalesModule
                 client.Timeout = TimeSpan.FromSeconds(5);
             });
 
-        services.AddHttpClient<ICustomerStoreDirectory, CustomerStoreDirectoryClient>(
-            "FieldSales.Customers",
-            client =>
-            {
-                string? baseUrl = configuration["FieldSales:Customers:BaseUrl"];
-                if (Uri.TryCreate(baseUrl, UriKind.Absolute, out Uri? uri))
-                {
-                    string absolute = uri.AbsoluteUri;
-                    if (!absolute.EndsWith('/'))
-                    {
-                        absolute += "/";
-                    }
-
-                    client.BaseAddress = new Uri(absolute);
-                }
-
-                client.Timeout = TimeSpan.FromSeconds(5);
-            });
+        services.AddScoped<ICustomerStoreDirectory, CustomerStoreDirectoryClient>();
 
         services.AddHttpClient<ICatalogProductLookupClient, CatalogProductLookupClient>(
             "FieldSales.Catalog",

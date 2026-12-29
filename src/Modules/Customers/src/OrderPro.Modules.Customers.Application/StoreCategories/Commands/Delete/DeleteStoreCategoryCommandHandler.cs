@@ -16,8 +16,7 @@ internal sealed class DeleteStoreCategoryCommandHandler(
             return Result.Failure(StoreCategoryErrors.NotFound(request.Id));
         }
 
-        //check has stores
-
+        await categoryRepository.ReplaceMethodRestrictionsAsync(category.Id, [], [], cancellationToken);
         categoryRepository.Delete(category);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);

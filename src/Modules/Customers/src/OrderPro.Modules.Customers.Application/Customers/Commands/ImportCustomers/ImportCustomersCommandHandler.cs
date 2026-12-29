@@ -80,6 +80,16 @@ internal sealed class ImportCustomersCommandHandler(
             byId.TryAdd(customer.Id, customer);
         }
 
+        Guid[] archiveIds =
+        [
+            .. chunk.Where(IsArchive)
+                .Select(item => FindExisting(item, byId, byCode))
+                .OfType<Customer>()
+                .Select(customer => customer.Id)
+                .Distinct()
+        ];
+        await customerRepository.LoadStoresForArchiveAsync(archiveIds, cancellationToken);
+
         var codeOwners = new Dictionary<string, Guid>(
             await customerRepository.GetCodeOwnersAsync(codes, cancellationToken),
             StringComparer.Ordinal);
@@ -89,11 +99,12 @@ internal sealed class ImportCustomersCommandHandler(
 
         for (int i = 0; i < chunk.Count; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             int index = chunkIndexes[i];
             ImportCustomerItem item = chunk[i];
             int claimedBefore = claimedCodes.Count;
 
-            Result<bool> apply = item.Action == ImportCustomerActions.Archive || item.IsDeleted
+            Result<bool> apply = IsArchive(item)
                 ? ApplyArchive(item, byId, byCode, now)
                 : ApplyUpsert(item, byId, byCode, codeOwners, claimedCodes, now);
 
@@ -153,7 +164,7 @@ internal sealed class ImportCustomersCommandHandler(
         DateTime now)
     {
         Customer? customer = FindExisting(item, byId, byCode);
-        if (customer is null || customer.IsDeleted)
+        if (customer is null || (customer.IsDeleted && customer.Stores.All(store => !store.IsActive)))
         {
             return false;
         }
@@ -180,9 +191,16 @@ internal sealed class ImportCustomersCommandHandler(
         Customer? existing = FindExisting(item, byId, byCode);
         if (existing is not null)
         {
-            if (IsTakenByOther(codeOwners, code, existing.Id) || !claimedCodes.Add(code))
+            if (IsTakenByOther(codeOwners, code, existing.Id) || claimedCodes.Contains(code))
             {
                 return Result.Failure<bool>(CustomerErrors.CodeAlreadyExists(code));
+            }
+
+            // The credit check must succeed before restoring or updating this tracked customer.
+            Result credit = existing.SetCreditLimit(item.CreditLimit);
+            if (credit.IsFailure)
+            {
+                return Result.Failure<bool>(credit.Error);
             }
 
             if (existing.IsDeleted)
@@ -215,20 +233,15 @@ internal sealed class ImportCustomersCommandHandler(
                 return Result.Failure<bool>(profile.Error);
             }
 
-            Result credit = existing.SetCreditLimit(item.CreditLimit);
-            if (credit.IsFailure)
-            {
-                return Result.Failure<bool>(credit.Error);
-            }
-
             customerRepository.SetOriginalRowVersion(existing, existing.RowVersion);
+            claimedCodes.Add(code);
             codeOwners[code] = existing.Id;
             byId[existing.Id] = existing;
             byCode[code] = existing;
             return true;
         }
 
-        if (IsTakenByOther(codeOwners, code, item.Id) || !claimedCodes.Add(code))
+        if (IsTakenByOther(codeOwners, code, item.Id) || claimedCodes.Contains(code))
         {
             return Result.Failure<bool>(CustomerErrors.CodeAlreadyExists(code));
         }
@@ -279,11 +292,15 @@ internal sealed class ImportCustomersCommandHandler(
         }
 
         customerRepository.Add(customer);
+        claimedCodes.Add(code);
         byId[customer.Id] = customer;
         byCode[code] = customer;
         codeOwners[code] = customer.Id;
         return true;
     }
+
+    private static bool IsArchive(ImportCustomerItem item) =>
+        item.Action == ImportCustomerActions.Archive || item.IsDeleted;
 
     private static Customer? FindExisting(
         ImportCustomerItem item,

@@ -26,7 +26,7 @@ using DomainAccessRequestStatus = OrderPro.Modules.Customers.Domain.VendorBranch
 
 namespace OrderPro.Modules.Customers.Application.PublicApi;
 
-internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, IActiveStoreCheckoutLease checkoutLease)
+internal sealed partial class CustomerApi(ISender sender, ILogger<CustomerApi> logger, IActiveStoreCheckoutLease checkoutLease, ICustomerCaller? caller = null)
     : ICustomerDirectoryApi, ICustomerStoreAccessApi, ICustomersImportApi, ICustomerCheckoutApi
 {
     public Task<Result> EnsureRegisteredCustomerAsync(

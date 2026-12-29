@@ -1,94 +1,56 @@
-using System.Net.Http.Json;
-using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Integrations.Pricing;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Integrations.Pricing;
 
-internal sealed class PricingClient : IPricingClient
+internal sealed class PricingClient(IPricingApi pricing, IHttpContextAccessor context) : IPricingClient
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private readonly HttpClient _httpClient;
-
-    public PricingClient(HttpClient httpClient)
+    public async Task<IReadOnlyList<VendorResponse>> GetVendorsAsync(
+        IReadOnlyCollection<Guid> vendorIds, CancellationToken cancellationToken = default)
     {
-        _httpClient = httpClient;
-    }
+        Result<IReadOnlyList<PricingVendorBranchName>> result = await pricing.LookupVendorsAsync(vendorIds, cancellationToken);
+        if (result.IsFailure)
+        {
+            throw new InvalidOperationException(result.Error.Code);
+        }
 
-    public async Task<IReadOnlyList<VendorResponse>> GetVendorsAsync(IReadOnlyCollection<Guid> vendorIds, CancellationToken cancellationToken = default)
-    {
-        HttpResponseMessage response = await _httpClient.PostAsJsonAsync(
-            "v1/pricing/admin/vendors/lookup",
-            new { ids = vendorIds },
-            cancellationToken);
-
-        IReadOnlyList<VendorResponse> vendors = await response.Content.ReadFromJsonAsync<IReadOnlyList<VendorResponse>>(cancellationToken);
-
-        return vendors;
+        return [.. result.Value.Select(row => new VendorResponse(row.VendorId, row.VendorName, row.BranchId, row.BranchName))];
     }
 
     public async Task<IReadOnlyList<VendorBranchLookup>> GetVendorBranchesAsync(
-        IReadOnlyCollection<Guid> vendorBranchIds,
-        CancellationToken cancellationToken = default)
+        IReadOnlyCollection<Guid> vendorBranchIds, CancellationToken cancellationToken = default)
     {
         Guid[] ids = [.. vendorBranchIds.Where(id => id != Guid.Empty).Distinct()];
-        if (ids.Length == 0 || _httpClient.BaseAddress is null)
+        if (ids.Length == 0 || context.HttpContext?.User.Identity?.IsAuthenticated != true)
         {
             return [];
         }
 
         try
         {
-            using HttpResponseMessage response = await _httpClient.PostAsJsonAsync(
-                "v1/pricing/admin/vendor-branches/lookup",
-                new { ids },
-                Json,
-                cancellationToken);
-
-            if (!response.IsSuccessStatusCode)
-            {
-                return [];
-            }
-
-            return await response.Content.ReadFromJsonAsync<VendorBranchLookup[]>(Json, cancellationToken)
-                ?? [];
+            IReadOnlyList<PricingVendorBranchLookup> branches = await pricing.LookupVendorBranchesAsync(ids, cancellationToken);
+            return [.. branches.Select(row => new VendorBranchLookup(row.Id, row.Name, row.Code, row.VendorId, row.VendorName))];
         }
-        catch (HttpRequestException)
-        {
-            return [];
-        }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (exception is System.Data.Common.DbException or TimeoutException
+            || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             return [];
         }
     }
 
-    public async Task<IReadOnlyList<ActiveVendorCatalogItem>> ListActiveVendorsAsync(
-        CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<ActiveVendorCatalogItem>> ListActiveVendorsAsync(CancellationToken cancellationToken = default)
     {
-        if (_httpClient.BaseAddress is null)
-        {
-            return [];
-        }
-
         try
         {
-            using HttpResponseMessage response = await _httpClient.GetAsync(
-                "v1/pricing/vendors/active",
-                cancellationToken);
-
-            if (!response.IsSuccessStatusCode)
-            {
-                return [];
-            }
-
-            return await response.Content.ReadFromJsonAsync<ActiveVendorCatalogItem[]>(Json, cancellationToken)
-                ?? [];
+            Result<IReadOnlyList<PricingActiveVendor>> result = await pricing.ListActiveVendorsAsync(cancellationToken);
+            return result.IsSuccess
+                ? [.. result.Value.Select(row => new ActiveVendorCatalogItem(row.Id, row.Name, row.ImagePath))]
+                : [];
         }
-        catch (HttpRequestException)
-        {
-            return [];
-        }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (exception is System.Data.Common.DbException or TimeoutException
+            || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             return [];
         }

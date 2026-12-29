@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetIntelligenceStores;
@@ -10,15 +11,21 @@ internal sealed class GetIntelligenceStores : IEndpoint
     {
         app.MapGet("intelligence/stores", async (
             Guid? customerId,
+            ClaimsPrincipal principal,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            if (!CurrentUser.TryGetId(principal, out Guid userId))
+            {
+                return Results.Unauthorized();
+            }
+
             Result<IReadOnlyList<IntelligenceStoreResponse>> result =
-                await sender.Send(new GetIntelligenceStoresQuery(customerId), cancellationToken);
+                await sender.Send(new GetIntelligenceStoresQuery(customerId) { CallerId = userId }, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Read)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Intelligence);
     }
