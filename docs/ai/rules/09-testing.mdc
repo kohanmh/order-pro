@@ -6,6 +6,21 @@ Tests live under each Module's `tests/` directory. Common project types are Arch
 
 The repository currently uses xUnit v3 and Microsoft.Testing.Platform as configured in `global.json`. Follow the closest existing test and fake style. Do not add a new test framework or weaken an architecture rule simply to make production code pass.
 
+## Customers placement and coverage
+
+Identify applicable test types for each new or changed production operation. Use the existing Customers projects, nearest namespace, fixture and naming convention. Do not create a new project when one fits or move passing tests without a task-specific reason.
+
+| Project | Put this coverage here |
+| --- | --- |
+| UnitTests | Isolated Domain invariants, Application behavior, validators and success/error outcomes. |
+| ArchitectureTests | Project and layer boundaries, repository and UnitOfWork rules, connection policies, communication, messaging composition, and valid and invalid Roslyn specimens. |
+| ContractTests | PublicApi and Integration Event compatibility, HTTP serialization and status codes, and expected authentication, permission and scope contracts. |
+| IntegrationTests | Real provider execution, production DI and handlers, CRUD, independent SQL readback, rollback and rejected mutations, concurrency, durable idempotency, and broker delivery/recovery as applicable. |
+
+Use the [Customers reference and evidence matrices](../../../src/Modules/Customers/docs/reference-architecture.md#testing-evidence-and-placement) to avoid duplicates and choose uncovered behavior. Map Commands, Queries, Domain methods, validators, PublicApi methods, endpoints, event handlers and repository changes to their applicable paths. Include security-sensitive outcomes, failure and rollback where relevant. Never weaken or remove existing assertions to get a pass. Coverage percentages describe execution and do not substitute for assertions.
+
+Use only dedicated isolated SQL Server catalogs for real persistence checks. Never use production or shared business databases and never substitute in-memory EF for a required real SQL test. Reuse fixture provisioning, read back committed state in an independent scope or connection, check rollback and rejected mutations, test duplicates where applicable, and verify disposal and cleanup of resources created for the run. Use real RabbitMQ only for behavior that requires a real broker.
+
 ## Change-to-check guide
 
 | Change | Minimum relevant checks |

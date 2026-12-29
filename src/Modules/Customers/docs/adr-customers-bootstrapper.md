@@ -19,8 +19,8 @@ The host references `OrderPro.Modules.Customers.Bootstrapper` for module registr
 
 Command repository contracts remain in Domain and use Domain types. Query repository contracts remain internal in Application and use Application read models. Infrastructure continues to use the shared command repository, UnitOfWork, transaction executor and module-scoped Dapper executor.
 
-## Remaining dependency
+## Resolution
 
-`ProcessInboxJob` passes the Customers Presentation assembly to the handler factory. Keep `Infrastructure → Presentation` while the Inbox dispatch implementation is required to remain in place. In a separate Inbox task, let Bootstrapper supply the handler assembly to the existing dispatch path. Remove the project reference after validating consumer registration, handler identity, receipts and retries.
+The temporary Infrastructure-to-Presentation project dependency was removed when Unified Inbox replaced the legacy dispatch path. Bootstrapper now supplies the Presentation handler assembly to Customers Infrastructure through AddCustomersInboxHandlers. Infrastructure depends on the permitted event contracts and shared infrastructure, and the composition Architecture tests enforce the current dependency list. See the [Customers reference](reference-architecture.md) for current wiring.
 
 Other modules continue to use their existing composition. This ADR records the Customers pilot within the [Modular Monolith architecture](../../../../docs/adr/0001-adopt-modular-monolith-architecture.md).

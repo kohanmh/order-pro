@@ -53,6 +53,10 @@ Use only the Skill matching the requested work. A Skill's HTTP, PublicApi, or ev
 | [Query](workflows/query.md) | Add or change a read-only Application Query. |
 | [Verification](workflows/verification.md) | Select and report checks before completing implementation or documentation work. |
 
+## Customers pilot
+
+The [validated reference architecture](../../src/Modules/Customers/docs/reference-architecture.md) records the current source, allowed dependencies, examples, behavior evidence and limitations. Use the [migration checklist](../../src/Modules/Customers/docs/module-migration-checklist.md) only for an authorized target module.
+
 ## Source of truth
 
 Edit shared guidance under `docs/ai`. The root `AGENTS.md` is the repository-wide entry point and links directly to the applicable guidance. Update this index when a Rule, Skill, or Workflow is added, removed, renamed, or its trigger changes.

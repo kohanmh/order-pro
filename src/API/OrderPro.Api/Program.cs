@@ -136,20 +136,10 @@ if (app.Environment.IsDevelopment() || app.Environment.EnvironmentName.Contains(
     });
 }
 
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Local-stage"))
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Local"))
 {
     app.ApplyMigrations();
 }
-
-if (app.Environment.IsEnvironment("Local"))
-{
-    await app.ApplyCustomersMigrationsAsync(app.Lifetime.ApplicationStopping);
-}
-else
-{
-    await app.VerifyCustomersSchemaAsync(app.Lifetime.ApplicationStopping);
-}
-
 app.UseSerilogRequestLogging();
 
 app.UseExceptionHandler();
