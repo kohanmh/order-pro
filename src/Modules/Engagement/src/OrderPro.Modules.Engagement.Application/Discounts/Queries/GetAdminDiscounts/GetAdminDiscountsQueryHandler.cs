@@ -20,7 +20,8 @@ internal sealed class GetAdminDiscountsQueryHandler(
             request.PageSize,
             request.SearchTerm);
 
-        const string baseSql =
+        // A scheme with no vendor row applies to every vendor, so a vendor filter keeps it.
+        const string filterSql =
             """
             FROM [engagement].Discounts AS d
             WHERE
@@ -28,12 +29,35 @@ internal sealed class GetAdminDiscountsQueryHandler(
                     OR d.Name LIKE '%' + @Search + '%'
                     OR d.Code LIKE '%' + @Search + '%')
                 AND (@Category IS NULL OR d.Category = @Category)
+                AND (@IsActive IS NULL OR d.IsActive = @IsActive)
+                AND (@ActiveFromUtc IS NULL OR d.EndsAtUtc IS NULL OR d.EndsAtUtc >= @ActiveFromUtc)
+                AND (@ActiveToUtc IS NULL OR d.StartsAtUtc IS NULL OR d.StartsAtUtc <= @ActiveToUtc)
+                AND (@VendorId IS NULL
+                    OR NOT EXISTS (
+                        SELECT 1
+                        FROM [engagement].DiscountVendors AS v
+                        WHERE v.DiscountId = d.Id)
+                    OR EXISTS (
+                        SELECT 1
+                        FROM [engagement].DiscountVendors AS v
+                        WHERE v.DiscountId = d.Id AND v.VendorId = @VendorId))
             """;
+
+        var filter = new
+        {
+            Search = term,
+            Category = request.Category?.ToString(),
+            request.IsActive,
+            request.ActiveFromUtc,
+            request.ActiveToUtc,
+            request.VendorId
+        };
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            $"SELECT COUNT(*) {baseSql};",
-            new { Search = term, Category = request.Category?.ToString() }, cancellationToken: cancellationToken));
+            $"SELECT COUNT(*) {filterSql};",
+            filter,
+            cancellationToken: cancellationToken));
 
         const string dataSql =
             """
@@ -49,26 +73,28 @@ internal sealed class GetAdminDiscountsQueryHandler(
                 d.StartsAtUtc,
                 d.EndsAtUtc,
                 d.RowVersion
-            FROM [engagement].Discounts AS d
-            WHERE
-                (@Search IS NULL OR @Search = ''
-                    OR d.Name LIKE '%' + @Search + '%'
-                    OR d.Code LIKE '%' + @Search + '%')
-                AND (@Category IS NULL OR d.Category = @Category)
-            ORDER BY d.CreatedAtUtc DESC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
             """;
 
         List<GetAdminDiscountsDataRow> rows = (await connection.QueryAsync<GetAdminDiscountsDataRow>(new CommandDefinition(
-            dataSql,
+            $"""
+            {dataSql}
+            {filterSql}
+            ORDER BY d.CreatedAtUtc DESC
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
+            """,
             new
             {
-                Search = term,
-                Category = request.Category?.ToString(),
+                filter.Search,
+                filter.Category,
+                filter.IsActive,
+                filter.ActiveFromUtc,
+                filter.ActiveToUtc,
+                filter.VendorId,
                 Offset = (page - 1) * pageSize,
                 PageSize = pageSize
-            }, cancellationToken: cancellationToken))).AsList();
+            },
+            cancellationToken: cancellationToken))).AsList();
 
         var items = rows
             .Select(DiscountAdminMapping.ToResponse)

@@ -9,5 +9,9 @@ public sealed record GetAdminDiscountsQuery(
     int Page,
     int PageSize,
     string SearchTerm = "",
-    DiscountCategory? Category = null) : IQuery<PaginatedResult<GetAdminDiscountsResponse>>;
+    DiscountCategory? Category = null,
+    Guid? VendorId = null,
+    bool? IsActive = null,
+    DateTime? ActiveFromUtc = null,
+    DateTime? ActiveToUtc = null) : IQuery<PaginatedResult<GetAdminDiscountsResponse>>;
 
