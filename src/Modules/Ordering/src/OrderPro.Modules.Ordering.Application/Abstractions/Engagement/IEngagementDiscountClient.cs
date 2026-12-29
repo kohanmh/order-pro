@@ -36,7 +36,11 @@ public sealed record CheckoutVolumeReward(
     long? FixedAmountMinorUnits,
     IReadOnlyList<CheckoutVolumeGiftOption> GiftOptions,
     string Name = "",
-    decimal? TierMinimum = null);
+    decimal? TierMinimum = null,
+    int TierOrder = 0,
+    int? MinDistinctProducts = null,
+    int? MaxDistinctProducts = null,
+    int ActualDistinctProducts = 0);
 
 public sealed record CheckoutDiscountQuote(
     long SubtotalMinorUnits,
@@ -107,7 +111,9 @@ public sealed record DiscountCartonVolumeTier(
     string? CalculationBasis = null,
     int TierOrder = 0,
     string? RewardKind = null,
-    Guid TierId = default);
+    Guid TierId = default,
+    int? MinDistinctProducts = null,
+    int? MaxDistinctProducts = null);
 
 public sealed record DiscountCartonVolumeCandidate(
     Guid DiscountId,

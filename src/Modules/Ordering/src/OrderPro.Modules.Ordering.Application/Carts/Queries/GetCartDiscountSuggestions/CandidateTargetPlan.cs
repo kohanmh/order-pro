@@ -11,4 +11,6 @@ internal sealed record CandidateTargetPlan(
     long? TierFixedAmountMinorUnits = null,
     Guid? TierId = null,
     string? CalculationBasis = null,
-    string? RewardKind = null);
+    string? RewardKind = null,
+    int? MinDistinctProducts = null,
+    int? MaxDistinctProducts = null);

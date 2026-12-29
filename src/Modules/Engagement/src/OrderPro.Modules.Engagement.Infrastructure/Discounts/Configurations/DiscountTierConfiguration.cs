@@ -24,8 +24,10 @@ internal sealed class DiscountTierConfiguration : IEntityTypeConfiguration<Disco
             .HasConversion(basis => basis.ToString(), value => ParseBasis(value))
             .HasMaxLength(10)
             .IsRequired();
-        builder.Property(x => x.ThresholdFrom).HasPrecision(18, 6);
+        builder.Property(x => x.ThresholdFrom).HasPrecision(18, 6).IsRequired(false);
         builder.Property(x => x.ThresholdTo).HasPrecision(18, 6);
+        builder.Property(x => x.MinDistinctProducts);
+        builder.Property(x => x.MaxDistinctProducts);
         builder.Property(x => x.RewardKind).HasConversion<string>().HasMaxLength(20);
         builder.Property(x => x.Percent).HasColumnName("PercentValue").HasPrecision(9, 4);
         builder.Property(x => x.FixedAmount).HasPrecision(18, 2);

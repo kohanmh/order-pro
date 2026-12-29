@@ -35,6 +35,27 @@ public static class DiscountErrors
     public static readonly Error InvalidQuantityUnit =
         Error.Problem("Discounts.InvalidQuantityUnit", "واحد تعداد تخفیف نامعتبر است.");
 
+    public static readonly Error InvalidMinDistinctProducts =
+        Error.Problem("Discounts.InvalidMinDistinctProducts", "حداقل تعداد اقلام متفاوت باید عدد صحیح بزرگ\u200Cتر از صفر باشد.");
+
+    public static readonly Error InvalidMaxDistinctProducts =
+        Error.Problem("Discounts.InvalidMaxDistinctProducts", "حداکثر تعداد اقلام متفاوت باید عدد صحیح بزرگ\u200Cتر از صفر باشد.");
+
+    public static readonly Error DistinctProductsMinExceedsMax =
+        Error.Problem("Discounts.DistinctProductsMinExceedsMax", "حداقل تعداد اقلام متفاوت نمی\u200Cتواند بیشتر از حداکثر باشد.");
+
+    public static readonly Error MinDistinctProductsExceedTierProducts =
+        Error.Problem("Discounts.MinDistinctProductsExceedTierProducts", "حداقل تعداد اقلام متفاوت از تعداد کالاهای این پله بیشتر است.");
+
+    public static readonly Error NoneBasisRequiresDistinctBounds =
+        Error.Problem("Discounts.NoneBasisRequiresDistinctBounds", "برای پله صرفاً سطری، حداقل یا حداکثر تعداد اقلام را مشخص کنید.");
+
+    public static readonly Error NoneBasisMustOmitPurchaseBounds =
+        Error.Problem("Discounts.NoneBasisMustOmitPurchaseBounds", "برای پله صرفاً سطری نباید حداقل یا حداکثر خرید ارسال شود.");
+
+    public static readonly Error PurchaseBoundsRequired =
+        Error.Problem("Discounts.PurchaseBoundsRequired", "برای این مبنای خرید، حداقل یا حداکثر خرید معتبر را مشخص کنید.");
+
     public static readonly Error InvalidComboRules =
         Error.Problem("Discounts.InvalidComboRules", "قواعد تخفیف ترکیبی نامعتبر است.");
 

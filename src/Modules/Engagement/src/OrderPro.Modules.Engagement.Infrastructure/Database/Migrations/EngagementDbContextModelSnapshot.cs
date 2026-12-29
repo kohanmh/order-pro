@@ -648,7 +648,13 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
-                    b.Property<decimal>("ThresholdFrom")
+                    b.Property<int?>("MaxDistinctProducts")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MinDistinctProducts")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("ThresholdFrom")
                         .HasPrecision(18, 6)
                         .HasColumnType("decimal(18,6)");
 

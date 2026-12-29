@@ -55,7 +55,7 @@ internal sealed class GetAdminDiscountQueryHandler(
 
             SELECT t.Id, t.ThresholdFrom AS MinQuantity, t.ThresholdTo AS MaxQuantity,
                    t.RewardKind, t.PercentValue AS [Percent], t.FixedAmount,
-                   t.TierOrder, t.CalculationBasis
+                   t.TierOrder, t.CalculationBasis, t.MinDistinctProducts, t.MaxDistinctProducts
             FROM [engagement].DiscountTiers AS t
             WHERE t.DiscountId = @Id
             ORDER BY t.TierOrder, t.Id;
@@ -254,7 +254,9 @@ internal sealed class GetAdminDiscountQueryHandler(
                     product.Id,
                     productNames.GetValueOrDefault(product.Id) ?? string.Empty,
                     0))
-                .ToArray())).ToList();
+                .ToArray(),
+            tier.MinDistinctProducts,
+            tier.MaxDistinctProducts)).ToList();
 
     private static List<GetAdminDiscountNamedRef> ExpandCategoryPaths(
         IReadOnlyList<CatalogCategoryLookupDto> lookups)
@@ -349,6 +351,8 @@ internal sealed class DiscountAdminTierRow
     public decimal? FixedAmount { get; init; }
     public int TierOrder { get; init; }
     public string CalculationBasis { get; init; } = "";
+    public int? MinDistinctProducts { get; init; }
+    public int? MaxDistinctProducts { get; init; }
 }
 
 internal sealed class DiscountAdminTierProductRow

@@ -51,7 +51,9 @@ public sealed record GetAdminDiscountTierResponse(
     string CalculationBasis = "Unit",
     decimal? MinValue = null,
     decimal? MaxValue = null,
-    IReadOnlyList<GetAdminDiscountProductResponse>? Products = null);
+    IReadOnlyList<GetAdminDiscountProductResponse>? Products = null,
+    int? MinDistinctProducts = null,
+    int? MaxDistinctProducts = null);
 
 public sealed record GetAdminDiscountGiftOptionResponse(
     Guid Id,

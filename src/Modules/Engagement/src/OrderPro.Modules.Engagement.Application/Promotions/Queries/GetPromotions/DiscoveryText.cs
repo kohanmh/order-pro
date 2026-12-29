@@ -46,12 +46,20 @@ internal static class DiscoveryText
             .ThenBy(tier => tier.Id)
             .Select(tier =>
             {
+                string distinct = DistinctText(tier);
+                if (tier.CalculationBasis == VolumeCalculationBasis.None)
+                {
+                    return $"{distinct}: {VolumeTierRewardText.Format(tier)}";
+                }
+
                 string unit = BasisUnit(tier.CalculationBasis);
-                string min = FormatQuantity(tier.ThresholdFrom);
+                string min = FormatQuantity(tier.ThresholdFrom ?? 0m);
                 string condition = tier.ThresholdTo is decimal max
                     ? $"{min} تا {FormatQuantity(max)} {unit}"
                     : $"از {min} {unit} به بالا";
-                return $"{condition}: {VolumeTierRewardText.Format(tier)}";
+                return string.IsNullOrEmpty(distinct)
+                    ? $"{condition}: {VolumeTierRewardText.Format(tier)}"
+                    : $"{condition} و {distinct}: {VolumeTierRewardText.Format(tier)}";
             });
         return $"خرید پلکانی — {string.Join("، ", steps)}";
     }
@@ -60,8 +68,28 @@ internal static class DiscoveryText
     {
         VolumeCalculationBasis.Carton => "کارتن",
         VolumeCalculationBasis.Amount => "ریال",
+        VolumeCalculationBasis.None => "کالای متفاوت",
         _ => "عدد"
     };
+
+    private static string DistinctText(DiscountTier tier)
+    {
+        if (tier.MinDistinctProducts is int min && tier.MaxDistinctProducts is int max)
+        {
+            return min == max
+                ? $"دقیقاً {min} کالای متفاوت"
+                : $"{min} تا {max} کالای متفاوت";
+        }
+
+        if (tier.MinDistinctProducts is int onlyMin)
+        {
+            return $"حداقل {onlyMin} کالای متفاوت";
+        }
+
+        return tier.MaxDistinctProducts is int onlyMax
+            ? $"حداکثر {onlyMax} کالای متفاوت"
+            : string.Empty;
+    }
 
     private static string FormatRate(decimal value) =>
         value.ToString("0.############################", CultureInfo.InvariantCulture);

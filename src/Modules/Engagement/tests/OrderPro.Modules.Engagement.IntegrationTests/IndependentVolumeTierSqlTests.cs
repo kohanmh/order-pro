@@ -135,13 +135,15 @@ public sealed class IndependentVolumeTierSqlTests
             CREATE TABLE [engagement].DiscountTiers (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 DiscountId uniqueidentifier NOT NULL,
-                ThresholdFrom decimal(18,6) NOT NULL,
+                ThresholdFrom decimal(18,6) NULL,
                 ThresholdTo decimal(18,6) NULL,
                 RewardKind nvarchar(20) NOT NULL,
                 PercentValue decimal(9,4) NULL,
                 FixedAmount decimal(18,2) NULL,
                 TierOrder int NOT NULL,
-                CalculationBasis nvarchar(10) NOT NULL);
+                CalculationBasis nvarchar(10) NOT NULL,
+                MinDistinctProducts int NULL,
+                MaxDistinctProducts int NULL);
             CREATE TABLE [engagement].DiscountTierProducts (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 DiscountTierId uniqueidentifier NOT NULL,

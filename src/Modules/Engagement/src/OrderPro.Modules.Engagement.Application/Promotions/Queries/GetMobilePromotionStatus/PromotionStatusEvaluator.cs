@@ -312,7 +312,16 @@ internal sealed class PromotionStatusEvaluator(
                             tier.ExceededMaximum,
                             tier.RewardText,
                             tier.Status,
-                            tier.EligibleProductIds))
+                            tier.EligibleProductIds,
+                            tier.DistinctProductCount,
+                            tier.MinDistinctProducts,
+                            tier.MaxDistinctProducts,
+                            tier.MissingDistinctProducts,
+                            tier.ExcessDistinctProducts,
+                            tier.DistinctSatisfied,
+                            tier.PurchaseSatisfied,
+                            tier.DistinctProgressPercent,
+                            tier.PurchaseProgressPercent))
                 ]
                 : null);
     }

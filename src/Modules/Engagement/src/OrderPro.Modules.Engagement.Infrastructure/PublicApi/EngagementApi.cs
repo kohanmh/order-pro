@@ -650,7 +650,13 @@ internal sealed class EngagementApi(
                         reward.GiftOptions.Select(option => new EngagementVolumeGiftOption(
                             option.OptionId,
                             option.Items.Select(item => new EngagementVolumeGiftItem(item.ProductId, item.Quantity, item.Unit)).ToArray()))
-                            .ToArray(), reward.Name, reward.TierMinimum))
+                            .ToArray(),
+                        reward.Name,
+                        reward.TierMinimum,
+                        reward.TierOrder,
+                        reward.MinDistinctProducts,
+                        reward.MaxDistinctProducts,
+                        reward.ActualDistinctProducts))
                 ]
             };
     private static EngagementCartonVolumeCandidate MapVolumeCandidate(
@@ -669,7 +675,9 @@ internal sealed class EngagementApi(
                     tier.CalculationBasis,
                     tier.TierOrder,
                     tier.RewardKind,
-                    tier.TierId))
+                    tier.TierId,
+                    tier.MinDistinctProducts,
+                    tier.MaxDistinctProducts))
             ],
             candidate.IsPercentReward);
 }

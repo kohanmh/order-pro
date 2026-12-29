@@ -120,7 +120,9 @@ internal static class DiscountSchemeLoader
             gifts,
             row.TierOrder,
             basis,
-            tierProducts);
+            tierProducts,
+            row.MinDistinctProducts,
+            row.MaxDistinctProducts);
     }
 
     public static async Task<IReadOnlyList<DiscountCandidate>> LoadRunningAsync(
@@ -765,7 +767,7 @@ internal static class DiscountSchemeLoader
         const string sql =
             """
             SELECT t.Id, t.DiscountId, t.ThresholdFrom, t.ThresholdTo, t.RewardKind, t.PercentValue, t.FixedAmount,
-                   t.TierOrder, t.CalculationBasis
+                   t.TierOrder, t.CalculationBasis, t.MinDistinctProducts, t.MaxDistinctProducts
             FROM [engagement].DiscountTiers AS t
             WHERE t.DiscountId IN @Ids
             ORDER BY t.TierOrder, t.Id;

@@ -15,7 +15,9 @@ internal sealed record AmazingDiscountTierCandidate(
     int TierOrder = 0,
     IReadOnlyList<Guid>? ProductIds = null,
     string RewardKind = "",
-    Guid TierId = default);
+    Guid TierId = default,
+    int? MinDistinctProducts = null,
+    int? MaxDistinctProducts = null);
 
 internal sealed record AmazingDiscountCandidate(
     Guid DiscountId,
@@ -231,7 +233,9 @@ internal static class AmazingProductCandidateLoader
                 END AS Value,
                 tier.CalculationBasis,
                 tier.TierOrder,
-                tier.RewardKind
+                tier.RewardKind,
+                tier.MinDistinctProducts,
+                tier.MaxDistinctProducts
             FROM [engagement].DiscountTiers AS tier
             WHERE tier.DiscountId IN (
                 SELECT TRY_CONVERT(uniqueidentifier, [value])
@@ -328,7 +332,9 @@ internal static class AmazingProductCandidateLoader
                     tier.TierOrder,
                     [.. productsByTier[tier.Id]],
                     tier.RewardKind,
-                    tier.Id))
+                    tier.Id,
+                    tier.MinDistinctProducts,
+                    tier.MaxDistinctProducts))
             ];
 
             ComboDiscountRules? comboRules = null;
@@ -400,7 +406,9 @@ internal static class AmazingProductCandidateLoader
         decimal Value,
         string CalculationBasis,
         int TierOrder,
-        string RewardKind);
+        string RewardKind,
+        int? MinDistinctProducts,
+        int? MaxDistinctProducts);
 
     private sealed record ProductRow(Guid DiscountId, Guid ProductId, int Quantity);
 

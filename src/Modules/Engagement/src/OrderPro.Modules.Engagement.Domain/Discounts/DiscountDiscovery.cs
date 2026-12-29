@@ -183,6 +183,11 @@ public static class DiscountDiscoveryPolicy
                 : (int)decimal.Ceiling(next.RemainingValue * seed.PiecesPerCarton);
         }
 
+        if (next.CalculationBasis == VolumeCalculationBasis.None)
+        {
+            return Math.Max(1, next.MissingDistinctProducts);
+        }
+
         return (int)decimal.Ceiling(next.RemainingValue);
     }
 
@@ -193,7 +198,12 @@ public static class DiscountDiscoveryPolicy
             return "کارتن";
         }
 
-        return basis == VolumeCalculationBasis.Amount ? "ریال" : "عدد";
+        if (basis == VolumeCalculationBasis.Amount)
+        {
+            return "ریال";
+        }
+
+        return basis == VolumeCalculationBasis.None ? "کالای متفاوت" : "عدد";
     }
 }
 

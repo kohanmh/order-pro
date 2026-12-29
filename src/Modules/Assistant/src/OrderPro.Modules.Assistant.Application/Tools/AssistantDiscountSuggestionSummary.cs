@@ -86,7 +86,11 @@ internal static class AssistantDiscountSuggestionSummary
                 currentCartonShare = ReadDecimal(reason, "currentCartonShare"),
                 targetCartonShare = ReadDecimal(reason, "targetCartonShare"),
                 tierPercent = ReadDecimal(reason, "tierPercent"),
-                tierFixedAmountMinorUnits = ReadNumber(reason, "tierFixedAmountMinorUnits")
+                tierFixedAmountMinorUnits = ReadNumber(reason, "tierFixedAmountMinorUnits"),
+                currentDistinctProducts = ReadNumber(reason, "currentDistinctProducts"),
+                minDistinctProducts = ReadNumber(reason, "minDistinctProducts"),
+                maxDistinctProducts = ReadNumber(reason, "maxDistinctProducts"),
+                missingDistinctProducts = ReadNumber(reason, "missingDistinctProducts")
             })
         ];
     }

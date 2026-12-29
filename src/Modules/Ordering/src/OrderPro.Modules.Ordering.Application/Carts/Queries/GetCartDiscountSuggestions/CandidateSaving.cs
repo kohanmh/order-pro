@@ -361,7 +361,13 @@ internal sealed record CandidateSaving(
                     isCarton ? item.Discount.AppliedTierFixedAmountMinorUnits : null,
                     volumeReward?.TierId ?? Target.TierId,
                     volumeReward?.Basis ?? Target.CalculationBasis,
-                    volumeReward?.RewardKind ?? Target.RewardKind);
+                    volumeReward?.RewardKind ?? Target.RewardKind,
+                    existingProducts.Select(product => product.ProductId).Distinct().Count(),
+                    Target.MinDistinctProducts,
+                    Target.MaxDistinctProducts,
+                    Target.MinDistinctProducts is int minDistinct
+                        ? Math.Max(0, minDistinct - existingProducts.Select(product => product.ProductId).Distinct().Count())
+                        : null);
             })
             .Concat(GiftReasons(targetQuote, baselineQuote, existingProducts, requiredProducts, benefitProductIds, suggestionKind))
             .ToArray();
