@@ -19,7 +19,7 @@ internal static class EngagementDiscountReservationErrors
             "DiscountReservations.SchemeChanged"
                 => Error.Conflict(errorCode, "شرایط تخفیف تغییر کرده است. پیش فاکتور را مجددا بررسی کنید."),
             "Discounts.CapacityExhausted"
-                => Error.Problem(errorCode, "سهمیه یا ظرفیت این طرح تخفیف به پایان رسیده است."),
+                => Error.Conflict(errorCode, "سهمیه یا ظرفیت این طرح تخفیف به پایان رسیده است."),
             "DiscountReservations.OrderAlreadyReserved" or "DiscountReservations.IdempotencyConflict"
                 => Error.Conflict(errorCode, "رزرو تخفیف برای این سفارش از قبل وجود دارد."),
             _ when errorCode.StartsWith("Discounts.", StringComparison.Ordinal)

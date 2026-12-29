@@ -15,7 +15,7 @@ public static class DiscountErrors
         Error.Problem("Discounts.InvalidQuantityCapacity", "ظرفیت تعدادی تخفیف نامعتبر است.");
 
     public static readonly Error CapacityExhausted =
-        Error.Problem("Discounts.CapacityExhausted", "ظرفیت تخفیف به پایان رسیده است.");
+        Error.Conflict("Discounts.CapacityExhausted", "ظرفیت تخفیف به پایان رسیده است.");
 
     public static readonly Error ReservationInvalid =
         Error.Problem("Discounts.ReservationInvalid", "رزرو تخفیف نامعتبر است.");

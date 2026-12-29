@@ -15,9 +15,11 @@ public sealed class EngagementDiscountReservationErrorMappingTests
 
         Error changed = EngagementDiscountReservationErrors.Map("DiscountReservations.SchemeChanged");
         Assert.Equal("DiscountReservations.SchemeChanged", changed.Code);
+        Assert.Equal(ErrorType.Conflict, changed.Type);
 
         Error capacity = EngagementDiscountReservationErrors.Map("Discounts.CapacityExhausted");
         Assert.Equal("Discounts.CapacityExhausted", capacity.Code);
+        Assert.Equal(ErrorType.Conflict, capacity.Type);
     }
 
     [Fact]
