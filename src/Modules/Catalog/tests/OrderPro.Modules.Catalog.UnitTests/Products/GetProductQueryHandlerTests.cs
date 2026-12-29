@@ -1,14 +1,15 @@
+using OrderPro.Modules.Catalog.Application.ProductStockAlerts.Queries;
+using Microsoft.Extensions.Logging.Abstractions;
 using OrderPro.Modules.Catalog.Domain.Products;
-using System.Data.Common;
+using OrderPro.Modules.Catalog.Application.Products.Queries;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using Microsoft.AspNetCore.Http;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
-using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -160,14 +161,15 @@ public sealed class GetProductQueryHandlerTests
         FakeCustomerApi customerApi)
     {
         GetProductQueryHandler handler = new(
-            new ThrowingConnections(),
+            new ThrowingProductCards(),
             customerApi,
             customerApi,
             prices,
             new StorefrontProductPricing(customerApi, prices, new UnusedPreview()),
             new FakeInventoryApi(),
             new FakeProductStockAlerts(),
-            new UnusedStorage());
+            new UnusedStorage(),
+            NullLogger<GetProductQueryHandler>.Instance);
         return await handler.Handle(
             new GetProductQuery(ProductId, customerId, storeId, UserId),
             CancellationToken.None);
@@ -184,12 +186,6 @@ public sealed class GetProductQueryHandlerTests
     {
         IResult http = ApiResults.Problem(result);
         return (http as IStatusCodeHttpResult)?.StatusCode;
-    }
-
-    private sealed class ThrowingConnections : IDbConnectionFactory
-    {
-        public ValueTask<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("catalog-read");
     }
 
     private sealed class FakeCustomerApi(
@@ -458,24 +454,16 @@ public sealed class GetProductQueryHandlerTests
             Task.FromResult<IReadOnlyDictionary<Guid, bool>>(new Dictionary<Guid, bool>());
     }
 
-    private sealed class FakeProductStockAlerts : IProductStockAlertRepository
+    private sealed class FakeProductStockAlerts : IProductStockAlertQueryRepository
     {
-        public Task<bool> ExistsPendingAsync(
-            Guid userId,
-            Guid customerId,
-            Guid storeId,
-            Guid vendorProductId,
-            CancellationToken cancellationToken = default) => Task.FromResult(false);
-
         public Task<IReadOnlySet<Guid>> GetPendingVendorProductIdsAsync(
             Guid userId,
             Guid customerId,
             Guid storeId,
             IReadOnlyCollection<Guid> vendorProductIds,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
 
-        public void Insert(ProductStockAlert alert) => throw new NotSupportedException();
     }
 
     private sealed class UnusedPreview : IProductPricePreview

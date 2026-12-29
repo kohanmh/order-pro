@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.Modules.Catalog.Application.Products.Queries;
 using System.Data;
 using System.Diagnostics.CodeAnalysis;
 using OrderPro.Modules.Catalog.Domain.Products;
@@ -44,7 +46,8 @@ public sealed class ProductDiscountFactsBatchSqlTests
                 var factory = new CountingFactory(testBuilder.ConnectionString);
                 Guid[] ids = Enumerable.Range(1, size).Select(ProductId).ToArray();
                 Result<IReadOnlyList<ProductDiscountFactsResponse>> result =
-                    await ProductDiscountFactsReader.ReadManyAsync(
+                    await ReadManyAsync(
+                        testBuilder.ConnectionString,
                         factory,
                         access,
                         ids,
@@ -60,14 +63,16 @@ public sealed class ProductDiscountFactsBatchSqlTests
             Assert.InRange(counts[0], 4, 6);
 
             var singleFactory = new CountingFactory(testBuilder.ConnectionString);
-            Result<IReadOnlyList<ProductDiscountFactsResponse>> single = await ProductDiscountFactsReader.ReadManyAsync(
+            Result<IReadOnlyList<ProductDiscountFactsResponse>> single = await ReadManyAsync(
+                testBuilder.ConnectionString,
                 singleFactory,
                 access,
                 [ProductId(2)],
                 Guid.Empty,
                 TestContext.Current.CancellationToken);
             var batchFactory = new CountingFactory(testBuilder.ConnectionString);
-            Result<IReadOnlyList<ProductDiscountFactsResponse>> batch = await ProductDiscountFactsReader.ReadManyAsync(
+            Result<IReadOnlyList<ProductDiscountFactsResponse>> batch = await ReadManyAsync(
+                testBuilder.ConnectionString,
                 batchFactory,
                 access,
                 Enumerable.Range(1, 12).Select(ProductId).ToArray(),
@@ -94,7 +99,8 @@ public sealed class ProductDiscountFactsBatchSqlTests
                 VALUES (@Id, N'Inactive', N'SKU-201', N'piece', 1, 1000, 1, 1, NULL, 0);
                 """,
                 new { Id = inactiveId });
-            Result<IReadOnlyList<ProductDiscountFactsResponse>> inactive = await ProductDiscountFactsReader.ReadManyAsync(
+            Result<IReadOnlyList<ProductDiscountFactsResponse>> inactive = await ReadManyAsync(
+                testBuilder.ConnectionString,
                 new CountingFactory(testBuilder.ConnectionString),
                 access,
                 [inactiveId],
@@ -104,7 +110,8 @@ public sealed class ProductDiscountFactsBatchSqlTests
             Assert.Equal(ProductErrors.NotFound(inactiveId).Code, inactive.Error.Code);
 
             Guid missingId = ProductId(202);
-            Result<IReadOnlyList<ProductDiscountFactsResponse>> missing = await ProductDiscountFactsReader.ReadManyAsync(
+            Result<IReadOnlyList<ProductDiscountFactsResponse>> missing = await ReadManyAsync(
+                testBuilder.ConnectionString,
                 new CountingFactory(testBuilder.ConnectionString),
                 access,
                 [missingId],
@@ -113,7 +120,8 @@ public sealed class ProductDiscountFactsBatchSqlTests
             Assert.True(missing.IsFailure);
             Assert.Equal(ProductErrors.NotFound(missingId).Code, missing.Error.Code);
 
-            Result<IReadOnlyList<ProductDiscountFactsResponse>> denied = await ProductDiscountFactsReader.ReadManyAsync(
+            Result<IReadOnlyList<ProductDiscountFactsResponse>> denied = await ReadManyAsync(
+                testBuilder.ConnectionString,
                 new CountingFactory(testBuilder.ConnectionString),
                 new ClosedAccess(),
                 [ProductId(2)],
@@ -152,7 +160,8 @@ public sealed class ProductDiscountFactsBatchSqlTests
                     OpenId = unrestricted,
                     other = Guid.Parse("10000000-0000-0000-0000-000000000003")
                 });
-            Result<IReadOnlyList<ProductDiscountFactsResponse>> limits = await ProductDiscountFactsReader.ReadManyAsync(
+            Result<IReadOnlyList<ProductDiscountFactsResponse>> limits = await ReadManyAsync(
+                testBuilder.ConnectionString,
                 new CountingFactory(testBuilder.ConnectionString),
                 access,
                 [emptyIntersection, unrestricted],
@@ -261,6 +270,18 @@ public sealed class ProductDiscountFactsBatchSqlTests
     {
         public Task<Result<ProductCategoryGrant>> GetAsync(Guid userId, CancellationToken cancellationToken) =>
             Task.FromResult(Result.Success(new ProductCategoryGrant(false, [])));
+    }
+
+    private static async Task<Result<IReadOnlyList<ProductDiscountFactsResponse>>> ReadManyAsync(
+        string connectionString, IDbConnectionFactory factory, IUserProductAccess access,
+        IReadOnlyList<Guid> ids, Guid userId, CancellationToken cancellationToken)
+    {
+        await using ServiceProvider provider = CatalogQueryTestServices.Create(factory, connectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        return await ProductDiscountFactsReader.ReadManyAsync(
+            scope.ServiceProvider.GetRequiredService<IProductDiscountQueryRepository>(),
+            scope.ServiceProvider.GetRequiredService<IProductCardQueryRepository>(),
+            access, ids, userId, cancellationToken);
     }
 
     private sealed class CountingFactory(string connectionString) : IDbConnectionFactory

@@ -1,7 +1,4 @@
 using OrderPro.Modules.Catalog.Domain.Search;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
@@ -10,7 +7,7 @@ using OrderPro.BuildingBlocks.Domain;
 namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetCategories;
 
 internal sealed class GetCategoriesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    ICategoryQueryRepository repository,
     IStorageProvider storage)
     : IQueryHandler<GetCategoriesQuery, PaginatedResult<CategoryItemResponse>>
 {
@@ -25,51 +22,7 @@ internal sealed class GetCategoriesQueryHandler(
 
         string normalized = PersianSearchNormalizer.NormalizeCollapsed(term);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string baseSql =
-            """
-            FROM [catalog].Categories AS c
-            WHERE
-                c.IsActive = 1
-                AND (
-                    @Search IS NULL
-                    OR @Search = ''
-                    OR c.Name LIKE '%' + @Search + '%'
-                    OR c.Slug LIKE '%' + @Search + '%'
-                    OR (@Normalized <> '' AND c.SearchName LIKE '%' + @Normalized + '%'))
-            """;
-
-        string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            countSql,
-            new { Search = term, Normalized = normalized }, cancellationToken: cancellationToken));
-
-        string dataSql =
-            $"""
-            SELECT
-                c.[Id],
-                c.[Name],
-                c.[Slug],
-                c.[ParentId],
-                c.[ImagePath],
-                c.[TaxRateId],
-                c.[IsActive],
-                c.[RowVersion]
-            {baseSql}
-            ORDER BY c.[Name] ASC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
-        var parameters = new
-        {
-            Search = term,
-            Normalized = normalized,
-            Offset = (page - 1) * pageSize,
-            PageSize = pageSize
-        };
-
-        List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+        (int totalCount, List<CategoryRow> rows) = await repository.GetCategoriesAsync(term, normalized, page, pageSize, cancellationToken);
         
         var items = rows.Select(x => new CategoryItemResponse(
             x.Id,
@@ -84,7 +37,7 @@ internal sealed class GetCategoriesQueryHandler(
     }
 
 
-    private sealed record CategoryRow(
+    internal sealed record CategoryRow(
         Guid Id,
         string Name,
         string Slug,

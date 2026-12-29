@@ -1,3 +1,4 @@
+using OrderPro.Modules.Pricing.PublicApi;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
@@ -8,7 +9,9 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.SearchProducts;
 
 internal sealed class SearchProductsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IProductLookupQueryRepository repository,
+    IProductCardQueryRepository productCards,
+    IPricingApi pricingApi,
     IUserProductAccess productAccess,
     IStorageProvider storage)
     : IQueryHandler<SearchProductsQuery, SearchProductsResponse>
@@ -30,10 +33,9 @@ internal sealed class SearchProductsQueryHandler(
                 ProductErrors.InvalidCursor);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
             productAccess,
-            connection,
+            productCards,
             request.UserId,
             cancellationToken);
         HashSet<Guid>? allowedCategories = allowed.IsFailure ? [] : allowed.Value;
@@ -47,41 +49,29 @@ internal sealed class SearchProductsQueryHandler(
             ? vendorId
             : null;
 
-        IEnumerable<ProductRow> rows = await connection.QueryAsync<ProductRow>(
-            new CommandDefinition(
-                SearchProductsImage.SearchSql,
-                new
-                {
-                    Search = normalizedSearch.Length == 0 ? null : normalizedSearch,
-                    VendorId = vendorFilter,
-                    BrandId = request.BrandId is { } brandId && brandId != Guid.Empty ? brandId : (Guid?)null,
-                    CategoryId = request.CategoryId is { } categoryId && categoryId != Guid.Empty ? categoryId : (Guid?)null,
-                    CreatedAt = request.All ? null : cursor?.CreatedAt,
-                    Id = request.All ? null : cursor?.Id,
-                    Take = request.All ? MaxLimit : limit + 1,
-                    CategoryRestricted = allowedCategories is null ? 0 : 1,
-                    CategoryIds = categoryIds.Length == 0 ? [Guid.Empty] : categoryIds,
-                    VisitorRestricted = request.VisitorProductIds is null ? 0 : 1,
-                    VisitorProductIds = request.VisitorProductIds?.ToArray() ?? [Guid.Empty]
-                },
-                cancellationToken: cancellationToken));
+        var filter = new ProductSearchFilter(
+            Search: normalizedSearch.Length == 0 ? null : normalizedSearch,
+            VendorId: vendorFilter,
+            BrandId: request.BrandId is { } brandId && brandId != Guid.Empty ? brandId : null,
+            CategoryId: request.CategoryId is { } categoryId && categoryId != Guid.Empty ? categoryId : null,
+            CreatedAt: request.All ? null : cursor?.CreatedAt,
+            Id: request.All ? null : cursor?.Id,
+            Take: request.All ? MaxLimit : limit + 1,
+            CategoryRestricted: allowedCategories is null ? 0 : 1,
+            CategoryIds: categoryIds.Length == 0 ? [Guid.Empty] : categoryIds,
+            VisitorRestricted: request.VisitorProductIds is null ? 0 : 1,
+            VisitorProductIds: request.VisitorProductIds?.ToArray() ?? [Guid.Empty]);
 
-        var products = rows.ToList();
+        var products = (await repository.SearchAsync(filter, cancellationToken)).ToList();
 
-        if (request.All)
-        {
-            return Result.Success(
-                new SearchProductsResponse(products.Select(Map).ToList(), null, false));
-        }
-
-        bool hasNextPage = products.Count > limit;
+        bool hasNextPage = !request.All && products.Count > limit;
 
         if (hasNextPage)
         {
             products.RemoveAt(products.Count - 1);
         }
 
-        ProductRow? lastProduct = products.LastOrDefault();
+        ProductSearchRow? lastProduct = products.LastOrDefault();
 
         string? nextCursor = hasNextPage && lastProduct is not null
             ? new ProductSearchCursor(
@@ -90,36 +80,30 @@ internal sealed class SearchProductsQueryHandler(
                 .Encode()
             : null;
 
+        Result<IReadOnlyDictionary<Guid, string>> names = await ProductVendorNames.LoadAsync(
+            pricingApi, products.Select(product => product.VendorId), cancellationToken);
+        if (names.IsFailure)
+        {
+            return Result.Failure<SearchProductsResponse>(names.Error);
+        }
+
         return Result.Success(
             new SearchProductsResponse(
-                products.Select(Map).ToList(),
+                products.Select(product => Map(product, ProductVendorNames.Find(names.Value, product.VendorId))).ToList(),
                 nextCursor,
                 hasNextPage));
     }
 
-    private ProductResponse Map(ProductRow product) =>
+    private ProductResponse Map(ProductSearchRow product, string vendorName) =>
         new(
             product.Id,
             product.Name,
             product.Sku ?? string.Empty,
             product.Barcode ?? string.Empty,
             product.VendorId,
-            product.VendorName ?? string.Empty,
+            vendorName,
             SearchProductsImage.ToPublicPath(storage, product.ImagePath),
             product.BrandId,
             product.BrandName ?? string.Empty,
             product.PiecesPerCarton);
-
-    private sealed record ProductRow(
-        Guid Id,
-        string Name,
-        string? Sku,
-        string? Barcode,
-        Guid? VendorId,
-        string? VendorName,
-        Guid? BrandId,
-        string? BrandName,
-        int PiecesPerCarton,
-        DateTime CreatedAtUtc,
-        string? ImagePath);
 }

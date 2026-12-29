@@ -1,4 +1,3 @@
-using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -10,7 +9,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Commands.BulkArchiveProd
 
 internal sealed class BulkArchiveProductsCommandHandler(
     IProductRepository productRepository,
-    ICatalogMutationReceiptRepository receiptRepository,
+    ICatalogMutationIdempotency idempotency,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<BulkArchiveProductsCommand>
 {
@@ -29,7 +28,7 @@ internal sealed class BulkArchiveProductsCommandHandler(
             "product-bulk-archive",
             string.Join(',', items.Select(item => item.Id).OrderBy(id => id)));
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
+            idempotency,
             request.IdempotencyKey,
             fingerprint,
             cancellationToken);
@@ -63,19 +62,20 @@ internal sealed class BulkArchiveProductsCommandHandler(
         }
 
         DateTime now = dateTimeProvider.UtcNow;
-        foreach ((Product product, byte[] rowVersion) in loaded)
-        {
-            productRepository.SetOriginalRowVersion(product, rowVersion);
-            product.Archive(now);
-        }
-
-        receiptRepository.Insert(CatalogMutationReceipt.Create(
-            request.IdempotencyKey.Trim(),
-            fingerprint,
-            loaded[0].Product.Id,
-            now));
-
-        return await unitOfWork.SaveAsync(
+        return await unitOfWork.SaveInTransactionAsync(
+            () =>
+            {
+                foreach ((Product product, byte[] rowVersion) in loaded)
+                {
+                    productRepository.SetOriginalRowVersion(product, rowVersion);
+                    product.Archive(now);
+                }
+                idempotency.StageCompleted(
+                    request.IdempotencyKey.Trim(),
+                    fingerprint,
+                    loaded[0].Product.Id,
+                    now);
+            },
             ProductErrors.ConcurrencyConflict,
             ProductErrors.SlugAlreadyExists,
             cancellationToken);

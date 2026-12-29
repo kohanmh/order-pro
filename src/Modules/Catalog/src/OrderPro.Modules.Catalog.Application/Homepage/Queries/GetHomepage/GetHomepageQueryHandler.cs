@@ -1,10 +1,8 @@
+using OrderPro.Modules.Catalog.Application.Products.Queries;
 using OrderPro.Modules.Catalog.Domain.Brands;
 using OrderPro.Modules.Catalog.Domain.HomepageSections;
 using OrderPro.Modules.Catalog.Domain.HomepageSections.HomepageAudienceRestrictions;
-using System.Data.Common;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
@@ -19,7 +17,8 @@ using OrderPro.Modules.Inventory.PublicApi;
 namespace OrderPro.Modules.Catalog.Application.Homepage.Queries.GetHomepage;
 
 internal sealed class GetHomepageQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IHomepageQueryRepository homepage,
+    IProductCardQueryRepository productCards,
     IDateTimeProvider dateTimeProvider,
     IUserProductAccess productAccess,
     ICustomerStoreAccessApi customerApi,
@@ -34,32 +33,15 @@ internal sealed class GetHomepageQueryHandler(
         CancellationToken cancellationToken)
     {
         DateTime now = dateTimeProvider.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sectionSql =
-            """
-            SELECT Id, Title, DisplayType, CategoryId, SortOrder, MaxProducts, StartsAtUtc, EndsAtUtc
-            FROM [catalog].HomepageSections
-            WHERE IsActive = 1
-                AND (StartsAtUtc IS NULL OR StartsAtUtc <= @Now)
-                AND (EndsAtUtc IS NULL OR EndsAtUtc >= @Now)
-            ORDER BY SortOrder ASC, Title ASC, Id ASC;
-            """;
 
-        List<SectionRow> sections = (await connection.QueryAsync<SectionRow>(new CommandDefinition(sectionSql, new { Now = now }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<ActiveSectionRow> sections = await homepage.LoadActiveSectionsAsync(now, cancellationToken);
         if (sections.Count == 0)
         {
             return Array.Empty<HomepageSectionResponse>();
         }
 
         Guid[] sectionIds = [.. sections.Select(x => x.Id)];
-        const string restrictionSql =
-            """
-            SELECT SectionId, Kind, AudienceId
-            FROM [catalog].HomepageAudienceRestrictions
-            WHERE SectionId IN @Ids
-            """;
-        List<RestrictionRow> restrictionRows =
-            (await connection.QueryAsync<RestrictionRow>(new CommandDefinition(restrictionSql, new { Ids = sectionIds }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<RestrictionRow> restrictionRows = await homepage.LoadSectionRestrictionsAsync(sectionIds, cancellationToken);
         HomepageAudienceRestriction[] restrictions = restrictionRows
             .Select(x => Enum.TryParse<HomepageAudienceKind>(x.Kind, true, out HomepageAudienceKind kind)
                 ? HomepageAudienceRestriction.Create(x.SectionId, kind, x.AudienceId)
@@ -120,23 +102,15 @@ internal sealed class GetHomepageQueryHandler(
         }
 
         sectionIds = [.. sections.Select(x => x.Id)];
-        const string curatedSql =
-            """
-            SELECT SectionId, ProductId, SortOrder
-            FROM [catalog].HomepageSectionProducts
-            WHERE SectionId IN @Ids
-            """;
-        List<CuratedRow> curated =
-            (await connection.QueryAsync<CuratedRow>(new CommandDefinition(curatedSql, new { Ids = sectionIds }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<CuratedRow> curated = await homepage.LoadCuratedProductsAsync(sectionIds, cancellationToken);
 
-        const string treeSql = "SELECT Id, ParentId, Slug FROM [catalog].Categories WHERE IsActive = 1";
-        List<CategoryTreeRow> tree = (await connection.QueryAsync<CategoryTreeRow>(new CommandDefinition(treeSql, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<CategoryTreeRow> tree = await homepage.LoadActiveCategoryTreeAsync(cancellationToken);
         var categoryMap = tree.ToDictionary(x => x.Id);
 
         var sectionProducts = new Dictionary<Guid, Guid[]>();
         var categorySections = new List<(Guid SectionId, HashSet<Guid> Descendants)>();
         HashSet<Guid> allDescendants = [];
-        foreach (SectionRow section in sections)
+        foreach (ActiveSectionRow section in sections)
         {
             CuratedRow[] links = [.. curated.Where(x => x.SectionId == section.Id).OrderBy(x => x.SortOrder)];
             if (links.Length > 0)
@@ -161,20 +135,10 @@ internal sealed class GetHomepageQueryHandler(
 
         if (allDescendants.Count > 0)
         {
-            const string productLinkSql =
-                """
-                SELECT DISTINCT [ProductId], [CategoryId]
-                FROM [catalog].ProductCategories
-                WHERE CategoryId IN @Ids
-                """;
             List<CategoryProductRow> categoryLinks = [];
             foreach (Guid[] categoryBatch in allDescendants.Chunk(2000))
             {
-                categoryLinks.AddRange((await connection.QueryAsync<CategoryProductRow>(
-                    new CommandDefinition(
-                        productLinkSql,
-                        new { Ids = categoryBatch },
-                        cancellationToken: cancellationToken))).AsList());
+                categoryLinks.AddRange(await homepage.LoadCategoryProductsAsync(categoryBatch, cancellationToken));
             }
             foreach ((Guid sectionId, HashSet<Guid> descendants) in categorySections)
             {
@@ -263,7 +227,7 @@ internal sealed class GetHomepageQueryHandler(
 
         Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
             productAccess,
-            connection,
+            productCards,
             request.UserId,
             cancellationToken);
         if (allowed.IsFailure)
@@ -284,10 +248,10 @@ internal sealed class GetHomepageQueryHandler(
         foreach (Guid[] productBatch in candidateIds.Chunk(100))
         {
             IReadOnlyList<ProductCardRow> rows =
-                await CatalogProductComposer.LoadActiveByIdsAsync(connection, productBatch, cancellationToken: cancellationToken);
+                await productCards.LoadActiveByIdsAsync(productBatch, cancellationToken: cancellationToken);
             rows = [.. rows.Where(row => row.VendorId is Guid owner && owner != Guid.Empty)];
             IReadOnlyList<ProductCardResponse> composed =
-                await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken: cancellationToken);
+                await CatalogProductComposer.ComposeAsync(productCards, request.UserId, rows, storage, cancellationToken: cancellationToken);
             ProductCardResponse[] accessible = [.. composed.Where(card =>
                 UserCategoryScope.Allows(allowed.Value, card.Categories.Select(category => category.Id))
                 && (request.StoreId == Guid.Empty || card.Brand is not { IsActive: false }))];
@@ -335,7 +299,7 @@ internal sealed class GetHomepageQueryHandler(
             }
         }
         var result = new List<HomepageSectionResponse>();
-        foreach (SectionRow section in sections)
+        foreach (ActiveSectionRow section in sections)
         {
             if (!sectionProducts.TryGetValue(section.Id, out Guid[]? ids))
             {
@@ -385,7 +349,7 @@ internal sealed class GetHomepageQueryHandler(
         ]);
     }
 
-    private sealed record SectionRow(
+    internal sealed record ActiveSectionRow(
         Guid Id,
         string Title,
         string DisplayType,
@@ -395,9 +359,9 @@ internal sealed class GetHomepageQueryHandler(
         DateTime? StartsAtUtc,
         DateTime? EndsAtUtc);
 
-    private sealed record RestrictionRow(Guid SectionId, string Kind, Guid AudienceId);
+    internal sealed record RestrictionRow(Guid SectionId, string Kind, Guid AudienceId);
 
-    private sealed record CuratedRow(Guid SectionId, Guid ProductId, int SortOrder);
+    internal sealed record CuratedRow(Guid SectionId, Guid ProductId, int SortOrder);
 
-    private sealed record CategoryProductRow(Guid ProductId, Guid CategoryId);
+    internal sealed record CategoryProductRow(Guid ProductId, Guid CategoryId);
 }

@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
@@ -7,7 +6,8 @@ using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductDiscountFa
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetPermittedProductIds;
 
 internal sealed class GetPermittedProductIdsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IProductDiscountQueryRepository repository,
+    IProductCardQueryRepository productCards,
     IUserProductAccess productAccess)
     : IQueryHandler<GetPermittedProductIdsQuery, IReadOnlyList<Guid>>
 {
@@ -15,7 +15,8 @@ internal sealed class GetPermittedProductIdsQueryHandler(
         GetPermittedProductIdsQuery request,
         CancellationToken cancellationToken) =>
         ProductDiscountFactsReader.ReadPermittedIdsAsync(
-            dbConnectionFactory,
+            repository,
+            productCards,
             productAccess,
             request.ProductIds,
             request.UserId,

@@ -3,7 +3,7 @@ using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Search;
 namespace OrderPro.Modules.Catalog.Domain.Brands;
 
-public sealed class Brand : Entity
+public sealed class Brand : AggregateRoot<Guid>
 {
     private readonly List<Product> _products = [];
 

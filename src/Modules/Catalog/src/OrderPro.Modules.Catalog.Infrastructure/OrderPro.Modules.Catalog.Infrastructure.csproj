@@ -1,15 +1,20 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.Catalog.Application\OrderPro.Modules.Catalog.Application.csproj" />
-    <ProjectReference Include="..\OrderPro.Modules.Catalog.Presentation\OrderPro.Modules.Catalog.Presentation.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.Catalog.PublicApi\OrderPro.Modules.Catalog.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\Pricing\src\OrderPro.Modules.Pricing.IntegrationEvents\OrderPro.Modules.Pricing.IntegrationEvents.csproj" />
     <ProjectReference Include="..\..\..\Engagement\src\OrderPro.Modules.Engagement.PublicApi\OrderPro.Modules.Engagement.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Infrastructure\OrderPro.BuildingBlocks.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OrderPro.Modules.Catalog.UnitTests" />
+    <InternalsVisibleTo Include="OrderPro.Modules.Catalog.IntegrationTests" />
   </ItemGroup>
 
 </Project>

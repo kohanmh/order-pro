@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.Pricing.Application\OrderPro.Modules.Pricing.Application.csproj" />
@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="OrderPro.Modules.Pricing.IntegrationTests" />
+    <InternalsVisibleTo Include="OrderPro.Modules.Pricing.ContractTests" />
   </ItemGroup>
 
 </Project>

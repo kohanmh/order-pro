@@ -2,9 +2,7 @@ using OrderPro.Modules.Catalog.Domain.Brands;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Search;
 using OrderPro.Modules.Catalog.Domain.TaxRates;
-using System.Data.Common;
 using System.Text.Json.Serialization;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 
@@ -120,88 +118,8 @@ public sealed record ProductImageCardResponse(
 
 internal static class CatalogProductComposer
 {
-    internal const string CardColumns =
-        """
-        p.[Id],
-        p.[Name],
-        p.[Slug],
-        p.[Sku],
-        p.[Barcode],
-        p.[BrandId],
-        p.[TaxRateId],
-        p.[Description],
-        p.[Unit],
-        p.[MinOrderQuantity],
-        p.[MaxOrderQuantity],
-        p.[PackSize],
-        p.[PiecesPerCarton],
-        p.[BasePrice],
-        p.[IsActive],
-        p.[IsFeatured],
-        p.[SortOrder],
-        p.[UpdatedAtUtc],
-        p.[VendorID]
-        """;
-
-    private const string ByIdsCardColumns =
-        """
-        p.[Id],
-        p.[Name],
-        p.[Slug],
-        p.[Sku],
-        p.[Barcode],
-        p.[BrandId],
-        p.[TaxRateId],
-        p.[Description],
-        p.[Unit],
-        p.[MinOrderQuantity],
-        p.[MaxOrderQuantity],
-        p.[PackSize],
-        p.[PiecesPerCarton],
-        p.[BasePrice],
-        CONVERT(bit, 1) AS [IsActive],
-        p.[IsFeatured],
-        0 AS [SortOrder],
-        CONVERT(datetime2, '00010101', 112) AS [UpdatedAtUtc],
-        p.[VendorID]
-        """;
-
-    public static async Task<IReadOnlyList<ProductCardRow>> LoadActiveByIdsAsync(
-        DbConnection connection,
-        IReadOnlyCollection<Guid> ids,
-        bool compactForByIds = false,
-        bool requireActiveCategory = true,
-        CancellationToken cancellationToken = default)
-    {
-        if (ids.Count == 0)
-        {
-            return [];
-        }
-
-        const string whereSql = "WHERE p.IsActive = 1 AND p.Id IN @Ids AND (@RequireActiveCategory = 0 OR "
-            + CatalogStorefrontScope.HasActiveCategorySql + ")";
-        const string fullSql =
-            $"""
-            SELECT
-                {CardColumns}
-            FROM [catalog].Products AS p
-            {whereSql}
-            """;
-        const string compactSql =
-            $"""
-            SELECT
-                {ByIdsCardColumns}
-            FROM [catalog].Products AS p
-            {whereSql}
-            """;
-
-        return (await connection.QueryAsync<ProductCardRow>(new CommandDefinition(
-            compactForByIds ? compactSql : fullSql,
-            new { Ids = ids, RequireActiveCategory = requireActiveCategory }, cancellationToken: cancellationToken))).AsList();
-    }
-
     public static async Task<IReadOnlyList<ProductCardResponse>> ComposeAsync(
-        DbConnection connection,
+        IProductCardQueryRepository repository,
         Guid userId,
         IReadOnlyList<ProductCardRow> rows,
         IStorageProvider storage,
@@ -216,91 +134,14 @@ internal static class CatalogProductComposer
         Guid[] ids = [.. rows.Select(x => x.Id)];
         Guid[] brandIds = [.. rows.Where(x => x.BrandId.HasValue).Select(x => x.BrandId!.Value).Distinct()];
 
-        Dictionary<Guid, BrandCardRow> brands = [];
-        if (brandIds.Length > 0)
-        {
-            const string fullBrandSql =
-                """
-                SELECT [Id], [Name], [Slug], [LatinName], [ImagePath], [Priority], [IsActive], [IsFavourite]
-                FROM [catalog].Brands
-                WHERE Id IN @Ids
-                """;
-            const string compactBrandSql =
-                """
-                SELECT [Id], [Name], [Slug], '' AS [LatinName], [ImagePath], 0 AS [Priority],
-                       CONVERT(bit, 0) AS [IsActive], CONVERT(bit, 0) AS [IsFavourite]
-                FROM [catalog].Brands
-                WHERE Id IN @Ids
-                """;
-            IEnumerable<BrandCardRow> brandRows = await connection.QueryAsync<BrandCardRow>(new CommandDefinition(
-                compactForByIds ? compactBrandSql : fullBrandSql,
-                new { Ids = brandIds }, cancellationToken: cancellationToken));
-            brands = brandRows.ToDictionary(x => x.Id);
-        }
-
-        const string linkSql =
-            """
-            SELECT ProductId, CategoryId
-            FROM [catalog].ProductCategories
-            WHERE ProductId IN @Ids
-            """;
-        List<ProductCategoryRow> links = (await connection.QueryAsync<ProductCategoryRow>(new CommandDefinition(linkSql, new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
-
-        const string fullCategorySql =
-            """
-            SELECT Id, Name, Slug, ParentId, ImagePath, SortOrder, TaxRateId, IsActive
-            FROM [catalog].Categories
-            """;
-        const string compactCategorySql =
-            """
-            SELECT Id, Name, Slug, ParentId, ImagePath, 0 AS SortOrder, TaxRateId, IsActive
-            FROM [catalog].Categories
-            """;
-        List<CategoryCardRow> allCategories = (await connection.QueryAsync<CategoryCardRow>(new CommandDefinition(
-            compactForByIds ? compactCategorySql : fullCategorySql, cancellationToken: cancellationToken))).AsList();
+        (Dictionary<Guid, BrandCardRow> brands, IReadOnlyList<ProductCategoryRow> links,
+            IReadOnlyList<CategoryCardRow> allCategories, Dictionary<Guid, TaxRateCandidate> taxMap,
+            IReadOnlyList<ImageCardRow> images, HashSet<Guid> wished) =
+            await repository.LoadCardDataAsync(userId, ids, brandIds, compactForByIds, cancellationToken);
         var categoryMap = allCategories.ToDictionary(x => x.Id);
         var taxCategories = allCategories.ToDictionary(
             x => x.Id,
             x => new TaxCategoryNode(x.Id, x.Name, x.ParentId, x.TaxRateId, x.IsActive));
-
-        const string taxSql =
-            """
-            SELECT [Id], [Name], [Percent], [IsDefault], [IsActive], [CreatedAtUtc]
-            FROM [catalog].TaxRates
-            WHERE [IsActive] = 1
-            """;
-        var taxMap = (await connection.QueryAsync<TaxRateCandidate>(new CommandDefinition(taxSql, cancellationToken: cancellationToken))).ToDictionary(x => x.Id);
-
-        const string fullImageSql =
-            """
-            SELECT [Id], [ProductId], [ImagePath], [AltText], [IsPrimary], [SortOrder]
-            FROM [catalog].ProductImages
-            WHERE [ProductId] IN @Ids AND [IsArchived] = 0
-            ORDER BY [SortOrder] ASC
-            """;
-        const string compactImageSql =
-            """
-            SELECT [Id], [ProductId], [ImagePath], '' AS [AltText], [IsPrimary], 0 AS [SortOrder]
-            FROM [catalog].ProductImages AS image
-            WHERE [ProductId] IN @Ids AND [IsArchived] = 0
-            ORDER BY image.[SortOrder] ASC
-            """;
-        List<ImageCardRow> images = (await connection.QueryAsync<ImageCardRow>(new CommandDefinition(
-            compactForByIds ? compactImageSql : fullImageSql,
-            new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
-
-        HashSet<Guid> wished = [];
-        if (userId != Guid.Empty)
-        {
-            const string wishSql =
-                """
-                SELECT ProductId
-                FROM [catalog].WishlistItems
-                WHERE UserId = @UserId AND ProductId IN @Ids
-                """;
-            IEnumerable<Guid> wishRows = await connection.QueryAsync<Guid>(new CommandDefinition(wishSql, new { UserId = userId, Ids = ids }, cancellationToken: cancellationToken));
-            wished = wishRows.ToHashSet();
-        }
 
         return rows.Select(row =>
         {

@@ -1,9 +1,6 @@
-using System.Data.Common;
+using OrderPro.Modules.Catalog.Application.ProductStockAlerts.Queries;
 using System.Diagnostics;
-using System.Text.Json;
-using Dapper;
 using Microsoft.Extensions.Logging;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
@@ -12,7 +9,6 @@ using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.HomepageSections;
 using OrderPro.Modules.Catalog.Domain.HomepageSections.HomepageAudienceRestrictions;
 using OrderPro.Modules.Catalog.Domain.Products;
-using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Catalog.Domain.Search;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Identity.PublicApi;
@@ -22,14 +18,15 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 
 internal sealed class GetProductsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IProductListingQueryRepository repository,
+    IProductCardQueryRepository productCards,
     IIdentityApi identityApi,
     ICustomerStoreAccessApi customerApi,
     ICustomerDirectoryApi customerDirectory,
     IPricingApi pricingApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
-    IProductStockAlertRepository productStockAlerts,
+    IProductStockAlertQueryRepository productStockAlerts,
     IStorageProvider storage,
     ILogger<GetProductsQueryHandler> logger)
     : IQueryHandler<GetProductsQuery, PaginatedResult<GetProductsItemResponse>>
@@ -78,26 +75,12 @@ internal sealed class GetProductsQueryHandler(
         bool includeCatalogPreview = storefront.Value is not null && CatalogVendorPreview.CanShow(
             request.VisitorVendorBranchId, request.VisitorProductIds);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         Guid[]? sectionProductIds = null;
         bool filterByTimedDiscount = false;
         if (request.SectionId is Guid sectionId)
         {
-            const string sectionSql =
-                """
-                SELECT Id, Title, DisplayType, CategoryId, SortOrder, MaxProducts, StartsAtUtc, EndsAtUtc
-                FROM [catalog].HomepageSections
-                WHERE Id = @SectionId
-                    AND IsActive = 1
-                    AND (StartsAtUtc IS NULL OR StartsAtUtc <= @Now)
-                    AND (EndsAtUtc IS NULL OR EndsAtUtc >= @Now);
-                SELECT SectionId, Kind, AudienceId
-                FROM [catalog].HomepageAudienceRestrictions
-                WHERE SectionId = @SectionId;
-                """;
-            using SqlMapper.GridReader sectionReader = await connection.QueryMultipleAsync(
-                new CommandDefinition(sectionSql, new { SectionId = sectionId, Now = DateTime.UtcNow }, cancellationToken: cancellationToken));
-            SectionRow? section = await sectionReader.ReadFirstOrDefaultAsync<SectionRow>();
+            (SectionRow? section, IReadOnlyList<RestrictionRow> sectionRestrictions) =
+                await repository.LoadSectionAsync(sectionId, DateTime.UtcNow, cancellationToken);
             if (section is null)
             {
                 return EmptyPage(page, pageSize);
@@ -108,7 +91,6 @@ internal sealed class GetProductsQueryHandler(
                 HomepageDisplayType.TimedOffers.ToString(),
                 StringComparison.OrdinalIgnoreCase);
 
-            RestrictionRow[] sectionRestrictions = (await sectionReader.ReadAsync<RestrictionRow>()).ToArray();
             if (!HomepageDashboardPolicy.AudienceMatches(
                     section.Id,
                     sectionRestrictions.Select(row => HomepageAudienceRestriction.Create(
@@ -122,24 +104,14 @@ internal sealed class GetProductsQueryHandler(
                 return EmptyPage(page, pageSize);
             }
 
-            const string sectionProductsSql =
-                """
-                SELECT ProductId
-                FROM [catalog].HomepageSectionProducts
-                WHERE SectionId = @SectionId
-                ORDER BY SortOrder ASC, ProductId ASC;
-                """;
-            sectionProductIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
-                sectionProductsSql, new { SectionId = sectionId }, cancellationToken: cancellationToken))).ToArray();
+            sectionProductIds = await repository.LoadCuratedSectionIdsAsync(sectionId, cancellationToken);
 
             // Explicit products define membership. Timed discounts filter auto-populated sections.
             filterByTimedDiscount = isTimedOffersSection && sectionProductIds.Length == 0;
 
             if (sectionProductIds.Length == 0 && section.CategoryId is Guid categoryId)
             {
-                const string categorySql = "SELECT Id, ParentId, Slug, IsActive FROM [catalog].Categories";
-                List<CategoryTreeRow> sectionTree = (await connection.QueryAsync<CategoryTreeRow>(
-                    new CommandDefinition(categorySql, cancellationToken: cancellationToken))).AsList();
+                IReadOnlyList<CategoryTreeRow> sectionTree = await productCards.LoadCategoryTreeAsync(cancellationToken);
                 CategoryTreeRow? category = sectionTree.FirstOrDefault(row => row.Id == categoryId && row.IsActive);
                 if (category is null)
                 {
@@ -150,12 +122,8 @@ internal sealed class GetProductsQueryHandler(
                     [.. sectionTree.Where(row => row.IsActive)], category.Slug);
                 if (descendants.Count > 0)
                 {
-                    const string sectionCategoryProductsSql =
-                        "SELECT DISTINCT ProductId FROM [catalog].ProductCategories WHERE CategoryId IN @Ids";
-                    sectionProductIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
-                        sectionCategoryProductsSql,
-                        new { Ids = descendants.ToArray() },
-                        cancellationToken: cancellationToken))).ToArray();
+                    sectionProductIds = await repository.LoadSectionCategoryProductIdsAsync(
+                        [.. descendants], cancellationToken);
                 }
             }
 
@@ -180,9 +148,7 @@ internal sealed class GetProductsQueryHandler(
             : request.CategorySlug.Trim();
         if (categoryKey is not null)
         {
-            const string treeSql = "SELECT Id, ParentId, Slug, IsActive FROM [catalog].Categories";
-            categoryTree = (await connection.QueryAsync<CategoryTreeRow>(new CommandDefinition(
-                treeSql, cancellationToken: cancellationToken))).AsList();
+            categoryTree = await productCards.LoadCategoryTreeAsync(cancellationToken);
             HashSet<Guid> descendants = CatalogProductComposer.Descendants(
                 [.. categoryTree.Where(category => category.IsActive)], categoryKey);
             if (descendants.Count == 0)
@@ -193,20 +159,26 @@ internal sealed class GetProductsQueryHandler(
             categoryIds = [.. descendants];
         }
 
-        Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
-            identityApi,
-            connection,
-            request.UserId,
-            cancellationToken,
-            categoryTree);
-        if (allowed.IsFailure)
+        HashSet<Guid>? allowed = null;
+        if (request.UserId != Guid.Empty)
         {
-            return Result.Failure<PaginatedResult<GetProductsItemResponse>>(allowed.Error);
+            Result<IdentityProductCategoryGrant> grant =
+                await identityApi.GetUserProductCategoryGrantAsync(request.UserId, cancellationToken);
+            if (grant.IsFailure)
+            {
+                return EmptyPage(page, pageSize);
+            }
+
+            if (grant.Value.Restricted)
+            {
+                categoryTree ??= await productCards.LoadCategoryTreeAsync(cancellationToken);
+                allowed = UserCategoryScope.Expand(categoryTree, grant.Value.CategoryIds);
+            }
         }
 
-        if (allowed.Value is not null)
+        if (allowed is not null)
         {
-            categoryIds = categoryIds is null ? [.. allowed.Value] : [.. categoryIds.Where(allowed.Value.Contains)];
+            categoryIds = categoryIds is null ? [.. allowed] : [.. categoryIds.Where(allowed.Contains)];
             if (categoryIds.Length == 0)
             {
                 return EmptyPage(page, pageSize);
@@ -218,37 +190,11 @@ internal sealed class GetProductsQueryHandler(
         bool sortPriceDescending = string.Equals(request.SortDirection, "desc", StringComparison.OrdinalIgnoreCase);
 
         bool hasSearch = normalized.Length > 0;
-        bool contains = normalized.Length >= 4;
-        string skuPrefix = normalized.ToUpperInvariant();
-
-        DynamicParameters parameters = new();
-        parameters.Add("HasSearch", hasSearch ? 1 : 0);
-        parameters.Add("SkuPrefix", skuPrefix);
-        parameters.Add("BarcodePrefix", normalized);
-        parameters.Add("Normalized", normalized);
-        parameters.Add("RawTerm", term.Trim());
-        parameters.Add("UseContains", contains ? 1 : 0);
-        parameters.Add("HasCategory", categoryIds is not null ? 1 : 0);
-        parameters.Add("CategoryIds", ToJsonIds(categoryIds));
         bool hasBrand = selectedBrandIds.Length > 0;
-        parameters.Add("HasBrandIds", hasBrand ? 1 : 0);
-        parameters.Add("BrandIds", ToJsonIds(selectedBrandIds));
-        parameters.Add("HasVendorIds", selectedVendorIds.Length > 0 ? 1 : 0);
-        parameters.Add("VendorIds", ToJsonIds(selectedVendorIds));
-        parameters.Add("StoreBranchProductIds", ToJsonIds(null));
-        parameters.Add("HasVisitorProducts", request.VisitorProductIds is null ? 0 : 1);
-        parameters.Add("VisitorProductIds", ToJsonIds(request.VisitorProductIds));
-        parameters.Add("HasSection", sectionProductIds is null ? 0 : 1);
-        parameters.Add("SectionProductIds", ToJsonIds(sectionProductIds));
-        parameters.Add("HasDiscountedSection", 0);
-        parameters.Add("DiscountedProductIds", ToJsonIds(null));
-        parameters.Add("SortByPrice", sortByPrice ? 1 : 0);
-        parameters.Add("SortPriceDescending", sortPriceDescending ? 1 : 0);
-        parameters.Add("Offset", (page - 1) * pageSize);
-        parameters.Add("PageSize", pageSize);
-        parameters.Add("ApplyAudience", storefront.Value is null ? 0 : 1);
-        parameters.Add("CustomerCategoryIds", ToJsonIds(storefront.Value?.CustomerCategoryIds));
-        parameters.Add("StoreCategoryIds", ToJsonIds(storefront.Value?.StoreCategoryIds));
+        var filter = new ProductListingFilter(
+            normalized, term.Trim(), categoryIds, selectedBrandIds, selectedVendorIds,
+            request.VisitorProductIds, sectionProductIds, sortByPrice, sortPriceDescending,
+            (page - 1) * pageSize, pageSize, storefront.Value);
 
         int? candidateTotalCount = null;
         Guid[]? eligibleProductIds = null;
@@ -262,11 +208,7 @@ internal sealed class GetProductsQueryHandler(
                 || selectedVendorIds.Length > 0 || request.VisitorProductIds is not null
                 || request.SectionId is not null)
             {
-                string candidateSql = categoryIds is not null
-                    ? "SELECT p.Id " + ProductCatalogSql.BaseSqlWithoutCategory + " AND p.Id IN (SELECT pc.ProductId FROM [catalog].ProductCategories AS pc INNER JOIN OPENJSON(@CategoryIds) WITH (Id uniqueidentifier '$') AS allowed ON allowed.Id = pc.CategoryId);"
-                    : "SELECT p.Id " + ProductCatalogSql.BaseSql + ";";
-                candidateProductIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
-                    candidateSql, parameters, cancellationToken: cancellationToken))).ToArray();
+                candidateProductIds = await repository.LoadCandidateIdsAsync(filter, cancellationToken, optimizeCategory: true);
                 verifiedCatalogFilterIds = true;
                 candidateElapsedMs = eligibilityTimer.ElapsedMilliseconds;
                 if (candidateProductIds.Length == 0)
@@ -298,14 +240,12 @@ internal sealed class GetProductsQueryHandler(
             if (filterByTimedDiscount)
             {
                 eligibleProductIds = await DiscountedProductIdsAsync(
-                    connection,
                     request,
                     storefront.Value,
                     vendorId,
                     eligibleProductIds,
                     cancellationToken);
-                parameters.Add("HasDiscountedSection", 1);
-                parameters.Add("DiscountedProductIds", ToJsonIds(eligibleProductIds));
+                filter = filter with { DiscountedIds = eligibleProductIds };
             }
 
             if (candidateProductIds is not null)
@@ -324,24 +264,19 @@ internal sealed class GetProductsQueryHandler(
                 return EmptyPage(page, pageSize);
             }
 
-            parameters.Add("StoreBranchProductIds", ToJsonIds(eligibleProductIds));
+            filter = filter with { StoreProductIds = eligibleProductIds };
         }
 
         if (filterByTimedDiscount && eligibleProductIds is null)
         {
-            Guid[] sectionCandidates = (await connection.QueryAsync<Guid>(new CommandDefinition(
-                "SELECT p.Id " + ProductCatalogSql.BaseSql + ";",
-                parameters,
-                cancellationToken: cancellationToken))).ToArray();
+            Guid[] sectionCandidates = await repository.LoadCandidateIdsAsync(filter, cancellationToken);
             Guid[] discountedProductIds = await DiscountedProductIdsAsync(
-                connection,
                 request,
                 storefront.Value,
                 vendorId,
                 sectionCandidates,
                 cancellationToken);
-            parameters.Add("HasDiscountedSection", 1);
-            parameters.Add("DiscountedProductIds", ToJsonIds(discountedProductIds));
+            filter = filter with { DiscountedIds = discountedProductIds };
             if (discountedProductIds.Length == 0)
             {
                 return EmptyPage(page, pageSize);
@@ -354,12 +289,11 @@ internal sealed class GetProductsQueryHandler(
             // selected sort, then ProductId) over the whole eligible set
             // before paging, for every sort including price.
             return await OrderedStorefrontPageAsync(
-                connection,
                 request,
                 storefront.Value!,
                 vendorId,
                 eligibleProductIds,
-                parameters,
+                filter,
                 sortByPrice,
                 sortPriceDescending,
                 page,
@@ -371,28 +305,11 @@ internal sealed class GetProductsQueryHandler(
         }
 
         var countTimer = Stopwatch.StartNew();
-        const string countSql = "SELECT COUNT(*) " + ProductCatalogSql.BaseSql + ";";
-        int totalCount = candidateTotalCount ?? await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition(countSql, parameters, cancellationToken: cancellationToken));
+        int totalCount = candidateTotalCount ?? await repository.CountAsync(filter, cancellationToken);
         long countElapsedMs = countTimer.ElapsedMilliseconds;
 
-        string dataSql =
-            $"""
-            SELECT
-                {ProductCatalogSql.ProductColumns}
-            {ProductCatalogSql.BaseSql}
-            ORDER BY
-                CASE WHEN @SortByPrice = 1 AND @SortPriceDescending = 1 THEN p.BasePrice END DESC,
-                CASE WHEN @SortByPrice = 1 AND @SortPriceDescending = 0 THEN p.BasePrice END ASC,
-                p.Name ASC,
-                p.Id ASC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
         var pageTimer = Stopwatch.StartNew();
-        List<GetProductsRow> rows = (await connection.QueryAsync<GetProductsRow>(
-            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<GetProductsRow> rows = await repository.LoadPageAsync(filter, cancellationToken);
         long pageElapsedMs = pageTimer.ElapsedMilliseconds;
         var detailTimer = Stopwatch.StartNew();
         StoreProductScope? storeBranchProducts = storefront.Value is null || rows.Count == 0
@@ -402,7 +319,7 @@ internal sealed class GetProductsQueryHandler(
                 [.. rows.Select(row => row.Id)], request.VisitorProductIds, cancellationToken);
         long scopeMs = detailTimer.ElapsedMilliseconds;
         IReadOnlyList<ProductCardResponse> cards =
-            await GetProductsComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken);
+            await GetProductsComposer.ComposeAsync(repository, request.UserId, rows, storage, cancellationToken);
         long composeMs = detailTimer.ElapsedMilliseconds - scopeMs;
         cards = await storefrontPricing.ApplyAsync(
             cards,
@@ -443,12 +360,11 @@ internal sealed class GetProductsQueryHandler(
     /// paging; only the page slice is composed and priced.
     /// </summary>
     private async Task<Result<PaginatedResult<GetProductsItemResponse>>> OrderedStorefrontPageAsync(
-        DbConnection connection,
         GetProductsQuery request,
         CatalogStorefrontContext storefront,
         Guid? vendorId,
         Guid[] eligibleProductIds,
-        DynamicParameters parameters,
+        ProductListingFilter filter,
         bool sortByPrice,
         bool sortPriceDescending,
         int page,
@@ -462,9 +378,8 @@ internal sealed class GetProductsQueryHandler(
         // Once candidateSql has applied the complete Catalog filter set, the
         // server-owned intersection is the filter for both reads. This avoids
         // evaluating ProductCategories again in lightSql and dataSql.
-        string lightSql = verifiedCatalogFilterIds ? ProductCatalogSql.VerifiedLightSql : ProductCatalogSql.ScopedLightSql;
-        List<StorefrontOrderRow> orderRows = (await connection.QueryAsync<StorefrontOrderRow>(
-            new CommandDefinition(lightSql, parameters, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<StorefrontOrderRow> orderRows =
+            await repository.LoadRankingRowsAsync(filter, verifiedCatalogFilterIds, cancellationToken);
         long lightMs = orderTimer.ElapsedMilliseconds;
         int totalCount = orderRows.Count;
         if (totalCount == 0)
@@ -503,17 +418,15 @@ internal sealed class GetProductsQueryHandler(
         }
 
         HashSet<Guid> pageIdSet = pageIds.ToHashSet();
-        parameters.Add("StoreBranchProductIds", ToJsonIds(pageIds));
-        parameters.Add("Offset", 0);
-        string dataSql = verifiedCatalogFilterIds ? ProductCatalogSql.VerifiedDataSql : ProductCatalogSql.ScopedDataSql;
+        filter = filter with { StoreProductIds = pageIds, Offset = 0 };
         var detailTimer = Stopwatch.StartNew();
-        List<GetProductsRow> rows = (await connection.QueryAsync<GetProductsRow>(
-            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<GetProductsRow> rows = await repository.LoadRankedPageAsync(
+            filter, verifiedCatalogFilterIds, cancellationToken);
         long pageReadMs = detailTimer.ElapsedMilliseconds;
         long orderMs = orderTimer.ElapsedMilliseconds;
         StoreProductScope pageScope = ScopeForPage(scope, pageIdSet);
         IReadOnlyList<ProductCardResponse> cards =
-            await GetProductsComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken);
+            await GetProductsComposer.ComposeAsync(repository, request.UserId, rows, storage, cancellationToken);
         IReadOnlyList<ProductCardResponse> catalogCards = cards;
         long composeMs = detailTimer.ElapsedMilliseconds - pageReadMs;
         cards = await storefrontPricing.ApplyAsync(
@@ -580,7 +493,6 @@ internal sealed class GetProductsQueryHandler(
     }
 
     private async Task<Guid[]> DiscountedProductIdsAsync(
-        DbConnection connection,
         GetProductsQuery request,
         CatalogStorefrontContext? storefront,
         Guid? vendorId,
@@ -590,12 +502,11 @@ internal sealed class GetProductsQueryHandler(
         var discountedProductIds = new List<Guid>();
         foreach (Guid[] productBatch in candidateProductIds.Chunk(100))
         {
-            IReadOnlyList<GetProductsRow> rows = await GetProductsComposer.LoadActiveByIdsAsync(
-                connection,
+            IReadOnlyList<GetProductsRow> rows = await repository.LoadActiveByIdsAsync(
                 productBatch,
                 cancellationToken);
             IReadOnlyList<ProductCardResponse> cards = await GetProductsComposer.ComposeAsync(
-                connection,
+                repository,
                 request.UserId,
                 rows,
                 storage,
@@ -684,10 +595,7 @@ internal sealed class GetProductsQueryHandler(
             cancellationToken);
     }
 
-    private static string ToJsonIds(IEnumerable<Guid>? ids) =>
-        JsonSerializer.Serialize((ids ?? []).Where(id => id != Guid.Empty).Distinct());
-
-    private sealed record SectionRow(
+    internal sealed record SectionRow(
         Guid Id,
         string Title,
         string DisplayType,
@@ -697,5 +605,5 @@ internal sealed class GetProductsQueryHandler(
         DateTime? StartsAtUtc,
         DateTime? EndsAtUtc);
 
-    private sealed record RestrictionRow(Guid SectionId, string Kind, Guid AudienceId);
+    internal sealed record RestrictionRow(Guid SectionId, string Kind, Guid AudienceId);
 }

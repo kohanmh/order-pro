@@ -1,3 +1,4 @@
+using OrderPro.Modules.Catalog.Application.ProductStockAlerts.Queries;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 
@@ -26,7 +27,7 @@ internal static class CatalogStockAlert
     }
 
     public static async Task<IReadOnlyList<ProductCardResponse>> ApplyAsync(
-        IProductStockAlertRepository alerts,
+        IProductStockAlertQueryRepository alerts,
         IReadOnlyList<ProductCardResponse> cards,
         Guid userId,
         CatalogStorefrontContext storefront,

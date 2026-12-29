@@ -1,6 +1,3 @@
-﻿using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
@@ -12,7 +9,7 @@ using OrderPro.Modules.Inventory.PublicApi;
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.FilterStorefrontCandidateIds;
 
 internal sealed class FilterStorefrontCandidateIdsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IStorefrontProductQueryRepository repository,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi)
     : IQueryHandler<FilterStorefrontCandidateIdsQuery, IReadOnlyList<Guid>>
@@ -38,26 +35,7 @@ internal sealed class FilterStorefrontCandidateIdsQueryHandler(
         bool sortByPrice = string.Equals(request.SortBy, "price", StringComparison.OrdinalIgnoreCase);
         bool sortPriceDescending = string.Equals(request.SortDirection, "desc", StringComparison.OrdinalIgnoreCase);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        const string productSql =
-            """
-            SELECT
-                p.[Id] AS Id,
-                p.[Name] AS Name,
-                p.[BasePrice] AS BasePrice,
-                p.[MinOrderQuantity] AS MinOrderQuantity,
-                p.[MaxOrderQuantity] AS MaxOrderQuantity,
-                p.[PackSize] AS PackSize,
-                p.[BrandId] AS BrandId,
-                p.[VendorID] AS VendorId
-            FROM [catalog].[Products] AS p
-            WHERE p.[IsActive] = 1
-              AND p.[Id] IN @Ids;
-            """;
-
-        List<CandidateRow> rows = (await connection.QueryAsync<CandidateRow>(
-            new CommandDefinition(productSql, new { Ids = requested }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<StorefrontCandidateRow> rows = await repository.GetStorefrontCandidatesAsync(requested, cancellationToken);
         if (rows.Count == 0)
         {
             return Result.Success<IReadOnlyList<Guid>>([]);
@@ -66,39 +44,13 @@ internal sealed class FilterStorefrontCandidateIdsQueryHandler(
         HashSet<Guid>? categoryMatches = null;
         if (categoryIds.Length > 0)
         {
-            const string categorySql =
-                """
-                SELECT DISTINCT pc.[ProductId]
-                FROM [catalog].[ProductCategories] AS pc
-                WHERE pc.[ProductId] IN @Ids
-                  AND pc.[CategoryId] IN @CategoryIds;
-                """;
-            categoryMatches =
-            [
-                .. await connection.QueryAsync<Guid>(new CommandDefinition(
-                    categorySql,
-                    new { Ids = requested, CategoryIds = categoryIds },
-                    cancellationToken: cancellationToken))
-            ];
+            categoryMatches = await repository.GetMatchingStorefrontCategoriesAsync(requested, categoryIds, cancellationToken);
         }
 
         HashSet<Guid>? activeBrandIds = null;
         if (brandIds.Length > 0)
         {
-            const string brandSql =
-                """
-                SELECT b.[Id]
-                FROM [catalog].[Brands] AS b
-                WHERE b.[IsActive] = 1
-                  AND b.[Id] IN @BrandIds;
-                """;
-            activeBrandIds =
-            [
-                .. await connection.QueryAsync<Guid>(new CommandDefinition(
-                    brandSql,
-                    new { BrandIds = brandIds },
-                    cancellationToken: cancellationToken))
-            ];
+            activeBrandIds = await repository.GetActiveStorefrontBrandsAsync(brandIds, cancellationToken);
         }
 
         HashSet<Guid> vendorFilter = vendorIds.Length == 0 ? [] : [.. vendorIds];
@@ -107,7 +59,7 @@ internal sealed class FilterStorefrontCandidateIdsQueryHandler(
         [
             .. requested.Where(id =>
             {
-                if (!byId.TryGetValue(id, out CandidateRow? row))
+                if (!byId.TryGetValue(id, out StorefrontCandidateRow? row))
                 {
                     return false;
                 }
@@ -153,7 +105,7 @@ internal sealed class FilterStorefrontCandidateIdsQueryHandler(
         [
             .. filtered.Select(id =>
             {
-                CandidateRow row = byId[id];
+                StorefrontCandidateRow row = byId[id];
                 return new StorefrontOrderRow(
                     row.Id,
                     row.Name ?? string.Empty,
@@ -195,7 +147,7 @@ internal sealed class FilterStorefrontCandidateIdsQueryHandler(
         return Result.Success<IReadOnlyList<Guid>>(ordered);
     }
 
-    private sealed record CandidateRow(
+    internal sealed record StorefrontCandidateRow(
         Guid Id,
         string? Name,
         decimal BasePrice,

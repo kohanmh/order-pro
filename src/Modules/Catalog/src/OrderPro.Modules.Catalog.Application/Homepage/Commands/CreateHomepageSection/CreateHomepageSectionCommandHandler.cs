@@ -1,4 +1,3 @@
-using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
 using OrderPro.Modules.Catalog.Domain.HomepageSections;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -13,7 +12,7 @@ namespace OrderPro.Modules.Catalog.Application.Homepage.Commands.CreateHomepageS
 internal sealed class CreateHomepageSectionCommandHandler(
     IHomepageSectionRepository homepageSectionRepository,
     IProductRepository productRepository,
-    ICatalogMutationReceiptRepository receiptRepository,
+    ICatalogMutationIdempotency idempotency,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateHomepageSectionCommand, Guid>
 {
@@ -39,7 +38,7 @@ internal sealed class CreateHomepageSectionCommandHandler(
             string.Join(',', storeCategoryIds));
 
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
+            idempotency,
             request.IdempotencyKey,
             fingerprint,
             cancellationToken);
@@ -92,14 +91,16 @@ internal sealed class CreateHomepageSectionCommandHandler(
         }
 
         HomepageSectionComposer.ApplyCollections(section, productIds, customerIds, customerCategoryIds, storeCategoryIds);
-        homepageSectionRepository.Insert(section);
-        receiptRepository.Insert(CatalogMutationReceipt.Create(
-            request.IdempotencyKey.Trim(),
-            fingerprint,
-            section.Id,
-            dateTimeProvider.UtcNow));
-
-        Result saveResult = await unitOfWork.SaveAsync(
+        Result saveResult = await unitOfWork.SaveInTransactionAsync(
+            () =>
+            {
+                homepageSectionRepository.Insert(section);
+                idempotency.StageCompleted(
+                    request.IdempotencyKey.Trim(),
+                    fingerprint,
+                    section.Id,
+                    dateTimeProvider.UtcNow);
+            },
             HomepageSectionErrors.ConcurrencyConflict,
             HomepageSectionErrors.ConcurrencyConflict,
             cancellationToken);

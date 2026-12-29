@@ -1,30 +1,30 @@
-using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Catalog.Domain.TaxRates;
-using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Catalog.Infrastructure.Database;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.TaxRates;
 
-internal sealed class TaxRateRepository(CatalogDbContext context) : ITaxRateRepository
+internal sealed class TaxRateRepository(CommandRepositoryContext<CatalogDbContext> session)
+    : GenericCommandRepository<TaxRate, Guid, CatalogDbContext>(session), ITaxRateRepository
 {
-    public async Task<TaxRate?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await context.TaxRates.FindAsync([id], cancellationToken);
+    public Task<TaxRate?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        GetByIdAsync(id, cancellationToken);
 
-    public void Insert(TaxRate taxRate) => context.TaxRates.Add(taxRate);
+    public void Insert(TaxRate taxRate) => Add(taxRate);
 
     public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
-        context.TaxRates.AnyAsync(x => x.Id == id, cancellationToken);
+        ExistsAsync(x => x.Id == id, cancellationToken);
 
     public Task<bool> IsNameTakenAsync(string name, Guid? excludeId, CancellationToken cancellationToken = default) =>
-        context.TaxRates.AnyAsync(
+        ExistsAsync(
             x => x.Name == name && (excludeId == null || x.Id != excludeId),
             cancellationToken);
 
     public Task<bool> HasActiveDefaultAsync(Guid? excludeId, CancellationToken cancellationToken = default) =>
-        context.TaxRates.AnyAsync(
+        ExistsAsync(
             x => x.IsActive && x.IsDefault && (excludeId == null || x.Id != excludeId),
             cancellationToken);
 
     public void SetOriginalRowVersion(TaxRate taxRate, byte[] rowVersion) =>
-        context.Entry(taxRate).Property(x => x.RowVersion).OriginalValue = rowVersion;
+        SetOriginalValue(taxRate, x => x.RowVersion, rowVersion);
 }

@@ -1,4 +1,3 @@
-using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Products.ProductImages;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -14,7 +13,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Commands.CreateProduct;
 
 internal sealed class CreateProductCommandHandler(
     IProductRepository productRepository,
-    ICatalogMutationReceiptRepository receiptRepository,
+    ICatalogMutationIdempotency idempotency,
     IStorageProvider storage,
     IPricingApi pricingApi,
     IDateTimeProvider dateTimeProvider,
@@ -52,7 +51,7 @@ internal sealed class CreateProductCommandHandler(
                 $"{item.ImagePath}:{item.AltText}:{item.IsPrimary}:{item.Priority}")));
 
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
+            idempotency,
             request.IdempotencyKey,
             fingerprint,
             cancellationToken);
@@ -177,14 +176,16 @@ internal sealed class CreateProductCommandHandler(
             }
         }
 
-        productRepository.Insert(product);
-        receiptRepository.Insert(CatalogMutationReceipt.Create(
-            request.IdempotencyKey.Trim(),
-            fingerprint,
-            product.Id,
-            dateTimeProvider.UtcNow));
-
-        Result saveResult = await unitOfWork.SaveAsync(
+        Result saveResult = await unitOfWork.SaveInTransactionAsync(
+            () =>
+            {
+                productRepository.Insert(product);
+                idempotency.StageCompleted(
+                    request.IdempotencyKey.Trim(),
+                    fingerprint,
+                    product.Id,
+                    dateTimeProvider.UtcNow);
+            },
             ProductErrors.ConcurrencyConflict,
             ProductErrors.SlugAlreadyExists,
             cancellationToken);

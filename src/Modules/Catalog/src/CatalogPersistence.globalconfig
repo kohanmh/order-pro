@@ -1,0 +1,5 @@
+is_global = true
+orderpro_persistence_module = OrderPro.Modules.Catalog
+orderpro_persistence_configuration_owner = OrderPro.Modules.Catalog.Infrastructure.CatalogInfrastructure
+orderpro_persistence_context_owners = OrderPro.Modules.Catalog.Infrastructure.CatalogInfrastructure|OrderPro.Modules.Catalog.Infrastructure.Database.CatalogDbContext|OrderPro.Modules.Catalog.Infrastructure.Database.Commands.CatalogUnitOfWork|OrderPro.Modules.Catalog.Infrastructure.Products.ProductRepository|OrderPro.Modules.Catalog.Infrastructure.Homepage.HomepageSectionRepository|OrderPro.Modules.Catalog.Infrastructure.ReadModels.VendorProducts.VendorProductReadModelRepository
+orderpro_persistence_query_module = OrderPro.Modules.Catalog.Infrastructure.CatalogQueryModule

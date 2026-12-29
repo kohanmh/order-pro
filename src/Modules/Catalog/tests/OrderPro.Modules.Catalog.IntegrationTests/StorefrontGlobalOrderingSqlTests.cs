@@ -1,3 +1,6 @@
+using OrderPro.Modules.Catalog.Application.ProductStockAlerts.Queries;
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.Modules.Catalog.Application.Products.Queries;
 using System.Data.Common;
 using Dapper;
 using Microsoft.Data.SqlClient;
@@ -9,7 +12,6 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductsByIds;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
-using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Identity.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
@@ -268,15 +270,17 @@ public sealed class StorefrontGlobalOrderingSqlTests
 
     private sealed class Harness : IAsyncDisposable
     {
-        private readonly string _connectionString;
         private readonly string _databaseName;
         private readonly SqlConnection _master;
+        private readonly ServiceProvider _queryServices;
+        private readonly AsyncServiceScope _queryScope;
 
         private Harness(string connectionString, string databaseName, SqlConnection master)
         {
-            _connectionString = connectionString;
             _databaseName = databaseName;
             _master = master;
+            _queryServices = CatalogQueryTestServices.Create(new SqlFactory(connectionString), connectionString);
+            _queryScope = _queryServices.CreateAsyncScope();
         }
 
         public static async Task<Harness?> CreateAsync()
@@ -308,7 +312,8 @@ public sealed class StorefrontGlobalOrderingSqlTests
         }
 
         public GetProductsQueryHandler CreateHandler() => new(
-            new SqlFactory(_connectionString),
+            _queryScope.ServiceProvider.GetRequiredService<IProductListingQueryRepository>(),
+            _queryScope.ServiceProvider.GetRequiredService<IProductCardQueryRepository>(),
             new FakeIdentity(),
             new FakeCustomers(),
             new FakeCustomers(),
@@ -320,11 +325,13 @@ public sealed class StorefrontGlobalOrderingSqlTests
             NullLogger<GetProductsQueryHandler>.Instance);
 
         public GetProductsByIdsQueryHandler CreateByIdsHandler() => new(
-            new SqlFactory(_connectionString), new FakeCustomers(), new FakeCustomers(), new FakePricing(),
+            _queryScope.ServiceProvider.GetRequiredService<IProductCardQueryRepository>(), new FakeCustomers(), new FakeCustomers(), new FakePricing(),
             new FakeStorefrontPricing(), new FakeInventory(), new FakeProductStockAlerts(), new FakeStorage());
 
         public async ValueTask DisposeAsync()
         {
+            await _queryScope.DisposeAsync();
+            await _queryServices.DisposeAsync();
             SqlConnection.ClearAllPools();
             await _master.ExecuteAsync(
                 $"ALTER DATABASE [{_databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{_databaseName}]");
@@ -428,10 +435,10 @@ public sealed class StorefrontGlobalOrderingSqlTests
 
     private sealed class FakeIdentity : IIdentityApi
     {
-        public Task<IdentityProductCategoryGrant> GetUserProductCategoryGrantAsync(
+        public Task<Result<IdentityProductCategoryGrant>> GetUserProductCategoryGrantAsync(
             Guid userId,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(new IdentityProductCategoryGrant(false, []));
+            Task.FromResult(Result.Success(new IdentityProductCategoryGrant(false, [])));
     }
 
     private sealed class FakeCustomers : ICustomerStoreAccessApi, ICustomerDirectoryApi
@@ -706,17 +713,13 @@ public sealed class StorefrontGlobalOrderingSqlTests
             Task.FromResult(Result.Success(0m));
     }
 
-    private sealed class FakeProductStockAlerts : IProductStockAlertRepository
+    private sealed class FakeProductStockAlerts : IProductStockAlertQueryRepository
     {
-        public Task<bool> ExistsPendingAsync(Guid userId, Guid customerId, Guid storeId,
-            Guid vendorProductId, CancellationToken cancellationToken = default) => Task.FromResult(false);
-
         public Task<IReadOnlySet<Guid>> GetPendingVendorProductIdsAsync(Guid userId, Guid customerId,
             Guid storeId, IReadOnlyCollection<Guid> vendorProductIds,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
 
-        public void Insert(ProductStockAlert alert) => throw new NotSupportedException();
     }
 
     private sealed class FakeStorage : IStorageProvider

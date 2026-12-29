@@ -27,4 +27,8 @@
     <ProjectReference Include="..\..\src\OrderPro.Modules.Catalog.Application\OrderPro.Modules.Catalog.Application.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Presentation\OrderPro.BuildingBlocks.Presentation.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OrderPro.Modules.Catalog.Bootstrapper\OrderPro.Modules.Catalog.Bootstrapper.csproj" />
+  </ItemGroup>
+
 </Project>

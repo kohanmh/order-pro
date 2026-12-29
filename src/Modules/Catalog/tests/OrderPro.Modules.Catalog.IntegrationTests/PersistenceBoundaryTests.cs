@@ -3,12 +3,37 @@ using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Metadata;
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Infrastructure.Database;
 
 namespace OrderPro.Modules.Catalog.IntegrationTests;
 
 public sealed class PersistenceBoundaryTests
 {
+    [Fact]
+    public void Domain_entities_map_the_inherited_identity_as_the_primary_key()
+    {
+        DbContextOptions<CatalogDbContext> options = new DbContextOptionsBuilder<CatalogDbContext>()
+            .UseSqlServer("Server=localhost;Database=ModelOnly;Integrated Security=True;TrustServerCertificate=True")
+            .Options;
+        using var context = new CatalogDbContext(options);
+        Type identityBase = typeof(Entity<Guid>);
+
+        IEntityType[] entities = context.Model.GetEntityTypes()
+            .Where(entity => identityBase.IsAssignableFrom(entity.ClrType))
+            .ToArray();
+
+        Assert.Equal(13, entities.Length);
+        foreach (IEntityType entity in entities)
+        {
+            IProperty key = Assert.Single(entity.FindPrimaryKey()!.Properties);
+            Assert.Equal("Id", key.Name);
+            Assert.Equal(typeof(Guid), key.ClrType);
+            Assert.Equal(identityBase, key.PropertyInfo?.DeclaringType);
+        }
+    }
+
     [Fact]
     public void Product_stock_alert_migration_creates_table_and_pending_unique_index()
     {

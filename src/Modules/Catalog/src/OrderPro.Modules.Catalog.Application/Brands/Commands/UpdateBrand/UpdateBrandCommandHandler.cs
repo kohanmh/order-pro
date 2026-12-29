@@ -1,5 +1,4 @@
 using OrderPro.Modules.Catalog.Domain.Brands;
-using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
@@ -11,7 +10,7 @@ namespace OrderPro.Modules.Catalog.Application.Brands.Commands.UpdateBrand;
 
 internal sealed class UpdateBrandCommandHandler(
     IBrandRepository brandRepository,
-    ICatalogMutationReceiptRepository receiptRepository,
+    ICatalogMutationIdempotency idempotency,
     IStorageProvider storage,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateBrandCommand>
@@ -30,7 +29,7 @@ internal sealed class UpdateBrandCommandHandler(
             request.RowVersion);
 
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
+            idempotency,
             request.IdempotencyKey,
             fingerprint,
             cancellationToken);
@@ -94,11 +93,11 @@ internal sealed class UpdateBrandCommandHandler(
             return Result.Failure(BrandErrors.SlugAlreadyExists);
         }
 
-        receiptRepository.Insert(CatalogMutationReceipt.Create(
+        idempotency.StageCompleted(
             request.IdempotencyKey.Trim(),
             fingerprint,
             brand.Id,
-            dateTimeProvider.UtcNow));
+            dateTimeProvider.UtcNow);
 
         Result saveResult = await unitOfWork.SaveAsync(
             BrandErrors.ConcurrencyConflict,

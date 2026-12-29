@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
+using OrderPro.Modules.Catalog.Infrastructure.Products;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.Modules.Catalog.Application.Products.Queries.SearchProducts;
 
@@ -25,7 +27,7 @@ public sealed class SearchProductsImageTests
     [Fact]
     public void Primary_image_sql_picks_one_non_archived_row_per_product()
     {
-        string sql = SearchProductsImage.PrimaryImageApplySql;
+        string sql = ProductLookupSql.PrimaryImageApplySql;
 
         Assert.Contains("OUTER APPLY", sql, StringComparison.Ordinal);
         Assert.Contains("TOP (1)", sql, StringComparison.Ordinal);
@@ -41,10 +43,10 @@ public sealed class SearchProductsImageTests
     [Fact]
     public void Lookup_sql_loads_the_primary_image_for_the_requested_ids()
     {
-        string sql = SearchProductsImage.LookupSql;
+        string sql = ProductLookupSql.LookupSql;
 
         Assert.Contains("img.[ImagePath] AS ImagePath", sql, StringComparison.Ordinal);
-        Assert.Contains(SearchProductsImage.PrimaryImageApplySql, sql, StringComparison.Ordinal);
+        Assert.Contains(ProductLookupSql.PrimaryImageApplySql, sql, StringComparison.Ordinal);
         Assert.Contains("p.[Id] IN @Ids", sql, StringComparison.Ordinal);
         Assert.Contains("p.[Name]", sql, StringComparison.Ordinal);
         Assert.Contains("p.[Sku]", sql, StringComparison.Ordinal);
@@ -52,7 +54,16 @@ public sealed class SearchProductsImageTests
         Assert.DoesNotContain("SELECT *", sql, StringComparison.Ordinal);
     }
 
-    private sealed class FakeStorage : IStorageProvider
+    [Fact]
+    public void Search_and_lookup_sql_pass_catalog_read_only_schema_validation()
+    {
+        ReadOnlySqlValidator.Validate(ProductLookupSql.SearchSql, "catalog");
+        ReadOnlySqlValidator.Validate(ProductLookupSql.LookupSql, "catalog");
+        Assert.DoesNotContain("COUNT(", ProductLookupSql.SearchSql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("COUNT(", ProductLookupSql.LookupSql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal sealed class FakeStorage : IStorageProvider
     {
         public string ToPublicPath(string? relativePath) =>
             string.IsNullOrWhiteSpace(relativePath) ? string.Empty : $"/files/{relativePath}";

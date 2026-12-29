@@ -95,6 +95,25 @@ internal sealed class DapperQueryExecutor<TModule>(
             },
             static page => page.Items.Count, cancellationToken);
 
+    public Task<TResult> QueryBatchAsync<TResult>(
+        QueryConsistency consistency, string queryId, string sql, object? parameters, QueryResultSet<TResult> mapping, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(mapping);
+        return RunAsync(consistency, queryId, sql, parameters,
+            async (connection, command) =>
+            {
+                await using SqlMapper.GridReader reader = await connection.QueryMultipleAsync(command);
+                TResult result = await mapping.ReadAsync(reader, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!reader.IsConsumed)
+                {
+                    throw new InvalidOperationException("The read batch returned more result sets than its mapping requires.");
+                }
+
+                return result;
+            }, null, cancellationToken, requireSchemaOwnership: true);
+    }
+
     private async Task<T> RunAsync<T>(
         QueryConsistency consistency,
         string queryId,
@@ -103,7 +122,8 @@ internal sealed class DapperQueryExecutor<TModule>(
         Func<DbConnection, CommandDefinition, Task<T>> execute,
         Func<T, int>? rowCount,
         CancellationToken cancellationToken,
-        bool transactionalRead = false)
+        bool transactionalRead = false,
+        bool requireSchemaOwnership = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
         ArgumentException.ThrowIfNullOrWhiteSpace(queryId);
@@ -113,7 +133,8 @@ internal sealed class DapperQueryExecutor<TModule>(
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        ReadOnlySqlValidator.Validate(sql, transactionalRead || options.EnforceSchemaOwnership ? options.Schema : null);
+        ReadOnlySqlValidator.Validate(sql,
+            transactionalRead || requireSchemaOwnership || options.EnforceSchemaOwnership ? options.Schema : null);
         bool usePrimary = consistency switch
         {
             QueryConsistency.Eventual => false,

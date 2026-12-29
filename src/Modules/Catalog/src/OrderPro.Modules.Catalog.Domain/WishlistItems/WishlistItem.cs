@@ -2,7 +2,7 @@
 using OrderPro.Modules.Catalog.Domain.Products;
 namespace OrderPro.Modules.Catalog.Domain.WishlistItems;
 
-public sealed class WishlistItem : Entity
+public sealed class WishlistItem : AggregateRoot<Guid>
 {
     private WishlistItem()
     {

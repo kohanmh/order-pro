@@ -37,11 +37,24 @@ public class DomainTests : BaseTest
     }
 
     [Fact]
+    public void Entities_ShouldUse_GenericDomainBaseClasses()
+    {
+        Type[] entityTypes = DomainAssembly.GetTypes()
+            .Where(type => typeof(Entity<Guid>).IsAssignableFrom(type))
+            .ToArray();
+
+        entityTypes.Should().NotBeEmpty();
+        entityTypes.Should().OnlyContain(type =>
+            !typeof(Entity).IsAssignableFrom(type) &&
+            !typeof(AggregateRoot).IsAssignableFrom(type));
+    }
+
+    [Fact]
     public void Entities_ShouldHave_PrivateParameterlessConstructor()
     {
         IEnumerable<Type> entityTypes = Types.InAssembly(DomainAssembly)
             .That()
-            .Inherit(typeof(Entity))
+            .Inherit(typeof(Entity<Guid>))
             .GetTypes();
 
         var failingTypes = new List<Type>();
@@ -63,7 +76,7 @@ public class DomainTests : BaseTest
     {
         IEnumerable<Type> entityTypes = Types.InAssembly(DomainAssembly)
             .That()
-            .Inherit(typeof(Entity))
+            .Inherit(typeof(Entity<Guid>))
             .GetTypes();
 
         var failingTypes = new List<Type>();

@@ -91,7 +91,7 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             {
                 Report(context, Save);
             }
-            else if (ns == "Dapper")
+            else if (ns == "Dapper" && !IsParameterConstruction(method))
             {
                 Report(context, Dapper);
             }
@@ -150,6 +150,14 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
         {
             Report(context, ModuleBoundary);
         }
+        else if (ownership.HasInvalidQueryExecutor(type) || called?.TypeArguments.Any(ownership.HasInvalidQueryExecutor) == true)
+        {
+            Report(context, Dapper);
+        }
+        else if (ownership.IsEnabled && IsDirectMessagingType(type))
+        {
+            Report(context, LegacyMessaging);
+        }
         else if (IsConnectionType(type) || (IsConnectionFactory(type) && !composition))
         {
             Report(context, Connection);
@@ -168,12 +176,29 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             && field.Field.ContainingType.ToDisplayString() == QueryPolicy
             && field.Field.Name is "Strong" or "Eventual");
 
+    // Parameter binding is safe without access to a command, connection, or reader.
+    private static bool IsParameterConstruction(IMethodSymbol method) =>
+        method.ContainingType.ToDisplayString() == "Dapper.DynamicParameters"
+        && method.Name is "Add" or "AddDynamicParams";
+
+    private static bool IsDirectMessagingType(ITypeSymbol? type) =>
+        Contains(type, "OrderPro.BuildingBlocks.Application.EventBus.IEventBus")
+        || Contains(type, "MassTransit.IBus")
+        || Contains(type, "MassTransit.IPublishEndpoint")
+        || Contains(type, "MassTransit.ISendEndpointProvider")
+        || Contains(type, "MassTransit.ISendEndpoint")
+        || Contains(type, "OrderPro.BuildingBlocks.Infrastructure.Inbox.InboxMessage")
+        || Contains(type, "OrderPro.BuildingBlocks.Infrastructure.Outbox.OutboxMessage")
+        || Contains(type, "OrderPro.BuildingBlocks.Infrastructure.Inbox.InboxMessageConsumer")
+        || Contains(type, "OrderPro.BuildingBlocks.Infrastructure.Outbox.OutboxMessageConsumer");
+
     private static bool IsLegacyMessagingSetup(IMethodSymbol method) =>
-        method.ContainingType.ToDisplayString() is
+        IsDirectMessagingType(method.ContainingType)
+        || method.ContainingType.ToDisplayString() is
             "OrderPro.BuildingBlocks.Infrastructure.Messaging.Inbox.ModuleInboxRegistration"
             or "OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox.ModuleOutboxRegistration"
         || (method.ContainingNamespace.ToDisplayString().StartsWith("MassTransit", System.StringComparison.Ordinal)
-            && method.Name is "AddEntityFrameworkOutbox" or "UseEntityFrameworkOutbox");
+            && method.Name is "AddEntityFrameworkOutbox" or "UseEntityFrameworkOutbox" or "Publish" or "Send" or "GetSendEndpoint");
 
     private static void AnalyzeType(SymbolAnalysisContext context, PersistenceOwnership ownership)
     {
@@ -235,6 +260,16 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
         if (ownership.IsEnabled && ownership.IsForeignImplementation(type))
         {
             return ModuleBoundary;
+        }
+
+        if (ownership.HasInvalidQueryExecutor(type))
+        {
+            return Dapper;
+        }
+
+        if (ownership.IsEnabled && IsDirectMessagingType(type))
+        {
+            return LegacyMessaging;
         }
 
         if (IsContextType(type, ownership) && !ownership.OwnsContext(owner))
@@ -329,6 +364,7 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
     {
         private readonly string module = Get(options, "module");
         private readonly string configuration = Get(options, "configuration_owner");
+        private readonly string queryModule = Get(options, "query_module");
         private readonly ImmutableHashSet<string> contexts = Get(options, "context_owners").Split('|')
             .Select(name => name.Trim()).Where(name => name.Length != 0)
             .ToImmutableHashSet(System.StringComparer.Ordinal);
@@ -338,6 +374,17 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
         internal bool OwnsContext(string? owner) => owner is not null && contexts.Contains(owner);
         internal bool IsInfrastructure(string owner) =>
             module.Length != 0 && owner.StartsWith(module + ".Infrastructure.", System.StringComparison.Ordinal);
+
+        internal bool HasInvalidQueryExecutor(ITypeSymbol? type) =>
+            queryModule.Length != 0 && type switch
+            {
+                IArrayTypeSymbol array => HasInvalidQueryExecutor(array.ElementType),
+                INamedTypeSymbol named when named.OriginalDefinition.ToDisplayString() is QueryExecutor or ReadTransactionExecutor =>
+                    named.TypeArguments[0].ToDisplayString() != queryModule
+                    || named.TypeArguments[0].ContainingAssembly?.Name != module + ".Infrastructure",
+                INamedTypeSymbol named => named.TypeArguments.Any(HasInvalidQueryExecutor),
+                _ => false
+            };
 
         internal bool HasInvalidIdempotencyStore(ITypeSymbol? type) => type switch
         {

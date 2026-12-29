@@ -16,12 +16,14 @@ public sealed class ModuleMessagingRoutes
     private readonly List<InboxRoute> inbound = [];
     private readonly Dictionary<Type, List<Type>> domain = [];
 
-    public ModuleMessagingRoutes(string module)
+    public ModuleMessagingRoutes(string module, bool preserveLegacyTypedInbox = false)
     {
         Module = ValidateModule(module);
+        PreserveLegacyTypedInbox = preserveLegacyTypedInbox;
     }
 
     internal string Module { get; }
+    internal bool PreserveLegacyTypedInbox { get; }
     internal IReadOnlyList<InboxRoute> Inbound => inbound;
     internal IReadOnlyDictionary<(string Name, int Version), Type> Outbound => outbound;
     internal IReadOnlyDictionary<Type, List<Type>> Domain => domain;

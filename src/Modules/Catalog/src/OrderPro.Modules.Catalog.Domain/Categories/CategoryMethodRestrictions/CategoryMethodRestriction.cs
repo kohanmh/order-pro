@@ -1,21 +1,21 @@
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Domain.Categories;
 namespace OrderPro.Modules.Catalog.Domain.Categories.CategoryMethodRestrictions;
 
-public sealed class CategoryMethodRestriction
+public sealed class CategoryMethodRestriction : Entity<Guid>
 {
     private CategoryMethodRestriction()
     {
     }
 
     private CategoryMethodRestriction(Guid id, Guid categoryId, CatalogMethodKind kind, Guid methodId)
+        : base(id)
     {
-        Id = id;
         CategoryId = categoryId;
         Kind = kind;
         MethodId = methodId;
     }
 
-    public Guid Id { get; private set; }
     public Guid CategoryId { get; private set; }
     public CatalogMethodKind Kind { get; private set; }
     public Guid MethodId { get; private set; }

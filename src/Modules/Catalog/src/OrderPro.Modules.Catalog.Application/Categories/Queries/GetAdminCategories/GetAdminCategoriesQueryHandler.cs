@@ -5,7 +5,7 @@ using OrderPro.BuildingBlocks.Application.Storage;
 namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetAdminCategories;
 
 internal sealed class GetAdminCategoriesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    ICategoryQueryRepository repository,
     IStorageProvider storage)
     : IQueryHandler<GetAdminCategoriesQuery, PaginatedResult<CategoryAdminResponse>>
 {
@@ -20,23 +20,7 @@ internal sealed class GetAdminCategoriesQueryHandler(
 
         string normalized = PersianSearchNormalizer.NormalizeCollapsed(term);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            $"""
-            SELECT
-                c.[Id]         AS {nameof(CategoryRow.Id)},
-                c.[Name]       AS {nameof(CategoryRow.Name)},
-                c.[Slug]       AS {nameof(CategoryRow.Slug)},
-                c.[ParentId]   AS {nameof(CategoryRow.ParentId)},
-                c.[ImagePath]  AS {nameof(CategoryRow.ImagePath)},
-                c.[IsActive]   AS {nameof(CategoryRow.IsActive)},
-                c.[RowVersion] AS {nameof(CategoryRow.RowVersion)}
-            FROM [catalog].[Categories] AS c
-            ORDER BY c.[SortOrder] ASC, c.[Name] ASC;
-            """;
-
-        List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(
-            new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
+        List<CategoryRow> rows = await repository.GetAdminCategoriesAsync(cancellationToken);
 
         HashSet<Guid> ids = [.. rows.Select(x => x.Id)];
         ILookup<Guid?, CategoryRow> byParent = rows.ToLookup<CategoryRow, Guid?>(x =>
@@ -118,7 +102,7 @@ internal sealed class GetAdminCategoriesQueryHandler(
         return PersianSearchNormalizer.NormalizeCollapsed(name).Contains(normalized, StringComparison.Ordinal);
     }
 
-    private sealed record CategoryRow(
+    internal sealed record CategoryRow(
         Guid Id,
         string Name,
         string Slug,

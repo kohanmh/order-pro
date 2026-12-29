@@ -759,37 +759,24 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger, IHt
         return result.Value;
     }
 
-    public async Task<IReadOnlyList<PricingVendorProfile>> LookupVendorProfilesAsync(
+    public async Task<Result<IReadOnlyList<PricingVendorProfile>>> LookupVendorProfilesAsync(
         IReadOnlyCollection<Guid> vendorIds,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (vendorIds is null || vendorIds.Count == 0)
         {
-            return [];
+            return Result.Success<IReadOnlyList<PricingVendorProfile>>([]);
         }
 
         Result<IReadOnlyList<VendorProfileResponse>> result = await sender.Send(
             new LookupVendorProfilesQuery(vendorIds),
             cancellationToken);
-        if (result.IsFailure)
-        {
-            if (logger.IsEnabled(LogLevel.Error))
-            {
-                logger.LogError(
-                    "PricingApi LookupVendorProfilesAsync failed: {ErrorCode}",
-                    result.Error.Code);
-            }
 
-            return [];
-        }
-
-        return
-        [
-            .. result.Value.Select(item => new PricingVendorProfile(
-                item.Id,
-                item.Name,
-                item.ImagePath))
-        ];
+        return result.IsSuccess
+            ? Result.Success<IReadOnlyList<PricingVendorProfile>>(
+                [.. result.Value.Select(item => new PricingVendorProfile(item.Id, item.Name, item.ImagePath))])
+            : Result.Failure<IReadOnlyList<PricingVendorProfile>>(result.Error);
     }
 
     public async Task<Result<PricingVendorBranchMethodRestrictions>> GetVendorBranchMethodRestrictionsAsync(

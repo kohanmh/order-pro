@@ -1,26 +1,23 @@
+using OrderPro.Modules.Catalog.Application.ProductStockAlerts.Queries;
 using OrderPro.Modules.Catalog.Domain.Products;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
-using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.SearchProductByBarcode;
 
 internal sealed class SearchProductByBarcodeQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IProductCardQueryRepository productCards,
     IUserProductAccess productAccess,
     IStorefrontProductPricing storefrontPricing,
     ICustomerStoreAccessApi customerApi,
     IInventoryApi inventoryApi,
-    IProductStockAlertRepository productStockAlerts,
+    IProductStockAlertQueryRepository productStockAlerts,
     IStorageProvider storage)
     : IQueryHandler<SearchProductByBarcodeQuery, ProductCardResponse>
 {
@@ -57,21 +54,7 @@ internal sealed class SearchProductByBarcodeQueryHandler(
         }
 
         string sku = key.ToUpperInvariant();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        string sql =
-            $"""
-            SELECT
-                {CatalogProductComposer.CardColumns}
-            FROM [catalog].Products AS p
-            WHERE (p.Barcode = @Key OR p.Sku = @Sku)
-                AND {CatalogStorefrontScope.HasActiveCategorySql};
-            """;
-
-        List<ProductCardRow> rows = (await connection.QueryAsync<ProductCardRow>(
-            new CommandDefinition(
-                sql,
-                new { Key = key, Sku = sku },
-                cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<ProductCardRow> rows = await productCards.FindByBarcodeAsync(key, sku, cancellationToken);
         Result<ProductCardRow> matched = SelectActive(rows);
         if (matched.IsFailure)
         {
@@ -96,14 +79,14 @@ internal sealed class SearchProductByBarcodeQueryHandler(
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
         }
 
-        if (!await CatalogStorefrontScope.AllowsProductAsync(connection, row.Id, storefront.Value, cancellationToken))
+        if (!await CatalogStorefrontScope.AllowsProductAsync(productCards, row.Id, storefront.Value, cancellationToken))
         {
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
         }
 
         Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
             productAccess,
-            connection,
+            productCards,
             request.UserId,
             cancellationToken);
         if (allowed.IsFailure)
@@ -113,13 +96,7 @@ internal sealed class SearchProductByBarcodeQueryHandler(
 
         if (allowed.Value is not null)
         {
-            const string categorySql = """
-                SELECT CategoryId
-                FROM [catalog].ProductCategories
-                WHERE ProductId = @ProductId
-                """;
-            List<Guid> productCategories =
-                (await connection.QueryAsync<Guid>(new CommandDefinition(categorySql, new { ProductId = row.Id }, cancellationToken: cancellationToken))).AsList();
+            IReadOnlyList<Guid> productCategories = await productCards.LoadAssignedCategoryIdsAsync(row.Id, cancellationToken);
             if (!UserCategoryScope.Allows(allowed.Value, productCategories))
             {
                 return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
@@ -127,7 +104,7 @@ internal sealed class SearchProductByBarcodeQueryHandler(
         }
 
         IReadOnlyList<ProductCardResponse> composed =
-            await CatalogProductComposer.ComposeAsync(connection, request.UserId, [row], storage, cancellationToken: cancellationToken);
+            await CatalogProductComposer.ComposeAsync(productCards, request.UserId, [row], storage, cancellationToken: cancellationToken);
         IReadOnlyList<ProductCardResponse> discounted = await storefrontPricing.ApplyAsync(
             composed,
             storefront.Value,

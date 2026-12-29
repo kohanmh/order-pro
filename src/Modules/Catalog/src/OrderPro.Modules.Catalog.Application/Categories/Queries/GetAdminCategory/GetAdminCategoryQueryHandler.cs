@@ -1,12 +1,12 @@
 using OrderPro.Modules.Catalog.Domain.Categories;
 using OrderPro.BuildingBlocks.Application.Storage;
-using OrderPro.Modules.Catalog.Application.Abstractions.Ordering;
+using OrderPro.Modules.Ordering.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetAdminCategory;
 
 internal sealed class GetAdminCategoryQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
-    IOrderMethodLookupClient orderMethodLookup,
+    ICategoryQueryRepository repository,
+    IOrderingApi ordering,
     IStorageProvider storage)
     : IQueryHandler<GetAdminCategoryQuery, CategoryAdminDetailResponse>
 {
@@ -14,70 +14,32 @@ internal sealed class GetAdminCategoryQueryHandler(
         GetAdminCategoryQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            $"""
-            SELECT
-                c.[Id] AS {nameof(CategoryRow.Id)},
-                c.[Name] AS {nameof(CategoryRow.Name)},
-                c.[Slug] AS {nameof(CategoryRow.Slug)},
-                CASE
-                    WHEN c.[ParentId] IS NULL
-                        OR c.[ParentId] = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
-                    THEN NULL
-                    ELSE c.[ParentId]
-                END AS {nameof(CategoryRow.ParentId)},
-                p.[Name] AS {nameof(CategoryRow.ParentName)},
-                CASE
-                    WHEN p.[ParentId] IS NULL
-                        OR p.[ParentId] = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
-                    THEN NULL
-                    ELSE p.[ParentId]
-                END AS {nameof(CategoryRow.GrandparentId)},
-                gp.[Name] AS {nameof(CategoryRow.GrandparentName)},
-                c.[ImagePath] AS {nameof(CategoryRow.ImagePath)},
-                c.[SortOrder] AS {nameof(CategoryRow.SortOrder)},
-                c.[TaxRateId] AS {nameof(CategoryRow.TaxRateId)},
-                t.[Name] AS {nameof(CategoryRow.TaxName)},
-                t.[Percent] AS {nameof(CategoryRow.TaxPercent)},
-                c.[IsActive] AS {nameof(CategoryRow.IsActive)},
-                c.[CreatedAtUtc] AS {nameof(CategoryRow.CreatedAtUtc)},
-                c.[RowVersion] AS {nameof(CategoryRow.RowVersion)}
-            FROM [catalog].Categories AS c
-            LEFT JOIN [catalog].Categories AS p ON p.[Id] = c.[ParentId]
-            LEFT JOIN [catalog].Categories AS gp ON gp.[Id] = p.[ParentId]
-            LEFT JOIN [catalog].TaxRates AS t ON t.[Id] = c.[TaxRateId]
-            WHERE c.[Id] = @Id;
-
-            SELECT 
-                [CategoryId], 
-                [Kind], 
-                [MethodId]
-            FROM [catalog].CategoryMethodRestrictions
-            WHERE [CategoryId] = @Id;
-            """;
-
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
-        CategoryRow? row = await grid.ReadSingleOrDefaultAsync<CategoryRow>();
-        List<RestrictionRow> restrictions = (await grid.ReadAsync<RestrictionRow>()).AsList();
+        (CategoryRow? row, IReadOnlyList<RestrictionRow> payments, IReadOnlyList<RestrictionRow> deliveries) =
+            await repository.LoadAdminCategoryAsync(request.Id, cancellationToken);
         if (row is null)
         {
             return Result.Failure<CategoryAdminDetailResponse>(CategoryErrors.NotFound(request.Id));
         }
 
-        Guid[] paymentIds = Methods(restrictions, nameof(CatalogMethodKind.Payment));
-        Guid[] deliveryIds = Methods(restrictions, nameof(CatalogMethodKind.Delivery));
+        Guid[] paymentIds = Methods(payments, nameof(CatalogMethodKind.Payment));
+        Guid[] deliveryIds = Methods(deliveries, nameof(CatalogMethodKind.Delivery));
 
-        Task<IReadOnlyDictionary<Guid, string>> paymentNamesTask =
-            orderMethodLookup.GetPaymentMethodNamesAsync(paymentIds, cancellationToken);
+        IReadOnlyDictionary<Guid, string> paymentNames = new Dictionary<Guid, string>();
+        IReadOnlyDictionary<Guid, string> deliveryNames = new Dictionary<Guid, string>();
+        if (request.CanReadOrderMethodNames)
+        {
+            Guid[] paymentLookupIds = [.. paymentIds.Where(id => id != Guid.Empty).Distinct()];
+            Guid[] deliveryLookupIds = [.. deliveryIds.Where(id => id != Guid.Empty).Distinct()];
+            if (paymentLookupIds.Length > 0)
+            {
+                paymentNames = await ordering.GetPaymentMethodNamesAsync(paymentLookupIds, cancellationToken);
+            }
 
-        Task<IReadOnlyDictionary<Guid, string>> deliveryNamesTask =
-            orderMethodLookup.GetDeliveryMethodNamesAsync(deliveryIds, cancellationToken);
-
-        await Task.WhenAll(paymentNamesTask, deliveryNamesTask);
-
-        IReadOnlyDictionary<Guid, string> paymentNames = await paymentNamesTask;
-        IReadOnlyDictionary<Guid, string> deliveryNames = await deliveryNamesTask;
+            if (deliveryLookupIds.Length > 0)
+            {
+                deliveryNames = await ordering.GetDeliveryMethodNamesAsync(deliveryLookupIds, cancellationToken);
+            }
+        }
 
         return new CategoryAdminDetailResponse(
             row.Id,
@@ -130,7 +92,7 @@ internal sealed class GetAdminCategoryQueryHandler(
         IReadOnlyDictionary<Guid, string> names) =>
         [.. ids.Select(id => new CategoryAdminNamedRef(id, names.GetValueOrDefault(id, string.Empty)))];
 
-    private sealed record CategoryRow(
+    internal sealed record CategoryRow(
         Guid Id,
         string Name,
         string Slug,
@@ -147,5 +109,5 @@ internal sealed class GetAdminCategoryQueryHandler(
         DateTime CreatedAtUtc,
         byte[] RowVersion);
 
-    private sealed record RestrictionRow(Guid CategoryId, string Kind, Guid MethodId);
+    internal sealed record RestrictionRow(Guid CategoryId, string Kind, Guid MethodId);
 }

@@ -1,3 +1,4 @@
+using OrderPro.Modules.Catalog.Bootstrapper;
 using NetArchTest.Rules;
 using OrderPro.Modules.Catalog.ArchitectureTests.Abstractions;
 
@@ -54,5 +55,23 @@ public class LayerTests : BaseTest
             .NotHaveDependencyOn(InfrastructureAssembly.GetName().Name)
             .GetResult()
             .ShouldBeSuccessful();
+    }
+
+    [Fact]
+    public void Bootstrapper_owns_composition_without_reversing_layer_dependencies()
+    {
+        System.Reflection.Assembly bootstrapper = typeof(CatalogModule).Assembly;
+        string?[] references = [.. bootstrapper.GetReferencedAssemblies().Select(reference => reference.Name)];
+        Assert.Same(ApplicationAssembly, CatalogModule.ApplicationAssembly);
+        Assert.Contains(ApplicationAssembly.GetName().Name, references);
+        Assert.Contains(InfrastructureAssembly.GetName().Name, references);
+        Assert.Contains(PresentationAssembly.GetName().Name, references);
+        foreach (System.Reflection.Assembly layer in new[] { DomainAssembly, ApplicationAssembly, InfrastructureAssembly, PresentationAssembly })
+        {
+            Assert.DoesNotContain(layer.GetReferencedAssemblies(), reference => reference.Name == bootstrapper.GetName().Name);
+        }
+
+        Assert.DoesNotContain(InfrastructureAssembly.GetReferencedAssemblies(), reference =>
+            reference.Name == PresentationAssembly.GetName().Name);
     }
 }

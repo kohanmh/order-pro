@@ -1,35 +1,19 @@
 using OrderPro.Modules.Catalog.Domain.TaxRates;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.TaxRates.Queries.GetAdminTaxRates;
 
 namespace OrderPro.Modules.Catalog.Application.TaxRates.Queries.GetAdminTaxRate;
 
-internal sealed class GetAdminTaxRateQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminTaxRateQueryHandler(ITaxRateQueryRepository repository)
     : IQueryHandler<GetAdminTaxRateQuery, TaxRateAdminResponse>
 {
     public async Task<Result<TaxRateAdminResponse>> Handle(
         GetAdminTaxRateQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                t.[Id],
-                t.[Name],
-                t.[Percent],
-                t.[IsDefault],
-                t.[IsActive],
-                t.[RowVersion]
-            FROM [catalog].TaxRates AS t
-            WHERE t.[Id] = @Id;
-            """;
 
-        TaxRateRow? row = await connection.QuerySingleOrDefaultAsync<TaxRateRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+        TaxRateRow? row = await repository.GetAdminTaxRateAsync(request.Id, cancellationToken);
         if (row is null)
         {
             return Result.Failure<TaxRateAdminResponse>(TaxRateErrors.NotFound(request.Id));
@@ -44,7 +28,7 @@ internal sealed class GetAdminTaxRateQueryHandler(IDbConnectionFactory dbConnect
             Convert.ToBase64String(row.RowVersion));
     }
 
-    private sealed record TaxRateRow(
+    internal sealed record TaxRateRow(
         Guid Id,
         string Name,
         decimal Percent,

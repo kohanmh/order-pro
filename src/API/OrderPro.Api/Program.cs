@@ -9,7 +9,7 @@ using OrderPro.BuildingBlocks.Application;
 using OrderPro.BuildingBlocks.Infrastructure;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
-using OrderPro.Modules.Catalog.Infrastructure;
+using OrderPro.Modules.Catalog.Bootstrapper;
 using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Engagement.Infrastructure;
 using OrderPro.Modules.MarketingIntel.Infrastructure;
@@ -51,7 +51,7 @@ builder.Services.AddSwaggerGen(options =>
 builder.Services.AddApplication([
     OrderPro.Modules.Identity.Application.AssemblyReference.Assembly,
     CustomersModule.ApplicationAssembly,
-    OrderPro.Modules.Catalog.Application.AssemblyReference.Assembly,
+    CatalogModule.ApplicationAssembly,
     OrderPro.Modules.Ordering.Application.AssemblyReference.Assembly,
     OrderPro.Modules.Pricing.Application.AssemblyReference.Assembly,
     OrderPro.Modules.Inventory.Application.AssemblyReference.Assembly,

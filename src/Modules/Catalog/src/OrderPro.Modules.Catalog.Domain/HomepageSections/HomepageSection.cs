@@ -4,7 +4,7 @@ using OrderPro.Modules.Catalog.Domain.HomepageSections.HomepageAudienceRestricti
 using OrderPro.Modules.Catalog.Domain.HomepageSections.HomepageSectionProducts;
 namespace OrderPro.Modules.Catalog.Domain.HomepageSections;
 
-public sealed class HomepageSection : Entity
+public sealed class HomepageSection : AggregateRoot<Guid>
 {
     private readonly List<HomepageSectionProduct> _products = [];
     private readonly List<HomepageAudienceRestriction> _audienceRestrictions = [];

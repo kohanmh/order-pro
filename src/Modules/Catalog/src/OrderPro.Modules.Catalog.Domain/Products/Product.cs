@@ -9,7 +9,7 @@ using OrderPro.Modules.Catalog.Domain.TaxRates;
 using OrderPro.Modules.Catalog.Domain.WishlistItems;
 namespace OrderPro.Modules.Catalog.Domain.Products;
 
-public sealed class Product : Entity
+public sealed class Product : AggregateRoot<Guid>
 {
     public const decimal MaxBasePrice = 9_999_999_999_999.99m;
 

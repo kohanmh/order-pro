@@ -31,4 +31,11 @@ public interface IDapperQueryExecutor<TModule>
     /// <summary>Reads a count and a page from one batch using the connection's default isolation.</summary>
     Task<(int TotalCount, IReadOnlyList<T> Items)> QueryPageAsync<T>(
         QueryConsistency consistency, string queryId, string sql, object? parameters, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Executes one batch on the module's read connection and buffers each mapped result set in order.
+    /// Throws <see cref="InvalidOperationException"/> if the batch returns fewer or more sets than the mapping.
+    /// </summary>
+    Task<TResult> QueryBatchAsync<TResult>(
+        QueryConsistency consistency, string queryId, string sql, object? parameters, QueryResultSet<TResult> mapping, CancellationToken cancellationToken);
 }

@@ -1,6 +1,3 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
@@ -11,7 +8,7 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetPromotionStoreProductIds;
 
 internal sealed class GetPromotionStoreProductIdsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IStorefrontProductQueryRepository repository,
     ICustomerStoreAccessApi customerApi,
     IStorefrontProductPricing storefrontPricing)
     : IQueryHandler<GetPromotionStoreProductIdsQuery, IReadOnlyList<Guid>>
@@ -36,14 +33,7 @@ internal sealed class GetPromotionStoreProductIdsQueryHandler(
             return Result.Success<IReadOnlyList<Guid>>([]);
         }
 
-        const string sql =
-            "SELECT p.Id FROM [catalog].Products AS p WHERE p.IsActive = 1 AND "
-            + CatalogStorefrontScope.HasActiveCategorySql + " " + CatalogStorefrontScope.AudienceSql;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        Guid[] catalogIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
-            sql,
-            CatalogStorefrontScope.AudienceParameters(scope.Value),
-            cancellationToken: cancellationToken))).ToArray();
+        Guid[] catalogIds = await repository.GetPromotionStoreProductIdsAsync(scope.Value, cancellationToken);
         if (catalogIds.Length == 0)
         {
             return Result.Success<IReadOnlyList<Guid>>([]);

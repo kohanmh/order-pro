@@ -1,3 +1,11 @@
+using OrderPro.Modules.Catalog.Bootstrapper;
+using OrderPro.Modules.Catalog.Infrastructure.Products;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
+using OrderPro.Modules.Catalog.Application.Products.Queries.SearchProductIds;
+using OrderPro.Modules.Catalog.Infrastructure;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using OrderPro.Modules.Catalog.Application.Products.Queries.SearchProducts;
@@ -9,10 +17,10 @@ public sealed class SearchProductsImageSqlTests
     [Fact]
     public void Search_sql_keeps_filters_and_loads_the_primary_image_once()
     {
-        string sql = SearchProductsImage.SearchSql;
+        string sql = ProductLookupSql.SearchSql;
 
         Assert.Contains("img.[ImagePath]", sql, StringComparison.Ordinal);
-        Assert.Contains(SearchProductsImage.PrimaryImageApplySql, sql, StringComparison.Ordinal);
+        Assert.Contains(ProductLookupSql.PrimaryImageApplySql, sql, StringComparison.Ordinal);
         Assert.Contains("p.Name LIKE", sql, StringComparison.Ordinal);
         Assert.Contains("p.Sku LIKE", sql, StringComparison.Ordinal);
         Assert.Contains("p.Barcode LIKE", sql, StringComparison.Ordinal);
@@ -53,7 +61,12 @@ public sealed class SearchProductsImageSqlTests
                 """
                 CREATE TABLE [catalog].Products (
                     Id uniqueidentifier NOT NULL PRIMARY KEY,
-                    Name nvarchar(100) NOT NULL);
+                    Name nvarchar(100) NOT NULL,
+                    Slug nvarchar(100) NOT NULL DEFAULT '',
+                    Sku nvarchar(100) NOT NULL DEFAULT '',
+                    Barcode nvarchar(100) NULL,
+                    SearchName nvarchar(100) NOT NULL DEFAULT '',
+                    IsActive bit NOT NULL DEFAULT 1);
                 CREATE TABLE [catalog].ProductImages (
                     Id uniqueidentifier NOT NULL PRIMARY KEY,
                     ProductId uniqueidentifier NOT NULL,
@@ -93,7 +106,7 @@ public sealed class SearchProductsImageSqlTests
                 $"""
                 SELECT p.Id, img.ImagePath
                 FROM [catalog].Products AS p
-                {SearchProductsImage.PrimaryImageApplySql}
+                {ProductLookupSql.PrimaryImageApplySql}
                 ORDER BY p.Name
                 """;
             List<ImageRow> rows = (await db.QueryAsync<ImageRow>(
@@ -103,6 +116,24 @@ public sealed class SearchProductsImageSqlTests
             Assert.Equal("primary.png", rows.Single(row => row.Id == withPrimary).ImagePath);
             Assert.Null(rows.Single(row => row.Id == withoutImage).ImagePath);
             Assert.Null(rows.Single(row => row.Id == archivedOnly).ImagePath);
+
+            await db.ExecuteAsync(new CommandDefinition(
+                "UPDATE [catalog].Products SET IsActive = 0 WHERE Id = @Id;",
+                new { Id = archivedOnly }, cancellationToken: cancellationToken));
+            using var configuration = new ConfigurationManager
+            {
+                ["ConnectionStrings:WriteDatabase"] = testBuilder.ConnectionString,
+                ["Catalog:Ordering:BaseUrl"] = "http://127.0.0.1:1/"
+            };
+            await using ServiceProvider provider = new ServiceCollection()
+                .AddLogging()
+                .AddScoped<IDbConnectionFactory>(_ => new DbConnectionFactory(testBuilder.ConnectionString))
+                .AddCatalogModule(configuration)
+                .BuildServiceProvider();
+            await using AsyncServiceScope scope = provider.CreateAsyncScope();
+            IProductIdSearchRepository repository = scope.ServiceProvider.GetRequiredService<IProductIdSearchRepository>();
+            Assert.Empty(await repository.SearchAsync("Archived", "Archived", "", "", false, cancellationToken));
+            Assert.Equal(archivedOnly, Assert.Single(await repository.SearchAsync("Archived", "Archived", "", "", true, cancellationToken)));
         }
         finally
         {

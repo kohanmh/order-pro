@@ -26,4 +26,8 @@
     <ProjectReference Include="..\OrderPro.BuildingBlocks.Application\OrderPro.BuildingBlocks.Application.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="OrderPro.ArchitectureTests" />
+  </ItemGroup>
+
 </Project>

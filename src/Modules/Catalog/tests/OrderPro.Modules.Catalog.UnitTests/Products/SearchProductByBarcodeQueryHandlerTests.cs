@@ -1,3 +1,4 @@
+using OrderPro.Modules.Catalog.Application.ProductStockAlerts.Queries;
 using OrderPro.Modules.Catalog.Domain.Products;
 using System.Data.Common;
 using Microsoft.AspNetCore.Http;
@@ -9,7 +10,6 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.SearchProductByBarcode;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
-using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -128,7 +128,7 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
         FakeCustomerApi customerApi)
     {
         SearchProductByBarcodeQueryHandler handler = new(
-            new ThrowingConnections(),
+            new ThrowingProductCards(),
             new UnusedAccess(),
             new StorefrontProductPricing(customerApi, new FakePricingApi(), preview),
             customerApi,
@@ -175,12 +175,6 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
         return (http as IStatusCodeHttpResult)?.StatusCode;
     }
 
-    private sealed class ThrowingConnections : IDbConnectionFactory
-    {
-        public ValueTask<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("catalog-read");
-    }
-
     private sealed class RecordingPreview : IProductPricePreview
     {
         public int Calls { get; private set; }
@@ -213,16 +207,12 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
             throw new InvalidOperationException("inventory");
     }
 
-    private sealed class UnusedStockAlerts : IProductStockAlertRepository
+    private sealed class UnusedStockAlerts : IProductStockAlertQueryRepository
     {
-        public Task<bool> ExistsPendingAsync(Guid userId, Guid customerId, Guid storeId, Guid vendorProductId,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
         public Task<IReadOnlySet<Guid>> GetPendingVendorProductIdsAsync(Guid userId, Guid customerId, Guid storeId,
-            IReadOnlyCollection<Guid> vendorProductIds, CancellationToken cancellationToken = default) =>
+            IReadOnlyCollection<Guid> vendorProductIds, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("stock-alerts");
 
-        public void Insert(ProductStockAlert alert) => throw new NotSupportedException();
     }
 
     private sealed class FakeCustomerApi(

@@ -183,10 +183,10 @@ public interface IPricingApi
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Guid>>([]);
 
-    Task<IReadOnlyList<PricingVendorProfile>> LookupVendorProfilesAsync(
+    Task<Result<IReadOnlyList<PricingVendorProfile>>> LookupVendorProfilesAsync(
         IReadOnlyCollection<Guid> vendorIds,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<PricingVendorProfile>>([]);
+        Task.FromResult(Result.Success<IReadOnlyList<PricingVendorProfile>>([]));
 
     Task<Result<PricingVendorBranchMethodRestrictions>> GetVendorBranchMethodRestrictionsAsync(
         Guid vendorBranchId,

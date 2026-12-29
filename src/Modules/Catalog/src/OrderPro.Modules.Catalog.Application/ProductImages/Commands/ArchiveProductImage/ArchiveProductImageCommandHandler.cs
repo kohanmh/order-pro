@@ -1,4 +1,3 @@
-using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
 using OrderPro.Modules.Catalog.Domain.Products.ProductImages;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -10,7 +9,7 @@ namespace OrderPro.Modules.Catalog.Application.ProductImages.Commands.ArchivePro
 
 internal sealed class ArchiveProductImageCommandHandler(
     IProductImageRepository productImageRepository,
-    ICatalogMutationReceiptRepository receiptRepository,
+    ICatalogMutationIdempotency idempotency,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ArchiveProductImageCommand>
 {
@@ -18,7 +17,7 @@ internal sealed class ArchiveProductImageCommandHandler(
     {
         string fingerprint = IdempotencyFingerprint.Compute("product-images", request.Id);
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
+            idempotency,
             request.IdempotencyKey,
             fingerprint,
             cancellationToken);
@@ -47,11 +46,11 @@ internal sealed class ArchiveProductImageCommandHandler(
 
         productImageRepository.SetOriginalRowVersion(image, rowVersion.Value);
         image.Archive();
-        receiptRepository.Insert(CatalogMutationReceipt.Create(
+        idempotency.StageCompleted(
             request.IdempotencyKey.Trim(),
             fingerprint,
             image.Id,
-            dateTimeProvider.UtcNow));
+            dateTimeProvider.UtcNow);
 
         return await unitOfWork.SaveAsync(
             ProductImageErrors.ConcurrencyConflict,

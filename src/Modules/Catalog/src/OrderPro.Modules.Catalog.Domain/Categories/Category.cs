@@ -7,7 +7,7 @@ using OrderPro.Modules.Catalog.Domain.Search;
 using OrderPro.Modules.Catalog.Domain.TaxRates;
 namespace OrderPro.Modules.Catalog.Domain.Categories;
 
-public sealed class Category : AggregateRoot
+public sealed class Category : AggregateRoot<Guid>
 {
     private readonly List<Category> _children = [];
     private readonly List<ProductCategoryMembership> _productMemberships = [];

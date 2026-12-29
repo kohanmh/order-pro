@@ -1,7 +1,4 @@
 using OrderPro.Modules.Catalog.Domain.Brands;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
@@ -9,7 +6,7 @@ using OrderPro.BuildingBlocks.Domain;
 namespace OrderPro.Modules.Catalog.Application.Brands.Queries.GetAdminBrand;
 
 internal sealed class GetAdminBrandQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IBrandQueryRepository repository,
     IStorageProvider storage)
     : IQueryHandler<GetAdminBrandQuery, BrandAdminDetailResponse>
 {
@@ -17,25 +14,8 @@ internal sealed class GetAdminBrandQueryHandler(
         GetAdminBrandQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                b.Id,
-                b.Name,
-                b.Slug,
-                b.LatinName,
-                b.ImagePath,
-                b.Priority,
-                b.IsActive,
-                b.IsFavourite,
-                b.CreatedAtUtc,
-                b.RowVersion
-            FROM [catalog].Brands AS b
-            WHERE b.Id = @Id;
-            """;
 
-        BrandDetailRow? row = await connection.QuerySingleOrDefaultAsync<BrandDetailRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+        BrandDetailRow? row = await repository.GetAdminBrandAsync(request.Id, cancellationToken);
         if (row is null)
         {
             return Result.Failure<BrandAdminDetailResponse>(BrandErrors.NotFound(request.Id));
@@ -54,7 +34,7 @@ internal sealed class GetAdminBrandQueryHandler(
             Convert.ToBase64String(row.RowVersion));
     }
 
-    private sealed record BrandDetailRow(
+    internal sealed record BrandDetailRow(
         Guid Id,
         string Name,
         string Slug,

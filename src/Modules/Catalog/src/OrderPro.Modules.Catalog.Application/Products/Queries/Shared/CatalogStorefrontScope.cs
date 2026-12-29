@@ -1,7 +1,5 @@
 using OrderPro.Modules.Catalog.Domain.HomepageSections;
 using OrderPro.Modules.Catalog.Domain.Products;
-using System.Data.Common;
-using Dapper;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.PublicApi;
 
@@ -19,54 +17,6 @@ internal sealed record CatalogStorefrontContext(
 /// </summary>
 internal static class CatalogStorefrontScope
 {
-    internal const string HasActiveCategorySql =
-        """
-        EXISTS (
-            SELECT 1
-            FROM [catalog].ProductCategories AS activeLink
-            INNER JOIN [catalog].Categories AS activeCategory
-                ON activeCategory.Id = activeLink.CategoryId AND activeCategory.IsActive = 1
-            WHERE activeLink.ProductId = p.Id
-        )
-        """;
-
-    internal const string AudienceSql =
-        """
-        AND (
-            @ApplyAudience = 0
-            OR (
-                (
-                    NOT EXISTS (
-                        SELECT 1
-                        FROM [catalog].ProductAudienceRestrictions AS par
-                        WHERE par.ProductId = p.Id AND par.Kind = N'CustomerCategory'
-                    )
-                    OR EXISTS (
-                        SELECT 1
-                        FROM [catalog].ProductAudienceRestrictions AS par
-                        WHERE par.ProductId = p.Id
-                            AND par.Kind = N'CustomerCategory'
-                            AND par.AudienceId IN @CustomerCategoryIds
-                    )
-                )
-                AND (
-                    NOT EXISTS (
-                        SELECT 1
-                        FROM [catalog].ProductAudienceRestrictions AS par
-                        WHERE par.ProductId = p.Id AND par.Kind = N'StoreCategory'
-                    )
-                    OR EXISTS (
-                        SELECT 1
-                        FROM [catalog].ProductAudienceRestrictions AS par
-                        WHERE par.ProductId = p.Id
-                            AND par.Kind = N'StoreCategory'
-                            AND par.AudienceId IN @StoreCategoryIds
-                    )
-                )
-            )
-        )
-        """;
-
     public static async Task<Result<CatalogStorefrontContext?>> ResolveAsync(
         ICustomerStoreAccessApi customerApi,
         Guid userId,
@@ -112,30 +62,18 @@ internal static class CatalogStorefrontScope
             audience.StoreCategoryIds);
     }
 
-    public static object AudienceParameters(CatalogStorefrontContext? context) =>
-        new
-        {
-            ApplyAudience = context is null ? 0 : 1,
-            CustomerCategoryIds = context is null || context.CustomerCategoryIds.Count == 0
-                ? new[] { Guid.Empty }
-                : context.CustomerCategoryIds.ToArray(),
-            StoreCategoryIds = context is null || context.StoreCategoryIds.Count == 0
-                ? new[] { Guid.Empty }
-                : context.StoreCategoryIds.ToArray()
-        };
-
     public static async Task<bool> AllowsProductAsync(
-        DbConnection connection,
+        IProductCardQueryRepository repository,
         Guid productId,
         CatalogStorefrontContext? context,
         CancellationToken cancellationToken = default)
     {
-        Guid[] allowed = await FilterAllowedIdsAsync(connection, [productId], context, cancellationToken);
+        Guid[] allowed = await FilterAllowedIdsAsync(repository, [productId], context, cancellationToken);
         return allowed.Length == 1;
     }
 
     public static async Task<Guid[]> FilterAllowedIdsAsync(
-        DbConnection connection,
+        IProductCardQueryRepository repository,
         IReadOnlyList<Guid> productIds,
         CatalogStorefrontContext? context,
         CancellationToken cancellationToken = default)
@@ -145,14 +83,7 @@ internal static class CatalogStorefrontScope
             return [.. productIds];
         }
 
-        const string sql =
-            """
-            SELECT ProductId, Kind, AudienceId
-            FROM [catalog].ProductAudienceRestrictions
-            WHERE ProductId IN @ProductIds
-            """;
-        List<AudienceProductRow> rows =
-            (await connection.QueryAsync<AudienceProductRow>(new CommandDefinition(sql, new { ProductIds = productIds }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<AudienceProductRow> rows = await repository.LoadAudienceAsync(productIds, cancellationToken);
         var byProduct = rows
             .GroupBy(row => row.ProductId)
             .ToDictionary(group => group.Key, group => group.ToArray());
@@ -192,6 +123,4 @@ internal static class CatalogStorefrontScope
             customerCategories,
             storeCategories);
     }
-
-    private sealed record AudienceProductRow(Guid ProductId, string Kind, Guid AudienceId);
 }

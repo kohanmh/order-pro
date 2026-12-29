@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.Modules.Catalog.Application.Products.Queries;
 using System.Data.Common;
 using Dapper;
 using Microsoft.Data.SqlClient;
@@ -61,7 +63,8 @@ public sealed class PermittedProductIdsSqlTests
             Guid inactiveCategoryProduct = ProductId(7);
 
             // Unrestricted user: active products with an active category, in input order.
-            Result<IReadOnlyList<Guid>> unrestricted = await ProductDiscountFactsReader.ReadPermittedIdsAsync(
+            Result<IReadOnlyList<Guid>> unrestricted = await ReadPermittedIdsAsync(
+                testBuilder.ConnectionString,
                 factory,
                 new GrantAccess(new ProductCategoryGrant(false, [])),
                 [otherProduct, childProduct, missingProduct, inactiveProduct, multiProduct, uncategorized, inactiveCategoryProduct],
@@ -75,7 +78,8 @@ public sealed class PermittedProductIdsSqlTests
             // Restricted to the parent: the child expands, a multi-category
             // product passes through its allowed category, an uncategorized
             // product and the inactive product are dropped.
-            Result<IReadOnlyList<Guid>> restricted = await ProductDiscountFactsReader.ReadPermittedIdsAsync(
+            Result<IReadOnlyList<Guid>> restricted = await ReadPermittedIdsAsync(
+                testBuilder.ConnectionString,
                 factory,
                 new GrantAccess(new ProductCategoryGrant(true, [Parent])),
                 [childProduct, otherProduct, multiProduct, uncategorized, inactiveProduct],
@@ -85,7 +89,8 @@ public sealed class PermittedProductIdsSqlTests
             Assert.Equal([childProduct, multiProduct], restricted.Value);
 
             // Restricted with no permitted categories is not "unrestricted".
-            Result<IReadOnlyList<Guid>> noneAllowed = await ProductDiscountFactsReader.ReadPermittedIdsAsync(
+            Result<IReadOnlyList<Guid>> noneAllowed = await ReadPermittedIdsAsync(
+                testBuilder.ConnectionString,
                 factory,
                 new GrantAccess(new ProductCategoryGrant(true, [])),
                 [childProduct, multiProduct],
@@ -95,7 +100,8 @@ public sealed class PermittedProductIdsSqlTests
             Assert.Empty(noneAllowed.Value);
 
             // Identity failure must fail closed, never treat products as allowed.
-            Result<IReadOnlyList<Guid>> failingAccess = await ProductDiscountFactsReader.ReadPermittedIdsAsync(
+            Result<IReadOnlyList<Guid>> failingAccess = await ReadPermittedIdsAsync(
+                testBuilder.ConnectionString,
                 factory,
                 new FailingAccess(),
                 [childProduct, multiProduct],
@@ -184,6 +190,18 @@ public sealed class PermittedProductIdsSqlTests
         public Task<Result<ProductCategoryGrant>> GetAsync(Guid userId, CancellationToken cancellationToken) =>
             Task.FromResult(Result.Failure<ProductCategoryGrant>(
                 Error.Problem("Identity.Unavailable", "Identity unavailable.")));
+    }
+
+    private static async Task<Result<IReadOnlyList<Guid>>> ReadPermittedIdsAsync(
+        string connectionString, IDbConnectionFactory factory, IUserProductAccess access,
+        IReadOnlyList<Guid> ids, Guid userId, CancellationToken cancellationToken)
+    {
+        await using ServiceProvider provider = CatalogQueryTestServices.Create(factory, connectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        return await ProductDiscountFactsReader.ReadPermittedIdsAsync(
+            scope.ServiceProvider.GetRequiredService<IProductDiscountQueryRepository>(),
+            scope.ServiceProvider.GetRequiredService<IProductCardQueryRepository>(),
+            access, ids, userId, cancellationToken);
     }
 
     private sealed class SqlFactory(string connectionString) : IDbConnectionFactory

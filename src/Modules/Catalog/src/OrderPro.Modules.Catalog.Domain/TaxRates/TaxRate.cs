@@ -3,7 +3,7 @@ using OrderPro.Modules.Catalog.Domain.Products;
 
 namespace OrderPro.Modules.Catalog.Domain.TaxRates;
 
-public sealed class TaxRate : AggregateRoot
+public sealed class TaxRate : AggregateRoot<Guid>
 {
     private readonly List<Category> _categories = [];
     private readonly List<Product> _products = [];

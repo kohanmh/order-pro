@@ -1,6 +1,5 @@
+using OrderPro.Modules.Catalog.Application.ProductStockAlerts.Queries;
 using OrderPro.Modules.Catalog.Domain.Products;
-using System.Data.Common;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
@@ -15,13 +14,13 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductsByIds;
 
 internal sealed class GetProductsByIdsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IProductCardQueryRepository productCards,
     ICustomerStoreAccessApi customerApi,
     ICustomerDirectoryApi customerDirectory,
     IPricingApi pricingApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
-    IProductStockAlertRepository productStockAlerts,
+    IProductStockAlertQueryRepository productStockAlerts,
     IStorageProvider storage)
     : IQueryHandler<GetProductsByIdsQuery, IReadOnlyList<GetProductsByIdsResponse>>
 {
@@ -85,16 +84,14 @@ internal sealed class GetProductsByIdsQueryHandler(
             }
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        ids = await CatalogStorefrontScope.FilterAllowedIdsAsync(connection, ids, storefront.Value, cancellationToken);
+        ids = await CatalogStorefrontScope.FilterAllowedIdsAsync(productCards, ids, storefront.Value, cancellationToken);
         if (ids.Length == 0)
         {
             return Array.Empty<GetProductsByIdsResponse>();
         }
 
         IReadOnlyList<ProductCardRow> rows =
-            await CatalogProductComposer.LoadActiveByIdsAsync(
-                connection, ids, compactForByIds: true,
+            await productCards.LoadActiveByIdsAsync(ids, compactForByIds: true,
                 requireActiveCategory: request.CustomerId != Guid.Empty || storefront.Value is not null
                     || request.VisitorVendorBranchId.HasValue || request.VisitorProductIds is not null,
                 cancellationToken: cancellationToken);
@@ -102,7 +99,7 @@ internal sealed class GetProductsByIdsQueryHandler(
             && (selectedVendorIds.Count == 0 || selectedVendorIds.Contains(owner)))];
 
         IReadOnlyList<ProductCardResponse> composed =
-            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, compactForByIds: true, cancellationToken: cancellationToken);
+            await CatalogProductComposer.ComposeAsync(productCards, request.UserId, rows, storage, compactForByIds: true, cancellationToken: cancellationToken);
 
         IReadOnlyList<ProductCardResponse> priced = await storefrontPricing.ApplyAsync(
             composed,

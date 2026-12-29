@@ -1,5 +1,4 @@
 using OrderPro.Modules.Catalog.Domain;
-using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
 using OrderPro.Modules.Catalog.Domain.HomepageSections;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -11,7 +10,7 @@ namespace OrderPro.Modules.Catalog.Application.Homepage.Commands.Activation;
 
 internal sealed class HomepageSectionActivationCommandHandler(
     IHomepageSectionRepository homepageSectionRepository,
-    ICatalogMutationReceiptRepository receiptRepository,
+    ICatalogMutationIdempotency idempotency,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<HomepageSectionActivationCommand>
 {
@@ -25,7 +24,7 @@ internal sealed class HomepageSectionActivationCommandHandler(
             request.IsActive);
 
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
+            idempotency,
             request.IdempotencyKey,
             fingerprint,
             cancellationToken);
@@ -52,11 +51,11 @@ internal sealed class HomepageSectionActivationCommandHandler(
             return activation;
         }
 
-        receiptRepository.Insert(CatalogMutationReceipt.Create(
+        idempotency.StageCompleted(
             request.IdempotencyKey.Trim(),
             fingerprint,
             section.Id,
-            dateTimeProvider.UtcNow));
+            dateTimeProvider.UtcNow);
 
         return await unitOfWork.SaveAsync(
             HomepageSectionErrors.ConcurrencyConflict,

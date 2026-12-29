@@ -12,18 +12,20 @@ public sealed class AdminListSearchSqlTests
     [Fact]
     public void Products_search_includes_brand_and_tax_rate_names()
     {
-        Assert.Contains("brand.Name LIKE '%' + @Search + '%'", AdminProductListSql.Where, StringComparison.Ordinal);
-        Assert.Contains("tax.Name LIKE '%' + @Search + '%'", AdminProductListSql.Where, StringComparison.Ordinal);
-        Assert.Contains("p.Name LIKE '%' + @Search + '%'", AdminProductListSql.Where, StringComparison.Ordinal);
-        Assert.Contains("@Search IS NULL", AdminProductListSql.Where, StringComparison.Ordinal);
+        string sql = Source("..", "OrderPro.Modules.Catalog.Infrastructure", "Products", "AdminProductListSql.cs");
+        Assert.Contains("brand.Name LIKE '%' + @Search + '%'", sql, StringComparison.Ordinal);
+        Assert.Contains("tax.Name LIKE '%' + @Search + '%'", sql, StringComparison.Ordinal);
+        Assert.Contains("p.Name LIKE '%' + @Search + '%'", sql, StringComparison.Ordinal);
+        Assert.Contains("@Search IS NULL", sql, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Wishlist_search_uses_identity_user_ids_before_paging()
     {
-        string source = Source("Wishlist", "Queries", "GetAdminWishlistItems", "GetAdminWishlistItemsQueryHandler.cs");
+        string source = Source("..", "OrderPro.Modules.Catalog.Infrastructure", "Wishlist", "WishlistQueryRepository.cs");
         Assert.Contains(nameof(GetAdminWishlistItemsQuery.SearchTerm), PropertyNames<GetAdminWishlistItemsQuery>());
-        Assert.Contains("SearchUserIdsAsync(search", source, StringComparison.Ordinal);
+        Assert.Contains("SearchUserIdsAsync(search",
+            Source("Wishlist", "Queries", "GetAdminWishlistItems", "GetAdminWishlistItemsQueryHandler.cs"), StringComparison.Ordinal);
         Assert.Contains("@HasUserMatch = 1 AND w.UserId IN @UserIds", source, StringComparison.Ordinal);
         Assert.Contains("LOWER(p.Name) LIKE '%' + LOWER(@Search) + '%'", source, StringComparison.Ordinal);
         Assert.Contains("@UserId IS NULL OR w.UserId = @UserId", source, StringComparison.Ordinal);
@@ -34,16 +36,19 @@ public sealed class AdminListSearchSqlTests
     [Fact]
     public void Product_id_search_can_include_inactive_products_for_admin_lists()
     {
-        string source = Source("Products", "Queries", "SearchProductIds", "SearchProductIdsQueryHandler.cs");
+        string handler = Source("Products", "Queries", "SearchProductIds", "SearchProductIdsQueryHandler.cs");
+        Assert.Contains("request.IncludeInactive", handler, StringComparison.Ordinal);
+        Assert.DoesNotContain("IDbConnectionFactory", handler, StringComparison.Ordinal);
+        string source = Source("..", "OrderPro.Modules.Catalog.Infrastructure", "Products", "ProductIdSearchRepository.cs");
         Assert.Contains("(@IncludeInactive = 1 OR p.[IsActive] = 1)", source, StringComparison.Ordinal);
-        Assert.Contains("IncludeInactive = request.IncludeInactive ? 1 : 0", source, StringComparison.Ordinal);
+        Assert.Contains("IncludeInactive = includeInactive ? 1 : 0", source, StringComparison.Ordinal);
         Assert.Contains("SELECT TOP (200) p.[Id]", source, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Homepage_sections_search_title_and_display_type()
     {
-        string source = Source("Homepage", "Queries", "GetAdminHomepageSections", "GetAdminHomepageSectionsQueryHandler.cs");
+        string source = Source("..", "OrderPro.Modules.Catalog.Infrastructure", "Homepage", "HomepageQueryRepository.cs");
         Assert.Contains(nameof(GetAdminHomepageSectionsQuery.SearchTerm), PropertyNames<GetAdminHomepageSectionsQuery>());
         Assert.Contains("s.Title LIKE '%' + @Search + '%'", source, StringComparison.Ordinal);
         Assert.Contains("s.DisplayType LIKE '%' + @Search + '%'", source, StringComparison.Ordinal);
@@ -54,8 +59,8 @@ public sealed class AdminListSearchSqlTests
     [Fact]
     public void Category_and_tax_rate_lookups_search_displayed_fields_and_keep_filters()
     {
-        string categories = Source("Categories", "Queries", "GetAllCategories", "GetAllCategoriesQueryHandler.cs");
-        string taxRates = Source("TaxRates", "Queries", "GetAllTaxRates", "GetAllTaxRatesQueryHandler.cs");
+        string categories = Source("..", "OrderPro.Modules.Catalog.Infrastructure", "Categories", "CategoryQueryRepository.cs");
+        string taxRates = Source("..", "OrderPro.Modules.Catalog.Infrastructure", "TaxRates", "TaxRateQueryRepository.cs");
         Assert.Contains(nameof(GetAllCategoriesQuery.SearchTerm), PropertyNames<GetAllCategoriesQuery>());
         Assert.Contains(nameof(GetAllTaxRatesQuery.SearchTerm), PropertyNames<GetAllTaxRatesQuery>());
         Assert.Contains("@ParentId IS NULL AND c.[ParentId] IS NULL", categories, StringComparison.Ordinal);

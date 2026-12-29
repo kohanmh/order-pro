@@ -1,11 +1,10 @@
-using System.Data.Common;
-using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.Modules.Catalog.Application.ProductStockAlerts.Queries;
+using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
-using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
@@ -14,14 +13,15 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 
 internal sealed class GetProductQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IProductCardQueryRepository productCards,
     ICustomerStoreAccessApi customerApi,
     ICustomerDirectoryApi customerDirectory,
     IPricingApi pricingApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
-    IProductStockAlertRepository productStockAlerts,
-    IStorageProvider storage)
+    IProductStockAlertQueryRepository productStockAlerts,
+    IStorageProvider storage,
+    ILogger<GetProductQueryHandler> logger)
     : IQueryHandler<GetProductQuery, GetProductItemResponse>
 {
     public async Task<Result<GetProductItemResponse>> Handle(
@@ -61,21 +61,20 @@ internal sealed class GetProductQueryHandler(
             return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<ProductCardRow> rows =
-            await CatalogProductComposer.LoadActiveByIdsAsync(connection, [request.Id], cancellationToken: cancellationToken);
+            await productCards.LoadActiveByIdsAsync([request.Id], cancellationToken: cancellationToken);
         if (rows.Count == 0 || rows[0].VendorId is not Guid vendorId || vendorId == Guid.Empty)
         {
             return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
-        if (!await CatalogStorefrontScope.AllowsProductAsync(connection, request.Id, storefront.Value, cancellationToken))
+        if (!await CatalogStorefrontScope.AllowsProductAsync(productCards, request.Id, storefront.Value, cancellationToken))
         {
             return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
         IReadOnlyList<ProductCardResponse> composed =
-            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken: cancellationToken);
+            await CatalogProductComposer.ComposeAsync(productCards, request.UserId, rows, storage, cancellationToken: cancellationToken);
 
         StoreProductScope storeProducts = await storefrontPricing.ResolveScopeAsync(
             request.StoreId,
@@ -98,7 +97,7 @@ internal sealed class GetProductQueryHandler(
             return GetProductItemResponse.From(
                 preview,
                 states[vendorId],
-                vendor: await ResolveVendorAsync(pricingApi, vendorId, cancellationToken));
+                vendor: await ResolveVendorAsync(vendorId, cancellationToken));
         }
 
         composed = await storefrontPricing.ApplyAsync(
@@ -131,11 +130,10 @@ internal sealed class GetProductQueryHandler(
             card,
             ProductAccessRequestState.Active,
             CatalogStockAlert.Resolve(card, pendingVendorProductIds),
-            await ResolveVendorAsync(pricingApi, displayVendorId, cancellationToken));
+            await ResolveVendorAsync(displayVendorId, cancellationToken));
     }
 
-    private static async Task<ProductVendorSummaryResponse?> ResolveVendorAsync(
-        IPricingApi pricingApi,
+    private async Task<ProductVendorSummaryResponse?> ResolveVendorAsync(
         Guid? vendorId,
         CancellationToken cancellationToken)
     {
@@ -144,9 +142,15 @@ internal sealed class GetProductQueryHandler(
             return null;
         }
 
-        IReadOnlyList<PricingVendorProfile> profiles =
+        Result<IReadOnlyList<PricingVendorProfile>> result =
             await pricingApi.LookupVendorProfilesAsync([id], cancellationToken);
-        PricingVendorProfile? profile = profiles.FirstOrDefault(item => item.Id == id);
+        if (result.IsFailure)
+        {
+            logger.LogWarning("Vendor profile lookup failed for {VendorId}: {ErrorCode}", id, result.Error.Code);
+            return new ProductVendorSummaryResponse(id, string.Empty, null);
+        }
+
+        PricingVendorProfile? profile = result.Value.FirstOrDefault(item => item.Id == id);
         if (profile is null)
         {
             return new ProductVendorSummaryResponse(id, string.Empty, null);

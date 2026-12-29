@@ -1,19 +1,20 @@
+using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Catalog.Domain.Products.ProductCategoryMemberships;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Catalog.Domain.Categories;
 using OrderPro.Modules.Catalog.Domain.Categories.CategoryMethodRestrictions;
-using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Catalog.Infrastructure.Database;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Categories;
 
-internal sealed class CategoryRepository(CatalogDbContext context) : ICategoryRepository
+internal sealed class CategoryRepository(CommandRepositoryContext<CatalogDbContext> session)
+    : GenericCommandRepository<Category, Guid, CatalogDbContext>(session), ICategoryRepository
 {
-    public async Task<Category?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await context.Categories.FindAsync([id], cancellationToken);
+    public Task<Category?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        GetByIdAsync(id, cancellationToken);
 
     public Task<Category?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default) =>
-        context.Categories
-            .Include(x => x.MethodRestrictions)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        LoadWithAsync(x => x.Id == id, x => x.MethodRestrictions, cancellationToken);
 
     public async Task<IReadOnlyList<Category>> GetByIdsForUpdateAsync(
         IReadOnlyCollection<Guid> ids,
@@ -24,9 +25,7 @@ internal sealed class CategoryRepository(CatalogDbContext context) : ICategoryRe
             return [];
         }
 
-        return await context.Categories
-            .Where(x => ids.Contains(x.Id))
-            .ToListAsync(cancellationToken);
+        return await LoadAsync(x => ids.Contains(x.Id), cancellationToken);
     }
 
     public async Task<IReadOnlyList<Category>> GetBySlugsForUpdateAsync(
@@ -38,9 +37,7 @@ internal sealed class CategoryRepository(CatalogDbContext context) : ICategoryRe
             return [];
         }
 
-        return await context.Categories
-            .Where(x => slugs.Contains(x.Slug))
-            .ToListAsync(cancellationToken);
+        return await LoadAsync(x => slugs.Contains(x.Slug), cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<string, Guid>> GetSlugOwnersAsync(
@@ -52,16 +49,12 @@ internal sealed class CategoryRepository(CatalogDbContext context) : ICategoryRe
             return new Dictionary<string, Guid>(StringComparer.Ordinal);
         }
 
-        var rows = await context.Categories
-            .AsNoTracking()
-            .Where(x => slugs.Contains(x.Slug))
-            .Select(x => new { x.Slug, x.Id })
-            .ToListAsync(cancellationToken);
+        var rows = await ProjectAsync(x => slugs.Contains(x.Slug), x => new { x.Slug, x.Id }, cancellationToken);
 
         return rows.ToDictionary(x => x.Slug, x => x.Id, StringComparer.Ordinal);
     }
 
-    public void Insert(Category category) => context.Categories.Add(category);
+    public void Insert(Category category) => Add(category);
 
     public async Task<IReadOnlySet<Guid>> GetExistingIdsAsync(
         IReadOnlyCollection<Guid> ids,
@@ -72,23 +65,19 @@ internal sealed class CategoryRepository(CatalogDbContext context) : ICategoryRe
             return new HashSet<Guid>();
         }
 
-        List<Guid> existing = await context.Categories
-            .AsNoTracking()
-            .Where(category => ids.Contains(category.Id))
-            .Select(category => category.Id)
-            .ToListAsync(cancellationToken);
+        List<Guid> existing = await ProjectAsync(category => ids.Contains(category.Id), category => category.Id, cancellationToken);
 
         return existing.ToHashSet();
     }
 
     public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
-        context.Categories.AnyAsync(x => x.Id == id, cancellationToken);
+        ExistsAsync(x => x.Id == id, cancellationToken);
 
     public Task<bool> IsActiveAsync(Guid id, CancellationToken cancellationToken = default) =>
-        context.Categories.AnyAsync(x => x.Id == id && x.IsActive, cancellationToken);
+        ExistsAsync(x => x.Id == id && x.IsActive, cancellationToken);
 
     public Task<bool> IsSlugTakenAsync(string slug, Guid? excludeId, CancellationToken cancellationToken = default) =>
-        context.Categories.AnyAsync(
+        ExistsAsync(
             x => x.Slug == slug && (excludeId == null || x.Id != excludeId),
             cancellationToken);
 
@@ -96,10 +85,7 @@ internal sealed class CategoryRepository(CatalogDbContext context) : ICategoryRe
         Guid categoryId,
         CancellationToken cancellationToken = default)
     {
-        List<CategoryLink> rows = await context.Categories
-            .AsNoTracking()
-            .Select(x => new CategoryLink(x.Id, x.ParentId))
-            .ToListAsync(cancellationToken);
+        List<CategoryLink> rows = await ProjectAsync(_ => true, x => new CategoryLink(x.Id, x.ParentId), cancellationToken);
 
         var found = new HashSet<Guid>();
         var queue = new Queue<Guid>();
@@ -119,11 +105,7 @@ internal sealed class CategoryRepository(CatalogDbContext context) : ICategoryRe
         Guid categoryId,
         CancellationToken cancellationToken = default)
     {
-        List<CategoryLink> categories = await context.Categories
-            .AsNoTracking()
-            .Where(x => x.IsActive)
-            .Select(x => new CategoryLink(x.Id, x.ParentId))
-            .ToListAsync(cancellationToken);
+        List<CategoryLink> categories = await ProjectAsync(x => x.IsActive, x => new CategoryLink(x.Id, x.ParentId), cancellationToken);
 
         if (categories.All(x => x.Id != categoryId))
         {
@@ -141,17 +123,9 @@ internal sealed class CategoryRepository(CatalogDbContext context) : ICategoryRe
             }
         }
 
-        Guid[] activeProducts = await context.Products
-            .AsNoTracking()
-            .Where(x => x.IsActive)
-            .Select(x => x.Id)
-            .ToArrayAsync(cancellationToken);
+        List<Guid> activeProducts = await ProjectRelatedAsync<Product, Guid>(x => x.IsActive, x => x.Id, cancellationToken);
 
-        List<ProductCategoryLink> links = await context.ProductCategories
-            .AsNoTracking()
-            .Where(x => activeProducts.Contains(x.ProductId))
-            .Select(x => new ProductCategoryLink(x.ProductId, x.CategoryId))
-            .ToListAsync(cancellationToken);
+        List<ProductCategoryLink> links = await ProjectRelatedAsync<ProductCategoryMembership, ProductCategoryLink>(x => activeProducts.Contains(x.ProductId), x => new ProductCategoryLink(x.ProductId, x.CategoryId), cancellationToken);
 
         var activeCategoryIds = categories.Select(x => x.Id).ToHashSet();
 
@@ -161,7 +135,7 @@ internal sealed class CategoryRepository(CatalogDbContext context) : ICategoryRe
     }
 
     public void SetOriginalRowVersion(Category category, byte[] rowVersion) =>
-        context.Entry(category).Property(x => x.RowVersion).OriginalValue = rowVersion;
+        SetOriginalValue(category, x => x.RowVersion, rowVersion);
 
     public async Task ReplaceMethodRestrictionsAsync(
         Guid categoryId,
@@ -169,9 +143,7 @@ internal sealed class CategoryRepository(CatalogDbContext context) : ICategoryRe
         IReadOnlyList<Guid> deliveryMethodIds,
         CancellationToken cancellationToken = default)
     {
-        List<CategoryMethodRestriction> current = await context.CategoryMethodRestrictions
-            .Where(item => item.CategoryId == categoryId)
-            .ToListAsync(cancellationToken);
+        List<CategoryMethodRestriction> current = await LoadRelatedAsync<CategoryMethodRestriction>(item => item.CategoryId == categoryId, cancellationToken);
 
         HashSet<(CatalogMethodKind Kind, Guid MethodId)> desired = [];
         foreach (Guid methodId in paymentMethodIds.Where(id => id != Guid.Empty).Distinct())
@@ -185,7 +157,7 @@ internal sealed class CategoryRepository(CatalogDbContext context) : ICategoryRe
         }
 
         List<CategoryMethodRestriction> toRemove = [.. current.Where(item => !desired.Contains((item.Kind, item.MethodId)))];
-        context.CategoryMethodRestrictions.RemoveRange(toRemove);
+        RemoveRelatedRange(toRemove);
 
         var existing = current.Select(item => (item.Kind, item.MethodId)).ToHashSet();
         foreach ((CatalogMethodKind kind, Guid methodId) in desired)
@@ -195,7 +167,7 @@ internal sealed class CategoryRepository(CatalogDbContext context) : ICategoryRe
                 continue;
             }
 
-            context.CategoryMethodRestrictions.Add(
+            AddRelated(
                 CategoryMethodRestriction.Create(categoryId, kind, methodId));
         }
     }

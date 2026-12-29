@@ -1,8 +1,4 @@
 using OrderPro.Modules.Catalog.Domain.Products;
-using System.Data.Common;
-using System.Text.Json;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
@@ -14,7 +10,7 @@ using OrderPro.Modules.Inventory.PublicApi;
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductSubstitutes;
 
 internal sealed class GetProductSubstitutesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IProductCardQueryRepository productCards,
     ICustomerStoreAccessApi customerApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
@@ -64,110 +60,31 @@ internal sealed class GetProductSubstitutesQueryHandler(
             return Array.Empty<ProductCardResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<ProductCardRow> sourceRows =
-            await CatalogProductComposer.LoadActiveByIdsAsync(connection, [request.Id], cancellationToken: cancellationToken);
+            await productCards.LoadActiveByIdsAsync([request.Id], cancellationToken: cancellationToken);
         if (sourceRows.Count == 0)
         {
             return Result.Failure<IReadOnlyList<ProductCardResponse>>(ProductErrors.NotFound(request.Id));
         }
 
         ProductCardRow source = sourceRows[0];
-        const string categorySql =
-            """
-            SELECT CategoryId
-            FROM [catalog].ProductCategories
-            WHERE ProductId = @Id
-            """;
-        Guid[] categoryIds = (await connection.QueryAsync<Guid>(new CommandDefinition(categorySql, new { request.Id }, cancellationToken: cancellationToken))).AsList().ToArray();
-
-        bool hasCategories = categoryIds.Length > 0;
-        string sql =
-            $"""
-            SELECT
-                {CatalogProductComposer.CardColumns}
-            FROM [catalog].Products AS p
-            WHERE p.IsActive = 1
-                AND {CatalogStorefrontScope.HasActiveCategorySql}
-                AND p.Id <> @Id
-                AND p.Id IN (
-                    SELECT CAST([value] AS uniqueidentifier)
-                    FROM OPENJSON(@StoreProductIds)
-                )
-                AND (
-                    (@BrandId IS NOT NULL AND p.BrandId = @BrandId)
-                    OR (
-                        @HasCategories = 1
-                        AND EXISTS (
-                            SELECT 1
-                            FROM [catalog].ProductCategories AS pc
-                            WHERE pc.ProductId = p.Id AND pc.CategoryId IN @CategoryIds
-                        )
-                    )
-                )
-                AND (
-                    @ApplyAudience = 0
-                    OR (
-                        (
-                            NOT EXISTS (
-                                SELECT 1
-                                FROM [catalog].ProductAudienceRestrictions AS par
-                                WHERE par.ProductId = p.Id AND par.Kind = N'CustomerCategory'
-                            )
-                            OR EXISTS (
-                                SELECT 1
-                                FROM [catalog].ProductAudienceRestrictions AS par
-                                WHERE par.ProductId = p.Id
-                                    AND par.Kind = N'CustomerCategory'
-                                    AND par.AudienceId IN @CustomerCategoryIds
-                            )
-                        )
-                        AND (
-                            NOT EXISTS (
-                                SELECT 1
-                                FROM [catalog].ProductAudienceRestrictions AS par
-                                WHERE par.ProductId = p.Id AND par.Kind = N'StoreCategory'
-                            )
-                            OR EXISTS (
-                                SELECT 1
-                                FROM [catalog].ProductAudienceRestrictions AS par
-                                WHERE par.ProductId = p.Id
-                                    AND par.Kind = N'StoreCategory'
-                                    AND par.AudienceId IN @StoreCategoryIds
-                            )
-                        )
-                    )
-                )
-            ORDER BY CASE WHEN p.BrandId = @BrandId THEN 0 ELSE 1 END, p.Name ASC, p.Id ASC
-            OFFSET @Offset ROWS FETCH NEXT @CandidateLimit ROWS ONLY;
-            """;
-
-        DynamicParameters parameters = new(new
-        {
-            request.Id,
-            source.BrandId,
-            HasCategories = hasCategories ? 1 : 0,
-            CategoryIds = hasCategories ? categoryIds : new[] { Guid.Empty },
-            StoreProductIds = JsonSerializer.Serialize(storeProducts.ProductIds)
-        });
-        parameters.AddDynamicParams(CatalogStorefrontScope.AudienceParameters(storefront.Value));
+        IReadOnlyList<Guid> categoryIds = await productCards.LoadAssignedCategoryIdsAsync(request.Id, cancellationToken);
 
         const int candidateBatchSize = 50;
         var substitutes = new List<ProductCardResponse>(limit);
         int offset = 0;
         while (substitutes.Count < limit)
         {
-            parameters.Add("Offset", offset);
-            parameters.Add("CandidateLimit", candidateBatchSize);
-            List<ProductCardRow> rows =
-                (await connection.QueryAsync<ProductCardRow>(new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))).AsList();
+            IReadOnlyList<ProductCardRow> rows = await productCards.LoadSubstituteCandidatesAsync(
+                request.Id, source.BrandId, categoryIds, storeProducts.ProductIds, storefront.Value,
+                offset, candidateBatchSize, cancellationToken);
             if (rows.Count == 0)
             {
                 break;
             }
 
             IReadOnlyList<ProductCardResponse> composed =
-                await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken: cancellationToken);
+                await CatalogProductComposer.ComposeAsync(productCards, request.UserId, rows, storage, cancellationToken: cancellationToken);
             composed = await storefrontPricing.ApplyAsync(
                 composed,
                 storefront.Value,

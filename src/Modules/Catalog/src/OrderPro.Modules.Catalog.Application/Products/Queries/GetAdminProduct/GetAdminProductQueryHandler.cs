@@ -1,7 +1,4 @@
 using OrderPro.Modules.Catalog.Domain.Products;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
@@ -11,7 +8,7 @@ using OrderPro.Modules.Customers.PublicApi;
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProduct;
 
 internal sealed class GetAdminProductQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IAdminProductQueryRepository repository,
     ICustomerDirectoryApi customerApi,
     IStorageProvider storage)
     : IQueryHandler<GetAdminProductQuery, ProductAdminDetailResponse>
@@ -20,89 +17,19 @@ internal sealed class GetAdminProductQueryHandler(
         GetAdminProductQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                p.Id,
-                p.Name,
-                p.Slug,
-                p.Sku,
-                p.Barcode,
-                p.BrandId,
-                p.TaxRateId,
-                p.Description,
-                p.Unit,
-                p.MinOrderQuantity,
-                p.MaxOrderQuantity,
-                p.PackSize,
-                p.PiecesPerCarton,
-                p.BasePrice,
-                p.IsActive,
-                p.IsFeatured,
-                p.SortOrder,
-                p.OutsourceId,
-                p.VendorID AS VendorId,
-                p.CreatedAtUtc,
-                p.UpdatedAtUtc,
-                p.RowVersion,
-                b.Name AS BrandName,
-                t.Name AS TaxRateName
-            FROM [catalog].Products AS p
-            LEFT JOIN [catalog].Brands AS b ON b.Id = p.BrandId
-            LEFT JOIN [catalog].TaxRates AS t ON t.Id = p.TaxRateId
-            WHERE p.Id = @Id;
-            """;
-
-        DetailRow? row = await connection.QuerySingleOrDefaultAsync<DetailRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+        DetailRow? row = await repository.LoadAdminProductAsync(request.Id, cancellationToken);
         if (row is null)
         {
             return Result.Failure<ProductAdminDetailResponse>(ProductErrors.NotFound(request.Id));
         }
 
-        const string categorySql =
-            """
-            SELECT
-                c.Id AS Id,
-                c.Name AS Name,
-                CASE
-                    WHEN p.Id IS NULL
-                        OR p.Id = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
-                    THEN NULL
-                    ELSE p.Id
-                END AS ParentId,
-                p.Name AS ParentName,
-                CASE
-                    WHEN gp.Id IS NULL
-                        OR gp.Id = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
-                    THEN NULL
-                    ELSE gp.Id
-                END AS GrandparentId,
-                gp.Name AS GrandparentName
-            FROM [catalog].ProductCategories AS pc
-            INNER JOIN [catalog].Categories AS c ON c.Id = pc.CategoryId
-            LEFT JOIN [catalog].Categories AS p ON p.Id = c.ParentId
-            LEFT JOIN [catalog].Categories AS gp ON gp.Id = p.ParentId
-            WHERE pc.ProductId = @Id
-            ORDER BY c.Name;
-            """;
-
-        List<CategoryChainRow> categoryChains =
-            (await connection.QueryAsync<CategoryChainRow>(new CommandDefinition(categorySql, new { request.Id }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<CategoryChainRow> categoryChains = await repository.LoadAdminProductCategoriesAsync(request.Id, cancellationToken);
         // Assigned leaf ids stay on categoryIds for write/hydrate; productCategories
         // expands L1 → L2 → L3 so admin detail shows the full selected path.
         Guid[] assignedCategoryIds = [.. categoryChains.Select(item => item.Id).Distinct()];
         List<ProductAdminNamedRef> productCategories = ExpandCategoryPath(categoryChains);
 
-        const string audienceSql =
-            """
-            SELECT Kind, AudienceId
-            FROM [catalog].ProductAudienceRestrictions
-            WHERE ProductId = @Id;
-            """;
-
-        List<AudienceRow> audienceRows =
-            (await connection.QueryAsync<AudienceRow>(new CommandDefinition(audienceSql, new { request.Id }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<AudienceRow> audienceRows = await repository.LoadAdminProductAudienceAsync(request.Id, cancellationToken);
 
         Guid[] customerCategoryIds = [.. audienceRows
             .Where(item => item.Kind == "CustomerCategory")
@@ -119,21 +46,11 @@ internal sealed class GetAdminProductQueryHandler(
             await customerApi.GetStoreCategoryNamesAsync(storeCategoryIds, cancellationToken);
 
         Dictionary<Guid, ProductEffectiveTaxResponse> effectiveTaxes = await ProductEffectiveTaxLoader.LoadAsync(
-            connection,
+            repository,
             [new ProductTaxInput(row.Id, row.TaxRateId, assignedCategoryIds)],
             cancellationToken);
 
-        const string imageSql =
-            """
-            SELECT [Id], [ImagePath], [AltText], [IsPrimary], [SortOrder]
-            FROM [catalog].ProductImages
-            WHERE [ProductId] = @Id AND [IsArchived] = 0
-            ORDER BY [SortOrder] ASC, [Id] ASC;
-            """;
-
-        List<ProductImageCardResponse> images = (await connection.QueryAsync<ProductImageCardResponse>(new CommandDefinition(
-            imageSql,
-            new { request.Id }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<ProductImageCardResponse> images = await repository.LoadAdminProductImagesAsync(request.Id, cancellationToken);
         images = [.. images.Select(image => image with { ImagePath = storage.ToPublicPath(image.ImagePath) })];
 
         return new ProductAdminDetailResponse(
@@ -203,7 +120,7 @@ internal sealed class GetAdminProductQueryHandler(
             id,
             names.TryGetValue(id, out string? name) ? name : string.Empty)).ToArray();
 
-    private sealed record CategoryChainRow(
+    internal sealed record CategoryChainRow(
         Guid Id,
         string Name,
         Guid? ParentId,
@@ -211,7 +128,7 @@ internal sealed class GetAdminProductQueryHandler(
         Guid? GrandparentId,
         string? GrandparentName);
 
-    private sealed record DetailRow(
+    internal sealed record DetailRow(
         Guid Id,
         string Name,
         string Slug,
@@ -237,5 +154,5 @@ internal sealed class GetAdminProductQueryHandler(
         string? BrandName,
         string? TaxRateName);
 
-    private sealed record AudienceRow(string Kind, Guid AudienceId);
+    internal sealed record AudienceRow(string Kind, Guid AudienceId);
 }

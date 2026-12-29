@@ -1,22 +1,22 @@
+using OrderPro.BuildingBlocks.Domain;
 
 using OrderPro.Modules.Catalog.Domain.Categories;
 using OrderPro.Modules.Catalog.Domain.Products;
 namespace OrderPro.Modules.Catalog.Domain.Products.ProductCategoryMemberships;
 
-public sealed class ProductCategoryMembership
+public sealed class ProductCategoryMembership : Entity<Guid>
 {
     private ProductCategoryMembership()
     {
     }
 
     private ProductCategoryMembership(Guid id, Guid productId, Guid categoryId)
+        : base(id)
     {
-        Id = id;
         ProductId = productId;
         CategoryId = categoryId;
     }
 
-    public Guid Id { get; private set; }
     public Guid ProductId { get; private set; }
     public Guid CategoryId { get; private set; }
 

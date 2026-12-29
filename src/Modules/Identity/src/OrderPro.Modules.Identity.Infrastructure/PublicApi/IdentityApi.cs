@@ -16,34 +16,30 @@ internal sealed class IdentityApi(
     IPostalCodeInquiry postalCodeInquiry,
     ILogger<IdentityApi> logger) : IIdentityApi
 {
-    public async Task<IdentityProductCategoryGrant> GetUserProductCategoryGrantAsync(
+    public async Task<Result<IdentityProductCategoryGrant>> GetUserProductCategoryGrantAsync(
         Guid userId,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (userId == Guid.Empty)
         {
-            return new IdentityProductCategoryGrant(false, []);
+            return Result.Failure<IdentityProductCategoryGrant>(Error.Unauthorized(
+                "Identity.ProductCategoryUserRequired", "A user identity is required."));
         }
 
         Result<IReadOnlyList<Guid>> result = await sender.Send(
-            new GetUserProductCategoriesQuery(userId),
-            cancellationToken);
+            new GetUserProductCategoriesQuery(userId), cancellationToken);
         if (result.IsFailure)
         {
-            if (logger.IsEnabled(LogLevel.Error))
-            {
-                logger.LogError(
-                    "IdentityApi GetUserProductCategoryGrantAsync failed: {ErrorCode} - {ErrorMessage}",
-                    result.Error.Code,
-                    result.Error.Description);
-            }
-
-            // Match internal HTTP contract: failure means restricted with no roots.
-            return new IdentityProductCategoryGrant(true, []);
+            logger.LogWarning("Identity product category grant failed: {ErrorCode}", result.Error.Code);
+            return Result.Failure<IdentityProductCategoryGrant>(result.Error);
         }
 
-        Guid[] ids = [.. result.Value.Where(id => id != Guid.Empty).Distinct()];
-        return new IdentityProductCategoryGrant(ids.Length > 0, ids);
+        // Match the existing endpoint: a successful lookup without assignments is unrestricted.
+        // An invalid assignment must not turn a restricted response into unrestricted access.
+        IReadOnlyList<Guid> assigned = result.Value;
+        Guid[] ids = [.. assigned.Where(id => id != Guid.Empty).Distinct()];
+        return new IdentityProductCategoryGrant(assigned.Count > 0, ids);
     }
 
     public async Task<IReadOnlyDictionary<Guid, IdentityUserLookup>> GetUsersByIdsAsync(

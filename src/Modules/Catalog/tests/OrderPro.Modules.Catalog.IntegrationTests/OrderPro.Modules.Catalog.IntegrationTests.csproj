@@ -16,6 +16,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\OrderPro.Modules.Catalog.Infrastructure\OrderPro.Modules.Catalog.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\OrderPro.Modules.Catalog.Bootstrapper\OrderPro.Modules.Catalog.Bootstrapper.csproj" />
   </ItemGroup>
 </Project>

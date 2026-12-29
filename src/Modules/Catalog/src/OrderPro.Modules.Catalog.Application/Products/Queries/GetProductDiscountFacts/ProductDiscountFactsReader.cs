@@ -1,8 +1,5 @@
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.TaxRates;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
@@ -12,7 +9,8 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductDiscou
 internal static class ProductDiscountFactsReader
 {
     internal static async Task<Result<IReadOnlyList<ProductDiscountFactsResponse>>> ReadManyAsync(
-        IDbConnectionFactory dbConnectionFactory,
+        IProductDiscountQueryRepository repository,
+        IProductCardQueryRepository productCards,
         IUserProductAccess productAccess,
         IReadOnlyList<Guid> productIds,
         Guid userId,
@@ -24,41 +22,15 @@ internal static class ProductDiscountFactsReader
             return Result.Failure<IReadOnlyList<ProductDiscountFactsResponse>>(ProductErrors.InvalidProductIds);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string productSql =
-            """
-            SELECT
-                p.[Id],
-                p.[Name],
-                p.[Sku],
-                p.[Unit],
-                p.[MinOrderQuantity],
-                p.[MaxOrderQuantity],
-                p.[PackSize],
-                p.[PiecesPerCarton],
-                p.[TaxRateId],
-                p.[VendorID]
-            FROM [catalog].Products AS p
-            WHERE p.Id IN @Ids AND p.IsActive = 1;
-            """;
-        List<ProductFactsRow> products = (await connection.QueryAsync<ProductFactsRow>(
-            new CommandDefinition(productSql, new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
+        var products = (await repository.LoadDiscountProductsAsync(ids, cancellationToken)).ToList();
         var byId = products.ToDictionary(product => product.Id);
 
-        const string categoryLinkSql =
-            """
-            SELECT [ProductId], [CategoryId]
-            FROM [catalog].ProductCategories
-            WHERE [ProductId] IN @Ids
-            ORDER BY [ProductId], [CategoryId];
-            """;
-        List<CategoryLinkRow> links = (await connection.QueryAsync<CategoryLinkRow>(
-            new CommandDefinition(categoryLinkSql, new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
+        var links = (await repository.LoadProductCategoriesAsync(ids, cancellationToken)).ToList();
         ILookup<Guid, Guid> categoriesByProduct = links.ToLookup(link => link.ProductId, link => link.CategoryId);
 
         Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
             productAccess,
-            connection,
+            productCards,
             userId,
             cancellationToken);
         if (allowed.IsFailure)
@@ -66,35 +38,15 @@ internal static class ProductDiscountFactsReader
             return Result.Failure<IReadOnlyList<ProductDiscountFactsResponse>>(allowed.Error);
         }
 
-        const string categorySql =
-            """
-            SELECT [Id], [Name], [ParentId], [TaxRateId], [IsActive]
-            FROM [catalog].Categories
-            """;
-        var categoryMap = (await connection.QueryAsync<TaxCategoryNode>(
-            new CommandDefinition(categorySql, cancellationToken: cancellationToken))).ToDictionary(node => node.Id);
+        var categoryMap = (await repository.LoadTaxCategoriesAsync(cancellationToken)).ToDictionary(node => node.Id);
 
-        const string taxSql =
-            """
-            SELECT [Id], [Name], [Percent], [IsDefault], [IsActive], [CreatedAtUtc]
-            FROM [catalog].TaxRates
-            WHERE [IsActive] = 1
-            """;
-        var taxMap = (await connection.QueryAsync<TaxRateCandidate>(
-            new CommandDefinition(taxSql, cancellationToken: cancellationToken))).ToDictionary(rate => rate.Id);
+        var taxMap = (await repository.LoadActiveTaxRatesAsync(cancellationToken)).ToDictionary(rate => rate.Id);
 
         Guid[] allCategoryIds = links.Select(link => link.CategoryId).Distinct().ToArray();
         List<MethodRow> restrictions = [];
         if (allCategoryIds.Length > 0)
         {
-            const string restrictionSql =
-                """
-                SELECT [CategoryId], [Kind], [MethodId]
-                FROM [catalog].CategoryMethodRestrictions
-                WHERE [CategoryId] IN @Ids
-                """;
-            restrictions = (await connection.QueryAsync<MethodRow>(
-                new CommandDefinition(restrictionSql, new { Ids = allCategoryIds }, cancellationToken: cancellationToken))).AsList();
+            restrictions = (await repository.LoadMethodRestrictionsAsync(allCategoryIds, cancellationToken)).ToList();
         }
 
         var responses = new List<ProductDiscountFactsResponse>(ids.Length);
@@ -139,7 +91,8 @@ internal static class ProductDiscountFactsReader
     /// ineligible product; identity/scope failures still fail closed.
     /// </summary>
     internal static async Task<Result<IReadOnlyList<Guid>>> ReadPermittedIdsAsync(
-        IDbConnectionFactory dbConnectionFactory,
+        IProductDiscountQueryRepository repository,
+        IProductCardQueryRepository productCards,
         IUserProductAccess productAccess,
         IReadOnlyList<Guid> productIds,
         Guid userId,
@@ -151,31 +104,15 @@ internal static class ProductDiscountFactsReader
             return Result.Success<IReadOnlyList<Guid>>([]);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string productSql =
-            """
-            SELECT p.[Id]
-            FROM [catalog].Products AS p
-            WHERE p.Id IN @Ids AND p.IsActive = 1
-            """ + " AND " + CatalogStorefrontScope.HasActiveCategorySql + ";";
-        List<Guid> activeIds = (await connection.QueryAsync<Guid>(
-            new CommandDefinition(productSql, new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
+        var activeIds = (await repository.LoadPermittedCandidatesAsync(ids, cancellationToken)).ToList();
         var active = activeIds.ToHashSet();
 
-        const string categoryLinkSql =
-            """
-            SELECT [ProductId], [CategoryId]
-            FROM [catalog].ProductCategories
-            WHERE [ProductId] IN @Ids
-            ORDER BY [ProductId], [CategoryId];
-            """;
-        List<CategoryLinkRow> links = (await connection.QueryAsync<CategoryLinkRow>(
-            new CommandDefinition(categoryLinkSql, new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
+        var links = (await repository.LoadProductCategoriesAsync(ids, cancellationToken)).ToList();
         ILookup<Guid, Guid> categoriesByProduct = links.ToLookup(link => link.ProductId, link => link.CategoryId);
 
         Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
             productAccess,
-            connection,
+            productCards,
             userId,
             cancellationToken);
         if (allowed.IsFailure)
@@ -213,7 +150,7 @@ internal static class ProductDiscountFactsReader
         return allowed?.Order().ToArray();
     }
 
-    private sealed record ProductFactsRow(
+    internal sealed record ProductFactsRow(
         Guid Id,
         string Name,
         string Sku,
@@ -225,7 +162,7 @@ internal static class ProductDiscountFactsReader
         Guid? TaxRateId,
         Guid? VendorId);
 
-    private sealed record CategoryLinkRow(Guid ProductId, Guid CategoryId);
+    internal sealed record CategoryLinkRow(Guid ProductId, Guid CategoryId);
 
-    private sealed record MethodRow(Guid CategoryId, string Kind, Guid MethodId);
+    internal sealed record MethodRow(Guid CategoryId, string Kind, Guid MethodId);
 }

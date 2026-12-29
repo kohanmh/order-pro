@@ -26,7 +26,8 @@ internal sealed class UnifiedMessagingMaintenance<TDbContext>(
                 settings.Delivery.BatchSize,
                 settings.Delivery.MaxAttempts,
                 settings.ConfirmationRetryLimit,
-                settings.Delivery.DeliveredRetentionHours
+                settings.Delivery.DeliveredRetentionHours,
+                routes.PreserveLegacyTypedInbox, ModuleMessagingRoutes.ConfirmationHandler
             };
             const string exhaustedDelivery = """
                 Status IN (0,1,3,5) AND (AttemptCount>=@MaxAttempts
@@ -65,10 +66,12 @@ internal sealed class UnifiedMessagingMaintenance<TDbContext>(
                 -- With no old Inbox rows, do not run the anti-join. Its plan can lock Outbox
                 -- before Inbox, the reverse of the confirmation transaction.
                 IF EXISTS (SELECT 1 FROM {inbox} WITH (READCOMMITTEDLOCK)
-                    WHERE Status=3 AND ProcessedOnUtc<@retentionCutoff)
+                    WHERE Status=3 AND ProcessedOnUtc<@retentionCutoff
+                      AND (@PreserveLegacyTypedInbox=0 OR HandlerKey=@ConfirmationHandler))
                 BEGIN
                     DELETE TOP(@BatchSize) accepted FROM {inbox} accepted
                         WHERE accepted.Status=3 AND accepted.ProcessedOnUtc<@retentionCutoff
+                          AND (@PreserveLegacyTypedInbox=0 OR accepted.HandlerKey=@ConfirmationHandler)
                           AND NOT EXISTS (SELECT 1 FROM {outbox} receipt
                               WHERE receipt.EventKind=2 AND receipt.CausationId=accepted.MessageId AND receipt.Status<>2);
                 END;

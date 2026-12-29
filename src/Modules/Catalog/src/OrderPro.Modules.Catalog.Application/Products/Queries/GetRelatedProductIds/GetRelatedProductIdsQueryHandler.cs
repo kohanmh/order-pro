@@ -1,6 +1,3 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
@@ -13,7 +10,7 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetRelatedProductIds;
 
 internal sealed class GetRelatedProductIdsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IStorefrontProductQueryRepository repository,
     ICustomerStoreAccessApi customerApi,
     IStorefrontProductPricing storefrontPricing,
     IPricingApi pricingApi,
@@ -46,58 +43,22 @@ internal sealed class GetRelatedProductIdsQueryHandler(
         }
 
         int limit = Math.Clamp(request.Limit, 1, 10);
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string productSql =
-            """
-            SELECT p.BrandId
-            FROM [catalog].Products AS p
-            WHERE p.Id = @ProductId AND p.IsActive = 1;
-
-            SELECT pc.CategoryId, c.ParentId
-            FROM [catalog].ProductCategories AS pc
-            INNER JOIN [catalog].Categories AS c ON c.Id = pc.CategoryId
-            WHERE pc.ProductId = @ProductId AND c.IsActive = 1;
-
-            SELECT c.Id, c.ParentId
-            FROM [catalog].Categories AS c
-            WHERE c.IsActive = 1;
-            """;
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(
-            new CommandDefinition(productSql, new { request.ProductId }, cancellationToken: cancellationToken));
-        ProductBrandRow? product = await grid.ReadSingleOrDefaultAsync<ProductBrandRow>();
+        (ProductBrandRow? product, IReadOnlyList<CategoryLink> productCategories, IReadOnlyList<CategoryNode> categories) =
+            await repository.GetRelatedProductSourceAsync(request.ProductId, cancellationToken);
         if (product is null)
         {
             return Result.Success<IReadOnlyList<Guid>>([]);
         }
 
-        CategoryLink[] productCategories = (await grid.ReadAsync<CategoryLink>()).ToArray();
-        CategoryNode[] categories = (await grid.ReadAsync<CategoryNode>()).ToArray();
-        if (productCategories.Length == 0)
+        if (productCategories.Count == 0)
         {
             return Result.Success<IReadOnlyList<Guid>>([]);
         }
 
         Guid[] referenceCategoryIds = LowestCategoryIds(productCategories, categories);
 
-        const string candidateSql =
-            """
-            SELECT DISTINCT p.Id, p.BrandId, p.MinOrderQuantity, p.MaxOrderQuantity, p.PackSize
-            FROM [catalog].Products AS p
-            INNER JOIN [catalog].ProductCategories AS pc ON pc.ProductId = p.Id
-            WHERE p.IsActive = 1
-                AND p.Id <> @ProductId
-                AND pc.CategoryId IN @CategoryIds
-            """ + "\n" + CatalogStorefrontScope.AudienceSql;
-        var candidateParameters = new DynamicParameters(new
-        {
-            request.ProductId,
-            CategoryIds = referenceCategoryIds
-        });
-        candidateParameters.AddDynamicParams(CatalogStorefrontScope.AudienceParameters(storefront.Value));
-        CandidateRow[] candidates = (await connection.QueryAsync<CandidateRow>(new CommandDefinition(
-            candidateSql,
-            candidateParameters,
-            cancellationToken: cancellationToken))).ToArray();
+        CandidateRow[] candidates = await repository.GetRelatedProductCandidatesAsync(
+            request.ProductId, referenceCategoryIds, storefront.Value, cancellationToken);
         if (candidates.Length == 0)
         {
             return Result.Success<IReadOnlyList<Guid>>([]);
@@ -187,8 +148,8 @@ internal sealed class GetRelatedProductIdsQueryHandler(
             .ToArray();
     }
 
-    private sealed record ProductBrandRow(Guid? BrandId);
-    private sealed record CategoryLink(Guid CategoryId, Guid? ParentId);
-    private sealed record CategoryNode(Guid Id, Guid? ParentId);
-    private sealed record CandidateRow(Guid Id, Guid? BrandId, int MinOrderQuantity, int MaxOrderQuantity, int PackSize);
+    internal sealed record ProductBrandRow(Guid? BrandId);
+    internal sealed record CategoryLink(Guid CategoryId, Guid? ParentId);
+    internal sealed record CategoryNode(Guid Id, Guid? ParentId);
+    internal sealed record CandidateRow(Guid Id, Guid? BrandId, int MinOrderQuantity, int MaxOrderQuantity, int PackSize);
 }

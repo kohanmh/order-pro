@@ -1,3 +1,4 @@
+using OrderPro.Modules.Pricing.PublicApi;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.Modules.Catalog.Application.Products.Queries.SearchProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
@@ -5,7 +6,8 @@ using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.LookupProducts;
 
 internal sealed class LookupProductsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IProductLookupQueryRepository repository,
+    IPricingApi pricingApi,
     IStorageProvider storage)
     : IQueryHandler<LookupProductsQuery, IReadOnlyList<ProductLookupResponse>>
 {
@@ -21,14 +23,13 @@ internal sealed class LookupProductsQueryHandler(
 
         Guid[] distinctIds = request.ProductIds.Distinct().ToArray();
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        List<ProductLookupRow> rows = (await connection.QueryAsync<ProductLookupRow>(
-            new CommandDefinition(
-                SearchProductsImage.LookupSql,
-                new { Ids = distinctIds },
-                cancellationToken: cancellationToken)))
-            .AsList();
+        IReadOnlyList<ProductLookupRow> rows = await repository.LookupAsync(distinctIds, cancellationToken);
+        Result<IReadOnlyDictionary<Guid, string>> names = await ProductVendorNames.LoadAsync(
+            pricingApi, rows.Select(row => row.VendorId), cancellationToken);
+        if (names.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<ProductLookupResponse>>(names.Error);
+        }
 
         ProductLookupResponse[] items =
         [
@@ -44,7 +45,7 @@ internal sealed class LookupProductsQueryHandler(
                     unit,
                     ProductUnitDisplay.ToFa(unit),
                     row.VendorId,
-                    row.VendorName ?? string.Empty,
+                    ProductVendorNames.Find(names.Value, row.VendorId),
                     row.IsActive,
                     SearchProductsImage.ToPublicPath(storage, row.ImagePath),
                     row.BrandId,
@@ -55,19 +56,4 @@ internal sealed class LookupProductsQueryHandler(
 
         return Result.Success<IReadOnlyList<ProductLookupResponse>>(items);
     }
-
-    private sealed record ProductLookupRow(
-        Guid Id,
-        string Name,
-        string Sku,
-        string Barcode,
-        decimal BasePrice,
-        string? Unit,
-        Guid? VendorId,
-        string? VendorName,
-        Guid? BrandId,
-        string? BrandName,
-        int PiecesPerCarton,
-        bool IsActive,
-        string? ImagePath);
 }

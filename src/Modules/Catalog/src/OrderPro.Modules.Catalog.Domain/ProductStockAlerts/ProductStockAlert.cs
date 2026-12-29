@@ -2,7 +2,7 @@ using OrderPro.Modules.Catalog.Domain.ProductStockAlerts.Events;
 
 namespace OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 
-public sealed class ProductStockAlert : AggregateRoot
+public sealed class ProductStockAlert : AggregateRoot<Guid>
 {
     private ProductStockAlert()
     {

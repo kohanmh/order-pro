@@ -1,4 +1,3 @@
-using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
 using OrderPro.Modules.Catalog.Domain.Categories;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -10,7 +9,7 @@ namespace OrderPro.Modules.Catalog.Application.Categories.Commands.UpdateCategor
 
 internal sealed class UpdateCategoryCommandHandler(
     ICategoryRepository categoryRepository,
-    ICatalogMutationReceiptRepository receiptRepository,
+    ICatalogMutationIdempotency idempotency,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateCategoryCommand>
 {
@@ -32,7 +31,7 @@ internal sealed class UpdateCategoryCommandHandler(
             request.RowVersion);
 
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
+            idempotency,
             request.IdempotencyKey,
             fingerprint,
             cancellationToken);
@@ -95,11 +94,11 @@ internal sealed class UpdateCategoryCommandHandler(
             return Result.Failure(CategoryErrors.SlugAlreadyExists);
         }
 
-        receiptRepository.Insert(CatalogMutationReceipt.Create(
+        idempotency.StageCompleted(
             request.IdempotencyKey.Trim(),
             fingerprint,
             category.Id,
-            dateTimeProvider.UtcNow));
+            dateTimeProvider.UtcNow);
 
         categoryRepository.SetOriginalRowVersion(
             category,

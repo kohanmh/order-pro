@@ -2,7 +2,7 @@
 using OrderPro.Modules.Catalog.Domain.Products;
 namespace OrderPro.Modules.Catalog.Domain.Products.ProductImages;
 
-public sealed class ProductImage : Entity
+public sealed class ProductImage : Entity<Guid>
 {
     private ProductImage()
     {

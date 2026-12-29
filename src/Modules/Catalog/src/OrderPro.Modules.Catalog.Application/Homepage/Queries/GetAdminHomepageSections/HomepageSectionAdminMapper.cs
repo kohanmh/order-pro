@@ -1,6 +1,3 @@
-using System.Data.Common;
-using Dapper;
-
 namespace OrderPro.Modules.Catalog.Application.Homepage.Queries.GetAdminHomepageSections;
 
 internal sealed record SectionRow(

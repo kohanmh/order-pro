@@ -8,7 +8,8 @@ public sealed record IdentityProductCategoryGrant(
 
 public interface IIdentityApi
 {
-    Task<IdentityProductCategoryGrant> GetUserProductCategoryGrantAsync(
+    /// <summary>Resolves the category grant for a user selected by a trusted module caller.</summary>
+    Task<Result<IdentityProductCategoryGrant>> GetUserProductCategoryGrantAsync(
         Guid userId,
         CancellationToken cancellationToken = default);
 

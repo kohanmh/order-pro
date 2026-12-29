@@ -1,5 +1,4 @@
 using OrderPro.Modules.Catalog.Domain.Brands;
-using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -12,7 +11,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Commands.ImportAdminProd
 internal sealed class ImportAdminProductsCommandHandler(
     IProductRepository productRepository,
     IBrandRepository brandRepository,
-    ICatalogMutationReceiptRepository receiptRepository,
+    ICatalogMutationIdempotency idempotency,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ImportAdminProductsCommand>
 {
@@ -20,7 +19,7 @@ internal sealed class ImportAdminProductsCommandHandler(
     {
         string fingerprint = IdempotencyFingerprint.Compute("product-import", request.Csv);
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
+            idempotency,
             request.IdempotencyKey,
             fingerprint,
             cancellationToken);
@@ -158,11 +157,11 @@ internal sealed class ImportAdminProductsCommandHandler(
             productRepository.Insert(product);
         }
 
-        receiptRepository.Insert(CatalogMutationReceipt.Create(
+        idempotency.StageCompleted(
             request.IdempotencyKey.Trim(),
             fingerprint,
             resourceId,
-            now));
+            now);
 
         return await unitOfWork.SaveAsync(
             ProductErrors.ConcurrencyConflict,

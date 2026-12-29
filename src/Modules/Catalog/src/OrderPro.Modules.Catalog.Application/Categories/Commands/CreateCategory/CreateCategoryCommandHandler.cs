@@ -1,4 +1,3 @@
-using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
 using OrderPro.Modules.Catalog.Domain.Categories;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -10,7 +9,7 @@ namespace OrderPro.Modules.Catalog.Application.Categories.Commands.CreateCategor
 
 internal sealed class CreateCategoryCommandHandler(
     ICategoryRepository categoryRepository,
-    ICatalogMutationReceiptRepository receiptRepository,
+    ICatalogMutationIdempotency idempotency,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateCategoryCommand, Guid>
 {
@@ -30,7 +29,7 @@ internal sealed class CreateCategoryCommandHandler(
             string.Join(',', deliveryMethodIds));
 
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
+            idempotency,
             request.IdempotencyKey,
             fingerprint,
             cancellationToken);
@@ -86,11 +85,11 @@ internal sealed class CreateCategoryCommandHandler(
         }
 
         categoryRepository.Insert(category);
-        receiptRepository.Insert(CatalogMutationReceipt.Create(
+        idempotency.StageCompleted(
             request.IdempotencyKey.Trim(),
             fingerprint,
             category.Id,
-            dateTimeProvider.UtcNow));
+            dateTimeProvider.UtcNow);
 
         Result saveResult = await unitOfWork.SaveAsync(
             CategoryErrors.ConcurrencyConflict,

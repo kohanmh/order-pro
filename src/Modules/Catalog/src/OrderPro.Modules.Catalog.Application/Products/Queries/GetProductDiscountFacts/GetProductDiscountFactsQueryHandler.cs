@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
@@ -6,7 +5,8 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductDiscountFacts;
 
 internal sealed class GetProductDiscountFactsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IProductDiscountQueryRepository repository,
+    IProductCardQueryRepository productCards,
     IUserProductAccess productAccess)
     : IQueryHandler<GetProductDiscountFactsQuery, ProductDiscountFactsResponse>
 {
@@ -15,7 +15,8 @@ internal sealed class GetProductDiscountFactsQueryHandler(
         CancellationToken cancellationToken)
     {
         Result<IReadOnlyList<ProductDiscountFactsResponse>> many = await ProductDiscountFactsReader.ReadManyAsync(
-            dbConnectionFactory,
+            repository,
+            productCards,
             productAccess,
             [request.ProductId],
             request.UserId,
@@ -33,7 +34,8 @@ public sealed record GetProductDiscountFactsBatchQuery(
     Guid UserId) : IQuery<IReadOnlyList<ProductDiscountFactsResponse>>;
 
 internal sealed class GetProductDiscountFactsBatchQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IProductDiscountQueryRepository repository,
+    IProductCardQueryRepository productCards,
     IUserProductAccess productAccess)
     : IQueryHandler<GetProductDiscountFactsBatchQuery, IReadOnlyList<ProductDiscountFactsResponse>>
 {
@@ -41,7 +43,8 @@ internal sealed class GetProductDiscountFactsBatchQueryHandler(
         GetProductDiscountFactsBatchQuery request,
         CancellationToken cancellationToken) =>
         ProductDiscountFactsReader.ReadManyAsync(
-            dbConnectionFactory,
+            repository,
+            productCards,
             productAccess,
             request.ProductIds,
             request.UserId,

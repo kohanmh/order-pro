@@ -1,4 +1,3 @@
-using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
 using OrderPro.Modules.Catalog.Domain.HomepageSections;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -10,7 +9,7 @@ namespace OrderPro.Modules.Catalog.Application.Homepage.Commands.DeleteHomepageS
 
 internal sealed class DeleteHomepageSectionCommandHandler(
     IHomepageSectionRepository homepageSectionRepository,
-    ICatalogMutationReceiptRepository receiptRepository,
+    ICatalogMutationIdempotency idempotency,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<DeleteHomepageSectionCommand>
 {
@@ -18,7 +17,7 @@ internal sealed class DeleteHomepageSectionCommandHandler(
     {
         string fingerprint = IdempotencyFingerprint.Compute("homepage-sections-delete", request.Id);
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
+            idempotency,
             request.IdempotencyKey,
             fingerprint,
             cancellationToken);
@@ -45,15 +44,17 @@ internal sealed class DeleteHomepageSectionCommandHandler(
             return Result.Failure(HomepageSectionErrors.NotFound(request.Id));
         }
 
-        homepageSectionRepository.SetOriginalRowVersion(section, rowVersion.Value);
-        homepageSectionRepository.Delete(section);
-        receiptRepository.Insert(CatalogMutationReceipt.Create(
-            request.IdempotencyKey.Trim(),
-            fingerprint,
-            section.Id,
-            dateTimeProvider.UtcNow));
-
-        return await unitOfWork.SaveAsync(
+        return await unitOfWork.SaveInTransactionAsync(
+            () =>
+            {
+                homepageSectionRepository.SetOriginalRowVersion(section, rowVersion.Value);
+                homepageSectionRepository.Delete(section);
+                idempotency.StageCompleted(
+                    request.IdempotencyKey.Trim(),
+                    fingerprint,
+                    section.Id,
+                    dateTimeProvider.UtcNow);
+            },
             HomepageSectionErrors.ConcurrencyConflict,
             HomepageSectionErrors.ConcurrencyConflict,
             cancellationToken);

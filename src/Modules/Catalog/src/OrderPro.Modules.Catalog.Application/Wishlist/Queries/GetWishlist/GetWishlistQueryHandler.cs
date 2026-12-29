@@ -1,18 +1,20 @@
+using OrderPro.Modules.Catalog.Application.ProductStockAlerts.Queries;
+using OrderPro.Modules.Catalog.Application.Products.Queries;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
-using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Wishlist.Queries.GetWishlist;
 
 internal sealed class GetWishlistQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IWishlistQueryRepository wishlist,
+    IProductCardQueryRepository productCards,
     ICustomerStoreAccessApi customerApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
-    IProductStockAlertRepository productStockAlerts,
+    IProductStockAlertQueryRepository productStockAlerts,
     IStorageProvider storage)
     : IQueryHandler<GetWishlistQuery, IReadOnlyList<ProductCardResponse>>
 {
@@ -36,20 +38,9 @@ internal sealed class GetWishlistQueryHandler(
             return Array.Empty<ProductCardResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string wishSql =
-            """
-            SELECT 
-                [ProductId]
-            FROM [catalog].WishlistItems
-            WHERE [UserId] = @UserId
-            ORDER BY [CreatedAtUtc] DESC;
-            """;
+        Guid[] ids = await wishlist.LoadWishlistIdsAsync(request.UserId, cancellationToken);
 
-        Guid[] ids = (await connection.QueryAsync<Guid>(
-            new CommandDefinition(wishSql, new { request.UserId }, cancellationToken: cancellationToken))).AsList().ToArray();
-
-        ids = await CatalogStorefrontScope.FilterAllowedIdsAsync(connection, ids, storefront.Value, cancellationToken);
+        ids = await CatalogStorefrontScope.FilterAllowedIdsAsync(productCards, ids, storefront.Value, cancellationToken);
 
         if (request.VisitorProductIds is not null)
         {
@@ -79,10 +70,10 @@ internal sealed class GetWishlistQueryHandler(
         }
 
         IReadOnlyList<ProductCardRow> rows =
-            await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids, cancellationToken: cancellationToken);
+            await productCards.LoadActiveByIdsAsync(ids, cancellationToken: cancellationToken);
         rows = [.. rows.Where(row => row.VendorId is Guid owner && owner != Guid.Empty)];
         IReadOnlyList<ProductCardResponse> composed =
-            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken: cancellationToken);
+            await CatalogProductComposer.ComposeAsync(productCards, request.UserId, rows, storage, cancellationToken: cancellationToken);
 
         IReadOnlyList<ProductCardResponse> priced = await storefrontPricing.ApplyAsync(
             composed,

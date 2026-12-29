@@ -1,6 +1,3 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
@@ -8,7 +5,7 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Catalog.Application.TaxRates.Queries.GetAdminTaxRates;
 
-internal sealed class GetAdminTaxRatesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminTaxRatesQueryHandler(ITaxRateQueryRepository repository)
     : IQueryHandler<GetAdminTaxRatesQuery, PaginatedResult<TaxRateAdminResponse>>
 {
     public async Task<Result<PaginatedResult<TaxRateAdminResponse>>> Handle(
@@ -20,42 +17,7 @@ internal sealed class GetAdminTaxRatesQueryHandler(IDbConnectionFactory dbConnec
             request.PageSize,
             request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string baseSql =
-            """
-            FROM [catalog].TaxRates AS t
-            WHERE
-                @Search IS NULL
-                OR @Search = ''
-                OR t.Name LIKE '%' + @Search + '%'
-            """;
-
-        string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, new { Search = term }, cancellationToken: cancellationToken));
-
-        string dataSql =
-            $"""
-            SELECT
-                t.[Id],
-                t.[Name],
-                t.[Percent],
-                t.[IsDefault],
-                t.[IsActive],
-                t.[RowVersion]
-            {baseSql}
-            ORDER BY t.Name ASC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
-        var parameters = new
-        {
-            Search = term,
-            Offset = (page - 1) * pageSize,
-            PageSize = pageSize
-        };
-
-        List<TaxRateRow> rows = (await connection.QueryAsync<TaxRateRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+        (int totalCount, List<TaxRateRow> rows) = await repository.GetAdminTaxRatesAsync(term, page, pageSize, cancellationToken);
         var items = rows.Select(x => new TaxRateAdminResponse(
             x.Id,
             x.Name,
@@ -67,7 +29,7 @@ internal sealed class GetAdminTaxRatesQueryHandler(IDbConnectionFactory dbConnec
         return new PaginatedResult<TaxRateAdminResponse>(items, page, pageSize, totalCount);
     }
 
-    private sealed record TaxRateRow(
+    internal sealed record TaxRateRow(
         Guid Id,
         string Name,
         decimal Percent,

@@ -1,5 +1,5 @@
 using OrderPro.Modules.Catalog.Domain;
-using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using System.Security.Cryptography;
 using System.Text;
 using OrderPro.BuildingBlocks.Domain;
@@ -24,8 +24,11 @@ internal sealed record IdempotencyDecision(bool ShouldReplay, Guid ResourceId, E
 
 internal static class IdempotencyGuard
 {
+    internal const string OperationName = "catalog-mutation";
+    internal const string ScopeKey = "global";
+
     public static async Task<IdempotencyDecision> EvaluateAsync(
-        ICatalogMutationReceiptRepository receipts,
+        ICatalogMutationIdempotency idempotency,
         string key,
         string fingerprint,
         CancellationToken cancellationToken)
@@ -36,30 +39,20 @@ internal static class IdempotencyGuard
             return IdempotencyDecision.Fail(CatalogErrors.IdempotencyKeyRequired);
         }
 
-        CatalogMutationReceipt? existing = await receipts.GetByKeyAsync(normalized, cancellationToken);
-        return Evaluate(existing, normalized, fingerprint);
+        BusinessIdempotencyResult existing = await idempotency.InspectAsync(
+            Identity(normalized), fingerprint, cancellationToken);
+
+        return existing.Status switch
+        {
+            BusinessIdempotencyStatus.Available => IdempotencyDecision.Proceed(),
+            BusinessIdempotencyStatus.Replay when existing.ResourceId is Guid resourceId =>
+                IdempotencyDecision.Replay(resourceId),
+            _ => IdempotencyDecision.Fail(CatalogErrors.IdempotencyConflict)
+        };
     }
 
-    public static IdempotencyDecision Evaluate(
-        CatalogMutationReceipt? existing,
-        string key,
-        string fingerprint)
-    {
-        string normalized = key.Trim();
-        if (normalized.Length is 0 or > 160)
-        {
-            return IdempotencyDecision.Fail(CatalogErrors.IdempotencyKeyRequired);
-        }
-
-        if (existing is null)
-        {
-            return IdempotencyDecision.Proceed();
-        }
-
-        return existing.Fingerprint == fingerprint
-            ? IdempotencyDecision.Replay(existing.ResourceId)
-            : IdempotencyDecision.Fail(CatalogErrors.IdempotencyConflict);
-    }
+    // Legacy receipts had a module-wide key, including across command types.
+    internal static IdempotencyIdentity Identity(string key) => new(OperationName, ScopeKey, key);
 }
 
 internal static class IdentifierNormalizer

@@ -95,6 +95,7 @@ public class ModuleTests : BaseTest
         [
             IdentityPublicApiNamespace,
             CatalogPublicApiNamespace,
+            OrderingPublicApiNamespace,
             PricingPublicApiNamespace,
             InventoryPublicApiNamespace
         ];
@@ -134,6 +135,7 @@ public class ModuleTests : BaseTest
         [
             IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
+            OrderingPublicApiNamespace,
             PricingPublicApiNamespace,
             EngagementPublicApiNamespace,
             InventoryPublicApiNamespace
@@ -144,7 +146,8 @@ public class ModuleTests : BaseTest
             typeof(Brand).Assembly,
             Modules.Catalog.Application.AssemblyReference.Assembly,
             Modules.Catalog.Presentation.AssemblyReference.Assembly,
-            typeof(CatalogModule).Assembly
+            typeof(CatalogInfrastructure).Assembly,
+            typeof(OrderPro.Modules.Catalog.Bootstrapper.CatalogModule).Assembly
         ];
 
         Types.InAssemblies(catalogAssemblies)

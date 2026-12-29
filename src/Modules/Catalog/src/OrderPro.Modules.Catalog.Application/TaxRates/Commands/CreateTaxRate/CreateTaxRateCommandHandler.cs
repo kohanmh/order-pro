@@ -1,4 +1,3 @@
-using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
 using OrderPro.Modules.Catalog.Domain.TaxRates;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -10,7 +9,7 @@ namespace OrderPro.Modules.Catalog.Application.TaxRates.Commands.CreateTaxRate;
 
 internal sealed class CreateTaxRateCommandHandler(
     ITaxRateRepository taxRateRepository,
-    ICatalogMutationReceiptRepository receiptRepository,
+    ICatalogMutationIdempotency idempotency,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateTaxRateCommand, Guid>
 {
@@ -23,7 +22,7 @@ internal sealed class CreateTaxRateCommandHandler(
             request.IsActive);
 
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
+            idempotency,
             request.IdempotencyKey,
             fingerprint,
             cancellationToken);
@@ -68,11 +67,11 @@ internal sealed class CreateTaxRateCommandHandler(
         }
 
         taxRateRepository.Insert(taxRate);
-        receiptRepository.Insert(CatalogMutationReceipt.Create(
+        idempotency.StageCompleted(
             request.IdempotencyKey.Trim(),
             fingerprint,
             taxRate.Id,
-            dateTimeProvider.UtcNow));
+            dateTimeProvider.UtcNow);
 
         Result saveResult = await unitOfWork.SaveAsync(
             TaxRateErrors.ConcurrencyConflict,

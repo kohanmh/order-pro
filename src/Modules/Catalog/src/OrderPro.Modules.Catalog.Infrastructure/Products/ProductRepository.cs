@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Products.ProductAudienceRestrictions;
 using OrderPro.Modules.Catalog.Domain.Products.ProductCategoryMemberships;
@@ -6,10 +7,11 @@ using OrderPro.Modules.Catalog.Infrastructure.Database;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Products;
 
-internal sealed class ProductRepository(CatalogDbContext context) : IProductRepository
+internal sealed class ProductRepository(CommandRepositoryContext<CatalogDbContext> session, CatalogDbContext context)
+    : GenericCommandRepository<Product, Guid, CatalogDbContext>(session), IProductRepository
 {
-    public async Task<Product?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await context.Products.FindAsync([id], cancellationToken);
+    public Task<Product?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        GetByIdAsync(id, cancellationToken);
 
     public Task<Product?> GetBySkuAsync(string sku, CancellationToken cancellationToken = default) =>
         context.Products
@@ -66,11 +68,7 @@ internal sealed class ProductRepository(CatalogDbContext context) : IProductRepo
             return new Dictionary<string, Guid>(StringComparer.Ordinal);
         }
 
-        var rows = await context.Products
-            .AsNoTracking()
-            .Where(x => slugs.Contains(x.Slug))
-            .Select(x => new { x.Slug, x.Id })
-            .ToListAsync(cancellationToken);
+        var rows = await ProjectAsync(x => slugs.Contains(x.Slug), x => new { x.Slug, x.Id }, cancellationToken);
 
         return rows.ToDictionary(x => x.Slug, x => x.Id, StringComparer.Ordinal);
     }
@@ -84,22 +82,18 @@ internal sealed class ProductRepository(CatalogDbContext context) : IProductRepo
             return new Dictionary<string, Guid>(StringComparer.Ordinal);
         }
 
-        var rows = await context.Products
-            .AsNoTracking()
-            .Where(x => skus.Contains(x.Sku))
-            .Select(x => new { x.Sku, x.Id })
-            .ToListAsync(cancellationToken);
+        var rows = await ProjectAsync(x => skus.Contains(x.Sku), x => new { x.Sku, x.Id }, cancellationToken);
 
         return rows.ToDictionary(x => x.Sku, x => x.Id, StringComparer.Ordinal);
     }
 
-    public void Insert(Product product) => context.Products.Add(product);
+    public void Insert(Product product) => Add(product);
 
     public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
-        context.Products.AnyAsync(x => x.Id == id, cancellationToken);
+        ExistsAsync(x => x.Id == id, cancellationToken);
 
     public Task<bool> IsActiveAsync(Guid id, CancellationToken cancellationToken = default) =>
-        context.Products.AnyAsync(x => x.Id == id && x.IsActive, cancellationToken);
+        ExistsAsync(x => x.Id == id && x.IsActive, cancellationToken);
 
     public async Task<bool> AreAllActiveAsync(
         IReadOnlyCollection<Guid> ids,
@@ -110,17 +104,17 @@ internal sealed class ProductRepository(CatalogDbContext context) : IProductRepo
             return true;
         }
 
-        int count = await context.Products.CountAsync(x => ids.Contains(x.Id) && x.IsActive, cancellationToken);
+        int count = await CountAsync(x => ids.Contains(x.Id) && x.IsActive, cancellationToken);
         return count == ids.Count;
     }
 
     public Task<bool> IsSlugTakenAsync(string slug, Guid? excludeId, CancellationToken cancellationToken = default) =>
-        context.Products.AnyAsync(
+        ExistsAsync(
             x => x.Slug == slug && (excludeId == null || x.Id != excludeId),
             cancellationToken);
 
     public Task<bool> IsSkuTakenAsync(string sku, Guid? excludeId, CancellationToken cancellationToken = default) =>
-        context.Products.AnyAsync(
+        ExistsAsync(
             x => x.Sku == sku && (excludeId == null || x.Id != excludeId),
             cancellationToken);
 
@@ -141,7 +135,7 @@ internal sealed class ProductRepository(CatalogDbContext context) : IProductRepo
             .ToListAsync(cancellationToken);
 
     public void SetOriginalRowVersion(Product product, byte[] rowVersion) =>
-        context.Entry(product).Property(x => x.RowVersion).OriginalValue = rowVersion;
+        SetOriginalValue(product, x => x.RowVersion, rowVersion);
 
     public async Task<IReadOnlyList<ProductCategoryMembership>> GetCategoryMembershipsByIdsAsync(
         IReadOnlyCollection<Guid> ids,
@@ -152,9 +146,7 @@ internal sealed class ProductRepository(CatalogDbContext context) : IProductRepo
             return [];
         }
 
-        return await context.ProductCategories
-            .Where(item => ids.Contains(item.Id))
-            .ToListAsync(cancellationToken);
+        return await LoadRelatedAsync<ProductCategoryMembership>(item => ids.Contains(item.Id), cancellationToken);
     }
 
     public async Task<IReadOnlyList<ProductCategoryMembership>> GetCategoryMembershipsByPairsAsync(
@@ -169,9 +161,7 @@ internal sealed class ProductRepository(CatalogDbContext context) : IProductRepo
         Guid[] productIds = [.. pairs.Select(pair => pair.ProductId).Distinct()];
         Guid[] categoryIds = [.. pairs.Select(pair => pair.CategoryId).Distinct()];
 
-        List<ProductCategoryMembership> candidates = await context.ProductCategories
-            .Where(item => productIds.Contains(item.ProductId) && categoryIds.Contains(item.CategoryId))
-            .ToListAsync(cancellationToken);
+        List<ProductCategoryMembership> candidates = await LoadRelatedAsync<ProductCategoryMembership>(item => productIds.Contains(item.ProductId) && categoryIds.Contains(item.CategoryId), cancellationToken);
 
         HashSet<(Guid ProductId, Guid CategoryId)> wanted = [.. pairs];
         return [.. candidates.Where(item => wanted.Contains((item.ProductId, item.CategoryId)))];
@@ -186,20 +176,16 @@ internal sealed class ProductRepository(CatalogDbContext context) : IProductRepo
             return new HashSet<Guid>();
         }
 
-        List<Guid> existing = await context.Products
-            .AsNoTracking()
-            .Where(product => ids.Contains(product.Id))
-            .Select(product => product.Id)
-            .ToListAsync(cancellationToken);
+        List<Guid> existing = await ProjectAsync(product => ids.Contains(product.Id), product => product.Id, cancellationToken);
 
         return existing.ToHashSet();
     }
 
     public void InsertCategoryMembership(ProductCategoryMembership membership) =>
-        context.ProductCategories.Add(membership);
+        AddRelated(membership);
 
     public void RemoveCategoryMembership(ProductCategoryMembership membership) =>
-        context.ProductCategories.Remove(membership);
+        RemoveRelated(membership);
 
     public void ReplaceCategoryMemberships(Product product, IReadOnlyList<Guid> categoryIds)
     {
@@ -209,16 +195,16 @@ internal sealed class ProductRepository(CatalogDbContext context) : IProductRepo
             .Where(item => !desired.Contains(item.CategoryId))
             .ToList())
         {
-            context.ProductCategories.Remove(membership);
+            RemoveRelated(membership);
         }
 
         product.ReplaceCategoryMemberships(categoryIds);
 
         foreach (ProductCategoryMembership membership in product.CategoryMemberships)
         {
-            if (context.Entry(membership).State == EntityState.Detached)
+            if (!IsTracked(membership))
             {
-                context.ProductCategories.Add(membership);
+                AddRelated(membership);
             }
         }
     }
@@ -243,16 +229,16 @@ internal sealed class ProductRepository(CatalogDbContext context) : IProductRepo
             .Where(item => !desired.Contains((item.Kind, item.AudienceId)))
             .ToList())
         {
-            context.ProductAudienceRestrictions.Remove(restriction);
+            RemoveRelated(restriction);
         }
 
         product.ReplaceAudienceRestrictions(customerCategoryIds, storeCategoryIds);
 
         foreach (ProductAudienceRestriction restriction in product.AudienceRestrictions)
         {
-            if (context.Entry(restriction).State == EntityState.Detached)
+            if (!IsTracked(restriction))
             {
-                context.ProductAudienceRestrictions.Add(restriction);
+                AddRelated(restriction);
             }
         }
     }

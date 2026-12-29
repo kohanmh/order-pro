@@ -1,21 +1,21 @@
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Domain.Products;
 namespace OrderPro.Modules.Catalog.Domain.Products.ProductAudienceRestrictions;
 
-public sealed class ProductAudienceRestriction
+public sealed class ProductAudienceRestriction : Entity<Guid>
 {
     private ProductAudienceRestriction()
     {
     }
 
     private ProductAudienceRestriction(Guid id, Guid productId, CatalogAudienceKind kind, Guid audienceId)
+        : base(id)
     {
-        Id = id;
         ProductId = productId;
         Kind = kind;
         AudienceId = audienceId;
     }
 
-    public Guid Id { get; private set; }
     public Guid ProductId { get; private set; }
     public CatalogAudienceKind Kind { get; private set; }
     public Guid AudienceId { get; private set; }

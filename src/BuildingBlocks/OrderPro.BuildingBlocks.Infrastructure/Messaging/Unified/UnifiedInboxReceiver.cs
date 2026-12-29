@@ -49,7 +49,8 @@ internal sealed class UnifiedInboxReceiver<TDbContext, TUnitOfWork>(
         T integrationEvent = context.Message;
         string content = JsonSerializer.Serialize(integrationEvent, ModuleOutboxContracts.Serializer);
         // Existing direct publishers can assign a different transport id on republish.
-        var envelope = new ModuleMessageEnvelope(context.MessageId ?? integrationEvent.Id, integrationEvent.Id, source,
+        Guid messageId = routes.PreserveLegacyTypedInbox ? integrationEvent.Id : context.MessageId ?? integrationEvent.Id;
+        var envelope = new ModuleMessageEnvelope(messageId, integrationEvent.Id, source,
             routes.Module, MessageUrn.ForTypeString<T>(), version, content, ConfirmationMode.None,
             context.CorrelationId, context.InitiatorId);
         return ReceiveAsync(envelope, context.CancellationToken);
@@ -130,7 +131,7 @@ internal sealed class UnifiedInboxReceiver<TDbContext, TUnitOfWork>(
 
         string lockInbox = $"""
             -- Lock the message identity's index range, including when the Inbox is empty.
-            SELECT HandlerKey, EventId, SourceModule, PayloadHash, Type, ContractVersion
+            SELECT HandlerKey, EventId, SourceModule, PayloadHash, Type, ContractVersion, CASE WHEN PayloadHash IS NULL THEN Content END AS LegacyContent
             FROM {inbox} WITH (UPDLOCK, HOLDLOCK, FORCESEEK)
             WHERE MessageId = @MessageId AND MessageId IS NOT NULL AND HandlerKey IS NOT NULL;
             """;
@@ -143,7 +144,7 @@ internal sealed class UnifiedInboxReceiver<TDbContext, TUnitOfWork>(
             }, transaction.GetDbTransaction(), cancellationToken: ct))).AsList();
 
         if (existing.Exists(row => row.EventId != envelope.EventId || row.SourceModule != envelope.SourceModule
-            || row.PayloadHash != digest || row.Type != envelope.Contract || row.ContractVersion != envelope.ContractVersion))
+            || row.Type != envelope.Contract || row.ContractVersion != envelope.ContractVersion || !MatchesPayload(row, envelope, digest)))
         {
             throw new InvalidOperationException("The inbox message id is already bound to another payload or source.");
         }
@@ -282,6 +283,33 @@ internal sealed class UnifiedInboxReceiver<TDbContext, TUnitOfWork>(
         JsonSerializer.Deserialize<ModuleMessageEnvelope.Receipt>(content, ModuleOutboxContracts.Serializer)
         ?? throw new JsonException("Missing inbox confirmation body.");
 
-    private sealed record StoredInbox(string HandlerKey, Guid EventId, string SourceModule, string PayloadHash, string Type, int ContractVersion);
+    private bool MatchesPayload(StoredInbox row, ModuleMessageEnvelope envelope, string digest)
+    {
+        if (row.PayloadHash is not null)
+        {
+            return row.PayloadHash == digest;
+        }
+
+        if (!routes.PreserveLegacyTypedInbox || row.LegacyContent is null || envelope.ConfirmationMode != ConfirmationMode.None)
+        {
+            return false;
+        }
+
+        Type? contract = routes.Inbound.FirstOrDefault(route => route.HandlerKey == row.HandlerKey
+            && route.ContractName == row.Type && route.Version == row.ContractVersion && route.Source == row.SourceModule)?.Contract;
+        if (contract is null)
+        {
+            return false;
+        }
+
+        object? previous = JsonSerializer.Deserialize(row.LegacyContent, contract, ModuleOutboxContracts.Serializer);
+        object? incoming = JsonSerializer.Deserialize(envelope.Content, contract, ModuleOutboxContracts.Serializer);
+        return previous is IIntegrationEvent oldEvent && oldEvent.Id == row.EventId
+            && incoming is IIntegrationEvent newEvent && newEvent.Id == row.EventId
+            && JsonSerializer.Serialize(previous, contract, ModuleOutboxContracts.Serializer)
+                == JsonSerializer.Serialize(incoming, contract, ModuleOutboxContracts.Serializer);
+    }
+
+    private sealed record StoredInbox(string HandlerKey, Guid EventId, string SourceModule, string? PayloadHash, string Type, int ContractVersion, string? LegacyContent);
 }
 #pragma warning restore S2077
