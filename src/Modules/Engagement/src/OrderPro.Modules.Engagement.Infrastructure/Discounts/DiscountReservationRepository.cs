@@ -32,4 +32,14 @@ internal sealed class DiscountReservationRepository(EngagementDbContext context)
 
     public void Insert(DiscountReservationEntry entry) =>
         context.DiscountReservationEntries.Add(entry);
+
+    public void Detach(DiscountReservation reservation)
+    {
+        foreach (DiscountReservationEntry entry in reservation.Entries)
+        {
+            context.Entry(entry).State = EntityState.Detached;
+        }
+
+        context.Entry(reservation).State = EntityState.Detached;
+    }
 }

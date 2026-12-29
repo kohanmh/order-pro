@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
+using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Http;
@@ -483,9 +484,15 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
             request,
             HttpCompletionOption.ResponseHeadersRead,
             cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return Result.Failure<CheckoutDiscountReservation>(
+                EngagementDiscountReservationErrors.Map(await ReadProblemCodeAsync(response, cancellationToken)));
+        }
+
         CheckoutDiscountReservation? reservation =
             await response.Content.ReadFromJsonAsync<CheckoutDiscountReservation>(cancellationToken);
-        return !response.IsSuccessStatusCode || reservation is null
+        return reservation is null
             ? Result.Failure<CheckoutDiscountReservation>(OrderingErrors.DiscountReservationFailed)
             : reservation;
     }
@@ -535,6 +542,28 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         var request = new HttpRequestMessage(method, path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
         return request;
+    }
+
+    private static async Task<string?> ReadProblemCodeAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using JsonDocument document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            if (document.RootElement.TryGetProperty("title", out JsonElement title)
+                && title.ValueKind == JsonValueKind.String)
+            {
+                return title.GetString();
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        return null;
     }
 
     private sealed record PriceCartBody(PreviewBody[]? Previews, QuoteBody? Quote);

@@ -87,9 +87,26 @@ public sealed class EngagementDbContext(DbContextOptions<EngagementDbContext> op
 
     public async Task<bool> TryLockDiscountReservationsAsync(CancellationToken cancellationToken = default)
     {
+        DiscountResourceLockResult result = await TryLockDiscountResourcesAsync(
+            ["engagement-discount-reserve"],
+            4000,
+            cancellationToken);
+        return result.Granted;
+    }
+
+    public async Task<DiscountResourceLockResult> TryLockDiscountResourcesAsync(
+        IReadOnlyList<string> resources,
+        int timeoutMilliseconds,
+        CancellationToken cancellationToken = default)
+    {
+        if (resources.Count == 0)
+        {
+            return new DiscountResourceLockResult(true, 0, "GrantedImmediately", null, 0);
+        }
+
         if (!Database.IsRelational() || Database.CurrentTransaction is null)
         {
-            return true;
+            return new DiscountResourceLockResult(true, 0, "GrantedImmediately", null, 0);
         }
 
         DbConnection connection = Database.GetDbConnection();
@@ -98,8 +115,49 @@ public sealed class EngagementDbContext(DbContextOptions<EngagementDbContext> op
             await connection.OpenAsync(cancellationToken);
         }
 
+        long waited = 0;
+        int lastCode = 0;
+        string? lastType = null;
+        foreach (string resourceName in resources)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            int code = await AcquireAppLockAsync(
+                connection,
+                resourceName,
+                timeoutMilliseconds,
+                cancellationToken);
+            watch.Stop();
+            waited += watch.ElapsedMilliseconds;
+            lastCode = code;
+            lastType = ResourceType(resourceName);
+            if (code < 0)
+            {
+                return new DiscountResourceLockResult(
+                    false,
+                    code,
+                    InterpretLock(code),
+                    lastType,
+                    waited);
+            }
+        }
+
+        return new DiscountResourceLockResult(
+            true,
+            lastCode,
+            InterpretLock(lastCode),
+            lastType,
+            waited);
+    }
+
+    private async Task<int> AcquireAppLockAsync(
+        DbConnection connection,
+        string resourceName,
+        int timeoutMilliseconds,
+        CancellationToken cancellationToken)
+    {
         await using DbCommand command = connection.CreateCommand();
-        command.Transaction = Database.CurrentTransaction.GetDbTransaction();
+        command.Transaction = Database.CurrentTransaction!.GetDbTransaction();
         command.CommandText =
             """
             DECLARE @result int;
@@ -113,17 +171,43 @@ public sealed class EngagementDbContext(DbContextOptions<EngagementDbContext> op
 
         DbParameter resource = command.CreateParameter();
         resource.ParameterName = "@resource";
-        resource.Value = "engagement-discount-reserve";
+        resource.Value = resourceName;
         command.Parameters.Add(resource);
 
         DbParameter timeout = command.CreateParameter();
         timeout.ParameterName = "@timeout";
-        timeout.Value = 4000;
+        timeout.Value = timeoutMilliseconds;
         command.Parameters.Add(timeout);
 
         object? code = await command.ExecuteScalarAsync(cancellationToken);
-        return code is int result && result >= 0;
+        return code is int result ? result : -999;
     }
+
+    private static string ResourceType(string resource)
+    {
+        if (resource.StartsWith("engagement:reservation:", StringComparison.Ordinal))
+        {
+            return "reservation";
+        }
+
+        if (resource.StartsWith("engagement:discount:", StringComparison.Ordinal))
+        {
+            return "discount";
+        }
+
+        return "legacy";
+    }
+
+    private static string InterpretLock(int resultCode) =>
+        resultCode switch
+        {
+            0 => "GrantedImmediately",
+            1 => "GrantedAfterWait",
+            -1 => "Timeout",
+            -2 => "Cancelled",
+            -3 => "DeadlockVictim",
+            _ => "ParameterOrExecutionError"
+        };
 
     public async Task<IEngagementTransaction?> BeginTransactionAsync(CancellationToken cancellationToken = default)
     {

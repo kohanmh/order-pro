@@ -123,7 +123,9 @@ public sealed class ComboRulesMigrationTests
                 quoteInput.PaymentMethodId, [], qualified.IsEligible));
 
             var reserveHandler = new ReserveDiscountsCommandHandler(discounts,
-                scope.ServiceProvider.GetRequiredService<IDiscountReservationRepository>(), clock, applicationDb);
+                scope.ServiceProvider.GetRequiredService<IDiscountReservationRepository>(), clock, applicationDb,
+                new DbConnectionFactory(connection.ConnectionString),
+                NullLogger<ReserveDiscountsCommandHandler>.Instance);
             Result<DiscountReservationResponse> reservation = await reserveHandler.Handle(
                 new ReserveDiscountsCommand(Guid.NewGuid(), "combo-order-test", quoteInput), cancellationToken);
             Assert.True(reservation.IsSuccess);

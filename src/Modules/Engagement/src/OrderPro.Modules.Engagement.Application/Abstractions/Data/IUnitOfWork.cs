@@ -17,6 +17,11 @@ public interface IUnitOfWork
         CancellationToken cancellationToken = default);
 
     Task<bool> TryLockDiscountReservationsAsync(CancellationToken cancellationToken = default);
+
+    Task<DiscountResourceLockResult> TryLockDiscountResourcesAsync(
+        IReadOnlyList<string> resources,
+        int timeoutMilliseconds,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IEngagementTransaction : IAsyncDisposable
