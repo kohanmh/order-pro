@@ -35,17 +35,19 @@ internal sealed class ReserveDiscountsCommandHandler(
             Result.Failure<DiscountReservationResponse>(DiscountReservationErrors.ReservationBusy);
         for (int attempt = 0; attempt < 3; attempt++)
         {
-            last = await HandleOnceAsync(request, cancellationToken);
+            last = await HandleOnceAsync(request, attempt, cancellationToken);
             if (last.IsSuccess || !IsTransient(last.Error) || cancellationToken.IsCancellationRequested)
             {
                 return last;
             }
 
             logger.LogWarning(
-                "Discount reservation retry: OrderId={OrderId}, Attempt={Attempt}, FailureCode={FailureCode}",
+                "Discount reservation retry: OrderId={OrderId}, Attempt={Attempt}, RetryCount={RetryCount}, FailureCode={FailureCode}, FailureStage={FailureStage}",
                 request.OrderId,
                 attempt + 1,
-                last.Error.Code);
+                attempt + 1,
+                last.Error.Code,
+                "retry");
             if (attempt < 2)
             {
                 await Task.Delay(25 * (attempt + 1), cancellationToken);
@@ -57,6 +59,7 @@ internal sealed class ReserveDiscountsCommandHandler(
 
     private async Task<Result<DiscountReservationResponse>> HandleOnceAsync(
         ReserveDiscountsCommand request,
+        int attempt,
         CancellationToken cancellationToken)
     {
         var total = Stopwatch.StartNew();
@@ -72,14 +75,15 @@ internal sealed class ReserveDiscountsCommandHandler(
         string fingerprint = Fingerprint(request.OrderId, quoteInput);
 
         DiscountReservation? prior = await reservationRepository.GetByKeyAsync(key, cancellationToken);
-        if (prior is not null)
+        Result<DiscountReservationResponse>? early = TryReplayOrReject(prior, fingerprint);
+        if (early is not null)
         {
-            return ReplayOrConflict(prior, fingerprint);
+            return early;
         }
 
         DiscountReservation? existingOrder =
             await reservationRepository.GetByOrderIdAsync(request.OrderId, cancellationToken);
-        if (existingOrder is not null)
+        if (IsBlockingReservation(existingOrder, prior))
         {
             return Result.Failure<DiscountReservationResponse>(DiscountReservationErrors.OrderAlreadyReserved);
         }
@@ -115,28 +119,33 @@ internal sealed class ReserveDiscountsCommandHandler(
             if (!locked.Granted)
             {
                 logger.LogWarning(
-                    "Discount reservation lock failed: OrderId={OrderId}, ResourceType={ResourceType}, LockResult={LockResult}, LockWaitMs={LockWaitMs}, CandidateCount={CandidateCount}",
+                    "Discount reservation lock failed: OrderId={OrderId}, ResourceType={ResourceType}, LockResult={LockResult}, LockResultCode={LockResultCode}, LockWaitMs={LockWaitMs}, CandidateCount={CandidateCount}, RetryCount={RetryCount}, FailureCode={FailureCode}, FailureStage={FailureStage}",
                     request.OrderId,
                     locked.ResourceType,
                     locked.Outcome,
+                    locked.ResultCode,
                     locked.WaitMilliseconds,
-                    loadTelemetry.CandidateDiscountCount);
+                    loadTelemetry.CandidateDiscountCount,
+                    attempt,
+                    MapLockFailure(locked).Code,
+                    "lock");
                 return Result.Failure<DiscountReservationResponse>(MapLockFailure(locked));
             }
 
             prior = await reservationRepository.GetByKeyAsync(key, cancellationToken);
-            if (prior is not null)
+            early = TryReplayOrReject(prior, fingerprint);
+            if (early is not null)
             {
                 if (transaction is not null)
                 {
                     await transaction.CommitAsync(cancellationToken);
                 }
 
-                return ReplayOrConflict(prior, fingerprint);
+                return early;
             }
 
             existingOrder = await reservationRepository.GetByOrderIdAsync(request.OrderId, cancellationToken);
-            if (existingOrder is not null)
+            if (IsBlockingReservation(existingOrder, prior))
             {
                 return Result.Failure<DiscountReservationResponse>(DiscountReservationErrors.OrderAlreadyReserved);
             }
@@ -156,10 +165,13 @@ internal sealed class ReserveDiscountsCommandHandler(
             if (!SameFinancialQuote(prepared.Value, revalidated.Value))
             {
                 logger.LogWarning(
-                    "Discount reservation quote changed before persist: OrderId={OrderId}, PreparedDiscountCount={PreparedDiscountCount}, CurrentDiscountCount={CurrentDiscountCount}",
+                    "Discount reservation quote changed before persist: OrderId={OrderId}, PreparedDiscountCount={PreparedDiscountCount}, CurrentDiscountCount={CurrentDiscountCount}, RetryCount={RetryCount}, FailureCode={FailureCode}, FailureStage={FailureStage}",
                     request.OrderId,
                     prepared.Value.Applied.Count,
-                    revalidated.Value.Applied.Count);
+                    revalidated.Value.Applied.Count,
+                    attempt,
+                    DiscountReservationErrors.SchemeChanged.Code,
+                    "revalidate");
                 return Result.Failure<DiscountReservationResponse>(DiscountReservationErrors.SchemeChanged);
             }
 
@@ -183,37 +195,63 @@ internal sealed class ReserveDiscountsCommandHandler(
 
             DiscountQuoteResponse quote = DiscountQuoteMapper.ToResponse(revalidated.Value);
             string quoteJson = JsonSerializer.Serialize(quote, Json);
-            Result<DiscountReservation> created = DiscountReservation.Create(
-                request.OrderId,
-                quoteInput.CustomerId,
-                key,
-                fingerprint,
-                quoteJson,
-                revalidated.Value.SubtotalMinorUnits,
-                revalidated.Value.DiscountMinorUnits,
-                revalidated.Value.TotalMinorUnits,
-                now.AddMinutes(30),
-                now);
-            if (created.IsFailure)
+            DiscountReservation reservation;
+            if (prior is { State: DiscountReservationState.Released })
             {
-                return Result.Failure<DiscountReservationResponse>(created.Error);
-            }
-
-            DiscountReservation reservation = created.Value;
-            reservationRepository.Insert(reservation);
-            foreach (AppliedDiscount applied in revalidated.Value.Applied)
-            {
-                Result<DiscountReservationEntry> entry = DiscountReservationEntry.Create(
-                    reservation.Id,
-                    applied.DiscountId,
-                    applied.AmountMinorUnits,
-                    applied.ReservedQuantity);
-                if (entry.IsFailure)
+                if (!EntriesMatch(prior, revalidated.Value.Applied))
                 {
-                    return Result.Failure<DiscountReservationResponse>(entry.Error);
+                    return Result.Failure<DiscountReservationResponse>(DiscountReservationErrors.SchemeChanged);
                 }
 
-                reservationRepository.Insert(entry.Value);
+                Result reactivated = prior.Reactivate(
+                    fingerprint,
+                    quoteJson,
+                    revalidated.Value.SubtotalMinorUnits,
+                    revalidated.Value.DiscountMinorUnits,
+                    revalidated.Value.TotalMinorUnits,
+                    now.AddMinutes(30),
+                    now);
+                if (reactivated.IsFailure)
+                {
+                    return Result.Failure<DiscountReservationResponse>(reactivated.Error);
+                }
+
+                reservation = prior;
+            }
+            else
+            {
+                Result<DiscountReservation> created = DiscountReservation.Create(
+                    request.OrderId,
+                    quoteInput.CustomerId,
+                    key,
+                    fingerprint,
+                    quoteJson,
+                    revalidated.Value.SubtotalMinorUnits,
+                    revalidated.Value.DiscountMinorUnits,
+                    revalidated.Value.TotalMinorUnits,
+                    now.AddMinutes(30),
+                    now);
+                if (created.IsFailure)
+                {
+                    return Result.Failure<DiscountReservationResponse>(created.Error);
+                }
+
+                reservation = created.Value;
+                reservationRepository.Insert(reservation);
+                foreach (AppliedDiscount applied in revalidated.Value.Applied)
+                {
+                    Result<DiscountReservationEntry> entry = DiscountReservationEntry.Create(
+                        reservation.Id,
+                        applied.DiscountId,
+                        applied.AmountMinorUnits,
+                        applied.ReservedQuantity);
+                    if (entry.IsFailure)
+                    {
+                        return Result.Failure<DiscountReservationResponse>(entry.Error);
+                    }
+
+                    reservationRepository.Insert(entry.Value);
+                }
             }
 
             Result saveResult = await unitOfWork.SaveAsync(
@@ -223,10 +261,11 @@ internal sealed class ReserveDiscountsCommandHandler(
             if (saveResult.IsFailure)
             {
                 logger.LogWarning(
-                    "Discount reservation save failed: OrderId={OrderId}, FailureCode={FailureCode}, FailureStage={FailureStage}",
+                    "Discount reservation save failed: OrderId={OrderId}, FailureCode={FailureCode}, FailureStage={FailureStage}, RetryCount={RetryCount}",
                     request.OrderId,
                     saveResult.Error.Code,
-                    "persist");
+                    "persist",
+                    attempt);
                 return Result.Failure<DiscountReservationResponse>(saveResult.Error);
             }
 
@@ -240,20 +279,26 @@ internal sealed class ReserveDiscountsCommandHandler(
             if (logger.IsEnabled(LogLevel.Information))
             {
                 logger.LogInformation(
-                    "Discount reservation completed: OrderId={OrderId}, ReservationId={ReservationId}, CandidateCount={CandidateCount}, SelectedDiscountCount={SelectedDiscountCount}, LoadedDiscountCount={LoadedDiscountCount}, LoadedTierCount={LoadedTierCount}, LoadedTargetCount={LoadedTargetCount}, LockResourceType={LockResourceType}, LockWaitMs={LockWaitMs}, LockResult={LockResult}, TransactionMs={TransactionMs}, TotalMs={TotalMs}, SqlCommandCount={SqlCommandCount}",
+                    "Discount reservation completed: OrderId={OrderId}, ReservationId={ReservationId}, ReservationState={ReservationState}, CandidateCount={CandidateCount}, SelectedDiscountCount={SelectedDiscountCount}, SelectedTierCount={SelectedTierCount}, LoadedDiscountCount={LoadedDiscountCount}, LoadedTierCount={LoadedTierCount}, LoadedTargetCount={LoadedTargetCount}, LockResourceType={LockResourceType}, LockWaitMs={LockWaitMs}, LockHoldMs={LockHoldMs}, LockResult={LockResult}, LockResultCode={LockResultCode}, TransactionMs={TransactionMs}, TotalMs={TotalMs}, SqlCommandCount={SqlCommandCount}, RetryCount={RetryCount}, FailureStage={FailureStage}",
                     request.OrderId,
                     reservation.Id,
+                    reservation.State,
                     loadTelemetry.CandidateDiscountCount,
                     revalidated.Value.Applied.Count,
+                    revalidated.Value.VolumeRewards.Count,
                     loadTelemetry.LoadedDiscountCount,
                     loadTelemetry.LoadedTierCount,
                     loadTelemetry.LoadedTargetCount,
                     locked.ResourceType,
                     locked.WaitMilliseconds,
+                    transactionWatch.ElapsedMilliseconds,
                     locked.Outcome,
+                    locked.ResultCode,
                     transactionWatch.ElapsedMilliseconds,
                     total.ElapsedMilliseconds,
-                    loadTelemetry.SqlCommandCount);
+                    loadTelemetry.SqlCommandCount,
+                    attempt,
+                    "none");
             }
 
             return ToResponse(reservation, false, quote);
@@ -321,16 +366,51 @@ internal sealed class ReserveDiscountsCommandHandler(
             snapshot);
     }
 
-    private static Result<DiscountReservationResponse> ReplayOrConflict(
-        DiscountReservation prior,
+    private static Result<DiscountReservationResponse>? TryReplayOrReject(
+        DiscountReservation? prior,
         string fingerprint)
     {
+        if (prior is null)
+        {
+            return null;
+        }
+
         if (prior.RequestFingerprint != fingerprint)
         {
             return Result.Failure<DiscountReservationResponse>(DiscountReservationErrors.IdempotencyConflict);
         }
 
-        return ToResponse(prior, true);
+        return prior.State == DiscountReservationState.Released
+            ? null
+            : ToResponse(prior, true);
+    }
+
+    private static bool IsBlockingReservation(DiscountReservation? existingOrder, DiscountReservation? prior) =>
+        existingOrder is not null
+        && existingOrder.State != DiscountReservationState.Released
+        && (prior is null || existingOrder.Id != prior.Id);
+
+    private static bool EntriesMatch(
+        DiscountReservation reservation,
+        IReadOnlyList<AppliedDiscount> applied)
+    {
+        if (reservation.Entries.Count != applied.Count)
+        {
+            return false;
+        }
+
+        var byDiscount = reservation.Entries.ToDictionary(entry => entry.DiscountId);
+        foreach (AppliedDiscount item in applied)
+        {
+            if (!byDiscount.TryGetValue(item.DiscountId, out DiscountReservationEntry? entry)
+                || entry.AmountMinorUnits != item.AmountMinorUnits
+                || entry.ReservedQuantity != item.ReservedQuantity)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool IsTransient(Error error) =>

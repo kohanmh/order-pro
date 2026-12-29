@@ -1,6 +1,7 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Carts;
+using OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 
 namespace OrderPro.Modules.Ordering.UnitTests.Carts;
 
@@ -73,5 +74,22 @@ public sealed class CheckoutIdempotencyFingerprintTests
 
         Assert.True(replay.IsSuccess);
         Assert.Equal(orderId, replay.Value);
+    }
+
+    [Fact]
+    public void Same_checkout_key_keeps_a_stable_order_id()
+    {
+        var actor = Guid.Parse("10000000-0000-0000-0000-000000000001");
+        var cart = Guid.Parse("20000000-0000-0000-0000-000000000001");
+        var otherCart = Guid.Parse("20000000-0000-0000-0000-000000000002");
+        Guid first = CheckoutOrderIdentity.FromCheckoutKey(actor, cart, " checkout-retry ");
+        Guid second = CheckoutOrderIdentity.FromCheckoutKey(actor, cart, "checkout-retry");
+        Guid other = CheckoutOrderIdentity.FromCheckoutKey(actor, cart, "checkout-other");
+        Guid otherCartId = CheckoutOrderIdentity.FromCheckoutKey(actor, otherCart, "checkout-retry");
+
+        Assert.Equal(first, second);
+        Assert.NotEqual(first, other);
+        Assert.NotEqual(first, otherCartId);
+        Assert.NotEqual(Guid.Empty, first);
     }
 }

@@ -102,14 +102,18 @@ public sealed class Order : AggregateRoot
         DateTime now,
         Guid? storeId = null,
         Guid? createdByUserId = null,
-        Guid? visitId = null)
+        Guid? visitId = null,
+        Guid? orderId = null)
     {
         if (customerId == Guid.Empty)
         {
             return Result.Failure<Order>(OrderErrors.CustomerRequired);
         }
 
-        return new Order(Guid.NewGuid(), userId, createdByUserId, visitId, customerId, storeId, now);
+        Guid id = orderId is Guid explicitId && explicitId != Guid.Empty
+            ? explicitId
+            : Guid.NewGuid();
+        return new Order(id, userId, createdByUserId, visitId, customerId, storeId, now);
     }
 
     public void CaptureCheckoutSnapshot(

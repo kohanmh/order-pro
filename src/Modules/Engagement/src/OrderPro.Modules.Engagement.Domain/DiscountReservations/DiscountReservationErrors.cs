@@ -27,7 +27,7 @@ public static class DiscountReservationErrors
         Error.Conflict("DiscountReservations.OrderAlreadyReserved", "رزرو تخفیف برای این سفارش از قبل وجود دارد.");
 
     public static readonly Error SchemeChanged =
-        Error.Problem("DiscountReservations.SchemeChanged", "طرح تخفیف در طول فرآیند رزرو تغییر کرده است.");
+        Error.Conflict("DiscountReservations.SchemeChanged", "طرح تخفیف در طول فرآیند رزرو تغییر کرده است.");
 
     public static readonly Error ReservedDiscountMissing =
         Error.Problem("DiscountReservations.ReservedDiscountMissing", "تخفیف رزرو شده یافت نشد.");
