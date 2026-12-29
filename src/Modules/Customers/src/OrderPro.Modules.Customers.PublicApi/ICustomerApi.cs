@@ -43,6 +43,16 @@ public interface ICustomerApi
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Store vendor-branch assignments with owning vendor ids.
+    /// Failure is distinct from an empty assignment list.
+    /// </summary>
+    Task<Result<IReadOnlyList<CustomerStoreVendorBranch>>> GetStoreVendorBranchesAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<IReadOnlyList<CustomerStoreVendorBranch>>(
+            Error.Problem("Customers.StoreVendorBranchesUnavailable", "شعب فروشگاه در دسترس نیست.")));
+
+    /// <summary>
     /// Orderable vendor-branch ids for a customer/store after access checks.
     /// </summary>
     Task<Result<IReadOnlyList<Guid>>> GetOrderableVendorBranchIdsAsync(
@@ -94,6 +104,15 @@ public interface ICustomerApi
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Guid>>([]);
 
+    /// <summary>
+    /// Same lookup as <see cref="GetAssignedVendorIdsForStoreAsync"/>, but a failed
+    /// read stays a failure. Callers must not treat that failure as an empty assignment.
+    /// </summary>
+    async Task<Result<IReadOnlyList<Guid>>> LookupAssignedVendorIdsForStoreAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default) =>
+        Result.Success(await GetAssignedVendorIdsForStoreAsync(storeId, cancellationToken));
+
     Task<bool> IsStoreAccessibleAsync(
         Guid userId,
         Guid customerId,
@@ -113,6 +132,20 @@ public interface ICustomerApi
     Task<IReadOnlyList<Guid>> GetAssignedStoreCategoryIdsAsync(
         Guid storeId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Failed category reads stay failures. An empty success means the customer
+    /// or store truly has no assigned group.
+    /// </summary>
+    async Task<Result<IReadOnlyList<Guid>>> LookupAssignedCustomerCategoryIdsAsync(
+        Guid customerId,
+        CancellationToken cancellationToken = default) =>
+        Result.Success(await GetAssignedCustomerCategoryIdsAsync(customerId, cancellationToken));
+
+    async Task<Result<IReadOnlyList<Guid>>> LookupAssignedStoreCategoryIdsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default) =>
+        Result.Success(await GetAssignedStoreCategoryIdsAsync(storeId, cancellationToken));
 
     /// <summary>
     /// True when the user is a member of the customer (portal financial scope).

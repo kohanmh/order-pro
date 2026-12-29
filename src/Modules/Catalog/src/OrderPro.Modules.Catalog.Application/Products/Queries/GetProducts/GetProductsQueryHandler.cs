@@ -280,15 +280,26 @@ internal sealed class GetProductsQueryHandler(
                 }
             }
 
-            eligibleProductIds = includeCatalogPreview && candidateProductIds is not null
-                ? candidateProductIds
-                : await storefrontPricing.EligibleProductIdsAsync(
+            if (includeCatalogPreview && candidateProductIds is not null)
+            {
+                eligibleProductIds = candidateProductIds;
+            }
+            else
+            {
+                Result<Guid[]> eligibleResult = await storefrontPricing.EligibleProductIdsAsync(
                     storefront.Value.StoreId,
                     vendorId,
                     request.VisitorVendorBranchId,
                     candidateProductIds,
                     request.VisitorProductIds,
                     cancellationToken);
+                if (eligibleResult.IsFailure)
+                {
+                    return Result.Failure<PaginatedResult<GetProductsItemResponse>>(eligibleResult.Error);
+                }
+
+                eligibleProductIds = eligibleResult.Value;
+            }
             if (candidateProductIds is not null && !includeCatalogPreview)
             {
                 eligibleProductIds = CatalogCandidateIntersection.Apply(candidateProductIds, eligibleProductIds);
@@ -296,13 +307,19 @@ internal sealed class GetProductsQueryHandler(
 
             if (filterByTimedDiscount)
             {
-                eligibleProductIds = await DiscountedProductIdsAsync(
+                Result<Guid[]> discountedEligible = await DiscountedProductIdsAsync(
                     connection,
                     request,
                     storefront.Value,
                     vendorId,
                     eligibleProductIds,
                     cancellationToken);
+                if (discountedEligible.IsFailure)
+                {
+                    return Result.Failure<PaginatedResult<GetProductsItemResponse>>(discountedEligible.Error);
+                }
+
+                eligibleProductIds = discountedEligible.Value;
                 parameters.Add("HasDiscountedSection", 1);
                 parameters.Add("DiscountedProductIds", ToJsonIds(eligibleProductIds));
             }
@@ -332,13 +349,19 @@ internal sealed class GetProductsQueryHandler(
                 "SELECT p.Id " + ProductCatalogSql.BaseSql + ";",
                 parameters,
                 cancellationToken: cancellationToken))).ToArray();
-            Guid[] discountedProductIds = await DiscountedProductIdsAsync(
+            Result<Guid[]> discountedLookup = await DiscountedProductIdsAsync(
                 connection,
                 request,
                 storefront.Value,
                 vendorId,
                 sectionCandidates,
                 cancellationToken);
+            if (discountedLookup.IsFailure)
+            {
+                return Result.Failure<PaginatedResult<GetProductsItemResponse>>(discountedLookup.Error);
+            }
+
+            Guid[] discountedProductIds = discountedLookup.Value;
             parameters.Add("HasDiscountedSection", 1);
             parameters.Add("DiscountedProductIds", ToJsonIds(discountedProductIds));
             if (discountedProductIds.Length == 0)
@@ -394,11 +417,19 @@ internal sealed class GetProductsQueryHandler(
             new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
         long pageElapsedMs = pageTimer.ElapsedMilliseconds;
         var detailTimer = Stopwatch.StartNew();
-        StoreProductScope? storeBranchProducts = storefront.Value is null || rows.Count == 0
-            ? null
-            : await storefrontPricing.ResolveScopeAsync(
+        StoreProductScope? storeBranchProducts = null;
+        if (storefront.Value is not null && rows.Count > 0)
+        {
+            Result<StoreProductScope> pageScope = await storefrontPricing.ResolveScopeAsync(
                 storefront.Value.StoreId, vendorId, request.VisitorVendorBranchId,
                 [.. rows.Select(row => row.Id)], request.VisitorProductIds, cancellationToken);
+            if (pageScope.IsFailure)
+            {
+                return Result.Failure<PaginatedResult<GetProductsItemResponse>>(pageScope.Error);
+            }
+
+            storeBranchProducts = pageScope.Value;
+        }
         long scopeMs = detailTimer.ElapsedMilliseconds;
         IReadOnlyList<ProductCardResponse> cards =
             await GetProductsComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken);
@@ -416,7 +447,14 @@ internal sealed class GetProductsQueryHandler(
 
         if (storefront.Value is not null)
         {
-            cards = await StorefrontStock.ApplyAsync(inventoryApi, storefront.Value.StoreId, cards, cancellationToken);
+            Result<IReadOnlyList<ProductCardResponse>> stockedCards = await StorefrontStock.ApplyAsync(
+                inventoryApi, storefront.Value.StoreId, cards, cancellationToken);
+            if (stockedCards.IsFailure)
+            {
+                return Result.Failure<PaginatedResult<GetProductsItemResponse>>(stockedCards.Error);
+            }
+
+            cards = stockedCards.Value;
         }
 
         if (logger.IsEnabled(LogLevel.Information))
@@ -471,12 +509,17 @@ internal sealed class GetProductsQueryHandler(
             return EmptyPage(page, pageSize);
         }
 
-        StoreProductScope scope = await storefrontPricing.ResolveScopeAsync(
+        Result<StoreProductScope> resolvedScope = await storefrontPricing.ResolveScopeAsync(
             storefront.StoreId, vendorId, request.VisitorVendorBranchId,
             eligibleProductIds, request.VisitorProductIds, cancellationToken);
-        scope = scope.RestrictToVendors(selectedVendorIds.ToHashSet());
+        if (resolvedScope.IsFailure)
+        {
+            return Result.Failure<PaginatedResult<GetProductsItemResponse>>(resolvedScope.Error);
+        }
+
+        StoreProductScope scope = resolvedScope.Value.RestrictToVendors(selectedVendorIds.ToHashSet());
         long scopeMs = orderTimer.ElapsedMilliseconds - lightMs;
-        IReadOnlyList<ProductCardResponse> rankedStock = await StorefrontStock.ForRankingAsync(
+        Result<IReadOnlyList<ProductCardResponse>> rankedLookup = await StorefrontStock.ForRankingAsync(
             inventoryApi, pricingApi, storefront, scope,
             [.. orderRows.Select(row => new ProductCardResponse
             {
@@ -487,6 +530,12 @@ internal sealed class GetProductsQueryHandler(
                 FirstValidOrderQuantity = Product.FirstPackMultiple(row.MinOrderQuantity, Math.Max(1, row.PackSize))
             })],
             cancellationToken);
+        if (rankedLookup.IsFailure)
+        {
+            return Result.Failure<PaginatedResult<GetProductsItemResponse>>(rankedLookup.Error);
+        }
+
+        IReadOnlyList<ProductCardResponse> rankedStock = rankedLookup.Value;
         var stockGroups = rankedStock.ToDictionary(
             card => card.Id,
             card => StorefrontOrdering.StockGroup(card.InStock));
@@ -526,8 +575,14 @@ internal sealed class GetProductsQueryHandler(
             cancellationToken);
         long pricingMs = detailTimer.ElapsedMilliseconds - pageReadMs - composeMs;
 
-        List<ProductCardResponse> stocked = [.. await StorefrontStock.ApplyAsync(
-            inventoryApi, storefront.StoreId, cards, cancellationToken)];
+        Result<IReadOnlyList<ProductCardResponse>> pageStock = await StorefrontStock.ApplyAsync(
+            inventoryApi, storefront.StoreId, cards, cancellationToken);
+        if (pageStock.IsFailure)
+        {
+            return Result.Failure<PaginatedResult<GetProductsItemResponse>>(pageStock.Error);
+        }
+
+        List<ProductCardResponse> stocked = [.. pageStock.Value];
 
         IReadOnlyDictionary<Guid, Guid> previewOwners = new Dictionary<Guid, Guid>();
         if (includeCatalogPreview)
@@ -578,7 +633,7 @@ internal sealed class GetProductsQueryHandler(
             page, pageSize, totalCount);
     }
 
-    private async Task<Guid[]> DiscountedProductIdsAsync(
+    private async Task<Result<Guid[]>> DiscountedProductIdsAsync(
         DbConnection connection,
         GetProductsQuery request,
         CatalogStorefrontContext? storefront,
@@ -599,15 +654,23 @@ internal sealed class GetProductsQueryHandler(
                 rows,
                 storage,
                 cancellationToken);
-            StoreProductScope scope = request.StoreId == Guid.Empty
-                ? StoreProductScope.Empty
-                : await storefrontPricing.ResolveScopeAsync(
+            StoreProductScope scope = StoreProductScope.Empty;
+            if (request.StoreId != Guid.Empty)
+            {
+                Result<StoreProductScope> batchScope = await storefrontPricing.ResolveScopeAsync(
                     request.StoreId,
                     vendorId,
                     request.VisitorVendorBranchId,
                     productBatch,
                     request.VisitorProductIds,
                     cancellationToken);
+                if (batchScope.IsFailure)
+                {
+                    return Result.Failure<Guid[]>(batchScope.Error);
+                }
+
+                scope = batchScope.Value;
+            }
             IReadOnlyList<ProductCardResponse> priced = await storefrontPricing.ApplyAsync(
                 cards,
                 storefront,
@@ -623,7 +686,7 @@ internal sealed class GetProductsQueryHandler(
                 .Select(card => card.Id));
         }
 
-        return [.. discountedProductIds.Distinct()];
+        return Result.Success<Guid[]>([.. discountedProductIds.Distinct()]);
     }
 
     private static StoreProductScope ScopeForPage(

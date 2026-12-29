@@ -8,6 +8,8 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.PreviewProductPrices;
 using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.Shared;
 using OrderPro.Modules.Pricing.PublicApi;
 using Microsoft.Extensions.Logging;
 
@@ -18,6 +20,7 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
     IDateTimeProvider dateTimeProvider,
     IPricingApi pricingApi,
     ICatalogApi catalogApi,
+    ICustomerApi customerApi,
     IDiscountEvaluationContextResolver scopeResolver,
     ILogger<GetAmazingProductCandidatesQueryHandler> logger)
     : IQueryHandler<GetAmazingProductCandidatesQuery, AmazingProductCandidatesResponse>
@@ -39,7 +42,7 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
 
         Guid? vendorId = null;
         Guid storeId = Guid.Empty;
-        IReadOnlyList<Guid> branchIds = [];
+        IReadOnlyList<Guid> branchIds;
         IReadOnlyList<Guid> customerCategoryIds;
         IReadOnlyList<Guid> storeCategoryIds;
         IReadOnlyList<Guid>? catalogVendorIds = request.VendorIds;
@@ -137,14 +140,25 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
             return BuildResponse(candidates, page: page, pageSize: pageSize);
         }
 
-        IReadOnlyList<Guid> eligibleIds = await pricingApi.GetActiveProductIdsForBranchesAsync(
-            request.VendorBranchId is Guid branch ? [branch] : branchIds,
-            candidateIds, cancellationToken);
-        var eligibleSet = eligibleIds.ToHashSet();
+        Result<IReadOnlyList<PricingSupplyOffer>> eligibleOffers = await StoreSupplyOfferScope.ResolveActiveAsync(
+            customerApi,
+            catalogApi,
+            pricingApi,
+            storeId,
+            candidateIds,
+            vendorIds: null,
+            request.VendorBranchId,
+            cancellationToken);
+        if (eligibleOffers.IsFailure)
+        {
+            return Result.Failure<AmazingProductCandidatesResponse>(eligibleOffers.Error);
+        }
+
+        var eligibleSet = eligibleOffers.Value.Select(offer => offer.ProductId).ToHashSet();
         Guid[] rankedIds = RankProductIds(candidates, eligibleSet);
 
         (string? sortBy, string? sortDirection) = MapCatalogSort(request.Sort);
-        IReadOnlyList<Guid> orderedIds = await catalogApi.FilterStorefrontCandidateIdsAsync(
+        Result<IReadOnlyList<Guid>> orderedResult = await catalogApi.FilterStorefrontCandidateIdsResultAsync(
             new CatalogStorefrontCandidateFilterRequest(
                 rankedIds,
                 storeId,
@@ -154,6 +168,12 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
                 sortBy,
                 sortDirection),
             cancellationToken);
+        if (orderedResult.IsFailure)
+        {
+            return Result.Failure<AmazingProductCandidatesResponse>(orderedResult.Error);
+        }
+
+        IReadOnlyList<Guid> orderedIds = orderedResult.Value;
 
         HashSet<Guid>? comboEligible = null;
         if (request.VendorBranchId is Guid)
@@ -164,11 +184,28 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
                     .SelectMany(candidate => candidate.ProductQuantities.Keys)
                     .Distinct()
             ];
-            IReadOnlyList<Guid> storeEligibleIds = comboProductIds.Length == 0
-                ? []
-                : await pricingApi.GetActiveProductIdsForBranchesAsync(
-                    branchIds, comboProductIds, cancellationToken);
-            comboEligible = storeEligibleIds.ToHashSet();
+            if (comboProductIds.Length == 0)
+            {
+                comboEligible = [];
+            }
+            else
+            {
+                Result<IReadOnlyList<PricingSupplyOffer>> comboOffers = await StoreSupplyOfferScope.ResolveActiveAsync(
+                    customerApi,
+                    catalogApi,
+                    pricingApi,
+                    storeId,
+                    comboProductIds,
+                    vendorIds: null,
+                    narrowedBranchId: null,
+                    cancellationToken);
+                if (comboOffers.IsFailure)
+                {
+                    return Result.Failure<AmazingProductCandidatesResponse>(comboOffers.Error);
+                }
+
+                comboEligible = comboOffers.Value.Select(offer => offer.ProductId).ToHashSet();
+            }
         }
 
         AmazingProductCandidatesResponse response = BuildResponse(
@@ -183,7 +220,7 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
             var telemetry = DiscountSchemeLoadTelemetry.Snapshot();
             logger.LogInformation(
                 "Branch discount candidates: StoreId={StoreId}, BranchId={BranchId}, VendorId={VendorId}, BeforeBranch={BeforeBranch}, ActiveBranchOffers={ActiveBranchOffers}, AfterFilter={AfterFilter}, AfterPaging={AfterPaging}, ComboCandidates={ComboCandidates}, CandidateDiscountCount={CandidateDiscountCount}, AudienceMatchedCount={AudienceMatchedCount}, AudienceSqlCommands={AudienceSqlCommands}, AudienceCacheHit={AudienceCacheHit}, AudienceCacheMiss={AudienceCacheMiss}, AudienceQueryMs={AudienceQueryMs}",
-                storeId, request.VendorBranchId, vendorId, candidateIds.Length, eligibleIds.Count,
+                storeId, request.VendorBranchId, vendorId, candidateIds.Length, eligibleSet.Count,
                 orderedIds.Count, response.ProductIds.Count, response.ComboCandidates.Count,
                 telemetry.CandidateDiscountCount, telemetry.AudienceMatchedCount, telemetry.SqlCommandCount,
                 telemetry.AudienceCacheHit, telemetry.AudienceCacheMiss, telemetry.AudienceQueryMs);

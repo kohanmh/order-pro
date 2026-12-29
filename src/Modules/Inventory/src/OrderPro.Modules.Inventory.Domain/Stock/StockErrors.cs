@@ -62,6 +62,18 @@ public static class StockErrors
     public static readonly Error StoreRequired =
         Error.Problem("Stocks.StoreRequired", "شناسه فروشگاه الزامی است.");
 
+    public static readonly Error BranchRequired =
+        Error.Problem("Stocks.BranchRequired", "شعبه معتبر کالا برای بررسی موجودی قابل خرید مشخص نیست.");
+
+    public static readonly Error BranchUnauthorized =
+        Error.Problem("Stocks.BranchUnauthorized", "این شعبه برای موجودی قابل خرید این فروشگاه مجاز نیست.");
+
+    public static readonly Error BranchAmbiguous =
+        Error.Problem("Stocks.BranchAmbiguous", "شعبه عرضه کالا یکتا نیست و موجودی قابل خرید تعیین نشد.");
+
+    public static readonly Error WarehouseScopeUnknown =
+        Error.Problem("Stocks.WarehouseScopeUnknown", "انبار فعال شعبه برای موجودی قابل خرید پیدا نشد.");
+
     public static readonly Error StoreNotFound =
         Error.NotFound("Stocks.StoreNotFound", "فروشگاه یافت نشد.");
 

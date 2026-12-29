@@ -10,6 +10,7 @@ using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.LookupVendorBr
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.SearchVendorBranchIds;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetVendorBranchMethodRestrictions;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProductIds;
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.ResolveActiveSupplyPairs;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.MatchBranchCoverage;
 using OrderPro.Modules.Pricing.Application.Vendors.Queries.LookupVendorProfiles;
 using OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ImportVendorPrices;
@@ -278,6 +279,49 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
                 item.VendorProductId,
                 item.MinimumQuantity))
         ];
+    }
+
+    public async Task<Result<IReadOnlyList<PricingSupplyOffer>>> ResolveActiveSupplyPairsAsync(
+        IReadOnlyList<PricingSupplyPair> pairs,
+        CancellationToken cancellationToken = default)
+    {
+        PricingSupplyPair[] requested =
+        [
+            .. (pairs ?? [])
+                .Where(pair => pair.ProductId != Guid.Empty
+                    && pair.VendorBranchId != Guid.Empty
+                    && pair.VendorId != Guid.Empty)
+                .Distinct()
+        ];
+        if (requested.Length == 0)
+        {
+            return Result.Success<IReadOnlyList<PricingSupplyOffer>>([]);
+        }
+
+        List<PricingSupplyOffer> offers = new(requested.Length);
+        foreach (PricingSupplyPair[] batch in requested.Chunk(500))
+        {
+            Result<IReadOnlyList<ActiveSupplyPairResponse>> result = await sender.Send(
+                new ResolveActiveSupplyPairsQuery(
+                [
+                    .. batch.Select(pair => new SupplyPairRequest(pair.ProductId, pair.VendorBranchId, pair.VendorId))
+                ]),
+                cancellationToken);
+            if (result.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<PricingSupplyOffer>>(result.Error);
+            }
+
+            offers.AddRange(result.Value.Select(offer => new PricingSupplyOffer(
+                offer.ProductId,
+                offer.VendorId,
+                offer.VendorBranchId,
+                offer.VendorProductId,
+                offer.MinimumQuantity,
+                offer.Status)));
+        }
+
+        return offers;
     }
 
     public async Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(

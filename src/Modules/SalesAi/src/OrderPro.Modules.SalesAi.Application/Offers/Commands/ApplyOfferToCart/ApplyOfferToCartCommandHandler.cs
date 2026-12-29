@@ -3,6 +3,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Data;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Ordering;
+using OrderPro.Modules.SalesAi.Application.Offers;
 using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Application.Offers.Commands.ApplyOfferToCart;
@@ -11,7 +12,8 @@ internal sealed class ApplyOfferToCartCommandHandler(
     ISalesAiRepository store,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
-    ISalesCartClient cartClient) : ICommandHandler<ApplyOfferToCartCommand>
+    ISalesCartClient cartClient,
+    StoreProductPurchasability purchasability) : ICommandHandler<ApplyOfferToCartCommand>
 {
     public async Task<Result> Handle(ApplyOfferToCartCommand request, CancellationToken cancellationToken)
     {
@@ -33,6 +35,23 @@ internal sealed class ApplyOfferToCartCommandHandler(
         }
 
         DateTime now = clock.UtcNow;
+        if (request.StoreId is Guid checkedStoreId && checkedStoreId != Guid.Empty && offer.ProductId != Guid.Empty)
+        {
+            StorePurchaseCheck purchase = await purchasability.CheckAsync(
+                new StorePurchaseScope(
+                    request.ExpectedUserId ?? offer.UserId ?? Guid.Empty,
+                    offer.CustomerId,
+                    checkedStoreId,
+                    offer.ProductId,
+                    Math.Max(1, offer.SuggestedQuantity),
+                    request.VisitorSession),
+                cancellationToken);
+            if (purchase.Status != StorePurchaseStatus.Purchasable)
+            {
+                return Result.Failure(StoreProductPurchasability.ToError(purchase));
+            }
+        }
+
         bool alreadyAccepted = offer.Status is OfferStatus.Accepted or OfferStatus.Applied;
         if (!alreadyAccepted)
         {

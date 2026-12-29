@@ -9,6 +9,7 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -163,7 +164,7 @@ public sealed class GetProductQueryHandlerTests
             new ThrowingConnections(),
             customerApi,
             prices,
-            new StorefrontProductPricing(customerApi, prices, new UnusedPreview()),
+            new StorefrontProductPricing(customerApi, prices, new UnusedCatalogApi(), new UnusedPreview()),
             new FakeInventoryApi(),
             new FakeProductStockAlerts(),
             new UnusedStorage());
@@ -351,6 +352,29 @@ public sealed class GetProductQueryHandlerTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<PricingActiveBranchProduct>>(
                 [new PricingActiveBranchProduct(VendorId, VendorBranchId, ProductId)]);
+    }
+
+    private sealed class UnusedCatalogApi : ICatalogApi
+    {
+        public Task<Result<CatalogProductDiscountFacts>> GetProductDiscountFactsAsync(
+            Guid productId, Guid customerId, Guid storeId, Guid userId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportCatalogProductsResponse> ImportProductsAsync(ImportCatalogProductsRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportCatalogBrandsResponse> ImportBrandsAsync(ImportCatalogBrandsRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(ImportCatalogCategoriesRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(ImportCatalogProductCategoriesRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(
+            IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CatalogProductLookupItem>>([]);
     }
 
     private sealed class FakeInventoryApi : IInventoryApi

@@ -84,13 +84,19 @@ internal sealed class SearchProductByBarcodeQueryHandler(
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
         }
 
-        StoreProductScope storeProducts = await storefrontPricing.ResolveScopeAsync(
+        Result<StoreProductScope> resolvedScope = await storefrontPricing.ResolveScopeAsync(
             request.StoreId,
             vendorId: null,
             request.VisitorVendorBranchId,
             [row.Id],
             request.VisitorProductIds,
             cancellationToken);
+        if (resolvedScope.IsFailure)
+        {
+            return Result.Failure<ProductCardResponse>(resolvedScope.Error);
+        }
+
+        StoreProductScope storeProducts = resolvedScope.Value;
         if (!storeProducts.ProductIds.Contains(row.Id))
         {
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
@@ -137,8 +143,14 @@ internal sealed class SearchProductByBarcodeQueryHandler(
             vendorId: null,
             quantities: null,
             cancellationToken);
-        IReadOnlyList<ProductCardResponse> stocked = await StorefrontStock.ApplyAsync(
+        Result<IReadOnlyList<ProductCardResponse>> stockLookup = await StorefrontStock.ApplyAsync(
             inventoryApi, request.StoreId, discounted, cancellationToken);
+        if (stockLookup.IsFailure)
+        {
+            return Result.Failure<ProductCardResponse>(stockLookup.Error);
+        }
+
+        IReadOnlyList<ProductCardResponse> stocked = stockLookup.Value;
         stocked = await CatalogStockAlert.ApplyAsync(
             productStockAlerts, stocked, request.UserId, storefront.Value, cancellationToken);
         return stocked.Count == 0

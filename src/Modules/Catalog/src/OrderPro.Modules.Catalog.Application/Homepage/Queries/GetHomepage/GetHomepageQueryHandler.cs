@@ -228,13 +228,19 @@ internal sealed class GetHomepageQueryHandler(
 
         if (request.StoreId != Guid.Empty)
         {
-            Guid[] activeProducts = await storefrontPricing.EligibleProductIdsAsync(
+            Result<Guid[]> eligibleResult = await storefrontPricing.EligibleProductIdsAsync(
                 request.StoreId,
                 vendorId: null,
                 request.VisitorVendorBranchId,
                 candidateIds,
                 request.VisitorProductIds,
                 cancellationToken);
+            if (eligibleResult.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<HomepageSectionResponse>>(eligibleResult.Error);
+            }
+
+            Guid[] activeProducts = eligibleResult.Value;
             if (activeProducts.Length == 0)
             {
                 return Array.Empty<HomepageSectionResponse>();
@@ -290,12 +296,20 @@ internal sealed class GetHomepageQueryHandler(
             ProductCardResponse[] accessible = [.. composed.Where(card =>
                 UserCategoryScope.Allows(allowed.Value, card.Categories.Select(category => category.Id))
                 && (request.StoreId == Guid.Empty || card.Brand is not { IsActive: false }))];
-            StoreProductScope storeProducts = request.StoreId == Guid.Empty || accessible.Length == 0
-                ? StoreProductScope.Empty
-                : await storefrontPricing.ResolveScopeAsync(
+            StoreProductScope storeProducts = StoreProductScope.Empty;
+            if (request.StoreId != Guid.Empty && accessible.Length > 0)
+            {
+                Result<StoreProductScope> resolvedScope = await storefrontPricing.ResolveScopeAsync(
                     request.StoreId, vendorId: null, request.VisitorVendorBranchId,
                     [.. accessible.Select(card => card.Id)], request.VisitorProductIds,
                     cancellationToken);
+                if (resolvedScope.IsFailure)
+                {
+                    return Result.Failure<IReadOnlyList<HomepageSectionResponse>>(resolvedScope.Error);
+                }
+
+                storeProducts = resolvedScope.Value;
+            }
             IReadOnlyList<ProductCardResponse> priced = await storefrontPricing.ApplyAsync(
                 accessible,
                 homepageStorefront,
@@ -307,7 +321,14 @@ internal sealed class GetHomepageQueryHandler(
                 cancellationToken);
             if (storefront is not null)
             {
-                priced = await StorefrontStock.ApplyAsync(inventoryApi, request.StoreId, priced, cancellationToken);
+                Result<IReadOnlyList<ProductCardResponse>> stocked = await StorefrontStock.ApplyAsync(
+                    inventoryApi, request.StoreId, priced, cancellationToken);
+                if (stocked.IsFailure)
+                {
+                    return Result.Failure<IReadOnlyList<HomepageSectionResponse>>(stocked.Error);
+                }
+
+                priced = stocked.Value;
             }
 
             foreach (ProductCardResponse card in priced)

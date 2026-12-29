@@ -30,20 +30,19 @@ public sealed class StoreAvailabilityScopeTests
         Result<IReadOnlyList<Guid>> result = await StoreAvailabilityScope.ResolveVendorBranchIdsAsync(
             api, StoreId, Guid.NewGuid(), TestContext.Current.CancellationToken);
 
-        Assert.True(result.IsSuccess);
-        Assert.Empty(result.Value);
+        Assert.True(result.IsFailure);
+        Assert.Equal("Stocks.BranchUnauthorized", result.Error.Code);
     }
 
     [Fact]
-    public async Task No_explicit_branch_preserves_operational_all_branches_scope()
+    public async Task No_explicit_branch_does_not_search_all_store_branches()
     {
         var api = new FakeCustomerApi([BranchA, BranchB]);
 
         Result<IReadOnlyList<Guid>> result = await StoreAvailabilityScope.ResolveVendorBranchIdsAsync(
             api, StoreId, null, TestContext.Current.CancellationToken);
 
-        Assert.True(result.IsSuccess);
-        Assert.Equal([BranchA, BranchB], result.Value);
+        Assert.True(result.IsFailure);
     }
 
     private sealed class FakeCustomerApi(IReadOnlyList<Guid> branches) : ICustomerApi
@@ -52,6 +51,14 @@ public sealed class StoreAvailabilityScopeTests
             Guid storeId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(branches);
+
+        public Task<Result<IReadOnlyList<CustomerStoreVendorBranch>>> GetStoreVendorBranchesAsync(
+            Guid storeId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<CustomerStoreVendorBranch>>(
+            [
+                .. branches.Select(branch => new CustomerStoreVendorBranch(branch, Guid.NewGuid()))
+            ]));
 
         public Task<ImportCustomersResponse> ImportCustomersAsync(
             ImportCustomersRequest request,

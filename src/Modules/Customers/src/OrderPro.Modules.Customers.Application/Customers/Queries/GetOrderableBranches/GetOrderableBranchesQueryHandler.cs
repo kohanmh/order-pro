@@ -41,6 +41,15 @@ internal sealed class GetOrderableBranchesQueryHandler(IDbConnectionFactory dbCo
 
         BranchRow[] rows = (await connection.QueryAsync<BranchRow>(
             new CommandDefinition(sql, new { request.StoreId }, cancellationToken: cancellationToken))).ToArray();
+        bool ambiguous = rows
+            .Where(row => row.VendorId != Guid.Empty && row.VendorBranchId != Guid.Empty)
+            .GroupBy(row => row.VendorId)
+            .Any(group => group.Select(row => row.VendorBranchId).Distinct().Skip(1).Any());
+        if (ambiguous)
+        {
+            return Result.Failure<OrderableBranchesResponse>(CustomerErrors.OrderableBranchAmbiguous);
+        }
+
         OrderableBranchItem[] branches =
         [
             .. rows

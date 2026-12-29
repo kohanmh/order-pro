@@ -52,13 +52,19 @@ internal sealed class GetProductSubstitutesQueryHandler(
             return Array.Empty<ProductCardResponse>();
         }
 
-        StoreProductScope storeProducts = await storefrontPricing.ResolveScopeAsync(
+        Result<StoreProductScope> resolvedScope = await storefrontPricing.ResolveScopeAsync(
             request.StoreId,
             vendorId: null,
             request.VisitorVendorBranchId,
             productIds: null,
             request.VisitorProductIds,
             cancellationToken);
+        if (resolvedScope.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<ProductCardResponse>>(resolvedScope.Error);
+        }
+
+        StoreProductScope storeProducts = resolvedScope.Value;
         if (storeProducts.ProductIds.Length == 0)
         {
             return Array.Empty<ProductCardResponse>();
@@ -178,8 +184,14 @@ internal sealed class GetProductSubstitutesQueryHandler(
                 quantities: null,
                 cancellationToken);
 
-            IReadOnlyList<ProductCardResponse> stocked = await StorefrontStock.ApplyAsync(
+            Result<IReadOnlyList<ProductCardResponse>> stockLookup = await StorefrontStock.ApplyAsync(
                 inventoryApi, request.StoreId, composed, cancellationToken);
+            if (stockLookup.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<ProductCardResponse>>(stockLookup.Error);
+            }
+
+            IReadOnlyList<ProductCardResponse> stocked = stockLookup.Value;
             substitutes.AddRange(stocked.Where(card => card.InStock == true));
 
             offset += rows.Count;

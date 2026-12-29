@@ -12,10 +12,16 @@ internal sealed class SetCartCoupons : IEndpoint
             Guid id,
             Request request,
             ClaimsPrincipal claims,
+            HttpRequest httpRequest,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             if (!CurrentUser.TryGetTrustedId(claims, out Guid userId))
+            {
+                return Results.Unauthorized();
+            }
+
+            if (!CurrentUser.TryGetBearer(httpRequest, out string bearer))
             {
                 return Results.Unauthorized();
             }
@@ -26,7 +32,8 @@ internal sealed class SetCartCoupons : IEndpoint
                     id,
                     request.CouponCodes,
                     request.RowVersion,
-                    request.IdempotencyKey),
+                    request.IdempotencyKey,
+                    bearer),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

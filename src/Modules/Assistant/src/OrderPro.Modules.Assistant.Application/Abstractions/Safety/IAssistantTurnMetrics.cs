@@ -17,7 +17,11 @@ public sealed record AssistantTurnMetric(
     int EstimatedTokensAfterSummary,
     int CatalogCalls = 0,
     int CatalogResponseBytes = 0,
-    IReadOnlyDictionary<string, long>? Stages = null);
+    IReadOnlyDictionary<string, long>? Stages = null,
+    int ToolInputChars = 0,
+    int ToolOutputChars = 0,
+    int ModelInputChars = 0,
+    int ModelOutputChars = 0);
 
 public interface IAssistantTurnMetrics
 {

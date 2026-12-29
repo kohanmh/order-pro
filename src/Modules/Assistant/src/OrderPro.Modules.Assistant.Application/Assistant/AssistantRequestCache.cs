@@ -34,6 +34,10 @@ internal sealed class AssistantRequestCache
     public int CatalogCalls { get; private set; }
     public int CatalogResponseBytes { get; private set; }
     public int ToolCount { get; private set; }
+    public int ToolInputChars { get; private set; }
+    public int ToolOutputChars { get; private set; }
+    public int ModelInputChars { get; private set; }
+    public int ModelOutputChars { get; private set; }
     public int LlmRounds { get; private set; }
     public int RawPromptChars { get; private set; }
     public int CompactPromptChars { get; private set; }
@@ -60,6 +64,18 @@ internal sealed class AssistantRequestCache
     }
 
     public void NoteLlmRound() => LlmRounds++;
+
+    public void NoteToolSizes(int inputChars, int outputChars)
+    {
+        ToolInputChars += Math.Max(0, inputChars);
+        ToolOutputChars += Math.Max(0, outputChars);
+    }
+
+    public void NoteModelSizes(int inputChars, int outputChars)
+    {
+        ModelInputChars += Math.Max(0, inputChars);
+        ModelOutputChars += Math.Max(0, outputChars);
+    }
 
     public void NotePrompt(int rawChars, int compactChars)
     {

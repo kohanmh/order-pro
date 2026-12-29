@@ -76,13 +76,19 @@ internal sealed class GetProductQueryHandler(
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken: cancellationToken);
 
-        StoreProductScope storeProducts = await storefrontPricing.ResolveScopeAsync(
+        Result<StoreProductScope> resolvedScope = await storefrontPricing.ResolveScopeAsync(
             request.StoreId,
             vendorId,
             request.VisitorVendorBranchId,
             [request.Id],
             request.VisitorProductIds,
             cancellationToken);
+        if (resolvedScope.IsFailure)
+        {
+            return Result.Failure<GetProductItemResponse>(resolvedScope.Error);
+        }
+
+        StoreProductScope storeProducts = resolvedScope.Value;
         if (!storeProducts.ProductIds.Contains(request.Id))
         {
             IReadOnlyDictionary<Guid, ProductAccessRequestState> states = await CatalogVendorPreview.AccessStatesAsync(
@@ -114,9 +120,14 @@ internal sealed class GetProductQueryHandler(
             return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
-        IReadOnlyList<ProductCardResponse> stocked = await StorefrontStock.ApplyAsync(
+        Result<IReadOnlyList<ProductCardResponse>> stocked = await StorefrontStock.ApplyAsync(
             inventoryApi, request.StoreId, composed, cancellationToken);
-        ProductCardResponse card = stocked[0];
+        if (stocked.IsFailure)
+        {
+            return Result.Failure<GetProductItemResponse>(stocked.Error);
+        }
+
+        ProductCardResponse card = stocked.Value[0];
 
         IReadOnlySet<Guid> pendingVendorProductIds = new HashSet<Guid>();
         if (CatalogStockAlert.EligibleVendorProductId(card) is Guid vendorProductId)

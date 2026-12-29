@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Inventory.PublicApi;
@@ -7,7 +8,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 internal static class StorefrontStock
 {
-    public static async Task<IReadOnlyList<ProductCardResponse>> ApplyAsync(
+    public static async Task<Result<IReadOnlyList<ProductCardResponse>>> ApplyAsync(
         IInventoryApi inventory,
         Guid storeId,
         IReadOnlyList<ProductCardResponse> cards,
@@ -24,21 +25,38 @@ internal static class StorefrontStock
                     MinimumQuantities = group.ToDictionary(item => item.Card.Id, item => item.Required)
                 })
         ];
-        IReadOnlyDictionary<Guid, bool> stock = scopes.Length == 0
-            ? new Dictionary<Guid, bool>()
-            : await inventory.GetPositiveStockMapAsync(storeId, scopes, cancellationToken);
-        return [.. cards.Select(card => card with
+        IReadOnlyDictionary<InventoryAvailabilityKey, bool> stock;
+        if (scopes.Length == 0)
         {
-            InStock = stock.GetValueOrDefault(card.Id),
+            stock = new Dictionary<InventoryAvailabilityKey, bool>();
+        }
+        else
+        {
+            Result<IReadOnlyDictionary<InventoryAvailabilityKey, bool>> lookup =
+                await inventory.GetPositiveStockMapResultAsync(storeId, scopes, cancellationToken);
+            if (lookup.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<ProductCardResponse>>(ProductErrors.StorefrontStockUnavailable);
+            }
+
+            stock = lookup.Value;
+        }
+
+        return cards.Select(card => card with
+        {
+            InStock = HasStoreOffer(card)
+                && stock.GetValueOrDefault(new InventoryAvailabilityKey(
+                    card.Id,
+                    card.ListedVendorBranchId.GetValueOrDefault())),
             AccessRequestState = HasStoreOffer(card) ? ProductAccessRequestState.Active : card.AccessRequestState
-        })];
+        }).ToArray();
     }
 
     private static bool HasStoreOffer(ProductCardResponse card) =>
         card.ListedVendorBranchId.GetValueOrDefault() != Guid.Empty
         && card.ListedVendorProductId.GetValueOrDefault() != Guid.Empty;
 
-    public static async Task<IReadOnlyList<ProductCardResponse>> ForRankingAsync(
+    public static async Task<Result<IReadOnlyList<ProductCardResponse>>> ForRankingAsync(
         IInventoryApi inventory,
         IPricingApi pricing,
         CatalogStorefrontContext storefront,
@@ -59,8 +77,13 @@ internal static class StorefrontStock
             StorefrontProductPricing.CompleteOfferDetails(selected, scope), cancellationToken);
     }
 
-    internal static int RequiredQuantity(ProductCardResponse card) =>
-        Product.FirstPackMultiple(
-            Math.Max(1, Math.Max(card.MinOrderQuantity, card.OfferMinimumQuantity)),
-            Math.Max(1, card.PackSize));
+    internal static int RequiredQuantity(ProductCardResponse card)
+    {
+        OrderQuantityDecision bounds = CatalogPresentationPolicy.DescribeStorefrontQuantity(
+            card.MinOrderQuantity,
+            card.OfferMinimumQuantity > 0 ? card.OfferMinimumQuantity : null,
+            card.MaxOrderQuantity,
+            card.PackSize);
+        return bounds.FirstValidQuantity ?? int.MaxValue;
+    }
 }

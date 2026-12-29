@@ -30,7 +30,8 @@ internal sealed class ApplyOffer : IEndpoint
                     body.StoreId,
                     body.IdempotencyKey,
                     body.CustomerId,
-                    claims.GetUserId()),
+                    claims.GetUserId(),
+                    VisitorSession: true),
                 cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })

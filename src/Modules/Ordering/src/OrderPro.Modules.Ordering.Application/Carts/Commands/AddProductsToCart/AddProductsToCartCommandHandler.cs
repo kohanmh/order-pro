@@ -278,17 +278,21 @@ internal sealed class AddProductsToCartCommandHandler(
                 request.StoreId,
                 request.ActorUserId,
                 cancellationToken);
-            if (many.IsSuccess && chunk.All(id => many.Value.Any(fact => fact.ProductId == id)))
+            if (many.IsSuccess)
             {
                 foreach (CatalogProductDiscountFacts fact in many.Value)
                 {
-                    factsByProduct[fact.ProductId] = fact;
+                    if (chunk.Contains(fact.ProductId))
+                    {
+                        factsByProduct[fact.ProductId] = fact;
+                    }
                 }
-
-                continue;
             }
 
-            foreach (Guid productId in chunk)
+            IEnumerable<Guid> missing = many.IsSuccess
+                ? chunk.Where(id => !factsByProduct.ContainsKey(id))
+                : chunk;
+            foreach (Guid productId in missing)
             {
                 Result<CatalogProductDiscountFacts> one = await catalog.GetProductDiscountFactsAsync(
                     productId,
@@ -303,6 +307,7 @@ internal sealed class AddProductsToCartCommandHandler(
             }
         }
 
+        var pending = new List<PendingStockLine>();
         foreach (PricingResolvedProductOffer result in discovered)
         {
             if (result.Offer is null)
@@ -327,27 +332,18 @@ internal sealed class AddProductsToCartCommandHandler(
                     && item.VendorBranchId == result.Offer.VendorBranchId)
                 ?.Quantity ?? 0;
 
-            Result<int> rounded = CartPricing.RoundToPack(
-                Math.Max(result.RequestedQuantity,
-                    existingQty > 0 ? 1 : CartPricing.EffectiveMinimumQuantity(facts, discoveredOffer)),
-                facts.PackSize);
-
-            if (rounded.IsFailure)
+            Result<int> combinedResult = CartPricing.CombineAddedQuantity(
+                existingQty,
+                result.RequestedQuantity,
+                facts,
+                discoveredOffer);
+            if (combinedResult.IsFailure)
             {
-                skipped.Add(new SkippedReorderLineResponse(result.ProductId, rounded.Error.Description));
+                skipped.Add(new SkippedReorderLineResponse(result.ProductId, combinedResult.Error.Description));
                 continue;
             }
 
-            int combined;
-            try
-            {
-                combined = checked(existingQty + rounded.Value);
-            }
-            catch (OverflowException)
-            {
-                skipped.Add(new SkippedReorderLineResponse(result.ProductId, CartErrors.InvalidQuantity.Description));
-                continue;
-            }
+            int combined = combinedResult.Value;
 
             // ResolveProductOffers prices Max(requested, offer/catalog minimum) without pack rounding.
             // Reuse only when the empty-cart pack quantity matches that discovery quantity
@@ -387,6 +383,16 @@ internal sealed class AddProductsToCartCommandHandler(
                 quote = Map(resolvedQuote.Value);
             }
 
+            if (quote.VendorProductId != discoveredOffer.VendorProductId
+                || quote.VendorBranchId != discoveredOffer.VendorBranchId
+                || quote.VendorId != discoveredOffer.VendorId)
+            {
+                skipped.Add(new SkippedReorderLineResponse(
+                    result.ProductId,
+                    CartErrors.OfferUnavailable.Description));
+                continue;
+            }
+
             Result quantityCheck = CartPricing.ValidateQuantity(facts, quote, combined);
             if (quantityCheck.IsFailure)
             {
@@ -394,30 +400,46 @@ internal sealed class AddProductsToCartCommandHandler(
                 continue;
             }
 
-            Result<decimal> available = await inventory.GetAvailableQuantityAsync(
+            pending.Add(new PendingStockLine(
                 result.ProductId,
-                request.StoreId,
-                quote.VendorBranchId,
-                cancellationToken);
+                result.RequestedQuantity,
+                existingQty,
+                combined,
+                facts,
+                quote));
+        }
+
+        InventoryAvailabilityKey[] keys =
+        [
+            .. pending
+                .Select(line => new InventoryAvailabilityKey(line.ProductId, line.Quote.VendorBranchId))
+                .Distinct()
+        ];
+        InventoryAvailabilityLookup lookup = keys.Length == 0
+            ? InventoryAvailabilityLookup.Empty
+            : await inventory.LookupAvailableQuantitiesAsync(request.StoreId, keys, cancellationToken);
+
+        foreach (PendingStockLine line in pending)
+        {
+            var key = new InventoryAvailabilityKey(line.ProductId, line.Quote.VendorBranchId);
+            Result<decimal> available = lookup.QuantityOrFailure(key, CartErrors.InventoryUnavailable);
             if (available.IsFailure)
             {
                 if (request.AllowPartialStockFailures)
                 {
-                    skipped.Add(new SkippedReorderLineResponse(
-                        result.ProductId,
-                        available.Error.Code));
+                    skipped.Add(new SkippedReorderLineResponse(line.ProductId, available.Error.Code));
                     continue;
                 }
 
                 return Result.Failure<PreparedBatch>(available.Error);
             }
 
-            Result stock = CartInventory.EnsureAvailable(available, combined);
+            Result stock = CartInventory.EnsureAvailable(available, line.Combined);
             if (stock.IsFailure)
             {
                 if (request.AllowPartialStockFailures)
                 {
-                    skipped.Add(new SkippedReorderLineResponse(result.ProductId, stock.Error.Code));
+                    skipped.Add(new SkippedReorderLineResponse(line.ProductId, stock.Error.Code));
                     continue;
                 }
 
@@ -425,12 +447,12 @@ internal sealed class AddProductsToCartCommandHandler(
             }
 
             plans.Add(new PreparedLine(
-                result.ProductId,
-                rounded.Value,
-                existingQty,
-                combined,
-                facts,
-                quote));
+                line.ProductId,
+                line.RequestedQuantity,
+                line.ExistingQty,
+                line.Combined,
+                line.Facts,
+                line.Quote));
         }
 
         return new PreparedBatch(plans, skipped);
@@ -542,6 +564,14 @@ internal sealed class AddProductsToCartCommandHandler(
     }
 
     private sealed record PersistOutcome(ReorderResultResponse Response, Cart Cart);
+
+    private sealed record PendingStockLine(
+        Guid ProductId,
+        int RequestedQuantity,
+        int ExistingQty,
+        int Combined,
+        CatalogDiscountFacts Facts,
+        VerifiedQuote Quote);
 
     private sealed record PreparedLine(
         Guid ProductId,

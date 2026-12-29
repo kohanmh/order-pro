@@ -22,6 +22,11 @@ public static class PricingErrors
             "Pricing.OrderableBranchVendorMappingMissing",
             "داده های شعب قابل سفارش، تامین کننده مربوط به هر شعبه را به همراه ندارد.");
 
+    public static readonly Error OrderableBranchAmbiguous =
+        Error.Problem(
+            "Pricing.OrderableBranchAmbiguous",
+            "برای یک تامین کننده بیش از یک شعبه قابل سفارش وجود دارد.");
+
     public static readonly Error VisitorSalesScopeUnavailable =
         Error.Problem("Pricing.VisitorSalesScopeUnavailable", "محدودیت های فروش ویزیتور در دسترس نیست.");
 

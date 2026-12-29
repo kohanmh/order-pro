@@ -1,3 +1,4 @@
+using System.Net;
 using OrderPro.Modules.Ordering.Domain;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -281,6 +282,11 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
 
         using (response)
         {
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteUnauthorized);
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteHttpFailed);

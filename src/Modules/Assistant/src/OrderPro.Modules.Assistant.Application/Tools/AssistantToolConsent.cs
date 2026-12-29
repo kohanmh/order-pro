@@ -19,7 +19,11 @@ internal static class AssistantToolConsent
         }
 
         string current = userMessage.Trim();
-        if (AsksForFinalOrder(current) || IsQuestionOrPreview(current) || IsNegatedAction(tool, current) || IsDisplayOnly(current))
+        if (AsksForFinalOrder(current)
+            || IsQuestionOrPreview(current)
+            || IsNegatedAction(tool, current)
+            || IsDeferredAction(current)
+            || IsDisplayOnly(current))
         {
             return false;
         }
@@ -38,8 +42,16 @@ internal static class AssistantToolConsent
         return HasClearIntent(tool, previous)
             && !AsksForFinalOrder(previous)
             && !IsQuestionOrPreview(previous)
-            && !IsNegatedAction(tool, previous);
+            && !IsNegatedAction(tool, previous)
+            && !IsDeferredAction(previous);
     }
+
+    private static bool IsDeferredAction(string text) =>
+        ContainsPhrase(text, "الان نه")
+        || ContainsPhrase(text, "فعلاً نه")
+        || ContainsPhrase(text, "فعلا نه")
+        || ContainsPhrase(text, "بعداً")
+        || ContainsPhrase(text, "بعدا");
 
     internal static bool NeedsConsent(string tool) => tool is
         "add_to_cart" or "remove_from_cart" or "reorder_to_cart" or "fill_cart_from_history"

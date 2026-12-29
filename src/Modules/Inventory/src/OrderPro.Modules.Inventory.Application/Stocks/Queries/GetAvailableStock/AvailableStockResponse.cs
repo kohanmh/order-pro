@@ -6,4 +6,5 @@ public sealed record AvailableStockResponse(
     decimal OnHand,
     decimal Reserved,
     decimal Quarantined,
-    decimal Available);
+    decimal Available,
+    bool Found = true);

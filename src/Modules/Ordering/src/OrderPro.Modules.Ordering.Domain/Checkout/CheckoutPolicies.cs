@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Ordering.Domain.Checkout;
 
 public sealed record CheckoutTaxLineInput(
@@ -57,10 +59,13 @@ public static class CheckoutTaxCalculator
             return Result.Failure<long>(CheckoutErrors.InvalidTaxInputs);
         }
 
-        return checked((long)decimal.Round(
-            (subtotalMinorUnits - discountMinorUnits) * taxPercent / 100m,
-            0,
-            MidpointRounding.AwayFromZero));
+        return CommercialMoney.TryTaxAfterDiscount(
+            subtotalMinorUnits,
+            discountMinorUnits,
+            taxPercent,
+            out long taxMinorUnits)
+            ? taxMinorUnits
+            : Result.Failure<long>(CheckoutErrors.InvalidTaxInputs);
     }
 }
 

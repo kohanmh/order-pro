@@ -103,6 +103,17 @@ public interface ICatalogApi
         IReadOnlyCollection<Guid> productIds,
         CancellationToken cancellationToken = default);
 
+    async Task<Result<IReadOnlyList<CatalogProductLookupItem>>> LookupProductsResultAsync(
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default) =>
+        Result.Success(await LookupProductsAsync(productIds, cancellationToken));
+
+    Task<Result<IReadOnlyList<CatalogProductLookupItem>>> LookupActiveOwnedProductsAsync(
+        IReadOnlyCollection<Guid> vendorIds,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<IReadOnlyList<CatalogProductLookupItem>>(
+            Error.Problem("Catalog.OwnedProductsUnavailable", "مالکیت محصولات قابل تعیین نیست.")));
+
     Task<IReadOnlyList<CatalogProductDisplayLookup>> LookupProductDisplaysAsync(
         IReadOnlyCollection<Guid> productIds,
         CancellationToken cancellationToken = default) =>
@@ -129,4 +140,14 @@ public interface ICatalogApi
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Guid>>(
             request.ProductIds is null ? [] : [.. request.ProductIds.Where(id => id != Guid.Empty).Distinct()]);
+
+    /// <summary>
+    /// Same candidate filter as <see cref="FilterStorefrontCandidateIdsAsync"/>,
+    /// with dependency failure distinct from an empty eligible set.
+    /// </summary>
+    Task<Result<IReadOnlyList<Guid>>> FilterStorefrontCandidateIdsResultAsync(
+        CatalogStorefrontCandidateFilterRequest request,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<IReadOnlyList<Guid>>(
+            Error.Problem("Catalog.StorefrontCandidatesUnavailable", "فهرست کالاهای مجاز فروشگاه در دسترس نیست.")));
 }

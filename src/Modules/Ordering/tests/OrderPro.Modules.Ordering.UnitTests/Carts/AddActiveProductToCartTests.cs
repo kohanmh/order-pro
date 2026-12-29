@@ -101,10 +101,9 @@ public sealed class AddActiveProductToCartTests
 
         Result<ReorderResultResponse> first = await handler.Handle(
             new AddProductsToCartCommand(UserId, "token", CustomerId, StoreId,
-                [new ProductCartLine(ProductId, 10)], "first"), CancellationToken.None);
+                [new ProductCartLine(ProductId, 12)], "first"), CancellationToken.None);
         Assert.True(first.IsSuccess);
         Assert.Equal(12, Assert.Single(cart.Items).Quantity);
-        Assert.Equal(900, Assert.Single(cart.Items).UnitPriceMinorUnits);
 
         Result<ReorderResultResponse> increased = await handler.Handle(
             new AddProductsToCartCommand(UserId, "token", CustomerId, StoreId,
@@ -112,10 +111,28 @@ public sealed class AddActiveProductToCartTests
         Assert.True(increased.IsSuccess);
         Assert.Equal(18, Assert.Single(cart.Items).Quantity);
         Assert.Equal(800, Assert.Single(cart.Items).UnitPriceMinorUnits);
-        Assert.Equal([12, 18], pricing.SelectedQuantities);
+        Assert.Equal([18], pricing.SelectedQuantities);
         Assert.Equal(2, pricing.DiscoveryCalls);
-        Assert.Equal(2, pricing.SelectedOfferCalls);
+        Assert.Equal(1, pricing.SelectedOfferCalls);
         Assert.Equal(0, pricing.StandaloneQuoteCalls);
+    }
+
+    [Fact]
+    public async Task Add_products_rejects_a_quantity_that_is_not_a_pack_multiple()
+    {
+        Cart cart = OwnedCart();
+        AddProductsToCartCommandHandler handler = new(
+            new MemoryCarts(cart), new MemoryOperations(), new MemoryPricing(true),
+            new MemoryFacts(packSize: 6), new MemoryInventory(Result.Success(50m)),
+            new ImmediateUnitOfWork(), new FixedClock());
+
+        Result<ReorderResultResponse> result = await handler.Handle(
+            new AddProductsToCartCommand(UserId, "token", CustomerId, StoreId,
+                [new ProductCartLine(ProductId, 10)], "unaligned"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(cart.Items);
+        Assert.Contains(result.Value.Skipped, line => line.ProductId == ProductId);
     }
 
     [Fact]

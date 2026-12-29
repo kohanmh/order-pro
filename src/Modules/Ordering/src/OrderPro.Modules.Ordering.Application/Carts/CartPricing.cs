@@ -54,6 +54,44 @@ internal static class CartPricing
         return checked(rounded * pack);
     }
 
+    /// <summary>
+    /// Add keeps the requested amount. The requested amount is not raised to the minimum
+    /// and is not rounded to the pack. The combined line quantity is validated afterwards.
+    /// </summary>
+    public static Result<int> CombineAddedQuantity(
+        int existingQuantity,
+        int addedQuantity,
+        CatalogDiscountFacts facts,
+        VerifiedQuote quote)
+    {
+        if (addedQuantity < 1 || facts.PackSize < 1 || addedQuantity % facts.PackSize != 0)
+        {
+            string packError = $"تعداد باید مضربی از {facts.PackSize} باشد";
+            return Result.Failure<int>(Error.Problem("Carts.InvalidQuantity", packError));
+        }
+
+        int combined;
+        try
+        {
+            combined = checked(existingQuantity + addedQuantity);
+        }
+        catch (OverflowException)
+        {
+            return Result.Failure<int>(CartErrors.InvalidQuantity);
+        }
+
+        if (existingQuantity == 0)
+        {
+            Result first = ValidateQuantity(facts, quote, combined);
+            if (first.IsFailure)
+            {
+                return Result.Failure<int>(first.Error);
+            }
+        }
+
+        return combined;
+    }
+
     public static Result ValidateItems(IReadOnlyList<CartItem> items, DateTime now)
     {
         if (items.Count == 0)

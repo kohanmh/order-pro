@@ -40,6 +40,9 @@ public static class OrderingErrors
     public static readonly Error DiscountQuoteIncomplete =
         Error.Problem("Ordering.DiscountQuoteIncomplete", "پاسخ محاسبه تخفیف ناقص بود.");
 
+    public static readonly Error DiscountQuoteUnauthorized =
+        Error.Failure("Ordering.DiscountQuoteUnauthorized", "برای محاسبه تخفیف دسترسی لازم است. دوباره وارد شوید.");
+
     public static readonly Error DiscountReservationFailed =
         Error.Problem("Ordering.DiscountReservationFailed", "رزرو تخفیف با خطا مواجه شد.");
 

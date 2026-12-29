@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 
 public sealed class CartItem : Entity
@@ -135,16 +137,24 @@ public sealed class CartItem : Entity
 
     public Result<bool> DecrementOnePack()
     {
-        int next = Quantity - PackSize;
-        if (next < OfferMinimumQuantity)
+        OrderQuantityDecision decision = OrderQuantityMath.Evaluate(
+            ProductMinimumQuantity,
+            OfferMinimumQuantity,
+            ProductMaximumQuantity,
+            offerMaximum: null,
+            PackSize,
+            PackSize,
+            Quantity,
+            OrderQuantityOperation.Decrease,
+            OrderMinimumCombination.OfferWhenPresent);
+        if (decision.RequiresDelete)
         {
             return false;
         }
 
-        Result quantityResult = ValidateQuantity(next);
-        if (quantityResult.IsFailure)
+        if (!decision.IsValid || decision.FinalQuantity is not int next)
         {
-            return Result.Failure<bool>(quantityResult.Error);
+            return Result.Failure<bool>(CartErrors.InvalidQuantity);
         }
 
         Quantity = next;
@@ -161,8 +171,17 @@ public sealed class CartItem : Entity
             return Result.Failure(CartErrors.InvalidQuantityRules);
         }
 
-        int minimum = OfferMinimumQuantity;
-        if (quantity < minimum || ProductMaximumQuantity > 0 && quantity > ProductMaximumQuantity || quantity % PackSize != 0)
+        OrderQuantityDecision decision = OrderQuantityMath.Evaluate(
+            ProductMinimumQuantity,
+            OfferMinimumQuantity,
+            ProductMaximumQuantity,
+            offerMaximum: null,
+            PackSize,
+            quantity,
+            currentQuantity: 0,
+            OrderQuantityOperation.Replace,
+            OrderMinimumCombination.OfferWhenPresent);
+        if (!decision.IsValid)
         {
             return Result.Failure(CartErrors.InvalidQuantity);
         }

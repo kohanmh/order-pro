@@ -83,6 +83,12 @@ public static class DiscountErrors
     public static readonly Error AudienceUnavailable =
         Error.Problem("Discounts.AudienceUnavailable", "مخاطب تخفیف قابل تعیین نبود.");
 
+    public static readonly Error SupplyUnavailable =
+        Error.Problem("Discounts.SupplyUnavailable", "محدوده عرضه فروشگاه قابل تعیین نبود. دوباره تلاش کنید.");
+
+    public static readonly Error AmbiguousVendorBranch =
+        Error.Problem("Discounts.AmbiguousVendorBranch", "برای یک شرکت پخش بیش از یک شعبه فعال در این فروشگاه وجود دارد.");
+
     public static readonly Error CodeAlreadyExists =
         Error.Conflict("Discounts.CodeAlreadyExists", "کد تخفیف از قبل وجود دارد.");
 

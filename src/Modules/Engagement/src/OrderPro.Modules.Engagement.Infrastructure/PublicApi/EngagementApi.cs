@@ -272,7 +272,8 @@ internal sealed class EngagementApi(
                 item.FinalPriceMinorUnits,
                 item.DiscountPercent,
                 item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent,
-                item.HasTimedDiscount))
+                item.HasTimedDiscount,
+                item.LineDiscountAmountMinorUnits))
         ];
 
     public async Task<EngagementCartPricingResult> PriceCartAsync(

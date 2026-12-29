@@ -1,0 +1,122 @@
+{
+  "phase": 12,
+  "executedAt": "2026-12-29",
+  "decision": "needs-fix",
+  "stageApproved": false,
+  "repositories": {
+    "backend": {
+      "branch": "develop",
+      "head": "a4bb81e1c2446acba95bb5ba62f18613e3c47597"
+    },
+    "frontend": {
+      "branch": "develop",
+      "head": "6f989f21a78837c8b28fd46ebdcb73c58d49e275"
+    }
+  },
+  "tools": {
+    "dotnet": "10.0.404",
+    "node": "v26.15.0",
+    "pnpmInstalled": "12.29.0",
+    "pnpmContract": "10.15.0",
+    "k6": "missing"
+  },
+  "suites": {
+    "backendFinal": {
+      "total": 3136,
+      "passed": 3109,
+      "failed": 8,
+      "skipped": 19,
+      "notRun": 0
+    },
+    "frontendContract": {
+      "total": 872,
+      "passed": 869,
+      "failed": 0,
+      "skipped": 3
+    },
+    "frontendTypecheck": "passed",
+    "frontendLint": "passed",
+    "backendBuild": "passed"
+  },
+  "remainingFailures": [
+    "Ordering quantity diagnostics for minimum 12 versus quantity 6",
+    "Catalog display net and failed category grant diagnostics",
+    "Pricing LookupProductsAsync empty-list diagnostic",
+    "Inventory concurrent last-unit reservation deadlock exception"
+  ],
+  "blocked": [
+    "live purchase journey",
+    "web and mobile browser timing",
+    "local load",
+    "before-after performance comparison",
+    "stage execution"
+  ],
+  "scenarios": [
+    {
+      "id": "P12-QTY-6-12",
+      "precondition": "synthetic product minimum 12, offer minimum 6, pack 6",
+      "data": "phase1 fixture product 1",
+      "expected": "quantity 6 rejected on every purchase path",
+      "actual": "Ordering diagnostics still accept quantity 6",
+      "evidence": "CommerceBaselineDesiredRuleGapTests",
+      "severity": "critical",
+      "ownerPhase": 2,
+      "status": "failed"
+    },
+    {
+      "id": "P12-TAX-1000-10",
+      "precondition": "gross 1000 and tax 10 percent",
+      "data": "synthetic money fixture",
+      "expected": "one documented net and tax pair, or an explicit display versus settlement split",
+      "actual": "display net 909.09 and settlement net 909; equality diagnostic failed",
+      "evidence": "Catalog CommerceBaselineDesiredRuleGapTests and CommercialMoney",
+      "severity": "high",
+      "ownerPhase": 5,
+      "status": "failed"
+    },
+    {
+      "id": "P12-STOCK-RACE",
+      "precondition": "isolated local SQL and one sellable unit",
+      "data": "synthetic inventory reservation",
+      "expected": "one reservation succeeds and reserved quantity stays 1",
+      "actual": "deadlock victim thrown as an unhandled exception in 3 independent runs",
+      "evidence": "SellableStockSqlTests.Concurrent_last_unit_reservation_does_not_exceed_stock",
+      "severity": "critical",
+      "ownerPhase": 4,
+      "status": "failed"
+    },
+    {
+      "id": "P12-CHECKOUT-IDEMPOTENCY-SQL",
+      "precondition": "isolated local SQL",
+      "data": "synthetic routing operation",
+      "expected": "same key replays one order and conflicting payload is rejected",
+      "actual": "Ordering integration suite passed 138 of 138 after fixture repair",
+      "evidence": "OrderPro.Modules.Ordering.IntegrationTests",
+      "severity": "critical",
+      "ownerPhase": 7,
+      "status": "passed-sql-suite"
+    },
+    {
+      "id": "P12-LIVE-JOURNEY",
+      "precondition": "isolated local API, test login, local customer host",
+      "data": "two customers and two stores",
+      "expected": "full non-online purchase path matches assistant and customer",
+      "actual": "not executed",
+      "evidence": "no local API listener; customer local env points at Stage",
+      "severity": "critical",
+      "ownerPhase": 12,
+      "status": "blocked"
+    },
+    {
+      "id": "P12-LOAD-LOCAL",
+      "precondition": "k6, allowlisted local target, isolated API",
+      "data": "separate users and operation keys",
+      "expected": "1 then 5 then 10 users with automatic stop",
+      "actual": "not executed",
+      "evidence": "k6 missing and local API not proven isolated",
+      "severity": "high",
+      "ownerPhase": 12,
+      "status": "blocked"
+    }
+  ]
+}

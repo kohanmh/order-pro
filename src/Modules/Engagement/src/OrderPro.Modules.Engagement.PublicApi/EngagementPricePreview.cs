@@ -18,4 +18,5 @@ public sealed record EngagementPricePreviewResult(
     decimal FinalUnitPrice,
     decimal DiscountPercent,
     decimal MaxMarginPercent = 0,
-    bool HasTimedDiscount = false);
+    bool HasTimedDiscount = false,
+    long LineDiscountAmountMinorUnits = 0);

@@ -1,0 +1,120 @@
+{
+  "clockUtc": "2026-12-29T08:00:00Z",
+  "currency": "IRR",
+  "actors": {
+    "customerAUserId": "10000000-0000-4000-8000-000000000001",
+    "visitorUserId": "10000000-0000-4000-8000-000000000002",
+    "customerAId": "20000000-0000-4000-8000-000000000001",
+    "customerBId": "20000000-0000-4000-8000-000000000002"
+  },
+  "stores": {
+    "store1AllowedForCustomerA": "30000000-0000-4000-8000-000000000001",
+    "store2ForbiddenForCustomerA": "30000000-0000-4000-8000-000000000002"
+  },
+  "companies": {
+    "companyA": {
+      "vendorId": "40000000-0000-4000-8000-00000000000a",
+      "branches": [
+        {
+          "id": "50000000-0000-4000-8000-0000000000a1",
+          "connectedStoreIds": ["30000000-0000-4000-8000-000000000001"],
+          "stockProduct1": 18,
+          "publicPriceProduct1": 1200
+        },
+        {
+          "id": "50000000-0000-4000-8000-0000000000a2",
+          "connectedStoreIds": [],
+          "stockProduct1": 240,
+          "publicPriceProduct1": 800,
+          "note": "Unauthorized for store 1; higher stock and lower price must not be selected."
+        }
+      ]
+    },
+    "companyB": {
+      "vendorId": "40000000-0000-4000-8000-00000000000b",
+      "branches": [
+        {
+          "id": "50000000-0000-4000-8000-0000000000b1",
+          "connectedStoreIds": ["30000000-0000-4000-8000-000000000001"]
+        }
+      ]
+    }
+  },
+  "categories": {
+    "allowed": "70000000-0000-4000-8000-000000000001",
+    "forbidden": "70000000-0000-4000-8000-000000000002"
+  },
+  "products": [
+    {
+      "id": "60000000-0000-4000-8000-000000000001",
+      "ownerVendorId": "40000000-0000-4000-8000-00000000000a",
+      "minOrderQuantity": 12,
+      "offerMinimumQuantity": 6,
+      "packSize": 6,
+      "piecesPerCarton": 12,
+      "taxPercent": 10,
+      "listedGross": 1000,
+      "categoryId": "70000000-0000-4000-8000-000000000001"
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000002",
+      "ownerVendorId": "40000000-0000-4000-8000-00000000000a",
+      "minOrderQuantity": 1,
+      "offerMinimumQuantity": 1,
+      "packSize": 1,
+      "piecesPerCarton": 24,
+      "taxPercent": 10,
+      "listedGross": 2400,
+      "categoryId": "70000000-0000-4000-8000-000000000001"
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000003",
+      "ownerVendorId": "40000000-0000-4000-8000-00000000000a",
+      "minOrderQuantity": 1,
+      "packSize": 1,
+      "piecesPerCarton": 1,
+      "hasPrice": false,
+      "categoryId": "70000000-0000-4000-8000-000000000001"
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000004",
+      "ownerVendorId": "40000000-0000-4000-8000-00000000000a",
+      "minOrderQuantity": 1,
+      "packSize": 1,
+      "piecesPerCarton": 1,
+      "hasOffer": false,
+      "categoryId": "70000000-0000-4000-8000-000000000001"
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000005",
+      "ownerVendorId": "40000000-0000-4000-8000-00000000000a",
+      "minOrderQuantity": 1,
+      "packSize": 1,
+      "piecesPerCarton": 1,
+      "categoryId": "70000000-0000-4000-8000-000000000002"
+    }
+  ],
+  "prices": [
+    { "id": "80000000-0000-4000-8000-000000000001", "kind": "public", "minimumQuantity": 1, "amount": 1200, "validFromUtc": "2026-01-01T00:00:00Z", "validUntilUtc": null },
+    { "id": "80000000-0000-4000-8000-000000000002", "kind": "public-tier", "minimumQuantity": 12, "amount": 1100, "validFromUtc": "2026-01-01T00:00:00Z", "validUntilUtc": null },
+    { "id": "80000000-0000-4000-8000-000000000003", "kind": "customer", "customerId": "20000000-0000-4000-8000-000000000001", "minimumQuantity": 1, "amount": 1000, "validFromUtc": "2026-01-01T00:00:00Z", "validUntilUtc": null },
+    { "id": "80000000-0000-4000-8000-000000000004", "kind": "expired", "minimumQuantity": 1, "amount": 500, "validFromUtc": "2025-01-01T00:00:00Z", "validUntilUtc": "2026-12-01T00:00:00Z" },
+    { "id": "80000000-0000-4000-8000-000000000005", "kind": "future", "minimumQuantity": 1, "amount": 400, "validFromUtc": "2027-01-01T00:00:00Z", "validUntilUtc": null },
+    { "id": "80000000-0000-4000-8000-000000000006", "kind": "equal-priority-low-id", "minimumQuantity": 1, "amount": 1300, "validFromUtc": "2026-06-01T00:00:00Z", "validUntilUtc": null },
+    { "id": "80000000-0000-4000-8000-000000000007", "kind": "equal-priority-high-id", "minimumQuantity": 1, "amount": 1250, "validFromUtc": "2026-06-01T00:00:00Z", "validUntilUtc": null }
+  ],
+  "scenarios": {
+    "visitorLimited": {
+      "visitorVendorBranchId": "50000000-0000-4000-8000-0000000000a1",
+      "productIds": ["60000000-0000-4000-8000-000000000001"]
+    },
+    "emptyCart": true,
+    "multiBranchCart": {
+      "branches": [
+        "50000000-0000-4000-8000-0000000000a1",
+        "50000000-0000-4000-8000-0000000000b1"
+      ]
+    },
+    "staleCartVersion": { "current": "AAAAAAAAAAI=", "incoming": "AAAAAAAAAAE=" }
+  }
+}

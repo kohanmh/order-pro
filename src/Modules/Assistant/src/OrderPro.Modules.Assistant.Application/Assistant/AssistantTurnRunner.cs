@@ -344,6 +344,12 @@ internal sealed class AssistantTurnRunner(
                 AssistantRequestCache.Current?.NoteStage("assistant.model.response", modelWatch.ElapsedMilliseconds);
                 llmRounds.Add(llm.LastTrace);
                 AssistantRequestCache.Current?.NoteLlmRound();
+                AssistantRequestCache.Current?.NoteModelSizes(
+                    messages.Sum(item => item.Content.Length),
+                    completion.IsSuccess
+                        ? (completion.Value.Content?.Length ?? 0)
+                            + completion.Value.ToolCalls.Sum(item => item.ArgumentsJson.Length)
+                        : 0);
                 if (completion.IsFailure)
                 {
                     LlmCallTrace trace = llm.LastTrace;
@@ -524,6 +530,9 @@ internal sealed class AssistantTurnRunner(
                         cancellationToken);
 
                     AssistantRequestCache.Current?.NoteTools(1);
+                    AssistantRequestCache.Current?.NoteToolSizes(
+                        call.ArgumentsJson.Length,
+                        executed.IsSuccess ? executed.Value.ResultJson.Length : executed.Error.Description.Length);
                     string resultJson = executed.IsSuccess
                         ? AssistantStockPrivacy.Redact(call.Name, executed.Value.ResultJson)
                         : AssistantStockPrivacy.Redact(
@@ -637,6 +646,9 @@ internal sealed class AssistantTurnRunner(
                     AssistantRequestCache.Current?.NoteStage("assistant.model.response", closingWatch.ElapsedMilliseconds);
                     llmRounds.Add(llm.LastTrace);
                     AssistantRequestCache.Current?.NoteLlmRound();
+                    AssistantRequestCache.Current?.NoteModelSizes(
+                        messages.Sum(item => item.Content.Length),
+                        closing.IsSuccess ? closing.Value.Content?.Length ?? 0 : 0);
                     if (closing.IsSuccess)
                     {
                         reply = closing.Value.Content ?? string.Empty;
@@ -774,7 +786,11 @@ internal sealed class AssistantTurnRunner(
             Math.Max(0, compactChars / 4),
             cache?.CatalogCalls ?? 0,
             cache?.CatalogResponseBytes ?? 0,
-            stages));
+            stages,
+            cache?.ToolInputChars ?? 0,
+            cache?.ToolOutputChars ?? 0,
+            cache?.ModelInputChars ?? 0,
+            cache?.ModelOutputChars ?? 0));
     }
 
     private static AssistantToolScope CreateToolScope(

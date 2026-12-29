@@ -1,3 +1,4 @@
+using OrderPro.Modules.Inventory.Application.Stocks.Queries.Shared;
 using OrderPro.Modules.Inventory.Domain.Stock;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetAvailableStock;
@@ -18,11 +19,8 @@ internal sealed class GetAvailableStockQueryHandler(IDbConnectionFactory dbConne
                 s.[OnHandQuantity] AS {nameof(AvailableStockResponse.OnHand)},
                 s.[ReservedQuantity] AS {nameof(AvailableStockResponse.Reserved)},
                 s.[QuarantinedQuantity] AS {nameof(AvailableStockResponse.Quarantined)},
-                CASE 
-                    WHEN s.[OnHandQuantity] - s.[ReservedQuantity] - s.[QuarantinedQuantity] < 0
-                    THEN CAST(0 AS decimal(12,2))
-                    ELSE s.[OnHandQuantity] - s.[ReservedQuantity] - s.[QuarantinedQuantity]
-                END AS {nameof(AvailableStockResponse.Available)}
+                {SellableStockSql.RowAvailableS} AS {nameof(AvailableStockResponse.Available)},
+                CAST(1 AS bit) AS {nameof(AvailableStockResponse.Found)}
             FROM [inventory].[Stocks] AS s
             WHERE s.[IsActive] = 1
               AND s.[ProductId] = @ProductId

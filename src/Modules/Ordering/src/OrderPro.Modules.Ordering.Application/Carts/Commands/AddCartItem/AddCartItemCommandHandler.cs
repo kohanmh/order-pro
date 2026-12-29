@@ -138,25 +138,18 @@ internal sealed class AddCartItemCommandHandler(
 
         CatalogDiscountFacts facts = Map(catalogFacts.Value);
         VerifiedQuote discoveredOffer = Map(result.Offer);
-        Result<int> rounded = CartPricing.RoundToPack(
-            Math.Max(result.RequestedQuantity, CartPricing.EffectiveMinimumQuantity(facts, discoveredOffer)),
-            facts.PackSize);
-
-        if (rounded.IsFailure)
-        {
-            return Result.Failure<PreparedAdd>(rounded.Error);
-        }
-
         int existingQty = peekItem?.Quantity ?? 0;
-        int combined;
-        try
+        Result<int> combinedResult = CartPricing.CombineAddedQuantity(
+            existingQty,
+            result.RequestedQuantity,
+            facts,
+            discoveredOffer);
+        if (combinedResult.IsFailure)
         {
-            combined = checked(existingQty + rounded.Value);
+            return Result.Failure<PreparedAdd>(combinedResult.Error);
         }
-        catch (OverflowException)
-        {
-            return Result.Failure<PreparedAdd>(CartErrors.InvalidQuantity);
-        }
+
+        int combined = combinedResult.Value;
 
         Result<PricingVerifiedOffer> resolvedQuote = await pricing.ResolveVerifiedOfferAsync(
             result.Offer.VendorProductId,
@@ -174,6 +167,13 @@ internal sealed class AddCartItemCommandHandler(
         }
 
         VerifiedQuote quote = Map(resolvedQuote.Value);
+        if (quote.VendorProductId != discoveredOffer.VendorProductId
+            || quote.VendorBranchId != discoveredOffer.VendorBranchId
+            || quote.VendorId != discoveredOffer.VendorId)
+        {
+            return Result.Failure<PreparedAdd>(CartErrors.OfferUnavailable);
+        }
+
         Result quantityCheck = CartPricing.ValidateQuantity(facts, quote, combined);
         if (quantityCheck.IsFailure)
         {

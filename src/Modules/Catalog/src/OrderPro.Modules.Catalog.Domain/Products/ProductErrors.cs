@@ -154,6 +154,12 @@ public static class ProductErrors
     public static readonly Error VendorCatalogUnavailable =
         Error.Problem("Products.VendorCatalogUnavailable", "کاتالوگ محصولات تامین کننده قابل تعیین نیست.");
 
+    public static readonly Error SupplyScopeUnavailable =
+        Error.Problem("Products.SupplyScopeUnavailable", "محدوده عرضه فروشگاه قابل تعیین نیست. دوباره تلاش کنید.");
+
+    public static readonly Error StorefrontStockUnavailable =
+        Error.Problem("Products.StorefrontStockUnavailable", "موجودی قابل نمایش فروشگاه در دسترس نیست. دوباره تلاش کنید.");
+
     public static readonly Error VisitorSalesScopeUnavailable =
         Error.Problem("Products.VisitorSalesScopeUnavailable", "محدودیت های فروش ویزیتور قابل تعیین نیستند.");
 }

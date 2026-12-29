@@ -697,6 +697,13 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             Guid storeId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>(storeId == StoreId ? AssignedBranchIds : []);
 
+        public Task<Result<IReadOnlyList<CustomerStoreVendorBranch>>> GetStoreVendorBranchesAsync(
+            Guid storeId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<CustomerStoreVendorBranch>>(
+                storeId == StoreId
+                    ? [.. AssignedBranchIds.Select(branchId => new CustomerStoreVendorBranch(branchId, VendorId))]
+                    : []));
+
         public Task<CustomerDiscountAudienceLookup> GetDiscountAudienceAsync(
             Guid userId,
             Guid customerId,
