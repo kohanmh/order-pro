@@ -85,7 +85,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 : Result.Failure<IdentityPostalCodeInquiryResult>(Unavailable));
         }
 
-        public Task<IdentityProductCategoryGrant> GetUserProductCategoryGrantAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        public Task<Result<IdentityProductCategoryGrant>> GetUserProductCategoryGrantAsync(Guid userId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }
 }

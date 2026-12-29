@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Domain;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using OrderPro.Modules.Notification.Application.Abstractions.Channels;
@@ -83,7 +84,7 @@ public sealed class SmsChannelSenderTests
     {
         public string? Provider { get; set; } = "fava";
         public string? RequestedKey { get; private set; }
-        public Task<IdentityProductCategoryGrant> GetUserProductCategoryGrantAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        public Task<Result<IdentityProductCategoryGrant>> GetUserProductCategoryGrantAsync(Guid userId, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("Product grants are not used by SMS dispatch.");
 
         public Task<string> GetStringRuntimeSettingAsync(string key, string fallback, CancellationToken cancellationToken = default)

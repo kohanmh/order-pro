@@ -227,8 +227,8 @@ public sealed class AssistantPhase2ModelPathTests
 
     private sealed class OpenIdentity : IIdentityApi
     {
-        public Task<IdentityProductCategoryGrant> GetUserProductCategoryGrantAsync(Guid userId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new IdentityProductCategoryGrant(false, []));
+        public Task<Result<IdentityProductCategoryGrant>> GetUserProductCategoryGrantAsync(Guid userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success(new IdentityProductCategoryGrant(false, [])));
     }
 
     private sealed class NoopWork : IUnitOfWork

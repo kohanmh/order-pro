@@ -1095,7 +1095,7 @@ public sealed class CartQuoteApplierEfRegressionTests
 
     private sealed class GiftIdentity : IIdentityApi
     {
-        public Task<IdentityProductCategoryGrant> GetUserProductCategoryGrantAsync(
+        public Task<Result<IdentityProductCategoryGrant>> GetUserProductCategoryGrantAsync(
             Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
