@@ -9,9 +9,9 @@ internal sealed class GetCustomerCategoriesQueryHandler(ICategoryQueryRepository
         GetCustomerCategoriesQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
 
-        (int totalCount, IReadOnlyList<CustomerCategoryListRow> rows) = await repository.GetCustomerCategoryPageAsync(request.SearchTerm, page, pageSize, cancellationToken);
+        (int totalCount, IReadOnlyList<CustomerCategoryListRow> rows) = await repository.GetCustomerCategoryPageAsync(term, page, pageSize, cancellationToken);
 
         List<CustomerCategoryItemResponse> items =
         [

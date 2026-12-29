@@ -3,5 +3,5 @@ using OrderPro.Modules.Finance.Application.Reconciliation.Commands.StartReconcil
 
 namespace OrderPro.Modules.Finance.Application.Reconciliation.Queries.GetReconciliationRuns;
 
-public sealed record GetReconciliationRunsQuery(int Page, int PageSize)
+public sealed record GetReconciliationRunsQuery(int Page, int PageSize, string SearchTerm = "")
     : IQuery<PaginatedResult<ReconciliationRunResponse>>;

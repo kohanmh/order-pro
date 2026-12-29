@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
+using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Http;
@@ -102,7 +103,14 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                     candidate.MaximumDistinctProducts))
                 .Where(candidate => candidate.Products.Count > 0)
                 .ToArray(),
-            (body.CartonVolumeCandidates ?? [])
+            MapVolumeCandidates(body.CartonVolumeCandidates),
+            MapVolumeCandidates(body.PieceVolumeCandidates),
+            MapVolumeCandidates(body.RialVolumeCandidates));
+    }
+
+    private static DiscountCartonVolumeCandidate[] MapVolumeCandidates(
+        IReadOnlyList<CartonVolumeCandidateBody>? candidates) =>
+        (candidates ?? [])
                 .Where(candidate => candidate.DiscountId != Guid.Empty)
                 .Select(candidate => new DiscountCartonVolumeCandidate(
                     candidate.DiscountId,
@@ -116,12 +124,15 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                             tier.MinQuantity,
                             tier.MaxQuantity,
                             tier.MinAmount,
-                            tier.Value))
+                            tier.Value,
+                            tier.ProductIds,
+                            tier.CalculationBasis,
+                            tier.TierOrder,
+                            tier.RewardKind))
                         .ToArray(),
                     candidate.IsPercentReward))
                 .Where(candidate => candidate.Tiers.Count > 0)
-                .ToArray());
-    }
+                .ToArray();
 
     public Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
         Guid? customerId,
@@ -130,7 +141,8 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         IReadOnlyList<CartPricePreviewLine> lines,
         string bearer,
         CancellationToken cancellationToken,
-        IReadOnlyList<string>? couponCodes = null)
+        IReadOnlyList<string>? couponCodes = null,
+        Guid? storeId = null)
     {
         if (string.IsNullOrWhiteSpace(bearer) || http.BaseAddress is null)
         {
@@ -160,6 +172,7 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                             line.CorrelationId
                         }),
                         customerId,
+                        storeId,
                         customerCategoryIds = customerCategories,
                         storeCategoryIds = storeCategories,
                         couponCodes = couponCodes ?? []
@@ -203,7 +216,8 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         IReadOnlyList<DiscountQuoteLine> quoteLines,
         string bearer,
         CancellationToken cancellationToken,
-        Guid? paymentMethodId = null)
+        Guid? paymentMethodId = null,
+        Guid? storeId = null)
     {
         if (previewLines.Count == 0 || string.IsNullOrWhiteSpace(bearer) || http.BaseAddress is null)
         {
@@ -214,6 +228,7 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         request.Content = JsonContent.Create(new
         {
             customerId,
+            storeId,
             customerCategoryIds = customerCategories,
             storeCategoryIds = storeCategories,
             couponCodes = coupons,
@@ -469,9 +484,15 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
             request,
             HttpCompletionOption.ResponseHeadersRead,
             cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return Result.Failure<CheckoutDiscountReservation>(
+                EngagementDiscountReservationErrors.Map(await ReadProblemCodeAsync(response, cancellationToken)));
+        }
+
         CheckoutDiscountReservation? reservation =
             await response.Content.ReadFromJsonAsync<CheckoutDiscountReservation>(cancellationToken);
-        return !response.IsSuccessStatusCode || reservation is null
+        return reservation is null
             ? Result.Failure<CheckoutDiscountReservation>(OrderingErrors.DiscountReservationFailed)
             : reservation;
     }
@@ -523,6 +544,28 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         return request;
     }
 
+    private static async Task<string?> ReadProblemCodeAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using JsonDocument document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            if (document.RootElement.TryGetProperty("title", out JsonElement title)
+                && title.ValueKind == JsonValueKind.String)
+            {
+                return title.GetString();
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        return null;
+    }
+
     private sealed record PriceCartBody(PreviewBody[]? Previews, QuoteBody? Quote);
     private sealed record QuoteBody(
         long SubtotalMinorUnits,
@@ -566,7 +609,9 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         int Page = 1,
         int PageSize = 10,
         int TotalCount = 0,
-        bool HasNextPage = false);
+        bool HasNextPage = false,
+        IReadOnlyList<CartonVolumeCandidateBody>? PieceVolumeCandidates = null,
+        IReadOnlyList<CartonVolumeCandidateBody>? RialVolumeCandidates = null);
     private sealed record CartonVolumeCandidateBody(
         Guid DiscountId,
         string Name,
@@ -577,7 +622,11 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         decimal? MinQuantity,
         decimal? MaxQuantity,
         decimal MinAmount,
-        decimal Value);
+        decimal Value,
+        IReadOnlyList<Guid>? ProductIds = null,
+        string? CalculationBasis = null,
+        int TierOrder = 0,
+        string? RewardKind = null);
     private sealed record ComboCandidateBody(
         Guid DiscountId,
         string Name,

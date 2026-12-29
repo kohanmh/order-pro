@@ -13,6 +13,7 @@ internal sealed class GetAdminCarts : IEndpoint
             int? pageSize,
             Guid? customerId,
             string? occupancy,
+            string? searchTerm,
             HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
@@ -24,7 +25,8 @@ internal sealed class GetAdminCarts : IEndpoint
                         pageSize ?? 25,
                         customerId,
                         Bearer(httpContext),
-                        occupancy),
+                        occupancy,
+                        searchTerm ?? string.Empty),
                     cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

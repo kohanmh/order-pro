@@ -24,7 +24,8 @@ internal sealed class GetCustomerCreditLedger : IEndpoint
                         request.ChangeType,
                         request.OrderNumber,
                         request.FromUtc,
-                        request.ToUtc),
+                        request.ToUtc,
+                        request.SearchTerm ?? string.Empty),
                     cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
@@ -42,5 +43,6 @@ internal sealed class GetCustomerCreditLedger : IEndpoint
         public string? OrderNumber { get; init; }
         public DateTime? FromUtc { get; init; }
         public DateTime? ToUtc { get; init; }
+        public string? SearchTerm { get; init; }
     }
 }

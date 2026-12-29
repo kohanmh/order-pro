@@ -1,4 +1,5 @@
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleCustomers;
 
 public sealed record GetAccessibleCustomersQuery(
-    Guid UserId) : IQuery<IReadOnlyList<AccessibleCustomerResponse>>;
+    Guid UserId,
+    string SearchTerm = "") : IQuery<IReadOnlyList<AccessibleCustomerResponse>>;

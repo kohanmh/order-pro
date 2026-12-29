@@ -488,6 +488,8 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("NationalCode");
+
                     b.ToTable("Customers", "customers");
                 });
 
@@ -587,6 +589,8 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
+
+                    b.HasIndex("UserId", "CustomerId");
 
                     b.ToTable("CustomerMemberships", "customers");
                 });

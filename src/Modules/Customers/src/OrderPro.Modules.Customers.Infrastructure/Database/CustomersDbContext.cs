@@ -21,4 +21,5 @@ public sealed class CustomersDbContext(
             useNonConfirmPendingClaimIndex: true,
             useEventKindActiveClaimIndex: true);
     }
+
 }

@@ -1,6 +1,6 @@
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetIntelligenceCustomers;
 
-public sealed record GetIntelligenceCustomersQuery() : IQuery<IReadOnlyList<IntelligenceCustomerResponse>>
+public sealed record GetIntelligenceCustomersQuery(string SearchTerm = "") : IQuery<IReadOnlyList<IntelligenceCustomerResponse>>
 {
     public Guid? CallerId { get; init; }
 }

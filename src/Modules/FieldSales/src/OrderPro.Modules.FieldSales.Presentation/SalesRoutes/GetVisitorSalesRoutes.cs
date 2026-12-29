@@ -16,6 +16,7 @@ internal sealed class GetVisitorSalesRoutes : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("fieldsales/routes", async (
+            string? searchTerm,
             ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
@@ -26,7 +27,7 @@ internal sealed class GetVisitorSalesRoutes : IEndpoint
             }
 
             Result<IReadOnlyList<VisitorSalesRouteResponse>> result =
-                await sender.Send(new GetVisitorSalesRoutesQuery(subjectId), cancellationToken);
+                await sender.Send(new GetVisitorSalesRoutesQuery(subjectId, searchTerm ?? string.Empty), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.VisitorAppAccess)

@@ -43,7 +43,9 @@ internal sealed class SearchProducts : IEndpoint
                 visitorScope.Value is { Restricted: true } restricted
                     ? restricted.ProductIds
                     : null,
-                request.VendorId);
+                request.VendorId,
+                request.BrandId,
+                request.CategoryId);
             Result<SearchProductsResponse> result = await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
@@ -58,5 +60,7 @@ internal sealed class SearchProducts : IEndpoint
      bool All = false,
      int? Limit = null,
      string? Cursor = null,
-     Guid? VendorId = null);
+     Guid? VendorId = null,
+     Guid? BrandId = null,
+     Guid? CategoryId = null);
 }

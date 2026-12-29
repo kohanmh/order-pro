@@ -1,18 +1,16 @@
 using OrderPro.Modules.Catalog.Domain.Products;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.BuildingBlocks.Application.Pagination;
+
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.SearchProducts;
 
 internal sealed class SearchProductsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IUserProductAccess productAccess)
+    IUserProductAccess productAccess,
+    IStorageProvider storage)
     : IQueryHandler<SearchProductsQuery, SearchProductsResponse>
 {
     private const int DefaultLimit = 20;
@@ -49,62 +47,15 @@ internal sealed class SearchProductsQueryHandler(
             ? vendorId
             : null;
 
-        const string sql = $"""
-            SELECT
-                p.[Id],
-                p.[Name],
-                p.[Sku],
-                p.[Barcode],
-                p.[VendorId],
-                COALESCE(v.[Name], N'') AS VendorName,
-                p.[CreatedAtUtc]
-            FROM [catalog].Products AS p
-            LEFT JOIN [pricing].Vendors AS v ON v.[Id] = p.[VendorId]
-            WHERE {CatalogStorefrontScope.HasActiveCategorySql}
-            AND (
-                @Search IS NULL
-                OR p.Name LIKE '%' + @Search + '%'
-                OR p.Sku LIKE '%' + @Search + '%'
-                OR p.Barcode LIKE '%' + @Search + '%'
-            )
-            AND (@VendorId IS NULL OR p.[VendorId] = @VendorId)
-            AND
-                (
-                    @CreatedAt IS NULL
-                    OR p.CreatedAtUtc < @CreatedAt
-                    OR (
-                        p.CreatedAtUtc = @CreatedAt
-                        AND p.Id < @Id
-                    )
-                )
-            AND
-                (
-                    @CategoryRestricted = 0
-                    OR EXISTS (
-                        SELECT 1
-                        FROM [catalog].ProductCategories AS pc
-                        WHERE pc.ProductId = p.Id AND pc.CategoryId IN @CategoryIds
-                    )
-                )
-            AND
-                (
-                    @VisitorRestricted = 0
-                    OR p.Id IN @VisitorProductIds
-                )
-            ORDER BY
-                p.CreatedAtUtc DESC,
-                p.Id DESC
-            OFFSET 0 ROWS
-            FETCH NEXT @Take ROWS ONLY;
-            """;
-
         IEnumerable<ProductRow> rows = await connection.QueryAsync<ProductRow>(
             new CommandDefinition(
-                sql,
+                SearchProductsImage.SearchSql,
                 new
                 {
                     Search = normalizedSearch.Length == 0 ? null : normalizedSearch,
                     VendorId = vendorFilter,
+                    BrandId = request.BrandId is { } brandId && brandId != Guid.Empty ? brandId : (Guid?)null,
+                    CategoryId = request.CategoryId is { } categoryId && categoryId != Guid.Empty ? categoryId : (Guid?)null,
                     CreatedAt = request.All ? null : cursor?.CreatedAt,
                     Id = request.All ? null : cursor?.Id,
                     Take = request.All ? MaxLimit : limit + 1,
@@ -146,14 +97,18 @@ internal sealed class SearchProductsQueryHandler(
                 hasNextPage));
     }
 
-    private static ProductResponse Map(ProductRow product) =>
+    private ProductResponse Map(ProductRow product) =>
         new(
             product.Id,
             product.Name,
             product.Sku ?? string.Empty,
             product.Barcode ?? string.Empty,
             product.VendorId,
-            product.VendorName ?? string.Empty);
+            product.VendorName ?? string.Empty,
+            SearchProductsImage.ToPublicPath(storage, product.ImagePath),
+            product.BrandId,
+            product.BrandName ?? string.Empty,
+            product.PiecesPerCarton);
 
     private sealed record ProductRow(
         Guid Id,
@@ -162,5 +117,9 @@ internal sealed class SearchProductsQueryHandler(
         string? Barcode,
         Guid? VendorId,
         string? VendorName,
-        DateTime CreatedAtUtc);
+        Guid? BrandId,
+        string? BrandName,
+        int PiecesPerCarton,
+        DateTime CreatedAtUtc,
+        string? ImagePath);
 }

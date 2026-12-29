@@ -102,9 +102,9 @@ public sealed class CustomerQueryPersistenceSqlTests
             Result<CustomerResponse> missing = await sender.Send(new GetCustomerQuery(Guid.Empty), ct);
             Assert.Equal(CustomerErrors.NotFound(Guid.Empty).Code, missing.Error.Code);
 
-            AccessibleCustomerResponse accessible = Assert.Single(await repository.GetAccessibleAsync(Member, ct));
+            AccessibleCustomerResponse accessible = Assert.Single(await repository.GetAccessibleAsync(Member, null, ct));
             Assert.Equal(First, accessible.Id);
-            Assert.Empty(await repository.GetAccessibleAsync(Guid.Empty, ct));
+            Assert.Empty(await repository.GetAccessibleAsync(Guid.Empty, null, ct));
 
             var filter = new CustomerPageFilter(1, 1, "", null, null, null, null, false, "createdAt", true);
             PaginatedResult<CustomerItemResponse> page = await repository.GetPageAsync(filter, ct);

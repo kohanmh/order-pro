@@ -23,6 +23,17 @@ internal sealed class GetUsersQueryHandler(IDbConnectionFactory dbConnectionFact
                 OR LOWER(u.Mobile) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(u.FirstName) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(u.LastName) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(ISNULL(u.Email, '')) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(LTRIM(RTRIM(ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, ''))))
+                    LIKE '%' + LOWER(@Search) + '%'
+                OR (
+                    CASE u.[Status]
+                        WHEN 0 THEN N'در انتظار تایید'
+                        WHEN 1 THEN N'فعال'
+                        WHEN 2 THEN N'غیر فعال'
+                        ELSE N'Unknown'
+                    END
+                ) LIKE N'%' + @Search + N'%'
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";

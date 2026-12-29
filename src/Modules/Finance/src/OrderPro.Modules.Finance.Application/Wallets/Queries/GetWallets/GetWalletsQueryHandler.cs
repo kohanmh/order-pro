@@ -13,8 +13,22 @@ internal sealed class GetWalletsQueryHandler(
         CancellationToken cancellationToken)
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
 
         Guid? customerId = request.CustomerId is Guid id && id != Guid.Empty ? id : null;
+
+        Guid[] matchedCustomerIds = [];
+        if (search is not null)
+        {
+            matchedCustomerIds =
+            [
+                .. (await customers.SearchCustomerIdsAsync(search, cancellationToken))
+                    .Where(matchedId => matchedId != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+
+        bool hasCustomerMatch = matchedCustomerIds.Length > 0;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
@@ -24,14 +38,22 @@ internal sealed class GetWalletsQueryHandler(
                 (@CustomerId IS NULL OR w.[CustomerId] = @CustomerId)
                 AND (
                     @Search IS NULL
-                    OR @Search = ''
-                    OR CONVERT(nvarchar(36), w.[CustomerId]) LIKE '%' + @Search + '%'
-                    OR CONVERT(nvarchar(36), w.[Id]) LIKE '%' + @Search + '%'
+                    OR CONVERT(nvarchar(36), w.[CustomerId]) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), w.[Id]) LIKE N'%' + @Search + N'%'
+                    OR (@HasCustomerMatch = 1 AND w.[CustomerId] IN @CustomerIds)
                 )
             """;
 
+        var filter = new
+        {
+            CustomerId = customerId,
+            Search = search,
+            HasCustomerMatch = hasCustomerMatch ? 1 : 0,
+            CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty]
+        };
+
         int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition($"SELECT COUNT(*) {baseSql};", new { CustomerId = customerId, Search = term }, cancellationToken: cancellationToken));
+            new CommandDefinition($"SELECT COUNT(*) {baseSql};", filter, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -47,8 +69,10 @@ internal sealed class GetWalletsQueryHandler(
             """;
         var parameters = new
         {
-            CustomerId = customerId,
-            Search = term,
+            filter.CustomerId,
+            filter.Search,
+            filter.HasCustomerMatch,
+            filter.CustomerIds,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };

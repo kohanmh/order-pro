@@ -12,17 +12,53 @@ internal sealed class GetReservationsQueryHandler(
         GetReservationsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
+
+        Guid[] matchedProductIds = [];
+        if (term.Length > 0)
+        {
+            matchedProductIds =
+            [
+                .. (await catalog.SearchProductIdsAsync(term, includeInactive: true, cancellationToken))
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+
+        bool hasSearch = term.Length > 0;
+        bool hasProductMatch = matchedProductIds.Length > 0;
+
+        var filter = new
+        {
+            request.Status,
+            Search = term,
+            HasSearch = hasSearch ? 1 : 0,
+            HasProductMatch = hasProductMatch ? 1 : 0,
+            ProductIds = hasProductMatch ? matchedProductIds : [Guid.Empty]
+        };
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             GetReservationsSql.Count,
-            new { request.Status },
+            filter,
             cancellationToken: cancellationToken));
 
         List<ReservationRow> rows = (await connection.QueryAsync<ReservationRow>(new CommandDefinition(
             GetReservationsSql.List,
-            new { request.Status, Offset = (page - 1) * pageSize, PageSize = pageSize },
+            new
+            {
+                request.Status,
+                filter.Search,
+                filter.HasSearch,
+                filter.HasProductMatch,
+                filter.ProductIds,
+                Offset = (page - 1) * pageSize,
+                PageSize = pageSize
+            },
             cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyDictionary<Guid, CatalogProductLookupItem> products =

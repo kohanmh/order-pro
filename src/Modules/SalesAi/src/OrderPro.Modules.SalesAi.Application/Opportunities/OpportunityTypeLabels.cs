@@ -18,6 +18,13 @@ internal static class OpportunityTypeLabels
         return parsed.IsSuccess ? Label(parsed.Value) : value.Trim();
     }
 
+    public static string[] TypesMatching(string term) =>
+        [
+            .. Enum.GetNames<OpportunityType>().Where(name =>
+                name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || ToPersian(name).Contains(term, StringComparison.OrdinalIgnoreCase))
+        ];
+
     private static string Label(OpportunityType type) =>
         type switch
         {

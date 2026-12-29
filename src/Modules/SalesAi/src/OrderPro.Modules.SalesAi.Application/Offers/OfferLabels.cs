@@ -46,6 +46,12 @@ internal static class OfferLabels
         };
     }
 
+    public static string[] KindsMatching(string term) =>
+        Matching(term, Enum.GetNames<OfferKind>(), KindToPersian);
+
+    public static string[] StatusesMatching(string term) =>
+        Matching(term, Enum.GetNames<OfferStatus>(), StatusToPersian);
+
     public static string ApprovalToPersian(string? value)
     {
         Result<OfferApprovalStatus> parsed = OfferCommandSupport.ParseApproval(value);
@@ -63,4 +69,11 @@ internal static class OfferLabels
             _ => parsed.Value.ToString()
         };
     }
+
+    private static string[] Matching(string term, string[] names, Func<string, string> toPersian) =>
+        [
+            .. names.Where(name =>
+                name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || toPersian(name).Contains(term, StringComparison.OrdinalIgnoreCase))
+        ];
 }

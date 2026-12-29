@@ -12,7 +12,25 @@ internal sealed class GetStockMovementsQueryHandler(
         GetStockMovementsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
+
+        Guid[] matchedProductIds = [];
+        if (term.Length > 0)
+        {
+            matchedProductIds =
+            [
+                .. (await catalog.SearchProductIdsAsync(term, includeInactive: true, cancellationToken))
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+
+        bool hasSearch = term.Length > 0;
+        bool hasProductMatch = matchedProductIds.Length > 0;
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         var filter = new
         {
@@ -21,7 +39,11 @@ internal sealed class GetStockMovementsQueryHandler(
             request.WarehouseId,
             request.MovementType,
             request.FromUtc,
-            request.ToUtc
+            request.ToUtc,
+            Search = term,
+            HasSearch = hasSearch ? 1 : 0,
+            HasProductMatch = hasProductMatch ? 1 : 0,
+            ProductIds = hasProductMatch ? matchedProductIds : [Guid.Empty]
         };
 
         const string fromSql =
@@ -35,6 +57,16 @@ internal sealed class GetStockMovementsQueryHandler(
               AND (@MovementType IS NULL OR m.[MovementType] = @MovementType)
               AND (@FromUtc IS NULL OR m.[CreatedAtUtc] >= @FromUtc)
               AND (@ToUtc IS NULL OR m.[CreatedAtUtc] <= @ToUtc)
+              AND (
+                    @HasSearch = 0
+                    OR w.[Name] LIKE N'%' + @Search + N'%'
+                    OR w.[Code] LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), m.[StockId]) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), m.[Id]) LIKE N'%' + @Search + N'%'
+                    OR m.[IdempotencyKey] LIKE N'%' + @Search + N'%'
+                    OR m.[MovementType] LIKE N'%' + @Search + N'%'
+                    OR (@HasProductMatch = 1 AND s.[ProductId] IN @ProductIds)
+                  )
             """;
 
         string countSql = $"SELECT COUNT(*) {fromSql}";
@@ -72,6 +104,10 @@ internal sealed class GetStockMovementsQueryHandler(
                 request.MovementType,
                 request.FromUtc,
                 request.ToUtc,
+                filter.Search,
+                filter.HasSearch,
+                filter.HasProductMatch,
+                filter.ProductIds,
                 Offset = (page - 1) * pageSize,
                 PageSize = pageSize
             },

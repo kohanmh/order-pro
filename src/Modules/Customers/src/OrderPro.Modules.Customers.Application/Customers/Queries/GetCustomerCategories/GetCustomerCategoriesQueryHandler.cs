@@ -16,7 +16,7 @@ internal sealed class GetCustomerCategoriesQueryHandler(ICustomerQueryRepository
             return Result.Failure<IReadOnlyList<CustomerCategoryResponse>>(CustomerErrors.NotFound(request.CustomerId));
         }
 
-        IReadOnlyList<CustomerCategoryResponse> items = await repository.GetAssignedCustomerCategoriesAsync(request.CustomerId, cancellationToken);
+        IReadOnlyList<CustomerCategoryResponse> items = await repository.GetAssignedCustomerCategoriesAsync(request.CustomerId, string.IsNullOrWhiteSpace(request.SearchTerm) ? null : request.SearchTerm.Trim(), cancellationToken);
 
         return Result.Success(items);
     }

@@ -8,11 +8,14 @@ internal sealed class GetAdminDriverLiabilities : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("ordering/admin/driver-liabilities", async (
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<DriverLiabilityResponse>> result =
-                await sender.Send(new GetAdminDriverLiabilitiesQuery(), cancellationToken);
+                await sender.Send(
+                    new GetAdminDriverLiabilitiesQuery(searchTerm ?? string.Empty),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetOrders)

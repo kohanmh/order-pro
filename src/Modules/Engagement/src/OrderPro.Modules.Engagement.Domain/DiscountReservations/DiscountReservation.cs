@@ -142,4 +142,46 @@ public sealed class DiscountReservation : AggregateRoot
         CompletedAtUtc = now;
         return true;
     }
+
+    public Result Reactivate(
+        string fingerprint,
+        string quoteJson,
+        long subtotal,
+        long discount,
+        long total,
+        DateTime expiresAtUtc,
+        DateTime now)
+    {
+        if (State != DiscountReservationState.Released)
+        {
+            return Result.Failure(DiscountReservationErrors.Terminal);
+        }
+
+        if (!string.Equals(RequestFingerprint, fingerprint, StringComparison.Ordinal))
+        {
+            return Result.Failure(DiscountReservationErrors.IdempotencyConflict);
+        }
+
+        if (subtotal < 0 || discount < 0 || total < 0 || discount > subtotal || total != subtotal - discount)
+        {
+            return Result.Failure(DiscountReservationErrors.InvalidTotals);
+        }
+
+        Result<string> quote = EngagementText.Required(quoteJson, 64000, DiscountReservationErrors.InvalidValue);
+        if (quote.IsFailure)
+        {
+            return Result.Failure(quote.Error);
+        }
+
+        QuoteJson = quote.Value;
+        SubtotalMinorUnits = subtotal;
+        DiscountMinorUnits = discount;
+        TotalMinorUnits = total;
+        ExpiresAtUtc = expiresAtUtc;
+        CreatedAtUtc = now;
+        CompletedAtUtc = null;
+        TransitionIdempotencyKey = null;
+        State = DiscountReservationState.Reserved;
+        return Result.Success();
+    }
 }

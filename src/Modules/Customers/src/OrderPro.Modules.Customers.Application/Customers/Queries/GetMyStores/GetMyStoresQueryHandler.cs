@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Customers.Application.Stores.Coverage;
 using OrderPro.Modules.Pricing.PublicApi;
 using OrderPro.Modules.Customers.Application.Stores.Queries;
@@ -32,7 +33,7 @@ internal sealed class GetMyStoresQueryHandler(IStoreQueryRepository repository, 
             }
         }
 
-        return stores.Select(store => new MyStoreResponse(
+        var items = stores.Select(store => new MyStoreResponse(
             store.Id, store.Name, store.Address, store.PostalCode, store.IsActive, store.Latitude, store.Longitude)
         {
             CurrentBranches = [.. visibleLinks[store.Id]
@@ -43,5 +44,21 @@ internal sealed class GetMyStoresQueryHandler(IStoreQueryRepository repository, 
                 .Select(link => new MyStoreBranch(link.Id, link.Name, link.VendorName, link.IsActive))],
             Coverage = StoreCoverage.Read(store.InitialCoverage)
         }).ToList();
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        if (term.Length == 0)
+        {
+            return items;
+        }
+
+        return items
+            .Where(store =>
+                store.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || store.Address.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || store.PostalCode.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || store.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                || store.CurrentBranches.Any(branch =>
+                    branch.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || branch.VendorName.Contains(term, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
     }
 }

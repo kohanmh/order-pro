@@ -140,6 +140,20 @@ public sealed class StoreRegistrationSqlTests
             Assert.Equal(StoreErrors.CustomerNotFound, nonMember.Error);
             Assert.Equal(1, inquiryStore.ReadCount);
             Assert.Equal(1, ((PricingStub)pricing).CoverageCalls);
+
+            Assert.Null(await inquiryStore.GetAsync(verificationId, ct));
+            Result<CreateMyStoreResponse> replayAfterRemoval = await sender.Send(command, ct);
+            Assert.True(replayAfterRemoval.IsSuccess, replayAfterRemoval.Error.Code);
+            Assert.Equal(operation, replayAfterRemoval.Value.StoreId);
+            Result<CreateMyStoreResponse> differentData = await sender.Send(command with { Name = "QA store changed" }, ct);
+            Assert.True(differentData.IsFailure);
+            Assert.Equal(CustomerErrors.IdempotencyConflict, differentData.Error);
+            Result<CreateMyStoreResponse> unknownCustomer = await sender.Send(
+                command with { CustomerId = Guid.NewGuid() },
+                ct);
+            Assert.True(unknownCustomer.IsFailure);
+            Assert.Equal(1, await context.Set<Store>().CountAsync(row => row.Id == operation, ct));
+            Assert.Equal(1, await context.Set<StoreVendorBranch>().CountAsync(row => row.StoreId == operation, ct));
             StoreVendorBranch mapping = Assert.Single(await context.Set<StoreVendorBranch>()
                 .Where(row => row.StoreId == operation).ToListAsync(ct));
             Assert.Equal(branchId, mapping.VendorBranchId);
@@ -266,6 +280,7 @@ public sealed class StoreRegistrationSqlTests
                         ? [new(Branch.VendorId, Branch.VendorName, Branch.Id, Branch.Name)] : [])),
                 nameof(IPricingApi.ListActiveVendorsAsync) => Task.FromResult(Result.Success<IReadOnlyList<PricingActiveVendor>>(
                     [new(Branch.VendorId, Branch.VendorName, null), .. Vendors.Where(v => v.IsActive).Select(v => new PricingActiveVendor(v.Id, v.Name, null))])),
+                nameof(IPricingApi.SearchVendorBranchIdsAsync) => Task.FromResult<IReadOnlyList<Guid>>([Branch.Id]),
                 nameof(IPricingApi.LookupVendorBranchesAsync) => LookupBranches(),
                 nameof(IPricingApi.GetVendorsAsync) => GetVendorsAsync((CancellationToken)args![0]!),
                 nameof(IPricingApi.MatchCoverageAsync) => Task.FromResult(Result.Success(Matches())),

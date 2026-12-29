@@ -178,6 +178,7 @@ public sealed class ProductDiscountFactsBatchSqlTests
         await connection.ExecuteAsync(
             """
             CREATE TABLE [catalog].Products (
+                VendorID uniqueidentifier NULL,
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 Name nvarchar(100) NOT NULL,
                 Sku nvarchar(40) NOT NULL,

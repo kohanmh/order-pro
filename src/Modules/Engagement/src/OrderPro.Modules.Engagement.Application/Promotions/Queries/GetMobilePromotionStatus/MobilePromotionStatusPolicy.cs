@@ -24,9 +24,9 @@ internal static class MobilePromotionStatusPolicy
                 item.Progress is { ShowProgress: true }
                 || item.Progress is { ShowProgress: false, IsActive: true });
 
-        bool anyUnmeasurableVolume = VolumeQuantityPolicy.IsCarton(scheme)
+        bool anyUnmeasurableVolume = scheme.Category == DiscountCategory.Volume
             && progressItems.Any(item =>
-                item.Progress is { ShowProgress: false, IsActive: false, Metric: DiscountProgressMetrics.Quantity });
+                item.Progress is { ShowProgress: false, IsActive: false, Metric: DiscountProgressMetrics.CartonShare });
 
         if (!measurable && anyUnmeasurableVolume)
         {
@@ -61,7 +61,6 @@ internal static class MobilePromotionStatusPolicy
             }
         }
 
-        // Purchase side is met but quote did not apply this scheme (exclusive/priority/capacity).
         return MobilePromotionStatusCodes.ConditionsMetNotApplied;
     }
 
@@ -74,28 +73,11 @@ internal static class MobilePromotionStatusPolicy
             return scheme.Category is not DiscountCategory.Volume and not DiscountCategory.Cart and not DiscountCategory.Combo;
         }
 
-        // Multi-product volume: each product progresses independently — overall purchase met
-        // when at least one measurable product ladder is active (engine applies per product).
-        if (scheme.Category == DiscountCategory.Volume && progressItems.Any(item => item.ProductId.HasValue))
-        {
-            (Guid? ProductId, LadderProgress? Progress)[] measurable =
-            [
-                .. progressItems.Where(item =>
-                    item.Progress is { ShowProgress: true } || item.Progress is { IsActive: true })
-            ];
-            if (measurable.Length == 0)
-            {
-                return false;
-            }
-
-            return measurable.Any(item => item.Progress?.IsActive == true);
-        }
-
         if (scheme.Category == DiscountCategory.Volume)
         {
             return progressItems.Any(item => item.Progress is { IsActive: true } progress
                 && progress.Metric is DiscountProgressMetrics.Quantity or DiscountProgressMetrics.CartonShare
-                    or DiscountProgressMetrics.None);
+                    or DiscountProgressMetrics.Amount or DiscountProgressMetrics.None);
         }
 
         return progressItems.All(item =>
@@ -129,14 +111,16 @@ internal static class MobilePromotionStatusPolicy
         }
 
         long rounded = (remaining + step - 1) / step * step;
-        if (VolumeQuantityPolicy.IsCarton(scheme) && piecesPerCarton > 0 && progress.TargetQuantity is long target)
+        if (scheme.Category == DiscountCategory.Volume
+            && progress.Metric == DiscountProgressMetrics.CartonShare
+            && piecesPerCarton > 0
+            && progress.TargetQuantity is long target)
         {
-            int? firstPieces = tiers.Count == 0
-                ? null
-                : VolumeQuantityPolicy.FirstPiecesForTierMinimum(
-                    scheme,
-                    tiers.OrderBy(tier => tier.EffectiveMinimum).First(),
-                    piecesPerCarton);
+            DiscountTier? firstCarton = tiers
+                .Where(tier => tier.CalculationBasis == VolumeCalculationBasis.Carton)
+                .OrderBy(tier => tier.TierOrder)
+                .FirstOrDefault();
+            int? firstPieces = firstCarton?.FirstPiecesForMinimum(piecesPerCarton);
             if (firstPieces is int pieces && pieces > progress.CountedQuantity)
             {
                 rounded = pieces - progress.CountedQuantity;

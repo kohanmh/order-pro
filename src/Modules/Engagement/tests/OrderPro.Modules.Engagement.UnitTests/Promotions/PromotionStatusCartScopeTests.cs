@@ -51,25 +51,27 @@ public sealed class PromotionStatusCartScopeTests
         var product = Guid.NewGuid();
         var vendor = Guid.NewGuid();
         DiscountCandidate candidate = Candidate([product], [vendor]);
-        candidate.Scheme.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
+        DiscountTier cartonTier = OrderPro.Modules.Engagement.UnitTests.Discounts.VolumeTierFixtures.Percent(
+            candidate.Scheme.Id, 1m, null, 4m, 1, VolumeCalculationBasis.Carton, product);
+        candidate = candidate with { Tiers = [cartonTier] };
         PromotionCartLine first = Line(product, vendor, 6, 1_000_000);
         PromotionCartLine second = Line(product, vendor, 6, 2_000_000);
 
-        List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> progress =
-            GetMobilePromotionStatusQueryHandler.BuildProgress(
-                candidate,
-                [first, second],
-                [first, second],
-                new Dictionary<Guid, CatalogProductDiscountFacts>(),
-                18_000_000,
-                new HashSet<Guid> { product });
-
-        Assert.Equal(2, progress.Count);
-        Assert.All(progress, item =>
+        foreach (PromotionCartLine branchLine in new[] { first, second })
         {
-            Assert.False(item.Progress?.IsActive);
-            Assert.Equal(500, item.Progress?.CountedQuantity);
-        });
+            List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> progress =
+                GetMobilePromotionStatusQueryHandler.BuildProgress(
+                    candidate,
+                    [branchLine],
+                    [branchLine],
+                    new Dictionary<Guid, CatalogProductDiscountFacts>(),
+                    18_000_000,
+                    new HashSet<Guid> { product });
+
+            Assert.Single(progress);
+            Assert.False(progress[0].Progress?.IsActive);
+            Assert.Equal(500, progress[0].Progress?.CountedQuantity);
+        }
     }
 
     [Fact]
@@ -79,7 +81,8 @@ public sealed class PromotionStatusCartScopeTests
         var secondId = Guid.NewGuid();
         var vendorId = Guid.NewGuid();
         DiscountCandidate baseCandidate = Candidate([firstId, secondId], [vendorId]);
-        DiscountTier tier = DiscountTier.Create(baseCandidate.Scheme.Id, 10, null, 0, 0, 4m).Value;
+        DiscountTier tier = OrderPro.Modules.Engagement.UnitTests.Discounts.VolumeTierFixtures.Percent(
+            baseCandidate.Scheme.Id, 10, null, 4m, 1, VolumeCalculationBasis.Unit, firstId, secondId);
         DiscountCandidate candidate = baseCandidate with { Tiers = [tier] };
         PromotionCartLine first = Line(firstId, vendorId, 6, 1_000);
         PromotionCartLine second = Line(secondId, vendorId, 4, 1_000) with { VendorBranchId = first.VendorBranchId };
@@ -105,17 +108,21 @@ public sealed class PromotionStatusCartScopeTests
         var secondId = Guid.NewGuid();
         var vendorId = Guid.NewGuid();
         DiscountCandidate candidate = Candidate([firstId, secondId], [vendorId]);
-        candidate.Scheme.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
+        DiscountTier tier = OrderPro.Modules.Engagement.UnitTests.Discounts.VolumeTierFixtures.Percent(
+            candidate.Scheme.Id, 1m, null, 4m, 1, VolumeCalculationBasis.Carton, firstId, secondId);
+        candidate = candidate with { Tiers = [tier] };
         PromotionCartLine first = Line(firstId, vendorId, 6, 1_000);
         PromotionCartLine second = Line(secondId, vendorId, 18, 1_000) with { PiecesPerCarton = 24 };
 
-        List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> progress =
+        List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> firstProgress =
             GetMobilePromotionStatusQueryHandler.BuildProgress(candidate,
-                [first, second], [first, second], [], 24_000, new HashSet<Guid>());
+                [first], [first], [], 6_000, new HashSet<Guid>());
+        List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> secondProgress =
+            GetMobilePromotionStatusQueryHandler.BuildProgress(candidate,
+                [second], [second], [], 18_000, new HashSet<Guid>());
 
-        Assert.Equal(2, progress.Count);
-        Assert.Contains(progress, item => item.ProductId is null && item.Progress?.ProgressPercent == 50);
-        Assert.Contains(progress, item => item.ProductId is null && item.Progress?.ProgressPercent == 75);
+        Assert.Equal(50, Assert.Single(firstProgress).Progress?.ProgressPercent);
+        Assert.Equal(75, Assert.Single(secondProgress).Progress?.ProgressPercent);
     }
 
     [Fact]
@@ -125,7 +132,8 @@ public sealed class PromotionStatusCartScopeTests
         var vendorId = Guid.NewGuid();
         DiscountCandidate baseCandidate = Candidate([productId], [vendorId]);
         // Compatibility Create still accepts minAmount, but piece/carton tiers ignore it.
-        DiscountTier tier = DiscountTier.Create(baseCandidate.Scheme.Id, 10, null, 10_000, 0, 4m).Value;
+        DiscountTier tier = OrderPro.Modules.Engagement.UnitTests.Discounts.VolumeTierFixtures.Percent(
+            baseCandidate.Scheme.Id, 10, null, 4m, 1, VolumeCalculationBasis.Unit, productId);
         DiscountCandidate candidate = baseCandidate with { Tiers = [tier] };
         PromotionCartLine shortQty = Line(productId, vendorId, 9, 1_000);
 
@@ -157,7 +165,8 @@ public sealed class PromotionStatusCartScopeTests
         var productId = Guid.NewGuid();
         var vendorId = Guid.NewGuid();
         DiscountCandidate baseCandidate = Candidate([productId], [vendorId]);
-        DiscountTier tier = DiscountTier.Create(baseCandidate.Scheme.Id, 10, null, 0, 0, 4m).Value;
+        DiscountTier tier = OrderPro.Modules.Engagement.UnitTests.Discounts.VolumeTierFixtures.Percent(
+            baseCandidate.Scheme.Id, 10, null, 4m, 1, VolumeCalculationBasis.Unit, productId);
         DiscountCandidate candidate = baseCandidate with { Tiers = [tier] };
         PromotionCartLine first = Line(productId, vendorId, 6, 1_000);
         PromotionCartLine second = Line(productId, vendorId, 4, 1_000);
@@ -166,10 +175,9 @@ public sealed class PromotionStatusCartScopeTests
             GetMobilePromotionStatusQueryHandler.BuildProgress(candidate,
                 [first, second], [first, second], [], 10_000, new HashSet<Guid>());
 
-        Assert.Equal(2, progress.Count);
-        Assert.Contains(progress, item => item.Progress?.CountedQuantity == 6);
-        Assert.Contains(progress, item => item.Progress?.CountedQuantity == 4);
-        Assert.False(MobilePromotionStatusPolicy.IsPurchaseConditionMet(candidate.Scheme,
+        Assert.Equal(10, Assert.Single(progress).Progress?.CountedQuantity);
+        Assert.True(progress[0].Progress?.IsActive);
+        Assert.True(MobilePromotionStatusPolicy.IsPurchaseConditionMet(candidate.Scheme,
             [.. progress.Select(item => (item.ProductId, item.Progress))]));
     }
 
@@ -267,10 +275,13 @@ public sealed class PromotionStatusCartScopeTests
             4m, 0, 0, 0, false, false, 1, 0, null, null,
             new DateTime(2026, 9, 29, 4, 0, 0, DateTimeKind.Utc));
         Assert.True(created.IsSuccess);
+        DiscountTier tier = OrderPro.Modules.Engagement.UnitTests.Discounts.VolumeTierFixtures.Percent(
+            created.Value.Id, 1, null, 4m, 1, VolumeCalculationBasis.Unit, product);
+        Assert.True(created.Value.ReplaceTiers([tier]).IsSuccess);
         var candidate = new DiscountCandidate(
             created.Value, new HashSet<Guid> { product }, new HashSet<Guid>(),
             new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>(),
-            new HashSet<Guid>(), [], null);
+            new HashSet<Guid>(), [tier], null);
 
         List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> progress =
             GetMobilePromotionStatusQueryHandler.BuildProgress(
@@ -314,7 +325,8 @@ public sealed class PromotionStatusCartScopeTests
         var vendor = Guid.NewGuid();
         DiscountCandidate candidate = Candidate([product], [vendor]);
         candidate.Scheme.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
-        DiscountTier tier = DiscountTier.Create(candidate.Scheme.Id, 0.33m, null, 0, 0, 4m).Value;
+        DiscountTier tier = OrderPro.Modules.Engagement.UnitTests.Discounts.VolumeTierFixtures.Percent(
+            candidate.Scheme.Id, 0.33m, null, 4m, 1, VolumeCalculationBasis.Carton, product);
         candidate = candidate with { Tiers = [tier] };
         PromotionCartLine line = Line(product, vendor, quantity, 1000) with { PiecesPerCarton = 10000 };
 
@@ -345,10 +357,13 @@ public sealed class PromotionStatusCartScopeTests
             4m, 0, 0, 1, false, false, 1, 0, null, null,
             new DateTime(2026, 9, 29, 4, 0, 0, DateTimeKind.Utc));
         Assert.True(created.IsSuccess);
-        return new DiscountCandidate(
-            created.Value, productIds.ToHashSet(), new HashSet<Guid>(),
-            new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>(),
-            vendorIds.ToHashSet(), Array.Empty<DiscountTier>());
+        DiscountTier tier = OrderPro.Modules.Engagement.UnitTests.Discounts.VolumeTierFixtures.Percent(
+            created.Value.Id, 1m, null, 4m, 1, VolumeCalculationBasis.Unit, productIds);
+        Assert.True(created.Value.ReplaceTiers([tier]).IsSuccess);
+        return OrderPro.Modules.Engagement.UnitTests.Discounts.VolumeTierFixtures.Candidate(created.Value) with
+        {
+            VendorIds = vendorIds.ToHashSet()
+        };
     }
 
     private static PromotionCartLine Line(

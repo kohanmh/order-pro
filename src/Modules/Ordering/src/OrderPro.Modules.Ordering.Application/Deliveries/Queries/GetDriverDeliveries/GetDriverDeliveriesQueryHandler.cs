@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
 
 namespace OrderPro.Modules.Ordering.Application.Deliveries.Queries.GetDriverDeliveries;
@@ -37,14 +38,30 @@ internal sealed class GetDriverDeliveriesQueryHandler(IDbConnectionFactory dbCon
         List<DeliveryAssignmentResponse> rows = (await grid.ReadAsync<DeliveryAssignmentResponse>()).AsList();
         ILookup<Guid, GiftRow> gifts = (await grid.ReadAsync<GiftRow>()).ToLookup(row => row.OrderId);
 
-        return rows
-            .Select(row => row with
+        DeliveryAssignmentResponse[] items =
+        [
+            .. rows.Select(row => row with
             {
                 Status = OrderingStatusDisplay.Delivery(row.Status),
                 GiftItems = [.. gifts[row.OrderId].Select(item => new DeliveryGiftItemResponse(
                     item.OrderLineId, item.ProductId, item.Name, item.Quantity, OrderUnitDisplay.ToFa(item.Unit),
                     item.GiftReference))]
             })
+        ];
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        if (term.Length == 0)
+        {
+            return items;
+        }
+
+        return items.Where(item =>
+                item.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                || item.OrderId.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                || item.Status.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (item.FailureReason?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                || item.GiftItems.Any(gift =>
+                    gift.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || gift.ProductId.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)))
             .ToArray();
     }
 

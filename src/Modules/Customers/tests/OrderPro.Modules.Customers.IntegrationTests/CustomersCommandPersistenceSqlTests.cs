@@ -133,7 +133,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.Empty((await sender.Send(new GetStoresQuery(page, size, null), ct)).Value.Items);
             Assert.Empty((await sender.Send(new GetStoreVendorsQuery(page, size), ct)).Value.Items);
             Assert.Empty((await sender.Send(new GetAdminStoreVendorBranchesQuery(page, size), ct)).Value.Items);
-        }, services => services.AddSingleton<IPricingClient, EmptyPricingClient>(), useReadDatabase: true);
+        }, services => services.AddSingleton<IPricingClient, EmptyPricingClient>()
+            .AddSingleton(DispatchProxy.Create<IPricingApi, StoreRegistrationSqlTests.PricingStub>()), useReadDatabase: true);
     }
 
     [Fact]
@@ -648,7 +649,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     [Fact]
     public async Task Registration_is_idempotent_and_preserves_a_single_membership()
     {
-        using var concurrentClock = new ConcurrentRegistrationClock();
+        var registrationRace = new ConcurrentRegistrationTransactions();
         await WithDatabaseAsync(async (provider, ct) =>
         {
             const string nationalCode = "0000006839";
@@ -674,7 +675,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             CustomerMembership membership = Assert.Single(await context.Set<CustomerMembership>().AsNoTracking().ToListAsync(ct));
             Assert.Equal(user, membership.UserId);
             Assert.Empty(await context.Set<OutboxMessage>().AsNoTracking().ToListAsync(ct));
-        }, services => services.AddSingleton<IDateTimeProvider>(concurrentClock));
+        }, services => services.AddDbContext<CustomersDbContext>(options => options.AddInterceptors(registrationRace)));
     }
 
     private static Customer NewCustomer(Guid id) =>
@@ -754,23 +755,27 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         public DateTime UtcNow => DateTime.UtcNow;
     }
 
-    private sealed class ConcurrentRegistrationClock : IDateTimeProvider, IDisposable
+    private sealed class ConcurrentRegistrationTransactions : DbTransactionInterceptor
     {
-        private readonly Barrier staged = new(2);
+        private readonly TaskCompletionSource bothStarting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int attempts;
 
-        public DateTime Now => UtcNow;
-
-        public DateTime UtcNow
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+            DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result,
+            CancellationToken cancellationToken = default)
         {
-            get
+            if (eventData.IsolationLevel == System.Data.IsolationLevel.Serializable)
             {
-                // Both transactions have read the missing customer before either can attempt the insert.
-                Assert.True(staged.SignalAndWait(TimeSpan.FromSeconds(15)));
-                return DateTime.UtcNow;
-            }
-        }
+                if (Interlocked.Increment(ref attempts) == 2)
+                {
+                    bothStarting.TrySetResult();
+                }
 
-        public void Dispose() => staged.Dispose();
+                await bothStarting.Task.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
+            }
+
+            return result;
+        }
     }
 
     private sealed class FailingReadConnectionFactory : IDbConnectionFactory

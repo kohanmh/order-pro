@@ -10,6 +10,7 @@ internal sealed class GetAccessibleCustomers : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("me/customers", async (
+            string? searchTerm,
             ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
@@ -20,7 +21,7 @@ internal sealed class GetAccessibleCustomers : IEndpoint
             }
 
             Result<IReadOnlyList<AccessibleCustomerResponse>> result =
-                await sender.Send(new GetAccessibleCustomersQuery(userId), cancellationToken);
+                await sender.Send(new GetAccessibleCustomersQuery(userId, searchTerm ?? ""), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

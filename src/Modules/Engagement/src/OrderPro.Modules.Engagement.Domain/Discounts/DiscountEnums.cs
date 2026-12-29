@@ -36,6 +36,57 @@ public enum VolumeTierRewardKind
     GiftChoice = 3
 }
 
+/// <summary>
+/// Per-tier volume basis. Wire aliases Piece/Unit and Rial/Amount stay accepted
+/// so existing clients and the new contract resolve to the same calculation.
+/// </summary>
+public enum VolumeCalculationBasis
+{
+    Unit = 1,
+    Carton = 2,
+    Amount = 3
+}
+
+public static class VolumeCalculationBases
+{
+    public static bool TryParse(string? value, out VolumeCalculationBasis basis)
+    {
+        string text = (value ?? string.Empty).Trim();
+        if (text.Equals(nameof(VolumeCalculationBasis.Unit), StringComparison.OrdinalIgnoreCase)
+            || text.Equals(nameof(DiscountQuantityUnit.Piece), StringComparison.OrdinalIgnoreCase))
+        {
+            basis = VolumeCalculationBasis.Unit;
+            return true;
+        }
+
+        if (text.Equals(nameof(VolumeCalculationBasis.Carton), StringComparison.OrdinalIgnoreCase))
+        {
+            basis = VolumeCalculationBasis.Carton;
+            return true;
+        }
+
+        if (text.Equals(nameof(VolumeCalculationBasis.Amount), StringComparison.OrdinalIgnoreCase)
+            || text.Equals(nameof(DiscountQuantityUnit.Rial), StringComparison.OrdinalIgnoreCase))
+        {
+            basis = VolumeCalculationBasis.Amount;
+            return true;
+        }
+
+        basis = default;
+        return false;
+    }
+
+    public static DiscountQuantityUnit ToQuantityUnit(VolumeCalculationBasis basis) =>
+        basis switch
+        {
+            VolumeCalculationBasis.Carton => DiscountQuantityUnit.Carton,
+            VolumeCalculationBasis.Amount => DiscountQuantityUnit.Rial,
+            _ => DiscountQuantityUnit.Piece
+        };
+
+    public static string ToWire(VolumeCalculationBasis basis) => basis.ToString();
+}
+
 public static class VolumeTierRewardKinds
 {
     public static bool TryParse(string? value, out VolumeTierRewardKind kind)

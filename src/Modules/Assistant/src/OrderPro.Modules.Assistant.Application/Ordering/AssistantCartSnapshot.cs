@@ -40,11 +40,11 @@ internal static class AssistantCartSnapshotReader
 {
     private static readonly Error PayloadInvalid = Error.Problem(
         "Assistant.CartPayloadInvalid",
-        "پاسخ سبد نامعتبر 뿯ڽا ناقص است.");
+        "پاسخ سبد نامعتبر یا ناقص است.");
 
     private static readonly Error PayloadIncomplete = Error.Problem(
         "Assistant.CartPayloadIncomplete",
-        "پاسخ سبد ناقص است و برا뿯ڽ پ뿯ڽشنهاد وابسته به سبد قابل اعتماد ن뿯ڽست.");
+        "پاسخ سبد ناقص است و برای پیشنهاد وابسته به سبد قابل اعتماد نیست.");
 
     internal static AssistantCartSnapshot FromTransportFailure(Error error) =>
         new(

@@ -27,7 +27,7 @@ internal interface IStoreVendorQueryRepository : IQueryRepository
     Task<(int TotalCount, IReadOnlyList<StoreVendorBranchRow> Items)> GetAdminStoreVendorBranchPageAsync(
         Guid? storeId,
         Guid? vendorId,
-        string? search,
+        string? search, Guid[] matchedBranchIds, Guid[] matchedVendorIds,
         int page,
         int pageSize,
         CancellationToken cancellationToken);

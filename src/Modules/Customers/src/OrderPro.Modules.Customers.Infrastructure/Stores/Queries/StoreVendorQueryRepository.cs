@@ -115,7 +115,7 @@ internal sealed class StoreVendorQueryRepository(IDapperQueryExecutor<CustomersQ
         return executor.QueryPageAsync<StoreVendorListRow>(QueryConsistency.Eventual, "Customers.GetStoreVendorPage", sql, parameters, cancellationToken);
     }
 
-    public Task<(int TotalCount, IReadOnlyList<StoreVendorBranchRow> Items)> GetAdminStoreVendorBranchPageAsync(Guid? storeId, Guid? vendorId, string? search, int page, int pageSize, CancellationToken cancellationToken)
+    public Task<(int TotalCount, IReadOnlyList<StoreVendorBranchRow> Items)> GetAdminStoreVendorBranchPageAsync(Guid? storeId, Guid? vendorId, string? search, Guid[] matchedBranchIds, Guid[] matchedVendorIds, int page, int pageSize, CancellationToken cancellationToken)
     {
         const string baseSql =
             """
@@ -129,7 +129,12 @@ internal sealed class StoreVendorQueryRepository(IDapperQueryExecutor<CustomersQ
                     @Search IS NULL OR @Search = N''
                     OR s.Name LIKE N'%' + @Search + N'%'
                     OR s.Code LIKE N'%' + @Search + N'%'
-                    OR c.Name LIKE N'%' + @Search + N'%')
+                    OR c.Name LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), svb.Id) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), svb.VendorId) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), svb.VendorBranchId) LIKE N'%' + @Search + N'%'
+                    OR svb.VendorBranchId IN @MatchedBranchIds
+                    OR svb.VendorId IN @MatchedVendorIds)
             """;
 
         const string dataSql =
@@ -148,7 +153,7 @@ internal sealed class StoreVendorQueryRepository(IDapperQueryExecutor<CustomersQ
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        var parameters = new { StoreId = storeId, VendorId = vendorId, Search = search, Offset = (page - 1L) * pageSize, PageSize = pageSize };
+        var parameters = new { StoreId = storeId, VendorId = vendorId, Search = search, MatchedBranchIds = matchedBranchIds, MatchedVendorIds = matchedVendorIds, Offset = (page - 1L) * pageSize, PageSize = pageSize };
         const string sql = $"SELECT COUNT(*) {baseSql};{dataSql}";
         return executor.QueryPageAsync<StoreVendorBranchRow>(QueryConsistency.Eventual, "Customers.GetAdminStoreVendorBranchPage", sql, parameters, cancellationToken);
     }

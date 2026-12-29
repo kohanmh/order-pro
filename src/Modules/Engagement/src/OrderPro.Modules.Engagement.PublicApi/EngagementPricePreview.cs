@@ -8,6 +8,10 @@ public sealed record EngagementPricePreviewItem(
     IReadOnlyList<Guid> CategoryIds,
     Guid? VendorId = null);
 
+public sealed record EngagementPricePreviewBatch(
+    bool Succeeded,
+    IReadOnlyList<EngagementPricePreviewResult> Items);
+
 public sealed record EngagementPricePreviewResult(
     Guid ProductId,
     bool HasDiscount,

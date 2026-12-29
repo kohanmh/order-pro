@@ -18,14 +18,14 @@ internal sealed class GetAdminSessionsQueryHandler(IDbConnectionFactory dbConnec
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string baseSql =
-            """
+            $"""
             FROM [identity].Sessions AS s
             LEFT JOIN [identity].Users AS u ON u.[Id] = s.[UserId]
             LEFT JOIN [identity].Devices AS d ON d.[Id] = s.[DeviceId]
             WHERE
                 @Search IS NULL
                 OR @Search = ''
-                OR LOWER(ISNULL(d.[DeviceName], '')) LIKE '%' + LOWER(@Search) + '%'
+                OR {DeviceDisplayName.SessionListSearchSql}
                 OR LOWER(ISNULL(s.[IpAddress], '')) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(ISNULL(s.[UserAgent], '')) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(ISNULL(s.[ClientType], '')) LIKE '%' + LOWER(@Search) + '%'
@@ -39,6 +39,7 @@ internal sealed class GetAdminSessionsQueryHandler(IDbConnectionFactory dbConnec
                     LIKE '%' + LOWER(@Search) + '%'
                 OR CONVERT(nvarchar(36), s.UserId) LIKE '%' + @Search + '%'
                 OR CONVERT(nvarchar(36), s.Id) LIKE '%' + @Search + '%'
+                OR CONVERT(nvarchar(36), s.DeviceId) LIKE '%' + @Search + '%'
             """;
 
         var parameters = new

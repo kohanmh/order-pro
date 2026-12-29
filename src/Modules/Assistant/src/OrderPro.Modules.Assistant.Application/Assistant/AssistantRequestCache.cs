@@ -1,5 +1,6 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
+using OrderPro.Modules.Assistant.Application.Commerce;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Assistant.Application.Assistant;
@@ -17,6 +18,8 @@ internal sealed class AssistantRequestCache
     private readonly Dictionary<Guid, AssistantProductPackaging> _packaging = new();
     private readonly Dictionary<string, PricingResolvedProductOffer> _offers = new(StringComparer.Ordinal);
     private readonly Dictionary<(Guid BranchId, Guid ProductId), decimal> _stock = new();
+    private readonly Dictionary<string, Result<string>> _discountSuggestions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _stages = new(StringComparer.Ordinal);
 
     public static AssistantRequestCache? Current => Ambient.Value;
 
@@ -28,10 +31,17 @@ internal sealed class AssistantRequestCache
     public int PackagingHits { get; private set; }
     public int AvailabilityCalls { get; private set; }
     public int AvailabilityHits { get; private set; }
+    public int CatalogCalls { get; private set; }
+    public int CatalogResponseBytes { get; private set; }
     public int ToolCount { get; private set; }
     public int LlmRounds { get; private set; }
     public int RawPromptChars { get; private set; }
     public int CompactPromptChars { get; private set; }
+    public bool IsVisitorSession { get; private set; }
+    public Guid PricingUserId { get; private set; }
+    public Guid? VisitorVendorBranchId { get; private set; }
+    public CustomerCommerceScope? Commerce { get; private set; }
+    public IReadOnlyDictionary<string, long> Stages => _stages;
 
     public static IDisposable Enter()
     {
@@ -190,6 +200,67 @@ internal sealed class AssistantRequestCache
         }
     }
 
+    public void BindCommerce(bool isVisitorSession, Guid pricingUserId, Guid? visitorVendorBranchId)
+    {
+        IsVisitorSession = isVisitorSession;
+        PricingUserId = pricingUserId;
+        VisitorVendorBranchId = visitorVendorBranchId;
+    }
+
+    public void BindCommerceScope(CustomerCommerceScope scope)
+    {
+        Commerce = scope;
+        BindCommerce(scope.IsVisitorSession, scope.PricingUserId, scope.VisitorVendorBranchId);
+    }
+
+    public void NoteStage(string name, long elapsedMilliseconds)
+    {
+        if (string.IsNullOrWhiteSpace(name) || elapsedMilliseconds < 0)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            _stages[name] = _stages.GetValueOrDefault(name) + elapsedMilliseconds;
+        }
+    }
+
+    public bool TryGetDiscountSuggestions(string key, out Result<string> suggestions)
+    {
+        lock (_gate)
+        {
+            if (_discountSuggestions.TryGetValue(key, out Result<string>? cached) && cached is not null)
+            {
+                suggestions = cached;
+                return true;
+            }
+        }
+
+        suggestions = default!;
+        return false;
+    }
+
+    public void RememberDiscountSuggestions(string key, Result<string> suggestions)
+    {
+        lock (_gate)
+        {
+            _discountSuggestions[key] = suggestions;
+        }
+    }
+
+    public void NoteCatalogRead(int responseBytes)
+    {
+        lock (_gate)
+        {
+            CatalogCalls++;
+            if (responseBytes > 0)
+            {
+                CatalogResponseBytes += responseBytes;
+            }
+        }
+    }
+
     /// <summary>
     /// Cart mutation changes on-hand remaining. Drop cart and stock snapshots; offers stay.
     /// </summary>
@@ -199,6 +270,7 @@ internal sealed class AssistantRequestCache
         {
             _carts.Clear();
             _stock.Clear();
+            _discountSuggestions.Clear();
         }
     }
 

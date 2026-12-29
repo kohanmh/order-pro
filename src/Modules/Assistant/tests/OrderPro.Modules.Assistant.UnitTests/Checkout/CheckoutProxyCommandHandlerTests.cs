@@ -474,6 +474,7 @@ public sealed class CheckoutProxyCommandHandlerTests
             Guid storeId,
             int limit,
             string bearerToken,
+            string? search = null,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success("""{"items":[]}"""));
 
@@ -486,6 +487,36 @@ public sealed class CheckoutProxyCommandHandlerTests
             bool isVisitorSession = false,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(PreviewResult);
+
+        public Task<Result<string>> GetOrderAsync(
+            Guid actorUserId,
+            Guid orderId,
+            Guid customerId,
+            Guid storeId,
+            string bearerToken,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success("{}"));
+
+        public Task<Result<string>> ReorderAsync(
+            Guid actorUserId,
+            Guid orderId,
+            Guid storeId,
+            string idempotencyKey,
+            string bearerToken,
+            Guid pricingUserId = default,
+            bool isVisitorSession = false,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success("{}"));
+
+        public Task<Result<string>> GetCartDiscountSuggestionsAsync(
+            Guid actorUserId,
+            Guid cartId,
+            string bearerToken,
+            Guid pricingUserId = default,
+            bool isVisitorSession = false,
+            Guid? vendorBranchId = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success("{}"));
 
         public Task<Result<string>> ConfirmCheckoutAsync(
             Guid actorUserId,
@@ -593,6 +624,10 @@ public sealed class CheckoutProxyCommandHandlerTests
             Guid? customerId,
             Guid? storeId,
             ConversationStatus? status,
+            string? searchTerm,
+            IReadOnlyCollection<Guid> matchedCustomerIds,
+            IReadOnlyCollection<Guid> matchedUserIds,
+            IReadOnlyCollection<Guid> matchedStoreIds,
             CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
@@ -602,6 +637,10 @@ public sealed class CheckoutProxyCommandHandlerTests
             Guid? customerId,
             Guid? storeId,
             MemoryStatus? status,
+            string? searchTerm,
+            IReadOnlyCollection<Guid> matchedCustomerIds,
+            IReadOnlyCollection<Guid> matchedStoreIds,
+            IReadOnlyCollection<Guid> matchedUserIds,
             CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
@@ -610,6 +649,7 @@ public sealed class CheckoutProxyCommandHandlerTests
             int pageSize,
             Guid? conversationId,
             TurnStatus? status,
+            string? searchTerm,
             CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
@@ -619,6 +659,7 @@ public sealed class CheckoutProxyCommandHandlerTests
             Guid? conversationId,
             MessageRole? role,
             string? toolName,
+            string? searchTerm,
             CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 

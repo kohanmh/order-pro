@@ -8,9 +8,13 @@ internal sealed class GetAllCustomerCategories : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("customer-categories/all", async (bool? onlyActive, ISender sender, CancellationToken cancellationToken) =>
+        app.MapGet("customer-categories/all", async (
+            bool? onlyActive,
+            string? searchTerm,
+            ISender sender,
+            CancellationToken cancellationToken) =>
         {
-            var query = new GetAllCustomerCategoriesQuery(OnlyActive: onlyActive ?? true);
+            var query = new GetAllCustomerCategoriesQuery(OnlyActive: onlyActive ?? true, SearchTerm: searchTerm ?? "");
 
             Result<IReadOnlyList<CustomerCategoryLookupResponse>> result =
                 await sender.Send(query, cancellationToken);

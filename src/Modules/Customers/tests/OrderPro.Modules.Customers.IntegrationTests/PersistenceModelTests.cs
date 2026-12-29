@@ -57,6 +57,14 @@ public sealed class PersistenceModelTests
         Assert.True(customer.FindProperty(nameof(Customer.RowVersion))!.IsConcurrencyToken);
         Assert.True(store.FindProperty(nameof(Store.RowVersion))!.IsConcurrencyToken);
         Assert.DoesNotContain(customer.GetIndexes(), x => x.IsUnique);
+
+        Assert.Contains(customer.GetIndexes(), index => !index.IsUnique
+            && index.Properties.Select(property => property.Name)
+                .SequenceEqual([nameof(Customer.NationalCode)]));
+        IEntityType membership = context.Model.FindEntityType(typeof(CustomerMembership))!;
+        Assert.Contains(membership.GetIndexes(), index => !index.IsUnique
+            && index.Properties.Select(property => property.Name)
+                .SequenceEqual([nameof(CustomerMembership.UserId), nameof(CustomerMembership.CustomerId)]));
         Assert.NotNull(context.Model.FindEntityType(typeof(CustomerCreditLedger)));
     }
 

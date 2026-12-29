@@ -11,6 +11,7 @@ internal sealed class GetIntelligenceStores : IEndpoint
     {
         app.MapGet("intelligence/stores", async (
             Guid? customerId,
+            string? searchTerm,
             ClaimsPrincipal principal,
             ISender sender,
             CancellationToken cancellationToken) =>
@@ -21,7 +22,7 @@ internal sealed class GetIntelligenceStores : IEndpoint
             }
 
             Result<IReadOnlyList<IntelligenceStoreResponse>> result =
-                await sender.Send(new GetIntelligenceStoresQuery(customerId) { CallerId = userId }, cancellationToken);
+                await sender.Send(new GetIntelligenceStoresQuery(customerId, searchTerm ?? "") { CallerId = userId }, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

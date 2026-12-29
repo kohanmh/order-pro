@@ -16,7 +16,7 @@ internal sealed class GetStoreCategoriesQueryHandler(IStoreQueryRepository repos
             return Result.Failure<IReadOnlyList<StoreCategoryResponse>>(StoreErrors.NotFound(request.StoreId));
         }
 
-        IReadOnlyList<StoreCategoryResponse> items = await repository.GetAssignedStoreCategoriesAsync(request.StoreId, cancellationToken);
+        IReadOnlyList<StoreCategoryResponse> items = await repository.GetAssignedStoreCategoriesAsync(request.StoreId, string.IsNullOrWhiteSpace(request.SearchTerm) ? null : request.SearchTerm.Trim(), cancellationToken);
 
         return Result.Success(items);
     }

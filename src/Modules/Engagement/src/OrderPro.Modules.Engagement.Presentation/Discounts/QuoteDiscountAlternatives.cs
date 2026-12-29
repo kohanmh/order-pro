@@ -31,7 +31,7 @@ internal sealed class QuoteDiscountAlternatives : IEndpoint
                         item.Lines ?? [])))
                 .ToArray();
             Result<IReadOnlyList<DiscountQuoteAlternativeResponse>> result = await sender.Send(
-                new QuoteDiscountAlternativesQuery(alternatives),
+                new QuoteDiscountAlternativesQuery(alternatives, request.EvaluationTimeUtc),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -48,6 +48,7 @@ internal sealed class QuoteDiscountAlternatives : IEndpoint
         public Guid? PaymentMethodId { get; init; }
         public IReadOnlyList<string>? CouponCodes { get; init; }
         public IReadOnlyList<Alternative>? Alternatives { get; init; }
+        public DateTime? EvaluationTimeUtc { get; init; }
     }
 
     internal sealed class Alternative

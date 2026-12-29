@@ -12,6 +12,7 @@ internal sealed class GetAccessibleStores : IEndpoint
     {
         app.MapGet("me/customers/{customerId:guid}/stores", async (
             Guid customerId,
+            string? searchTerm,
             ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
@@ -27,7 +28,7 @@ internal sealed class GetAccessibleStores : IEndpoint
                     : null;
             Result<IReadOnlyList<AccessibleStoreResponse>> result =
                 await sender.Send(
-                    new GetAccessibleStoresQuery(userId, customerId, delegatedStoreId),
+                    new GetAccessibleStoresQuery(userId, customerId, delegatedStoreId, searchTerm ?? ""),
                     cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

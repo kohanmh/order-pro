@@ -100,7 +100,8 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
             value.TaxPercent,
             value.CategoryIds,
             value.AllowedPaymentMethodIds,
-            value.AllowedDeliveryMethodIds);
+            value.AllowedDeliveryMethodIds,
+            value.VendorId);
 
     public async Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(
         IReadOnlyCollection<Guid> productIds,
@@ -142,16 +143,22 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
                 MaxMarginPercent: 0m,
                 VendorId: item.VendorId,
                 IsActive: item.IsActive,
-                PiecesPerCarton: item.PiecesPerCarton <= 0 ? 1 : item.PiecesPerCarton))
+                PiecesPerCarton: item.PiecesPerCarton))
         ];
     }
 
+    public Task<IReadOnlyList<Guid>> SearchProductIdsAsync(
+        string searchTerm,
+        CancellationToken cancellationToken = default) =>
+        SearchProductIdsAsync(searchTerm, includeInactive: false, cancellationToken);
+
     public async Task<IReadOnlyList<Guid>> SearchProductIdsAsync(
         string searchTerm,
+        bool includeInactive,
         CancellationToken cancellationToken = default)
     {
         Result<IReadOnlyList<Guid>> result =
-            await sender.Send(new SearchProductIdsQuery(searchTerm), cancellationToken);
+            await sender.Send(new SearchProductIdsQuery(searchTerm, includeInactive), cancellationToken);
 
         if (result.IsFailure)
         {

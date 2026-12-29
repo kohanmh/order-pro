@@ -15,6 +15,8 @@ namespace OrderPro.Modules.Customers.Application.Stores.Queries;
 
 internal interface IStoreQueryRepository : IQueryRepository
 {
+    Task<IReadOnlyList<Guid>> SearchStoreIdsAsync(string term, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<StoreOptionResponse>> GetStoreOptionsAsync(CancellationToken cancellationToken);
 
     Task<IReadOnlyList<StoreNameByCustomerRow>> GetStoresByCustomerIdsAsync(
@@ -25,7 +27,7 @@ internal interface IStoreQueryRepository : IQueryRepository
     Task<IReadOnlyList<StoreNameResponse>> GetStoresByIdsAsync(
         IReadOnlyList<Guid> ids, CancellationToken cancellationToken, CustomerSearchScope? scope = null);
 
-    Task<IReadOnlyList<IntelligenceStoreResponse>> GetIntelligenceStoresAsync(Guid? customerId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<IntelligenceStoreResponse>> GetIntelligenceStoresAsync(Guid? customerId, string? search, CancellationToken cancellationToken);
 
     Task<IntelligenceStoreResponse?> GetIntelligenceStoreAsync(Guid storeId, CancellationToken cancellationToken);
 
@@ -40,11 +42,11 @@ internal interface IStoreQueryRepository : IQueryRepository
 
     Task<bool> ExistsForCustomerLookupAsync(Guid customerId, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<CustomerStoreResponse>> GetCustomerStoresAsync(Guid customerId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CustomerStoreResponse>> GetCustomerStoresAsync(Guid customerId, string? search, CancellationToken cancellationToken);
 
     Task<bool> StoreExistsForCategoriesAsync(Guid storeId, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<StoreCategoryResponse>> GetAssignedStoreCategoriesAsync(Guid storeId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<StoreCategoryResponse>> GetAssignedStoreCategoriesAsync(Guid storeId, string? search, CancellationToken cancellationToken);
 
     Task<StoreOriginCoordinates?> GetStoreCoordinatesAsync(Guid originStoreId, CancellationToken cancellationToken);
 

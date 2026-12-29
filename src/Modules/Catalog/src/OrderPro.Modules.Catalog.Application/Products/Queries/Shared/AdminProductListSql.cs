@@ -21,6 +21,18 @@ internal static class AdminProductListSql
                 OR p.Barcode LIKE '%' + @Search + '%'
                 OR p.SearchName LIKE '%' + @Search + '%'
                 OR (@Normalized <> '' AND p.SearchName LIKE '%' + @Normalized + '%')
+                OR EXISTS (
+                    SELECT 1
+                    FROM [catalog].Brands AS brand
+                    WHERE brand.Id = p.BrandId
+                      AND brand.Name LIKE '%' + @Search + '%'
+                )
+                OR EXISTS (
+                    SELECT 1
+                    FROM [catalog].TaxRates AS tax
+                    WHERE tax.Id = p.TaxRateId
+                      AND tax.Name LIKE '%' + @Search + '%'
+                )
             )
             AND (
                 @HasImage IS NULL

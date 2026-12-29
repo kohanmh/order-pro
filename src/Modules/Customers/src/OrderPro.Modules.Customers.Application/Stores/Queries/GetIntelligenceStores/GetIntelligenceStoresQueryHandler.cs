@@ -1,6 +1,8 @@
 using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 using OrderPro.Modules.Customers.Domain.Stores;
 
+using OrderPro.BuildingBlocks.Application.Pagination;
+
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetIntelligenceStores;
 
 internal sealed class GetIntelligenceStoresQueryHandler(IStoreQueryRepository repository, ICustomerSearchScope authorization)
@@ -16,7 +18,8 @@ internal sealed class GetIntelligenceStoresQueryHandler(IStoreQueryRepository re
             return Result.Failure<IReadOnlyList<IntelligenceStoreResponse>>(access.Error);
         }
 
-        IReadOnlyList<IntelligenceStoreResponse> items = await repository.GetIntelligenceStoresAsync(request.CustomerId, cancellationToken);
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        IReadOnlyList<IntelligenceStoreResponse> items = await repository.GetIntelligenceStoresAsync(request.CustomerId, term.Length == 0 ? null : term, cancellationToken);
 
         return Result.Success(items);
     }

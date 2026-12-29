@@ -11,11 +11,12 @@ internal sealed class GetStoreVendorBranches : IEndpoint
     {
         app.MapStoreApi().MapGet("{storeId:guid}/vendor-branches", async (
             Guid storeId,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<StoreVendorBranchResponse>> result =
-                await sender.Send(new GetStoreVendorBranchesQuery(storeId), cancellationToken);
+                await sender.Send(new GetStoreVendorBranchesQuery(storeId, searchTerm ?? ""), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

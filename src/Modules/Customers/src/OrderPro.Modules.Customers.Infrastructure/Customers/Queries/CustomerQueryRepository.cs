@@ -76,7 +76,7 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
     }
 
     public Task<IReadOnlyList<AccessibleCustomerResponse>> GetAccessibleAsync(
-        Guid userId, CancellationToken cancellationToken)
+        Guid userId, string? search, CancellationToken cancellationToken)
     {
         const string sql =
             $"""
@@ -91,11 +91,14 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
                     SELECT 1
                     FROM [customers].CustomerMemberships AS m
                     WHERE m.[CustomerId] = c.[Id] AND m.[UserId] = @UserId)
+              AND (@Search IS NULL OR CONVERT(nvarchar(36), c.[Id]) LIKE N'%' + @Search + N'%'
+                   OR LOWER(c.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
+                   OR LOWER(c.[Code]) LIKE N'%' + LOWER(@Search) + N'%')
             ORDER BY c.[Name];
             """;
 
         return executor.QueryAsync<AccessibleCustomerResponse>(
-            QueryConsistency.Strong, "Customers.GetAccessibleCustomers", sql, new { UserId = userId }, cancellationToken);
+            QueryConsistency.Strong, "Customers.GetAccessibleCustomers", sql, new { UserId = userId , Search = search }, cancellationToken);
     }
 
     public async Task<PaginatedResult<CustomerItemResponse>> GetPageAsync(
@@ -110,6 +113,7 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
                 @Search IS NULL
                 OR @Search = ''
                 OR LOWER(c.Name) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(c.Code) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(c.FirstName) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(c.LastName) LIKE '%' + LOWER(@Search) + '%'
                 OR c.NationalCode = @Search
@@ -280,7 +284,7 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
             : executor.QueryAsync<CustomerNameResponse>(QueryConsistency.Strong, "Customers.GetCustomersByIds", sql, parameters, cancellationToken);
     }
 
-    public Task<IReadOnlyList<IntelligenceCustomerResponse>> GetIntelligenceCustomersAsync(CancellationToken cancellationToken)
+    public Task<IReadOnlyList<IntelligenceCustomerResponse>> GetIntelligenceCustomersAsync(string? search, CancellationToken cancellationToken)
     {
         const string sql =
             """
@@ -291,10 +295,13 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
                 c.IsActive,
                 (SELECT COUNT(*) FROM [customers].Stores AS s WHERE s.CustomerId = c.Id AND s.IsActive = 1) AS StoreCount
             FROM [customers].Customers AS c
+            WHERE (@Search IS NULL OR CONVERT(nvarchar(36), c.Id) LIKE N'%' + @Search + N'%'
+                   OR LOWER(c.Code) LIKE N'%' + LOWER(@Search) + N'%'
+                   OR LOWER(c.Name) LIKE N'%' + LOWER(@Search) + N'%')
             ORDER BY c.Name;
             """;
 
-        return executor.QueryAsync<IntelligenceCustomerResponse>(QueryConsistency.Eventual, "Customers.GetIntelligenceCustomers", sql, null, cancellationToken);
+        return executor.QueryAsync<IntelligenceCustomerResponse>(QueryConsistency.Eventual, "Customers.GetIntelligenceCustomers", sql, new { Search = search }, cancellationToken);
     }
 
     public Task<IntelligenceCustomerResponse?> GetIntelligenceCustomerAsync(Guid customerId, CancellationToken cancellationToken)
@@ -326,7 +333,7 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
         return executor.ExecuteScalarAsync<bool>(QueryConsistency.Strong, "Customers.CustomerExists", sql, new { CustomerId = customerId }, cancellationToken);
     }
 
-    public Task<IReadOnlyList<CustomerCategoryResponse>> GetAssignedCustomerCategoriesAsync(Guid customerId, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<CustomerCategoryResponse>> GetAssignedCustomerCategoriesAsync(Guid customerId, string? search, CancellationToken cancellationToken)
     {
         const string sql =
             """
@@ -337,13 +344,16 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
             FROM [customers].CustomerCategoryMemberships AS m
             INNER JOIN [customers].CustomerCategories AS cc ON cc.Id = m.CategoryId
             WHERE m.CustomerId = @CustomerId AND cc.[IsActive]=1
+              AND (@Search IS NULL OR CONVERT(nvarchar(36), cc.[Id]) LIKE N'%' + @Search + N'%'
+                   OR LOWER(cc.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
+                   OR LOWER(cc.[Color]) LIKE N'%' + LOWER(@Search) + N'%')
             ORDER BY cc.[Name] ASC, cc.[Id] ASC;
             """;
 
-        return executor.QueryAsync<CustomerCategoryResponse>(QueryConsistency.Strong, "Customers.GetAssignedCustomerCategories", sql, new { CustomerId = customerId }, cancellationToken);
+        return executor.QueryAsync<CustomerCategoryResponse>(QueryConsistency.Strong, "Customers.GetAssignedCustomerCategories", sql, new { CustomerId = customerId , Search = search }, cancellationToken);
     }
 
-    public Task<(int TotalCount, IReadOnlyList<CustomerCreditLedgerResponse> Items)> GetCustomerCreditLedgerPageAsync(Guid? customerId, string? changeType, string? orderNumber, DateTime? fromUtc, DateTime? toUtc, int page, int pageSize, CancellationToken cancellationToken)
+    public Task<(int TotalCount, IReadOnlyList<CustomerCreditLedgerResponse> Items)> GetCustomerCreditLedgerPageAsync(Guid? customerId, string? changeType, string? orderNumber, DateTime? fromUtc, DateTime? toUtc, string? search, int page, int pageSize, CancellationToken cancellationToken)
     {
         const string baseSql =
             """
@@ -358,6 +368,13 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
                     @OrderNumber IS NULL
                     OR CONVERT(nvarchar(36), l.OrderId) LIKE N'%' + @OrderNumber + N'%'
                     OR l.Description LIKE N'%' + @OrderNumber + N'%')
+              AND (@Search IS NULL OR CONVERT(nvarchar(36), l.Id) LIKE N'%' + @Search + N'%'
+                   OR l.ChangeType LIKE N'%' + @Search + N'%'
+                   OR CONVERT(nvarchar(36), l.OrderId) LIKE N'%' + @Search + N'%'
+                   OR l.Description LIKE N'%' + @Search + N'%'
+                   OR l.IdempotencyKey LIKE N'%' + @Search + N'%'
+                   OR c.Name LIKE N'%' + @Search + N'%'
+                   OR c.Code LIKE N'%' + @Search + N'%')
             """;
 
         const string dataSql =
@@ -382,7 +399,7 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        var parameters = new { CustomerId = customerId, ChangeType = changeType, OrderNumber = orderNumber, FromUtc = fromUtc, ToUtc = toUtc, Offset = (page - 1L) * pageSize, PageSize = pageSize };
+        var parameters = new { CustomerId = customerId, ChangeType = changeType, OrderNumber = orderNumber, FromUtc = fromUtc, ToUtc = toUtc, Search = search, Offset = (page - 1L) * pageSize, PageSize = pageSize };
         const string sql = $"SELECT COUNT(*) {baseSql};{dataSql}";
         return executor.QueryPageAsync<CustomerCreditLedgerResponse>(QueryConsistency.Strong, "Customers.GetCustomerCreditLedgerPage", sql, parameters, cancellationToken);
     }
@@ -397,5 +414,20 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
             """;
 
         return executor.ExecuteScalarAsync<bool>(QueryConsistency.Strong, "Customers.CustomerExistsForCreditLedger", sql, new { CustomerId = customerId }, cancellationToken);
+    }
+    public Task<IReadOnlyList<Guid>> SearchCustomerIdsAsync(string term, CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            SELECT TOP (200) c.[Id]
+            FROM [customers].Customers AS c
+            WHERE
+                LOWER(c.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
+                OR LOWER(c.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
+                OR CONVERT(nvarchar(36), c.[Id]) LIKE N'%' + @Search + N'%'
+            ORDER BY c.[Name] ASC, c.[Id] ASC;
+            """;
+        return executor.QueryAsync<Guid>(QueryConsistency.Eventual, "Customers.SearchCustomerIds", sql,
+            new { Search = term }, cancellationToken);
     }
 }

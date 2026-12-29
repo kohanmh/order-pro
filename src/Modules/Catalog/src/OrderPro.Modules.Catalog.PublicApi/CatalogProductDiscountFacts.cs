@@ -12,4 +12,5 @@ public sealed record CatalogProductDiscountFacts(
     decimal TaxPercent,
     IReadOnlyList<Guid> CategoryIds,
     IReadOnlyList<Guid>? AllowedPaymentMethodIds,
-    IReadOnlyList<Guid>? AllowedDeliveryMethodIds);
+    IReadOnlyList<Guid>? AllowedDeliveryMethodIds,
+    Guid VendorId = default);

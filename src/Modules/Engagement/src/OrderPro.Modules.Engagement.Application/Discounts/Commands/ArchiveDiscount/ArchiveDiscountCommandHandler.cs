@@ -1,10 +1,7 @@
-using OrderPro.Modules.Engagement.Domain;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
+using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.ArchiveDiscount;
@@ -46,7 +43,11 @@ internal sealed class ArchiveDiscountCommandHandler(
         }
 
         discountRepository.SetOriginalRowVersion(discount, rowVersion.Value);
-        discount.SetActive(false);
+        Result archived = discount.SetActive(false);
+        if (archived.IsFailure)
+        {
+            return archived;
+        }
         Result receipt = MutationReceiptWriter.Insert(
             receiptRepository,
             request.IdempotencyKey,
@@ -59,9 +60,15 @@ internal sealed class ArchiveDiscountCommandHandler(
             return receipt;
         }
 
-        return await unitOfWork.SaveAsync(
+        Result saved = await unitOfWork.SaveAsync(
             DiscountErrors.ConcurrencyConflict,
             DiscountErrors.CodeAlreadyExists,
             cancellationToken);
+        if (saved.IsSuccess)
+        {
+            DiscountSchemeLoader.InvalidateAudienceCache();
+        }
+
+        return saved;
     }
 }

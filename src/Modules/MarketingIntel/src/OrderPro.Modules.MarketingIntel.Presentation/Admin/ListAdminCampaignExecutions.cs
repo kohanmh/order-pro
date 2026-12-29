@@ -8,11 +8,12 @@ internal sealed class ListAdminCampaignExecutions : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("intelligence/admin/automation/campaign-executions", async (
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<OperationalRecord>> result = await sender.Send(
-                new ListOperationalCampaignExecutionsQuery(),
+                new ListOperationalCampaignExecutionsQuery(searchTerm ?? ""),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

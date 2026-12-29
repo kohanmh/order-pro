@@ -14,10 +14,13 @@ internal sealed class UpdateDiscountCommandValidator : AbstractValidator<UpdateD
         RuleFor(x => x.Category).NotEmpty().MaximumLength(20);
         RuleFor(x => x.ValueKind).NotEmpty().MaximumLength(20);
         RuleFor(x => x.QuantityUnit)
-            .Must(unit => DiscountQuantityUnits.TryParse(unit, out _))
+            .Must(unit => string.IsNullOrWhiteSpace(unit) || DiscountQuantityUnits.TryParse(unit, out _))
             .MaximumLength(10);
         RuleForEach(x => x.Tiers)
-            .Must((command, tier) => DiscountTierInputRules.IsValid(command.QuantityUnit, tier))
+            .Must((command, tier) => DiscountTierInputRules.IsValid(
+                command.Category,
+                string.IsNullOrWhiteSpace(command.QuantityUnit) ? "Piece" : command.QuantityUnit,
+                tier))
             .WithMessage("قالب یا بازه تعداد پله تخفیف نامعتبر است");
         RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
         RuleForEach(x => x.CategoryIds).NotEmpty();

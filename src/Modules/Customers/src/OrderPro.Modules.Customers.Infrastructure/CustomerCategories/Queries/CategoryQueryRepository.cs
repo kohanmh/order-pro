@@ -36,6 +36,7 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
 
     public Task<IReadOnlyList<CustomerCategoryLookupResponse>> GetAllCustomerCategoriesAsync(
         bool onlyActive,
+        string? search,
         CancellationToken cancellationToken)
     {
         const string sql =
@@ -45,10 +46,12 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
                 cc.Name AS {nameof(CustomerCategoryLookupResponse.Name)}
             FROM customers.CustomerCategories AS cc
             WHERE (@OnlyActive = 0 OR cc.IsActive = 1)
+              AND (@Search IS NULL OR CONVERT(nvarchar(36), cc.Id) LIKE N'%' + @Search + N'%'
+                   OR LOWER(cc.Name) LIKE N'%' + LOWER(@Search) + N'%')
             ORDER BY cc.Name ASC;
             """;
 
-        return executor.QueryAsync<CustomerCategoryLookupResponse>(QueryConsistency.Eventual, "Customers.GetAllCustomerCategories", sql, new { OnlyActive = onlyActive ? 1 : 0 }, cancellationToken);
+        return executor.QueryAsync<CustomerCategoryLookupResponse>(QueryConsistency.Eventual, "Customers.GetAllCustomerCategories", sql, new { OnlyActive = onlyActive ? 1 : 0, Search = search }, cancellationToken);
     }
 
     public Task<IReadOnlyList<CategoryNameResponse>> GetCustomerCategoriesByIdsAsync(
@@ -93,7 +96,8 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
                 sc.[Name],
                 sc.[CreatedAt]
             FROM [customers].StoreCategories AS sc
-            WHERE (@Search IS NULL OR LOWER(sc.[Name]) LIKE N'%' + LOWER(@Search) + N'%')
+            WHERE (@Search IS NULL OR LOWER(sc.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
+                   OR CONVERT(nvarchar(36), sc.[Id]) LIKE N'%' + @Search + N'%')
               AND (
                     @CreatedAt IS NULL
                     OR sc.[CreatedAt] < CONVERT(datetime2(7), @CreatedAt, 126)
@@ -150,6 +154,7 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
                 (@Search IS NULL OR @Search = '')
                 OR LOWER(cc.Name) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(cc.Slug) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(ISNULL(cc.Color, '')) LIKE '%' + LOWER(@Search) + '%'
             """;
 
         const string dataSql =
@@ -180,7 +185,8 @@ internal sealed class CategoryQueryRepository(IDapperQueryExecutor<CustomersQuer
     {
         const string whereClause =
             """
-            WHERE (@Search IS NULL OR @Search = '' OR LOWER(sc.Name) LIKE '%' + LOWER(@Search) + '%')
+            WHERE (@Search IS NULL OR @Search = '' OR LOWER(sc.Name) LIKE '%' + LOWER(@Search) + '%'
+                   OR CONVERT(nvarchar(32), sc.DiscountPercent) LIKE '%' + @Search + '%')
         """;
 
         const string dataSql =

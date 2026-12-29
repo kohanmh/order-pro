@@ -230,6 +230,10 @@ public sealed class DiscountSuggestionPreviewBatchingTests
             [.. Enumerable.Range(0, 100).Select(index => Line(index, index + 1))]).BatchCount);
         Assert.Equal(2, DiscountSuggestionPreviewBatching.Plan(
             [.. Enumerable.Range(0, 101).Select(index => Line(index, index + 1))]).BatchCount);
+        Assert.Equal(3, DiscountSuggestionPreviewBatching.Plan(
+            [.. Enumerable.Range(0, 250).Select(index => Line(index, index + 1))]).BatchCount);
+        Assert.Equal(6, DiscountSuggestionPreviewBatching.Plan(
+            [.. Enumerable.Range(0, 517).Select(index => Line(index, index + 1))]).BatchCount);
         Assert.Equal(1, DiscountSuggestionPreviewBatching.Plan(
         [
             Line(1, 12),

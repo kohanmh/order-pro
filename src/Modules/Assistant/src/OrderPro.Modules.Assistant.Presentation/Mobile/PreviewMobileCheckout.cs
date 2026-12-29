@@ -16,7 +16,7 @@ internal sealed class PreviewMobileCheckout : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
             AssistantHttp.Checkout(cartId, body, httpContext, claims, sender, confirm: false, cancellationToken))
-        .RequireAuthorization(Permissions.CustomerAssistantWrite)
+        .RequireAuthorization(Permissions.CustomerAssistantWrite, Permissions.CustomerCheckoutWrite)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Assistant);
     }

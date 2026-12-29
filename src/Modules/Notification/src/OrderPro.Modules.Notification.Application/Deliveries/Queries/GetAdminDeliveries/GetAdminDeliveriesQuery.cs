@@ -10,4 +10,5 @@ public sealed record GetAdminDeliveriesQuery(
     string? Status,
     string? CorrelationId,
     DateTime? FromUtc,
-    DateTime? ToUtc) : IQuery<PaginatedResult<DeliveryAdminResponse>>;
+    DateTime? ToUtc,
+    string SearchTerm = "") : IQuery<PaginatedResult<DeliveryAdminResponse>>;

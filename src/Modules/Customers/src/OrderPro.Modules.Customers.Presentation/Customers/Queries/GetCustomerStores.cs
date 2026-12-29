@@ -10,11 +10,12 @@ internal sealed class GetCustomerStores : IEndpoint
     {
         app.MapGet("customers/{customerId:guid}/stores", async (
             Guid customerId,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<CustomerStoreResponse>> result =
-                await sender.Send(new GetCustomerStoresQuery(customerId), cancellationToken);
+                await sender.Send(new GetCustomerStoresQuery(customerId, searchTerm ?? string.Empty), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

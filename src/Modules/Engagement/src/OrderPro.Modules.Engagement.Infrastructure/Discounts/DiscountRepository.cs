@@ -38,6 +38,20 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Discount>> GetManyForReservationAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.Discounts
+            .Where(x => ids.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<Discount>> GetRunningForUpdateAsync(
         DateTime now,
         CancellationToken cancellationToken = default) =>
@@ -87,12 +101,6 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
 
         context.ChangeTracker.Clear();
 
-        int updated = await UpdateEditableFieldsAsync(discount, cancellationToken);
-        if (updated == 0)
-        {
-            return Result.Failure(DiscountErrors.NotFound(discount.Id));
-        }
-
         await SyncProductsAsync(discount.Id, products, cancellationToken);
         await SyncCatalogCategoriesAsync(discount.Id, categoryIds, cancellationToken);
         await SyncCustomersAsync(discount.Id, customerIds, cancellationToken);
@@ -100,6 +108,12 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
         await SyncStoreCategoriesAsync(discount.Id, storeCategoryIds, cancellationToken);
         await SyncVendorsAsync(discount.Id, vendorIds, cancellationToken);
         await SyncTiersAsync(discount.Id, tiers, cancellationToken);
+
+        int updated = await UpdateEditableFieldsAsync(discount, cancellationToken);
+        if (updated == 0)
+        {
+            return Result.Failure(DiscountErrors.NotFound(discount.Id));
+        }
 
         foreach (CampaignMutationReceipt receipt in receipts)
         {
@@ -215,10 +229,6 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
 
     private async Task SyncCustomersAsync(Guid discountId, Guid[] keepIds, CancellationToken cancellationToken)
     {
-        await context.DiscountCustomers
-            .Where(x => x.DiscountId == discountId && !keepIds.Contains(x.CustomerId))
-            .ExecuteDeleteAsync(cancellationToken);
-
         HashSet<Guid> existing = [.. await context.DiscountCustomers.AsNoTracking()
             .Where(x => x.DiscountId == discountId)
             .Select(x => x.CustomerId)
@@ -231,6 +241,25 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
                 context.DiscountCustomers.Add(DiscountCustomer.Rehydrate(Guid.NewGuid(), discountId, customerId));
             }
         }
+
+        // Persist inserts before deleting extras so a restricted scheme never
+        // becomes temporarily public while audience rows are being replaced.
+        if (context.ChangeTracker.HasChanges())
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        if (keepIds.Length == 0)
+        {
+            await context.DiscountCustomers
+                .Where(x => x.DiscountId == discountId)
+                .ExecuteDeleteAsync(cancellationToken);
+            return;
+        }
+
+        await context.DiscountCustomers
+            .Where(x => x.DiscountId == discountId && !keepIds.Contains(x.CustomerId))
+            .ExecuteDeleteAsync(cancellationToken);
     }
 
     private async Task SyncCustomerCategoriesAsync(Guid discountId, Guid[] keepIds, CancellationToken cancellationToken)
@@ -317,6 +346,10 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
                     .ExecuteDeleteAsync(cancellationToken);
             }
 
+            await context.DiscountTierProducts
+                .Where(x => tierIds.Contains(x.DiscountTierId))
+                .ExecuteDeleteAsync(cancellationToken);
+
             await context.DiscountTiers
                 .Where(x => tierIds.Contains(x.Id))
                 .ExecuteDeleteAsync(cancellationToken);
@@ -332,7 +365,10 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
                 tier.RewardKind,
                 tier.Percent,
                 tier.FixedAmount,
-                tier.GiftOptions.ToArray()));
+                tier.GiftOptions.ToArray(),
+                tier.TierOrder,
+                tier.CalculationBasis,
+                tier.Products.ToArray()));
         }
     }
 
@@ -342,6 +378,8 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
             .Include(x => x.Tiers)
                 .ThenInclude(tier => tier.GiftOptions)
                 .ThenInclude(option => option.Items)
+            .Include(x => x.Tiers)
+                .ThenInclude(tier => tier.Products)
             .Include(x => x.Products)
             .Include(x => x.CatalogCategories)
             .Include(x => x.Customers)

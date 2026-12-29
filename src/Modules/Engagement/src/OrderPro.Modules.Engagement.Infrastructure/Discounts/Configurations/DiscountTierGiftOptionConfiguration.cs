@@ -10,6 +10,7 @@ internal sealed class DiscountTierGiftOptionConfiguration : IEntityTypeConfigura
     {
         builder.ToTable("DiscountTierGiftOptions");
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.Title).HasMaxLength(200).IsRequired();
         builder.HasMany(x => x.Items)
             .WithOne(x => x.Option)
             .HasForeignKey(x => x.OptionId)

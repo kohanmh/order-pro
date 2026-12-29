@@ -27,11 +27,30 @@ internal sealed class TransitionDiscountReservationCommandHandler(
         CancellationToken cancellationToken)
     {
         IEngagementTransaction? transaction =
-            await unitOfWork.BeginSerializableTransactionAsync(cancellationToken);
+            await unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
             DiscountReservation? reservation =
                 await reservationRepository.GetByIdAsync(request.ReservationId, cancellationToken);
+            if (reservation is null)
+            {
+                return Result.Failure<DiscountReservationResponse>(
+                    DiscountReservationErrors.NotFound(request.ReservationId));
+            }
+
+            DiscountResourceLockResult locked = await unitOfWork.TryLockDiscountResourcesAsync(
+                DiscountReservationLock.Resources(
+                    reservation.OrderId,
+                    reservation.Entries.Select(entry => entry.DiscountId)),
+                DiscountReservationLock.TimeoutMilliseconds,
+                cancellationToken);
+            if (!locked.Granted)
+            {
+                return Result.Failure<DiscountReservationResponse>(MapLockFailure(locked.ResultCode));
+            }
+
+            reservationRepository.Detach(reservation);
+            reservation = await reservationRepository.GetByIdAsync(request.ReservationId, cancellationToken);
             if (reservation is null)
             {
                 return Result.Failure<DiscountReservationResponse>(
@@ -51,7 +70,7 @@ internal sealed class TransitionDiscountReservationCommandHandler(
             {
                 Guid[] ids = reservation.Entries.Select(x => x.DiscountId).ToArray();
                 IReadOnlyList<Discount> schemes =
-                    await discountRepository.GetManyForUpdateAsync(ids, cancellationToken);
+                    await discountRepository.GetManyForReservationAsync(ids, cancellationToken);
                 var byId = schemes.ToDictionary(x => x.Id);
                 foreach (DiscountReservationEntry entry in reservation.Entries)
                 {
@@ -181,4 +200,12 @@ internal sealed class TransitionDiscountReservationCommandHandler(
 
         return Result.Success();
     }
+
+    private static Error MapLockFailure(int resultCode) =>
+        resultCode switch
+        {
+            -1 => DiscountReservationErrors.ReservationTimeout,
+            -3 => DiscountErrors.ConcurrencyConflict,
+            _ => DiscountReservationErrors.ReservationBusy
+        };
 }

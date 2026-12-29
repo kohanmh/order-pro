@@ -4,7 +4,11 @@ public sealed record AmazingCartonVolumeTierResponse(
     decimal? MinQuantity,
     decimal? MaxQuantity,
     decimal MinAmount,
-    decimal Value);
+    decimal Value,
+    IReadOnlyList<Guid>? ProductIds = null,
+    string? CalculationBasis = null,
+    int TierOrder = 0,
+    string? RewardKind = null);
 
 public sealed record AmazingCartonVolumeCandidateResponse(
     Guid DiscountId,
@@ -20,7 +24,9 @@ public sealed record AmazingProductCandidatesResponse(
     int Page = 1,
     int PageSize = 10,
     int TotalCount = 0,
-    bool HasNextPage = false);
+    bool HasNextPage = false,
+    IReadOnlyList<AmazingCartonVolumeCandidateResponse>? PieceVolumeCandidates = null,
+    IReadOnlyList<AmazingCartonVolumeCandidateResponse>? RialVolumeCandidates = null);
 
 public sealed record AmazingComboCandidateResponse(
     Guid DiscountId,

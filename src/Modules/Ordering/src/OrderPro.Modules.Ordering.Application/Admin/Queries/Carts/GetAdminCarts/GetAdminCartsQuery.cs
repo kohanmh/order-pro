@@ -7,4 +7,5 @@ public sealed record GetAdminCartsQuery(
     int PageSize,
     Guid? CustomerId,
     string AccessToken,
-    string? Occupancy = null) : IQuery<PaginatedResult<AdminCartResponse>>;
+    string? Occupancy = null,
+    string SearchTerm = "") : IQuery<PaginatedResult<AdminCartResponse>>;

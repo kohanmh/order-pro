@@ -12,4 +12,6 @@ public interface IDiscountReservationRepository
     void Insert(DiscountReservation reservation);
 
     void Insert(DiscountReservationEntry entry);
+
+    void Detach(DiscountReservation reservation);
 }

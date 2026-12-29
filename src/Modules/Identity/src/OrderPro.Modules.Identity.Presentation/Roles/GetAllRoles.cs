@@ -9,10 +9,13 @@ internal sealed class GetAllRoles : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapRoleApi().MapGet("all", async (ISender sender, CancellationToken cancellationToken) =>
+        app.MapRoleApi().MapGet("all", async (
+            string? searchTerm,
+            ISender sender,
+            CancellationToken cancellationToken) =>
         {
             Result<List<AllRoleItemResponse>> result =
-                await sender.Send(new GetAllRolesQuery(), cancellationToken);
+                await sender.Send(new GetAllRolesQuery(searchTerm ?? ""), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

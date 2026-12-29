@@ -13,7 +13,7 @@ internal sealed class LoggingAssistantTurnMetrics(ILogger<LoggingAssistantTurnMe
         }
 
         logger.LogInformation(
-            "AssistantTurn correlationId={CorrelationId} durationMs={DurationMs} toolCount={ToolCount} llmRounds={LlmRounds} cartCalls={CartCalls} cartCacheHits={CartCacheHits} pricingCalls={PricingCalls} pricingCacheHits={PricingCacheHits} packagingCalls={PackagingCalls} packagingCacheHits={PackagingCacheHits} availabilityCalls={AvailabilityCalls} availabilityCacheHits={AvailabilityCacheHits} estimatedTokensBeforeSummary={EstimatedTokensBeforeSummary} estimatedTokensAfterSummary={EstimatedTokensAfterSummary}",
+            "AssistantTurn correlationId={CorrelationId} durationMs={DurationMs} toolCount={ToolCount} llmRounds={LlmRounds} cartCalls={CartCalls} cartCacheHits={CartCacheHits} pricingCalls={PricingCalls} pricingCacheHits={PricingCacheHits} packagingCalls={PackagingCalls} packagingCacheHits={PackagingCacheHits} availabilityCalls={AvailabilityCalls} availabilityCacheHits={AvailabilityCacheHits} estimatedTokensBeforeSummary={EstimatedTokensBeforeSummary} estimatedTokensAfterSummary={EstimatedTokensAfterSummary} catalogCalls={CatalogCalls} catalogResponseBytes={CatalogResponseBytes}",
             metric.CorrelationId,
             metric.DurationMilliseconds,
             metric.ToolCount,
@@ -27,6 +27,19 @@ internal sealed class LoggingAssistantTurnMetrics(ILogger<LoggingAssistantTurnMe
             metric.AvailabilityCalls,
             metric.AvailabilityCacheHits,
             metric.EstimatedTokensBeforeSummary,
-            metric.EstimatedTokensAfterSummary);
+            metric.EstimatedTokensAfterSummary,
+            metric.CatalogCalls,
+            metric.CatalogResponseBytes);
+        if (metric.Stages is { Count: > 0 })
+        {
+            foreach ((string stage, long elapsed) in metric.Stages)
+            {
+                logger.LogInformation(
+                    "AssistantTurnStage correlationId={CorrelationId} stage={Stage} durationMs={DurationMs}",
+                    metric.CorrelationId,
+                    stage,
+                    elapsed);
+            }
+        }
     }
 }

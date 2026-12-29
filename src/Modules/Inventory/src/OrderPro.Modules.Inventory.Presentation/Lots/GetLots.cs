@@ -13,11 +13,14 @@ internal sealed class GetLots : IEndpoint
             Guid? warehouseId,
             Guid? productId,
             string? status,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<InventoryLotResponse>> result =
-                await sender.Send(new GetLotsQuery(page, pageSize, warehouseId, productId, status), cancellationToken);
+                await sender.Send(
+                    new GetLotsQuery(page, pageSize, warehouseId, productId, status, searchTerm ?? string.Empty),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetWarehouses)

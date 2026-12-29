@@ -2,6 +2,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotionStatus;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
+using OrderPro.Modules.Engagement.UnitTests.Discounts;
 
 namespace OrderPro.Modules.Engagement.UnitTests.Promotions;
 
@@ -12,13 +13,8 @@ public sealed class MobilePromotionStatusPolicyTests
     [Fact]
     public void Empty_cart_progress_is_incomplete_not_applied()
     {
-        DiscountCandidate candidate = Candidate(Scheme());
-        LadderProgress progress = DiscountProgressPolicy.Calculate(
-            candidate,
-            0,
-            12,
-            0,
-            new HashSet<Guid>())!;
+        DiscountCandidate candidate = Candidate();
+        LadderProgress progress = VolumeIndependentProgressPolicy.Summarize(candidate, [])!;
 
         string code = MobilePromotionStatusPolicy.ResolveStatusCode(
             candidate,
@@ -36,23 +32,21 @@ public sealed class MobilePromotionStatusPolicyTests
     [Fact]
     public void Half_carton_shows_incomplete_with_remaining()
     {
-        DiscountCandidate candidate = Candidate(Scheme(minimumQuantity: 1));
-        LadderProgress progress = DiscountProgressPolicy.Calculate(
+        var productId = Guid.NewGuid();
+        DiscountCandidate candidate = Candidate(productId);
+        LadderProgress progress = VolumeIndependentProgressPolicy.Summarize(
             candidate,
-            6,
-            12,
-            0,
-            new HashSet<Guid>())!;
+            [Line(productId, 6, 12)])!;
 
         Assert.True(progress.ShowProgress);
         Assert.False(progress.IsActive);
         Assert.Equal(50, progress.ProgressPercent);
-        Assert.Equal(6, progress.RemainingQuantity);
+        Assert.Equal(500, progress.RemainingQuantity);
         Assert.Equal(
             MobilePromotionStatusCodes.ProgressIncomplete,
             MobilePromotionStatusPolicy.ResolveStatusCode(
                 candidate,
-                [(Guid.NewGuid(), progress)],
+                [(productId, progress)],
                 false,
                 null,
                 []));
@@ -62,20 +56,18 @@ public sealed class MobilePromotionStatusPolicyTests
     public void Quantity_met_without_payment_is_payment_pending()
     {
         var payment = Guid.NewGuid();
-        DiscountCandidate candidate = Candidate(Scheme(paymentMethodId: payment));
-        LadderProgress progress = DiscountProgressPolicy.Calculate(
+        var productId = Guid.NewGuid();
+        DiscountCandidate candidate = Candidate(productId, payment);
+        LadderProgress progress = VolumeIndependentProgressPolicy.Summarize(
             candidate,
-            12,
-            12,
-            0,
-            new HashSet<Guid>())!;
+            [Line(productId, 12, 12)])!;
 
         Assert.True(progress.IsActive);
         Assert.Equal(
             MobilePromotionStatusCodes.QuantityMetPaymentPending,
             MobilePromotionStatusPolicy.ResolveStatusCode(
                 candidate,
-                [(Guid.NewGuid(), progress)],
+                [(productId, progress)],
                 applied: false,
                 paymentMethodId: null,
                 couponCodes: []));
@@ -84,19 +76,17 @@ public sealed class MobilePromotionStatusPolicyTests
     [Fact]
     public void Applied_quote_wins_over_pending_reasons()
     {
-        DiscountCandidate candidate = Candidate(Scheme(paymentMethodId: Guid.NewGuid()));
-        LadderProgress progress = DiscountProgressPolicy.Calculate(
+        var productId = Guid.NewGuid();
+        DiscountCandidate candidate = Candidate(productId, Guid.NewGuid());
+        LadderProgress progress = VolumeIndependentProgressPolicy.Summarize(
             candidate,
-            12,
-            12,
-            0,
-            new HashSet<Guid>())!;
+            [Line(productId, 12, 12)])!;
 
         Assert.Equal(
             MobilePromotionStatusCodes.Applied,
             MobilePromotionStatusPolicy.ResolveStatusCode(
                 candidate,
-                [(Guid.NewGuid(), progress)],
+                [(productId, progress)],
                 applied: true,
                 paymentMethodId: null,
                 couponCodes: []));
@@ -105,39 +95,36 @@ public sealed class MobilePromotionStatusPolicyTests
     [Fact]
     public void Conditions_met_but_not_applied_uses_explicit_code()
     {
-        DiscountCandidate candidate = Candidate(Scheme());
-        LadderProgress progress = DiscountProgressPolicy.Calculate(
+        var productId = Guid.NewGuid();
+        DiscountCandidate candidate = Candidate(productId);
+        LadderProgress progress = VolumeIndependentProgressPolicy.Summarize(
             candidate,
-            12,
-            12,
-            0,
-            new HashSet<Guid>())!;
+            [Line(productId, 12, 12)])!;
 
         Assert.Equal(
             MobilePromotionStatusCodes.ConditionsMetNotApplied,
             MobilePromotionStatusPolicy.ResolveStatusCode(
                 candidate,
-                [(Guid.NewGuid(), progress)],
+                [(productId, progress)],
                 applied: false,
                 paymentMethodId: null,
                 couponCodes: []));
     }
 
     [Fact]
-    public void Two_half_cartons_do_not_merge_across_products()
+    public void Two_half_cartons_pool_across_tier_products()
     {
-        DiscountCandidate candidate = Candidate(Scheme(minimumQuantity: 1), productIds: [Guid.NewGuid(), Guid.NewGuid()]);
-        Guid first = candidate.ProductIds.ElementAt(0);
-        Guid second = candidate.ProductIds.ElementAt(1);
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        DiscountCandidate candidate = Candidate(first, second: second);
+        LadderProgress progress = VolumeIndependentProgressPolicy.Summarize(
+            candidate,
+            [Line(first, 6, 12), Line(second, 6, 12)])!;
 
-        LadderProgress a = DiscountProgressPolicy.Calculate(candidate, 6, 12, 0, new HashSet<Guid> { first, second })!;
-        LadderProgress b = DiscountProgressPolicy.Calculate(candidate, 6, 12, 0, new HashSet<Guid> { first, second })!;
-
-        Assert.False(a.IsActive);
-        Assert.False(b.IsActive);
-        Assert.False(MobilePromotionStatusPolicy.IsPurchaseConditionMet(
+        Assert.True(progress.IsActive);
+        Assert.True(MobilePromotionStatusPolicy.IsPurchaseConditionMet(
             candidate.Scheme,
-            [(first, a), (second, b)]));
+            [(null, progress)]));
     }
 
     [Fact]
@@ -160,32 +147,32 @@ public sealed class MobilePromotionStatusPolicyTests
             null,
             At);
         Assert.True(created.IsSuccess);
-        created.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
-        Result<DiscountTier> tier = DiscountTier.Create(
-            created.Value.Id,
-            0.20m,
-            null,
-            0m,
-            0m,
-            3m);
-        Assert.True(tier.IsSuccess);
+        var productId = Guid.NewGuid();
+        DiscountTier tier = VolumeTierFixtures.Percent(
+            created.Value.Id, 0.20m, null, 3m, 1, VolumeCalculationBasis.Carton, productId);
+        Assert.True(created.Value.ReplaceTiers([tier]).IsSuccess);
+        DiscountCandidate candidate = VolumeTierFixtures.Candidate(created.Value);
 
-        // 0.20 carton: 2/12 < 0.20 < 3/12; 4/24 < 0.20 ≤ 5/24 (exact share, not AwayFromZero).
-        LadderProgress below12 = LadderProgressPolicy.Calculate(created.Value, [tier.Value], 2, 12)!;
-        LadderProgress reach12 = LadderProgressPolicy.Calculate(created.Value, [tier.Value], 3, 12)!;
-        LadderProgress below24 = LadderProgressPolicy.Calculate(created.Value, [tier.Value], 4, 24)!;
-        LadderProgress reach24 = LadderProgressPolicy.Calculate(created.Value, [tier.Value], 5, 24)!;
+        LadderProgress below12 = VolumeIndependentProgressPolicy.Summarize(
+            candidate, [Line(productId, 2, 12)])!;
+        LadderProgress reach12 = VolumeIndependentProgressPolicy.Summarize(
+            candidate, [Line(productId, 3, 12)])!;
+        LadderProgress below24 = VolumeIndependentProgressPolicy.Summarize(
+            candidate, [Line(productId, 4, 24)])!;
+        LadderProgress reach24 = VolumeIndependentProgressPolicy.Summarize(
+            candidate, [Line(productId, 5, 24)])!;
 
-        Assert.Equal(3, tier.Value.FirstPiecesForMinimum(12));
+        Assert.Equal(3, tier.FirstPiecesForMinimum(12));
         Assert.False(below12.IsActive);
         Assert.True(reach12.IsActive);
         Assert.False(below24.IsActive);
         Assert.True(reach24.IsActive);
     }
 
-    private static Discount Scheme(
-        int minimumQuantity = 1,
-        Guid? paymentMethodId = null)
+    private static DiscountCandidate Candidate(
+        Guid? productId = null,
+        Guid? paymentMethodId = null,
+        Guid? second = null)
     {
         Result<Discount> created = Discount.Create(
             "carton",
@@ -195,7 +182,7 @@ public sealed class MobilePromotionStatusPolicyTests
             3m,
             0,
             0,
-            minimumQuantity,
+            1,
             false,
             false,
             1,
@@ -204,20 +191,15 @@ public sealed class MobilePromotionStatusPolicyTests
             null,
             At);
         Assert.True(created.IsSuccess);
-        created.Value.ConfigureMethodAndUnit(paymentMethodId, DiscountQuantityUnit.Carton);
-        return created.Value;
+        created.Value.ConfigureMethodAndUnit(paymentMethodId, DiscountQuantityUnit.Piece);
+        Guid first = productId ?? Guid.NewGuid();
+        Guid[] products = second is Guid other ? [first, other] : [first];
+        Assert.True(created.Value.ReplaceTiers([
+            VolumeTierFixtures.Percent(created.Value.Id, 1m, null, 3m, 1, VolumeCalculationBasis.Carton, products)
+        ]).IsSuccess);
+        return VolumeTierFixtures.Candidate(created.Value);
     }
 
-    private static DiscountCandidate Candidate(
-        Discount scheme,
-        IEnumerable<Guid>? productIds = null) =>
-        new(
-            scheme,
-            (productIds ?? []).ToHashSet(),
-            new HashSet<Guid>(),
-            new HashSet<Guid>(),
-            new HashSet<Guid>(),
-            new HashSet<Guid>(),
-            new HashSet<Guid>(),
-            Array.Empty<DiscountTier>());
+    private static DiscountLine Line(Guid productId, int quantity, int piecesPerCarton) =>
+        new(Guid.NewGuid(), productId, null, quantity, 1_000, piecesPerCarton, new HashSet<Guid>());
 }

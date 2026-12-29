@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -15,9 +17,25 @@ internal sealed class GetAmazingProductCandidates : IEndpoint
     {
         app.MapPost("engagement/promotions/amazing-candidates", async (
             Request request,
+            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            Guid userId = Guid.Empty;
+            if (request.StoreId is Guid storeId && storeId != Guid.Empty)
+            {
+                if (!CurrentUser.TryGetId(claims, out userId))
+                {
+                    return Results.Unauthorized();
+                }
+
+                if (VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession session)
+                    && (request.CustomerId != session.CustomerId || storeId != session.StoreId))
+                {
+                    return Results.Forbid();
+                }
+            }
+
             Result<AmazingProductCandidatesResponse> result = await sender.Send(
                 new GetAmazingProductCandidatesQuery(
                     request.CustomerId,
@@ -31,7 +49,8 @@ internal sealed class GetAmazingProductCandidates : IEndpoint
                     request.BrandIds,
                     request.VendorIds,
                     request.CategoryIds,
-                    request.Sort),
+                    request.Sort,
+                    userId),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

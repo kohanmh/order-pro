@@ -7,6 +7,9 @@ using OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.RemoveCartItem;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCarts;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
+using OrderPro.Modules.Ordering.Application.Orders.Commands.ReorderOrder;
+using OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
 using OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrders;
 using OrderPro.Modules.Ordering.PublicApi;
 
@@ -74,6 +77,7 @@ internal sealed class OrderingCartApi(ISender sender) : IOrderingCartApi
         Guid storeId,
         int limit,
         string bearerToken,
+        string? search = null,
         CancellationToken cancellationToken = default)
     {
         Result<GetOrdersPageResponse> result = await sender.Send(
@@ -84,7 +88,7 @@ internal sealed class OrderingCartApi(ISender sender) : IOrderingCartApi
                 storeId,
                 FilterByCreator: false,
                 bearerToken,
-                Search: null,
+                Search: string.IsNullOrWhiteSpace(search) ? null : search.Trim(),
                 Math.Clamp(limit, 1, 20),
                 Cursor: null,
                 Status: null),
@@ -153,6 +157,71 @@ internal sealed class OrderingCartApi(ISender sender) : IOrderingCartApi
                 body.IdempotencyKey ?? Guid.NewGuid().ToString("N"),
                 pricingUserId,
                 isVisitorSession),
+            cancellationToken);
+        return Serialize(result);
+    }
+
+    public async Task<Result<string>> GetOrderAsync(
+        Guid actorUserId,
+        Guid orderId,
+        Guid customerId,
+        Guid storeId,
+        string bearerToken,
+        CancellationToken cancellationToken = default)
+    {
+        Result<OrderResponse> result = await sender.Send(
+            new GetOrderQuery(
+                actorUserId,
+                SessionActorUserId: null,
+                orderId,
+                customerId,
+                storeId,
+                FilterByCreator: false,
+                bearerToken),
+            cancellationToken);
+        return Serialize(result);
+    }
+
+    public async Task<Result<string>> ReorderAsync(
+        Guid actorUserId,
+        Guid orderId,
+        Guid storeId,
+        string idempotencyKey,
+        string bearerToken,
+        Guid pricingUserId = default,
+        bool isVisitorSession = false,
+        CancellationToken cancellationToken = default)
+    {
+        Result<ReorderResultResponse> result = await sender.Send(
+            new ReorderOrderCommand(
+                actorUserId,
+                bearerToken,
+                orderId,
+                storeId,
+                idempotencyKey,
+                pricingUserId,
+                isVisitorSession),
+            cancellationToken);
+        return Serialize(result);
+    }
+
+    public async Task<Result<string>> GetCartDiscountSuggestionsAsync(
+        Guid actorUserId,
+        Guid cartId,
+        string bearerToken,
+        Guid pricingUserId = default,
+        bool isVisitorSession = false,
+        Guid? vendorBranchId = null,
+        CancellationToken cancellationToken = default)
+    {
+        Result<CartDiscountSuggestionsPageResponse> result = await sender.Send(
+            new GetCartDiscountSuggestionsQuery(
+                actorUserId,
+                cartId,
+                bearerToken,
+                VendorBranchId: vendorBranchId,
+                PricingUserId: pricingUserId,
+                IsVisitorSession: isVisitorSession),
             cancellationToken);
         return Serialize(result);
     }

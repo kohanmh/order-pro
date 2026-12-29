@@ -5,6 +5,7 @@ using OrderPro.Modules.Customers.Domain.Stores;
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.DeactivateMyStore;
 
 internal sealed class DeactivateMyStoreCommandHandler(
+    ICustomerCommandRepository customers,
     IStoreCommandRepository stores,
     ICustomerAccessCommandRepository access,
     ICustomersUnitOfWork unitOfWork,
@@ -20,6 +21,11 @@ internal sealed class DeactivateMyStoreCommandHandler(
 
     private async Task<Result> DeactivateAsync(DeactivateMyStoreCommand request, CancellationToken cancellationToken)
     {
+        if (!await customers.TryLockRegistrationAsync(cancellationToken))
+        {
+            return Result.Failure(StoreErrors.ConcurrencyConflict);
+        }
+
         Store? store = await stores.GetByIdAsync(request.StoreId, cancellationToken);
         if (store is null || store.CustomerId != request.CustomerId
             || !await access.IsMemberAsync(request.UserId, request.CustomerId, cancellationToken))

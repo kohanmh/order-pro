@@ -82,6 +82,9 @@ internal sealed class CustomerCommandRepository(CommandRepositoryContext<Custome
     public Task<bool> ExistsUndeletedAsync(Guid id, CancellationToken cancellationToken = default) =>
         ExistsAsync(customer => customer.Id == id && !customer.IsDeleted, cancellationToken);
 
+    public Task<bool> TryLockRegistrationAsync(CancellationToken cancellationToken) =>
+        TryAcquireAggregateWriteLockAsync(cancellationToken);
+
     public async Task<bool> IsCodeTakenAsync(string code, Guid? excludeId, CancellationToken cancellationToken = default) =>
         await ExistsAsync(
             x => x.Code == code && !x.IsDeleted && (excludeId == null || x.Id != excludeId),

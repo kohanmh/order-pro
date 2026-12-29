@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -17,9 +19,17 @@ internal sealed class PriceCart : IEndpoint
     {
         app.MapPost("engagement/discounts/price-cart", async (
             Request request,
+            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            Guid userId = Guid.Empty;
+            if (request.CustomerId is Guid customerId && customerId != Guid.Empty
+                && !CurrentUser.TryGetId(claims, out userId))
+            {
+                return Results.Unauthorized();
+            }
+
             Result<PriceCartResponse> result = await sender.Send(
                 new PriceCartQuery(
                     request.PreviewItems ?? [],
@@ -27,7 +37,10 @@ internal sealed class PriceCart : IEndpoint
                     request.CustomerId,
                     request.CustomerCategoryIds ?? [],
                     request.StoreCategoryIds ?? [],
-                    request.CouponCodes ?? []),
+                    request.CouponCodes ?? [],
+                    request.StoreId,
+                    userId,
+                    ResolveAudienceFromServer: request.CustomerId is Guid scopedCustomer && scopedCustomer != Guid.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -39,6 +52,7 @@ internal sealed class PriceCart : IEndpoint
     internal sealed class Request
     {
         public Guid? CustomerId { get; init; }
+        public Guid? StoreId { get; init; }
         public IReadOnlyList<Guid>? CustomerCategoryIds { get; init; }
         public IReadOnlyList<Guid>? StoreCategoryIds { get; init; }
         public IReadOnlyList<string>? CouponCodes { get; init; }

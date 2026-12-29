@@ -111,14 +111,16 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             TestContext.Current.CancellationToken);
 
         Assert.True(blocked.IsSuccess);
-        Assert.Equal(CartDiscountSuggestionsPageResponse.StatusBlocked, blocked.Value.Status);
-        Assert.Empty(blocked.Value.Suggestions);
+        Assert.Equal(CartDiscountSuggestionsPageResponse.StatusPartial, blocked.Value.Status);
+        Assert.NotEmpty(blocked.Value.Suggestions);
         CartDiscountSuggestionBlockedItemResponse blockedItem = Assert.Single(blocked.Value.BlockedItems);
         Assert.Equal(blockedCartItemId, blockedItem.CartItemId);
         Assert.Equal(BlockedProduct, blockedItem.ProductId);
-        // No pricing math runs against a silently altered cart.
-        Assert.Empty(catalog.FactsRequestIds);
-        Assert.Empty(pricing.ResolveProductsRequestIds);
+        Assert.Equal(CartDiscountSuggestionBlockedReasons.ProductNotAllowed, blockedItem.Reason);
+        Assert.DoesNotContain(BlockedProduct, catalog.FactsRequestIds.SelectMany(ids => ids));
+        Assert.All(
+            blocked.Value.Suggestions,
+            suggestion => Assert.NotEqual(BlockedProduct, suggestion.ProductId));
 
         // The existing delete path does not depend on category permission:
         // once the line is gone, suggestions are computed for the new cart.
@@ -130,6 +132,73 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
         Assert.True(recovered.IsSuccess);
         Assert.Equal(CartDiscountSuggestionsPageResponse.StatusOk, recovered.Value.Status);
         Assert.NotEmpty(recovered.Value.Suggestions);
+    }
+
+    [Fact]
+    public async Task Unrelated_out_of_stock_line_does_not_remove_other_suggestions()
+    {
+        await using Harness? harness = await Harness.CreateAsync();
+        if (harness is null)
+        {
+            return;
+        }
+
+        (Guid cartId, Guid blockedCartItemId) = await harness.SeedCartWithIdsAsync(
+            [(ExistingProduct, 1), (BlockedProduct, 1)]);
+        var catalog = new FakeCatalog(
+            permitted: [ExistingProduct, BlockedProduct, ValidProduct],
+            factsFor: [ExistingProduct, BlockedProduct, ValidProduct]);
+        var engagement = new FakeEngagement(candidates: [ValidProduct], combos: []);
+        var inventory = new FakeInventory { OutOfStockProductId = BlockedProduct };
+        GetCartDiscountSuggestionsQueryHandler handler = harness.CreateHandler(
+            catalog, engagement, new FakePricing(), inventory);
+
+        Result<CartDiscountSuggestionsPageResponse> result = await handler.Handle(
+            new GetCartDiscountSuggestionsQuery(ActorId, cartId, "token", VendorBranchId: BranchId),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(CartDiscountSuggestionsPageResponse.StatusPartial, result.Value.Status);
+        Assert.NotEmpty(result.Value.Suggestions);
+        CartDiscountSuggestionBlockedItemResponse blockedItem = Assert.Single(result.Value.BlockedItems);
+        Assert.Equal(blockedCartItemId, blockedItem.CartItemId);
+        Assert.Equal(BlockedProduct, blockedItem.ProductId);
+        Assert.Equal(CartDiscountSuggestionBlockedReasons.OutOfStock, blockedItem.Reason);
+        Assert.All(
+            result.Value.Suggestions,
+            suggestion => Assert.NotEqual(BlockedProduct, suggestion.ProductId));
+    }
+
+    [Fact]
+    public async Task Inventory_lookup_failure_is_not_reported_as_out_of_stock()
+    {
+        await using Harness? harness = await Harness.CreateAsync();
+        if (harness is null)
+        {
+            return;
+        }
+
+        Guid cartId = await harness.SeedCartAsync([(ExistingProduct, 1)]);
+        var catalog = new FakeCatalog(
+            permitted: [ExistingProduct, ValidProduct],
+            factsFor: [ExistingProduct, ValidProduct]);
+        var inventory = new FakeInventory { FailProductId = ExistingProduct };
+        GetCartDiscountSuggestionsQueryHandler handler = harness.CreateHandler(
+            catalog,
+            new FakeEngagement(candidates: [ValidProduct], combos: []),
+            new FakePricing(),
+            inventory);
+
+        Result<CartDiscountSuggestionsPageResponse> result = await handler.Handle(
+            new GetCartDiscountSuggestionsQuery(ActorId, cartId, "token", VendorBranchId: BranchId),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(CartDiscountSuggestionsPageResponse.StatusBlocked, result.Value.Status);
+        Assert.Empty(result.Value.Suggestions);
+        CartDiscountSuggestionBlockedItemResponse blockedItem = Assert.Single(result.Value.BlockedItems);
+        Assert.Equal(CartDiscountSuggestionBlockedReasons.InventoryUnavailable, blockedItem.Reason);
+        Assert.NotEqual(CartDiscountSuggestionBlockedReasons.OutOfStock, blockedItem.Reason);
     }
 
     [Fact]
@@ -186,7 +255,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(CartDiscountSuggestionsPageResponse.StatusOk, result.Value.Status);
+        Assert.Equal(CartDiscountSuggestionsPageResponse.StatusEmpty, result.Value.Status);
         Assert.Empty(result.Value.Suggestions);
         Assert.Empty(result.Value.BlockedItems);
         Assert.DoesNotContain(DeniedProduct, catalog.FactsRequestIds.SelectMany(ids => ids));
@@ -825,9 +894,16 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             CancellationToken cancellationToken = default)
         {
             FactsRequestIds.Add([.. productIds]);
+            Guid[] ids = [.. productIds.Where(id => id != Guid.Empty).Distinct()];
+            if (ids.Length is 0 or > 100)
+            {
+                return Task.FromResult(Result.Failure<IReadOnlyList<CatalogProductDiscountFacts>>(
+                    Error.Problem("Products.InvalidProductIds", "لیست شناسه محصولات نامعتبر است.")));
+            }
+
             IReadOnlyList<CatalogProductDiscountFacts> facts =
             [
-                .. productIds
+                .. ids
                     .Where(_factsFor.Contains)
                     .Select(id => new CatalogProductDiscountFacts(
                         id,
@@ -1264,6 +1340,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
     {
         public List<Guid> RequestedProductIds { get; } = [];
         public Guid? OutOfStockProductId { get; init; }
+        public Guid? FailProductId { get; init; }
 
         public Task<Result<decimal>> GetAvailableQuantityAsync(
             Guid productId,
@@ -1272,6 +1349,12 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             CancellationToken cancellationToken = default)
         {
             RequestedProductIds.Add(productId);
+            if (productId == FailProductId)
+            {
+                return Task.FromResult(Result.Failure<decimal>(
+                    Error.Problem("Inventory.LookupFailed", "Inventory lookup failed.")));
+            }
+
             return Task.FromResult(Result.Success(productId == OutOfStockProductId ? 0m : 1_000m));
         }
 

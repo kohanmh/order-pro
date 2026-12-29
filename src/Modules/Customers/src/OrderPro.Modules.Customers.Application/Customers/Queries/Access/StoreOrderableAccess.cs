@@ -77,8 +77,13 @@ internal static class StoreOrderableAccess
 
         IReadOnlyList<StoreAccessState> stores = await repository.GetCurrentStoresAsync(
             request.UserId, request.CustomerId, scope.Value, cancellationToken);
+        string term = request.SearchTerm?.Trim() ?? string.Empty;
         return Result.Success<IReadOnlyList<AccessibleStoreResponse>>(
             [.. stores.Where(store => CanUseStore(customer!, store, request.CustomerId, scope.Value))
+                .Where(store => term.Length == 0
+                    || store.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || store.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || store.Code.Contains(term, StringComparison.OrdinalIgnoreCase))
                 .Select(store => new AccessibleStoreResponse(store.Id, store.Name, store.Code))]);
     }
 

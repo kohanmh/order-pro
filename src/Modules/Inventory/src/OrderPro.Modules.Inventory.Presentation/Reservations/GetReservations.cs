@@ -11,11 +11,14 @@ internal sealed class GetReservations : IEndpoint
             int page,
             int pageSize,
             string? status,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<ReservationAdminResponse>> result =
-                await sender.Send(new GetReservationsQuery(page, pageSize, status), cancellationToken);
+                await sender.Send(
+                    new GetReservationsQuery(page, pageSize, status, searchTerm ?? string.Empty),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetWarehouses)

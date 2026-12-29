@@ -10,7 +10,12 @@ internal sealed class GetCustomerCreditLedgerQueryHandler(ICustomerQueryReposito
         GetCustomerCreditLedgerQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty, 20);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm,
+            20);
+        string? search = term.Length == 0 ? null : term;
 
         if (request.CustomerId is Guid customerId)
         {
@@ -29,7 +34,7 @@ internal sealed class GetCustomerCreditLedgerQueryHandler(ICustomerQueryReposito
             ? null
             : request.OrderNumber.Trim();
 
-        (int totalCount, IReadOnlyList<CustomerCreditLedgerResponse> items) = await repository.GetCustomerCreditLedgerPageAsync(request.CustomerId, changeType, orderNumber, request.FromUtc, request.ToUtc, page, pageSize, cancellationToken);
+        (int totalCount, IReadOnlyList<CustomerCreditLedgerResponse> items) = await repository.GetCustomerCreditLedgerPageAsync(request.CustomerId, changeType, orderNumber, request.FromUtc, request.ToUtc, search, page, pageSize, cancellationToken);
 
         return new PaginatedResult<CustomerCreditLedgerResponse>([.. items], page, pageSize, totalCount);
     }

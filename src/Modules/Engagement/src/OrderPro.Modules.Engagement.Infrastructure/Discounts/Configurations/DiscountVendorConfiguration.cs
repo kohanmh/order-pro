@@ -10,5 +10,8 @@ internal sealed class DiscountVendorConfiguration : IEntityTypeConfiguration<Dis
     {
         builder.ToTable("DiscountVendors");
         builder.HasKey(x => x.Id);
+        builder.HasIndex(x => x.DiscountId);
+        builder.HasIndex(x => new { x.DiscountId, x.VendorId });
+        builder.HasIndex(x => new { x.VendorId, x.DiscountId });
     }
 }

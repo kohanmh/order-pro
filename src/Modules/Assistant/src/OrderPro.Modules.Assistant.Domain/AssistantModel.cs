@@ -18,6 +18,9 @@ public static class AssistantErrors
     public static readonly Error ScopeMismatch = Error.Problem("Assistant.ScopeMismatch", "Conversation scope does not match the request");
     public static readonly Error UnknownTool = Error.Problem("Assistant.UnknownTool", "Unknown assistant tool");
     public static readonly Error ToolDenied = Error.Problem("Assistant.ToolDenied", "Tool call was denied for this scope");
+    public static readonly Error DependencyUnavailable = Error.Failure(
+        "Assistant.DependencyUnavailable",
+        "An optional assistant dependency was unavailable");
     public static readonly Error PreviewInvalid = Error.Problem("Assistant.PreviewInvalid", "Checkout preview token is invalid or expired");
     public static readonly Error PaymentMethodRequired = Error.Problem("Assistant.PaymentMethodRequired", "A valid payment method is required to confirm checkout");
     public static readonly Error DeliveryMethodRequired = Error.Problem("Assistant.DeliveryMethodRequired", "A valid delivery method is required to confirm checkout");
@@ -108,6 +111,10 @@ public interface IAssistantRepository
         Guid? customerId,
         Guid? storeId,
         ConversationStatus? status,
+        string? searchTerm,
+        IReadOnlyCollection<Guid> matchedCustomerIds,
+        IReadOnlyCollection<Guid> matchedUserIds,
+        IReadOnlyCollection<Guid> matchedStoreIds,
         CancellationToken cancellationToken);
     Task<(IReadOnlyList<CustomerMemory> Items, int Total)> SearchMemoriesAsync(
         int page,
@@ -115,12 +122,17 @@ public interface IAssistantRepository
         Guid? customerId,
         Guid? storeId,
         MemoryStatus? status,
+        string? searchTerm,
+        IReadOnlyCollection<Guid> matchedCustomerIds,
+        IReadOnlyCollection<Guid> matchedStoreIds,
+        IReadOnlyCollection<Guid> matchedUserIds,
         CancellationToken cancellationToken);
     Task<(IReadOnlyList<AgentTurn> Items, int Total)> SearchTurnsAsync(
         int page,
         int pageSize,
         Guid? conversationId,
         TurnStatus? status,
+        string? searchTerm,
         CancellationToken cancellationToken);
     Task<(IReadOnlyList<ConversationMessage> Items, int Total)> SearchMessagesAsync(
         int page,
@@ -128,6 +140,7 @@ public interface IAssistantRepository
         Guid? conversationId,
         MessageRole? role,
         string? toolName,
+        string? searchTerm,
         CancellationToken cancellationToken);
     Task<IReadOnlyList<ConversationMessage>> ListMessagesForConversationAsync(
         Guid conversationId,

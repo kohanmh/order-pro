@@ -10,5 +10,7 @@ internal sealed class DiscountCustomerCategoryConfiguration : IEntityTypeConfigu
     {
         builder.ToTable("DiscountCustomerCategories");
         builder.HasKey(x => x.Id);
+        builder.HasIndex(x => x.DiscountId);
+        builder.HasIndex(x => new { x.DiscountId, x.CustomerCategoryId });
     }
 }

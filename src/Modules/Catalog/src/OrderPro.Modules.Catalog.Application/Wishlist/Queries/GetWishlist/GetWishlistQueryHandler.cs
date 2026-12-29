@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
@@ -101,6 +102,23 @@ internal sealed class GetWishlistQueryHandler(
         }
 
         var map = priced.ToDictionary(x => x.Id);
-        return ids.Where(map.ContainsKey).Select(x => map[x]).ToArray();
+        ProductCardResponse[] items = [.. ids.Where(map.ContainsKey).Select(x => map[x])];
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        if (term.Length == 0)
+        {
+            return items;
+        }
+
+        return items.Where(item => Matches(item, term)).ToArray();
     }
+
+    private static bool Matches(ProductCardResponse item, string term) =>
+        item.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+        || item.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || item.Slug.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || item.Sku.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || item.Barcode.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || item.Description.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || (item.Brand?.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+        || item.Categories.Any(category => category.Name.Contains(term, StringComparison.OrdinalIgnoreCase));
 }

@@ -47,7 +47,8 @@ internal sealed class GetMobilePromotions : IEndpoint
                 customerId,
                 storeId,
                 request.Page,
-                request.PageSize ?? 10);
+                request.PageSize ?? 10,
+                request.SearchTerm ?? string.Empty);
 
             Result<PaginatedResult<MobilePromotionResponse>> result =
                 await sender.Send(query, cancellationToken);
@@ -67,4 +68,5 @@ internal sealed class GetMobilePromotionsRequest
     public int? PageSize { get; init; } = 10;
     public Guid? CustomerId { get; init; }
     public Guid? StoreId { get; init; }
+    public string? SearchTerm { get; init; }
 }

@@ -13,6 +13,7 @@ internal sealed class GetVendorOrders : IEndpoint
             Guid? orderId,
             Guid? vendorBranchId,
             string? status,
+            string? searchTerm,
             HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
@@ -23,7 +24,8 @@ internal sealed class GetVendorOrders : IEndpoint
                 orderId,
                 vendorBranchId,
                 status,
-                Bearer(httpContext));
+                Bearer(httpContext),
+                searchTerm ?? string.Empty);
             Result<PaginatedResult<VendorOrderListItemResponse>> result =
                 await sender.Send(query, cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);

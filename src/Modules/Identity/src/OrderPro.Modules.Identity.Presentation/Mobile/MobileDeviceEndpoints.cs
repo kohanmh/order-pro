@@ -22,6 +22,7 @@ internal sealed class MobileDeviceEndpoints : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("mobile/devices/", async (
+            string? searchTerm,
             ClaimsPrincipal claims,
             HttpContext httpContext,
             ISender sender,
@@ -34,7 +35,11 @@ internal sealed class MobileDeviceEndpoints : IEndpoint
 
             AppClient appClient = AppClientMapping.FromAuthClientId(clientId);
             Result<MobileDeviceListResponse> result = await sender.Send(
-                new ListMobileDevicesQuery(claims.GetUserId(), appClient, CurrentInstallationId(httpContext)),
+                new ListMobileDevicesQuery(
+                    claims.GetUserId(),
+                    appClient,
+                    CurrentInstallationId(httpContext),
+                    searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

@@ -9,6 +9,8 @@ using OrderPro.Modules.Customers.Application.Customers.Queries.CanAccessStoreOrd
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCategories;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomersByIds;
+using OrderPro.Modules.Customers.Application.Customers.Queries.SearchCustomerIds;
+using OrderPro.Modules.Customers.Application.Stores.Queries.SearchStoreIds;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetOrderableBranches;
 using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.GetCustomerCategoriesByIds;
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetStoreCategoriesByIds;
@@ -29,6 +31,7 @@ namespace OrderPro.Modules.Customers.Application.PublicApi;
 internal sealed partial class CustomerApi(ISender sender, ILogger<CustomerApi> logger, IActiveStoreCheckoutLease checkoutLease, ICustomerCaller? caller = null)
     : ICustomerDirectoryApi, ICustomerStoreAccessApi, ICustomersImportApi, ICustomerCheckoutApi
 {
+
     public Task<Result> EnsureRegisteredCustomerAsync(
         Guid userId,
         string firstName,
@@ -405,6 +408,32 @@ internal sealed partial class CustomerApi(ISender sender, ILogger<CustomerApi> l
             : Result.Failure<IReadOnlyDictionary<Guid, string>>(result.Error);
     }
 
+    public async Task<IReadOnlyList<Guid>> SearchCustomerIdsAsync(
+        string searchTerm,
+        CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<Guid>> result = await sender.Send(
+            new SearchCustomerIdsQuery(searchTerm),
+            cancellationToken);
+
+        return result.IsSuccess
+            ? result.Value
+            : LogLookupIdsFailure("SearchCustomerIdsAsync", result.Error);
+    }
+
+    public async Task<IReadOnlyList<Guid>> SearchStoreIdsAsync(
+        string searchTerm,
+        CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<Guid>> result = await sender.Send(
+            new SearchStoreIdsQuery(searchTerm),
+            cancellationToken);
+
+        return result.IsSuccess
+            ? result.Value
+            : LogLookupIdsFailure("SearchStoreIdsAsync", result.Error);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, string>> GetCustomerCategoryNamesAsync(
         IReadOnlyList<Guid> customerCategoryIds,
         CancellationToken cancellationToken = default)
@@ -445,6 +474,12 @@ internal sealed partial class CustomerApi(ISender sender, ILogger<CustomerApi> l
 
     private static Guid[] NormalizeIds(IReadOnlyList<Guid> ids) =>
         [.. ids.Where(id => id != Guid.Empty).Distinct()];
+
+    private IReadOnlyList<Guid> LogLookupIdsFailure(string operation, Error error)
+    {
+        LogLookupFailure(operation, error);
+        return [];
+    }
 
     private Dictionary<Guid, string> LogLookupFailure(string operation, Error error)
     {
@@ -652,7 +687,7 @@ internal sealed partial class CustomerApi(ISender sender, ILogger<CustomerApi> l
         }
 
         DiscountAudienceResponse value = result.Value;
-        return new CustomerDiscountAudienceLookup(
+        var lookup = new CustomerDiscountAudienceLookup(
             true,
             new CustomerDiscountAudience(
                 value.CustomerId,
@@ -671,5 +706,6 @@ internal sealed partial class CustomerApi(ISender sender, ILogger<CustomerApi> l
                 value.CustomerAddress,
                 value.CustomerPostalCode,
                 value.StoreAddress));
+        return lookup;
     }
 }

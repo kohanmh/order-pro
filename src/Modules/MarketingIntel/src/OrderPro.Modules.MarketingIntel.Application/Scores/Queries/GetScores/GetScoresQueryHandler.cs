@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.HostReads;
 using OrderPro.Modules.MarketingIntel.Application.HostReads.Queries.ListHosts.Responses;
 
@@ -11,19 +12,53 @@ namespace OrderPro.Modules.MarketingIntel.Application.Scores.Queries.GetScores;
 
 internal sealed class GetScoresQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IHostDirectory host) : IQueryHandler<GetScoresQuery, PaginatedResult<ListedScoreRow>>
+    IHostDirectory host,
+    ICustomerDirectoryApi customers) : IQueryHandler<GetScoresQuery, PaginatedResult<ListedScoreRow>>
 {
     public async Task<Result<PaginatedResult<ListedScoreRow>>> Handle(
         GetScoresQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
+        Guid[] matchedCustomerIds = [];
+        if (search is not null)
+        {
+            matchedCustomerIds =
+            [
+                .. (await customers.SearchCustomerIdsAsync(search, cancellationToken))
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+
+        bool hasCustomerMatch = matchedCustomerIds.Length > 0;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string fromSql = "FROM [marketingintel].[CustomerScores] AS s";
+        const string fromSql =
+            """
+            FROM [marketingintel].[CustomerScores] AS s
+            WHERE (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), s.Id) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), s.UserId) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), s.CustomerId) LIKE N'%' + @Search + N'%'
+                    OR LOWER(s.ScoreName) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR (@HasCustomerMatch = 1 AND s.CustomerId IN @CustomerIds)
+                  )
+            """;
+        var parameters = new
+        {
+            Search = search,
+            HasCustomerMatch = hasCustomerMatch ? 1 : 0,
+            CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty],
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition($"SELECT COUNT(*) {fromSql};", cancellationToken: cancellationToken));
+            new CommandDefinition($"SELECT COUNT(*) {fromSql};", parameters, cancellationToken: cancellationToken));
 
         const string dataSql =
             $"""
@@ -42,7 +77,7 @@ internal sealed class GetScoresQueryHandler(
         List<ScoreRow> rows = (await connection.QueryAsync<ScoreRow>(
             new CommandDefinition(
                 dataSql,
-                new { Offset = (page - 1) * pageSize, PageSize = pageSize },
+                parameters,
                 cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyDictionary<Guid, string> customerNames = await LoadCustomerNamesAsync(

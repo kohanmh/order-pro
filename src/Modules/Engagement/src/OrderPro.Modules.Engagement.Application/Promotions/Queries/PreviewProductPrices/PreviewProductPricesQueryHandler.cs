@@ -4,13 +4,15 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.PreviewProductPrices;
 
 internal sealed class PreviewProductPricesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IDateTimeProvider dateTimeProvider)
+    IDateTimeProvider dateTimeProvider,
+    ICustomerStoreAccessApi customerApi, ICustomerDirectoryApi customerDirectory)
     : IQueryHandler<PreviewProductPricesQuery, IReadOnlyList<ProductPricePreviewItemResponse>>
 {
     public async Task<Result<IReadOnlyList<ProductPricePreviewItemResponse>>> Handle(
@@ -34,6 +36,26 @@ internal sealed class PreviewProductPricesQueryHandler(
             return Array.Empty<ProductPricePreviewItemResponse>();
         }
 
+        IReadOnlyList<Guid> customerCategoryIds = request.CustomerCategoryIds ?? [];
+        IReadOnlyList<Guid> storeCategoryIds = request.StoreCategoryIds ?? [];
+        if (request.ResolveAudienceFromServer && request.CustomerId is Guid previewCustomer && previewCustomer != Guid.Empty)
+        {
+            Result<(IReadOnlyList<Guid> CustomerCategoryIds, IReadOnlyList<Guid> StoreCategoryIds)> resolvedAudience =
+                await ServerDiscountAudience.ResolveAsync(
+                    customerApi, customerDirectory,
+                    request.UserId,
+                    previewCustomer,
+                    request.StoreId,
+                    cancellationToken);
+            if (resolvedAudience.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<ProductPricePreviewItemResponse>>(resolvedAudience.Error);
+            }
+
+            customerCategoryIds = resolvedAudience.Value.CustomerCategoryIds;
+            storeCategoryIds = resolvedAudience.Value.StoreCategoryIds;
+        }
+
         DateTime now = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         HashSet<string> couponCodes = CouponCodePolicy.Normalize(request.CouponCodes);
@@ -47,16 +69,17 @@ internal sealed class PreviewProductPricesQueryHandler(
                     ProductIds: [.. items.Select(item => item.ProductId)],
                     CategoryIds: [.. items.SelectMany(item => item.CategoryIds ?? [])],
                     CustomerId: request.CustomerId,
-                    CustomerCategoryIds: request.CustomerCategoryIds ?? [],
-                    StoreCategoryIds: request.StoreCategoryIds ?? [],
-                    VendorIds: [.. items.Select(item => item.VendorId ?? request.VendorId ?? Guid.Empty)]));
+                    CustomerCategoryIds: customerCategoryIds,
+                    StoreCategoryIds: storeCategoryIds,
+                    VendorIds: [.. items.Select(item => item.VendorId ?? request.VendorId ?? Guid.Empty)],
+                    FilterAudienceCategories: true));
         DiscountCandidate[] candidates = loadedCandidates
             .Where(candidate => CouponCodePolicy.IsAvailable(candidate, couponCodes))
             .ToArray();
         var audience = new DiscountAudience(
             request.CustomerId,
-            (request.CustomerCategoryIds ?? []).ToHashSet(),
-            (request.StoreCategoryIds ?? []).ToHashSet(),
+            customerCategoryIds.ToHashSet(),
+            storeCategoryIds.ToHashSet(),
             null,
             couponCodes.ToArray());
 

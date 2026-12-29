@@ -29,7 +29,20 @@ public sealed record CartDiscountSuggestionResponse(
     long CartPayableDeltaGrossMinorUnits = 0,
     long ExistingLinesIncrementalSavingsGrossMinorUnits = 0,
     long NewItemsDiscountGrossMinorUnits = 0,
-    bool AmountsIncludeTax = false);
+    bool AmountsIncludeTax = false,
+    bool RequiresCartResolution = false,
+    long CurrentSubtotalMinorUnits = 0,
+    long ProposedSubtotalMinorUnits = 0,
+    long CurrentDiscountMinorUnits = 0,
+    long ProposedDiscountMinorUnits = 0,
+    long IncrementalDiscountMinorUnits = 0,
+    long CurrentPayableMinorUnits = 0,
+    long ProposedPayableMinorUnits = 0,
+    long AdditionalPayableMinorUnits = 0,
+    long CurrentTaxMinorUnits = 0,
+    long ProposedTaxMinorUnits = 0,
+    long AdditionalTaxMinorUnits = 0,
+    string Currency = "IRR");
 
 public static class CartDiscountSuggestionReasonTypes
 {
@@ -75,9 +88,10 @@ public sealed record CartDiscountSuggestionActionResponse(
     int SuggestedQuantity);
 
 /// <summary>
-/// Page wrapper so callers can distinguish: a genuinely empty result
-/// (<see cref="StatusOk"/>), existing cart lines that must be removed before
-/// suggestions can be computed (<see cref="StatusBlocked"/>), and a temporary
+/// Page wrapper so callers can distinguish: a successful result
+/// (<see cref="StatusOk"/>, possibly empty), blocked cart lines that need a
+/// customer action (<see cref="StatusBlocked"/>), a mixed page that still
+/// returns valid suggestions (<see cref="StatusPartial"/>), and a temporary
 /// dependency failure that may be retried (<see cref="StatusUnavailable"/>).
 /// <see cref="FailedVendorBranchIds"/> stays empty for a single-branch response.
 /// A multi-branch page lists siblings that were unavailable or failed while
@@ -90,16 +104,25 @@ public sealed record CartDiscountSuggestionsPageResponse(
     IReadOnlyList<Guid>? FailedVendorBranchIds = null)
 {
     public const string StatusOk = "ok";
+    public const string StatusEmpty = "empty";
     public const string StatusBlocked = "blocked";
     public const string StatusUnavailable = "unavailable";
+    public const string StatusPartial = "partial";
 
     public IReadOnlyList<Guid> FailedVendorBranchIds { get; init; } =
         FailedVendorBranchIds is { Count: > 0 } ? FailedVendorBranchIds : [];
 
     public static CartDiscountSuggestionsPageResponse Ok(
         IReadOnlyList<CartDiscountSuggestionResponse> suggestions,
+        IReadOnlyList<Guid>? failedVendorBranchIds = null,
+        IReadOnlyList<CartDiscountSuggestionBlockedItemResponse>? blockedItems = null) =>
+        blockedItems is { Count: > 0 }
+            ? Complete(suggestions, blockedItems, failedVendorBranchIds)
+            : new(StatusOk, suggestions, [], failedVendorBranchIds);
+
+    public static CartDiscountSuggestionsPageResponse Empty(
         IReadOnlyList<Guid>? failedVendorBranchIds = null) =>
-        new(StatusOk, suggestions, [], failedVendorBranchIds);
+        new(StatusEmpty, [], [], failedVendorBranchIds);
 
     public static CartDiscountSuggestionsPageResponse Blocked(
         IReadOnlyList<CartDiscountSuggestionBlockedItemResponse> blockedItems,
@@ -109,8 +132,30 @@ public sealed record CartDiscountSuggestionsPageResponse(
     public static CartDiscountSuggestionsPageResponse Unavailable(
         IReadOnlyList<Guid>? failedVendorBranchIds = null) =>
         new(StatusUnavailable, [], [], failedVendorBranchIds);
+
+    public static CartDiscountSuggestionsPageResponse Complete(
+        IReadOnlyList<CartDiscountSuggestionResponse> suggestions,
+        IReadOnlyList<CartDiscountSuggestionBlockedItemResponse> blockedItems,
+        IReadOnlyList<Guid>? failedVendorBranchIds = null)
+    {
+        bool hasBlocked = blockedItems.Count > 0;
+        if (hasBlocked && suggestions.Count == 0)
+        {
+            return Blocked(blockedItems, failedVendorBranchIds);
+        }
+
+        if (hasBlocked)
+        {
+            return new(StatusPartial, suggestions, blockedItems, failedVendorBranchIds);
+        }
+
+        string status = suggestions.Count == 0 ? StatusEmpty : StatusOk;
+        return new(status, suggestions, blockedItems, failedVendorBranchIds);
+    }
 }
 
 public sealed record CartDiscountSuggestionBlockedItemResponse(
     Guid CartItemId,
-    Guid ProductId);
+    Guid ProductId,
+    string Reason = CartDiscountSuggestionBlockedReasons.ProductNotAllowed,
+    string? Message = null);

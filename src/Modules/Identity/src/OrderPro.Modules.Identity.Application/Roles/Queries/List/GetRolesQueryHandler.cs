@@ -1,5 +1,4 @@
 using OrderPro.Modules.Identity.Domain.Roles;
-using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Pagination;
 
@@ -12,7 +11,7 @@ internal sealed class GetRolesQueryHandler(IDbConnectionFactory dbConnectionFact
         GetRolesQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
@@ -20,12 +19,33 @@ internal sealed class GetRolesQueryHandler(IDbConnectionFactory dbConnectionFact
              $"""
             FROM [identity].Roles AS r
             LEFT JOIN [identity].UserRoles AS ur ON r.Id = ur.RoleId
-            WHERE (@Search IS NULL OR @Search = '' OR LOWER(r.Name) LIKE '%' + LOWER(@Search) + '%')
+            WHERE (
+                @Search IS NULL
+                OR @Search = ''
+                OR LOWER(r.Name) LIKE '%' + LOWER(@Search) + '%'
+                OR CONVERT(nvarchar(10), r.Application) LIKE '%' + @Search + '%'
+                OR LOWER(CASE r.Application
+                    WHEN 0 THEN N'All'
+                    WHEN 1 THEN N'Admin'
+                    WHEN 2 THEN N'Customer'
+                    WHEN 3 THEN N'Visitor'
+                    WHEN 4 THEN N'Driver'
+                    ELSE N''
+                END) LIKE '%' + LOWER(@Search) + '%'
+                OR CASE r.Application
+                    WHEN 0 THEN N'همه'
+                    WHEN 1 THEN N'ادمین'
+                    WHEN 2 THEN N'مشتری'
+                    WHEN 3 THEN N'ویزیتور'
+                    WHEN 4 THEN N'راننده'
+                    ELSE N''
+                END LIKE N'%' + @Search + N'%'
+            )
             """;
 
         string countSql = $"SELECT COUNT(DISTINCT r.Id) {baseSql};";
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, new { Search = request.SearchTerm }, cancellationToken: cancellationToken));
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, new { Search = term }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -43,7 +63,7 @@ internal sealed class GetRolesQueryHandler(IDbConnectionFactory dbConnectionFact
              FETCH NEXT @PageSize ROWS ONLY;
              """;
 
-        var parameters = new { Search = request.SearchTerm, Offset = (page - 1) * pageSize, PageSize = pageSize };
+        var parameters = new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize };
 
         List<RoleItemResponse> items =
             (await connection.QueryAsync<RoleRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken)))

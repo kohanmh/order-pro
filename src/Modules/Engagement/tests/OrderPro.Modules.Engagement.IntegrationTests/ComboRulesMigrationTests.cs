@@ -2,6 +2,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
@@ -110,7 +111,10 @@ public sealed class ComboRulesMigrationTests
             Assert.True(qualified.IsEligible);
             Assert.Equal(1, qualified.QualifiedCount);
             var clock = new TestClock(now);
-            var quoteHandler = new QuoteDiscountsQueryHandler(new DbConnectionFactory(connection.ConnectionString), clock);
+            var quoteHandler = new QuoteDiscountsQueryHandler(
+                new DbConnectionFactory(connection.ConnectionString),
+                clock,
+                NullLogger<QuoteDiscountsQueryHandler>.Instance);
             Result<DiscountQuoteResponse> quote = await quoteHandler.Handle(new QuoteDiscountsQuery(quoteInput), cancellationToken);
             Assert.True(quote.IsSuccess);
             Assert.Equal(1_500, quote.Value.DiscountMinorUnits);
@@ -119,7 +123,9 @@ public sealed class ComboRulesMigrationTests
                 quoteInput.PaymentMethodId, [], qualified.IsEligible));
 
             var reserveHandler = new ReserveDiscountsCommandHandler(discounts,
-                scope.ServiceProvider.GetRequiredService<IDiscountReservationRepository>(), clock, applicationDb);
+                scope.ServiceProvider.GetRequiredService<IDiscountReservationRepository>(), clock, applicationDb,
+                new DbConnectionFactory(connection.ConnectionString),
+                NullLogger<ReserveDiscountsCommandHandler>.Instance);
             Result<DiscountReservationResponse> reservation = await reserveHandler.Handle(
                 new ReserveDiscountsCommand(Guid.NewGuid(), "combo-order-test", quoteInput), cancellationToken);
             Assert.True(reservation.IsSuccess);

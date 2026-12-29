@@ -37,6 +37,24 @@ public interface IEngagementApi
         Guid? vendorId = null,
         CancellationToken cancellationToken = default);
 
+    async Task<EngagementPricePreviewBatch> TryPreviewProductPricesAsync(
+        IReadOnlyList<EngagementPricePreviewItem> items,
+        Guid? customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        Guid? vendorId = null,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<EngagementPricePreviewResult> preview = await PreviewProductPricesAsync(
+            items,
+            customerId,
+            customerCategoryIds,
+            storeCategoryIds,
+            vendorId,
+            cancellationToken);
+        return new EngagementPricePreviewBatch(true, preview);
+    }
+
     Task<EngagementCartPricingResult> PriceCartAsync(
         Guid? customerId,
         IReadOnlyList<Guid> customerCategoryIds,
@@ -103,6 +121,28 @@ public interface IEngagementApi
         Guid? paymentMethodId = null,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(EngagementQuoteAlternativesResult.Failed());
+
+    /// <summary>
+    /// Same quote as <see cref="QuoteCartAlternativesAsync"/> with a frozen evaluation clock
+    /// so batched suggestion quotes share one discount-rule timestamp.
+    /// </summary>
+    Task<EngagementQuoteAlternativesResult> QuoteCartAlternativesAtAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        IReadOnlyList<string> couponCodes,
+        IReadOnlyList<EngagementQuoteAlternative> alternatives,
+        DateTime evaluationTimeUtc,
+        Guid? paymentMethodId = null,
+        CancellationToken cancellationToken = default) =>
+        QuoteCartAlternativesAsync(
+            customerId,
+            customerCategoryIds,
+            storeCategoryIds,
+            couponCodes,
+            alternatives,
+            paymentMethodId,
+            cancellationToken);
 }
 
 public sealed record EngagementReservationCommitResult(bool Succeeded, bool IsTerminal, string? ErrorCode);

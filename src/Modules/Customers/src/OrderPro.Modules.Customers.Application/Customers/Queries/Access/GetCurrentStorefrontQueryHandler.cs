@@ -21,9 +21,9 @@ internal sealed class GetCurrentStorefrontQueryHandler(
         }
 
         IReadOnlyList<CustomerCategoryResponse> customerCategories =
-            await customers.GetAssignedCustomerCategoriesAsync(request.CustomerId, cancellationToken);
+            await customers.GetAssignedCustomerCategoriesAsync(request.CustomerId, null, cancellationToken);
         IReadOnlyList<StoreCategoryResponse> storeCategories =
-            await stores.GetAssignedStoreCategoriesAsync(request.StoreId, cancellationToken);
+            await stores.GetAssignedStoreCategoriesAsync(request.StoreId, null, cancellationToken);
         return new CustomerStorefrontAudience(request.CustomerId, request.StoreId,
             [.. customerCategories.Select(category => category.Id).Where(id => id != Guid.Empty).Distinct()],
             [.. storeCategories.Select(category => category.Id).Where(id => id != Guid.Empty).Distinct()]);

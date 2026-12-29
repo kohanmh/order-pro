@@ -10,11 +10,12 @@ internal sealed class ListAdminEvents : IEndpoint
         app.MapGet("intelligence/admin/events", async (
             int? limit,
             string? eventType,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<ListedEvent>> result = await sender.Send(
-                new ListEventsQuery(limit ?? 50, eventType),
+                new ListEventsQuery(limit ?? 50, eventType, searchTerm ?? ""),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

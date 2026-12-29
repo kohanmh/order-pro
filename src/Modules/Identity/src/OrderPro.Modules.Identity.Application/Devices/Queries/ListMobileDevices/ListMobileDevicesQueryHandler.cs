@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Identity.Domain.Devices;
 using OrderPro.Modules.Identity.Domain.Devices.DeviceAccessControls;
 using OrderPro.Modules.Identity.Domain.Users;
@@ -45,6 +46,20 @@ internal sealed class ListMobileDevicesQueryHandler(
             .ThenByDescending(item => item.IsActive)
             .ThenByDescending(item => item.LastSeenAtUtc)
             .ToArray();
+
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        if (term.Length > 0)
+        {
+            items =
+            [
+                .. items.Where(item =>
+                    item.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || item.InstallationId.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || (item.DeviceName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || item.Platform.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || (item.IsActive ? "فعال" : "غیرفعال").Contains(term, StringComparison.OrdinalIgnoreCase))
+            ];
+        }
 
         return new MobileDeviceListResponse(
             items,

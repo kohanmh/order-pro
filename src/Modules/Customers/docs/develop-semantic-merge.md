@@ -1,0 +1,26 @@
+# CUST-MERGE-01 semantic merge record
+
+The pinned target was 81531201, the incoming develop tip was e716b5b1, and the merge base was 2bc0476e. The local backup is backup/cust-merge-01-81531201. The existing merge was resumed in place.
+
+## Customers decisions
+
+| Area and affected files | Incoming behavior and reconciliation |
+| --- | --- |
+| Customer and store ID searches, directory PublicApi and the two query repositories | Retain normalized empty input, search fields, the 200-row limit and ordering. The two handlers dispatch through their repository ports and the Eventual executor. Existing administrative consumers use the specialized directory contract. |
+| Customer, store, geography, categories and credit ledger list handlers and repositories | Move incoming SQL search predicates to owning repositories. Keep count and page filters aligned, archive/ownership filters, existing consistency and precise category cursors. |
+| Accessible customers/stores, my stores, access grants and vendor listings | Retain incoming search on displayed values and IDs. Accessible lookups keep current membership, store grants and validated delegation. Filtering a result in memory takes place after authorization. Admin vendor branch search resolves Pricing IDs through PublicApi before the Customers SQL page. |
+| Intelligence route, Query and Repository files | Keep incoming searchTerm and existing customer filtering. Keep the approved permission, caller identity and delegation checks. |
+| CreateRegisteredCustomer, GrantCustomerMembership, GrantCustomerAccess, CreateMyStore and DeactivateMyStore | Keep locking within the shared transaction boundary through GenericCommandRepository. Use the existing transaction-owned Customer aggregate lock before checking registration or membership. This shares one lock between these operations and avoids stale tracked state from an early read. Keep Customers' scoped UnitOfWork, retries where existing policy permits, and the existing OperationId, VerificationId, actor, fingerprint, conflict and rollback paths. |
+| CustomersDbContext and migration files | Keep ModuleDbContext and Unified mappings. The two incoming nonunique indexes are absent at the target tip and necessary to preserve the incoming model. Keep migration ID 20261227143239_AddRegistrationLockIndexes and its original Up and Down operations. Reconcile only the new migration designer with the combined snapshot so its target includes the earlier Unified objects. Keep all earlier migration files. |
+| CustomerApi and direct consumers | Route names and IDs through ICustomerDirectoryApi, resource and discount scope through ICustomerStoreAccessApi, and Checkout leases through ICustomerCheckoutApi. Use ICustomersImportApi for existing imports. Keep Strong authorization and audience reads live rather than caching them in the facade. Legacy ICustomerApi remains removed. No event contract changes. |
+| PersistenceModelTests, StoreRegistrationSqlTests, StoreMembershipConcurrencySqlTests and search tests | Preserve original assertions and new concurrency cases. Validate the incoming indexes alongside the existing Unified model. Seed through Customers UnitOfWork and wire the isolated read path. Examine SQL at its new repository location and verify ID lookup and search scope with actual SQL. |
+
+## Other modules and shared code
+
+The merge retains incoming Checkout reservation identity and recovery behavior, discount calculation and targeting, and Assistant commerce coordination. Assistant, Engagement and Ordering conflicts were reconciled around the incoming algorithms with existing Customers contract and authorization boundaries. Other consumer edits split legacy Customers dependencies into the relevant contracts and adapt constructors and test doubles. Their persistence, messaging and project architecture remain outside the pilot. The only merged BuildingBlocks implementation change removes incoming JWT diagnostic logging. Customer-specific Roslyn opt-in stays in CustomersPersistence.globalconfig. FieldSales pre-Visit authorization remains deferred.
+
+## Verification
+
+Debug Solution build passed with zero warnings and errors. The test inventory grew from 472 to 498, with 168 Unit, 119 Architecture, 28 Contract and 183 Integration cases. The original 472 names were preserved. All 498 distinct Customers cases passed after targeted reruns, with zero final failures or skips. The first Integration run found three fixture or synchronization issues and one LocalDB outage timeout. The four targeted SQL checks and three LocalDB SQL-fault cases passed on rerun. The 64 affected consumer Contract tests and 1,336 Assistant, Engagement and Ordering Unit tests also passed.
+
+The isolated SQL Server migration history recorded AddRegistrationLockIndexes. Its two nonunique indexes matched the expected columns and order. The Customers architecture tests passed, including Roslyn. The graph of 73 module production projects was acyclic. No unresolved Git entries or source conflict markers remained. Before teardown, exclusive SQL Server and LocalDB instances each reported zero test databases and test logins. The dedicated RabbitMQ vhost, broker volume, containers and LocalDB instance were removed and verified absent.

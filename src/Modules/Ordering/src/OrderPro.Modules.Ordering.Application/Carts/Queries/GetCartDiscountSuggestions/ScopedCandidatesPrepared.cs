@@ -13,4 +13,5 @@ internal sealed record ScopedCandidatesPrepared(
     int OfferRejectedCount,
     Guid[] NewProductIds,
     IReadOnlyDictionary<Guid, ResolvedProductOffer> NewOffers,
-    HashSet<Guid> ExistingProductIds);
+    HashSet<Guid> ExistingProductIds,
+    IReadOnlyList<CartDiscountSuggestionBlockedItemResponse> BlockedItems);

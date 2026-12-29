@@ -6,5 +6,5 @@ internal sealed class GetAccessibleCustomersQueryHandler(ICustomerQueryRepositor
     public async Task<Result<IReadOnlyList<AccessibleCustomerResponse>>> Handle(
         GetAccessibleCustomersQuery request,
         CancellationToken cancellationToken) =>
-        Result.Success(await repository.GetAccessibleAsync(request.UserId, cancellationToken));
+        Result.Success(await repository.GetAccessibleAsync(request.UserId, string.IsNullOrWhiteSpace(request.SearchTerm) ? null : request.SearchTerm.Trim(), cancellationToken));
 }

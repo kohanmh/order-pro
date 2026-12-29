@@ -7,4 +7,5 @@ public sealed record GetBriefingsQuery(
     int Page,
     int PageSize,
     Guid? VisitorUserId = null,
-    DateOnly? Day = null) : IQuery<PaginatedResult<BriefingItemResponse>>;
+    DateOnly? Day = null,
+    string SearchTerm = "") : IQuery<PaginatedResult<BriefingItemResponse>>;

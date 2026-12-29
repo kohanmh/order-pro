@@ -14,7 +14,7 @@ internal sealed class ListAdminSegmentMemberships : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<AdminSegmentMembershipItemResponse>> result = await sender.Send(
-                new GetAdminSegmentMembershipsQuery(request.Page, request.PageSize ?? 10),
+                new GetAdminSegmentMembershipsQuery(request.Page, request.PageSize ?? 10, request.SearchTerm ?? ""),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -27,5 +27,6 @@ internal sealed class ListAdminSegmentMemberships : IEndpoint
     {
         public int Page { get; init; } = 1;
         public int? PageSize { get; init; } = 10;
+        public string? SearchTerm { get; init; }
     }
 }

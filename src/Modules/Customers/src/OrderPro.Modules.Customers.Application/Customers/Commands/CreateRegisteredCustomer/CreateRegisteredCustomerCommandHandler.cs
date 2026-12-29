@@ -28,6 +28,11 @@ internal sealed class CreateRegisteredCustomerCommandHandler(
 
     private async Task<Result> CreateAsync(CreateRegisteredCustomerCommand request, CancellationToken cancellationToken)
     {
+        if (!await customers.TryLockRegistrationAsync(cancellationToken))
+        {
+            return Result.Failure(CustomerErrors.ConcurrencyConflict);
+        }
+
         if (await customers.ExistsUndeletedAsync(request.UserId, cancellationToken))
         {
             return await access.IsMemberAsync(request.UserId, request.UserId, cancellationToken)

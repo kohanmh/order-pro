@@ -1,5 +1,3 @@
-
-using OrderPro.Modules.Engagement.Domain;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountCatalogCategories;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountCustomerCategories;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountCustomers;
@@ -328,7 +326,38 @@ public sealed class Discount : AggregateRoot
         return Result.Success();
     }
 
-    public void SetActive(bool active) => IsActive = active;
+    public Result SetActive(bool active)
+    {
+        if (active)
+        {
+            Result ready = EnsureVolumeSchemeReady();
+            if (ready.IsFailure)
+            {
+                return ready;
+            }
+        }
+
+        IsActive = active;
+        return Result.Success();
+    }
+
+    public Result EnsureVolumeSchemeReady()
+    {
+        if (Category != DiscountCategory.Volume)
+        {
+            return Result.Success();
+        }
+
+        if (_tiers.Count == 0
+            || _tiers.Any(tier => tier.TierOrder <= 0)
+            || _tiers.Select(tier => tier.TierOrder).Distinct().Count() != _tiers.Count
+            || _tiers.Any(tier => tier.Products.Count == 0))
+        {
+            return Result.Failure(DiscountErrors.InvalidTier);
+        }
+
+        return Result.Success();
+    }
 
     public Result Configure(
         string name,
@@ -566,16 +595,26 @@ public sealed class Discount : AggregateRoot
 
     public Result ReplaceTiers(IReadOnlyList<DiscountTier> tiers)
     {
-        DiscountTier[] incoming = [.. tiers.OrderBy(tier => tier.ThresholdFrom).ThenBy(tier => tier.Id)];
-        if (incoming.Select(tier => tier.ThresholdFrom).Distinct().Count() != incoming.Length)
+        DiscountTier[] incoming = [.. tiers];
+        if (incoming.Any(tier => tier.TierOrder <= 0)
+            || incoming.Select(tier => tier.TierOrder).Distinct().Count() != incoming.Length)
         {
             return Result.Failure(DiscountErrors.InvalidTier);
         }
 
-        DiscountTier[] current = [.. _tiers.OrderBy(tier => tier.ThresholdFrom).ThenBy(tier => tier.Id)];
+        if (Category == DiscountCategory.Volume
+            && incoming.Any(tier => tier.Products.Count == 0))
+        {
+            return Result.Failure(DiscountErrors.InvalidTier);
+        }
+
+        incoming = [.. incoming.OrderBy(tier => tier.TierOrder).ThenBy(tier => tier.Id)];
+        DiscountTier[] current = [.. _tiers.OrderBy(tier => tier.TierOrder).ThenBy(tier => tier.Id)];
         bool gifts = incoming.Any(tier => tier.GiftOptions.Count > 0)
             || current.Any(tier => tier.GiftOptions.Count > 0);
-        if (!gifts && current.Length == incoming.Length)
+        if (!gifts
+            && current.Length == incoming.Length
+            && current.Select(tier => tier.TierOrder).SequenceEqual(incoming.Select(tier => tier.TierOrder)))
         {
             for (int index = 0; index < current.Length; index++)
             {
@@ -585,7 +624,14 @@ public sealed class Discount : AggregateRoot
                     next.ThresholdTo,
                     next.RewardKind,
                     next.Percent,
-                    next.FixedAmount);
+                    next.FixedAmount,
+                    next.TierOrder,
+                    next.CalculationBasis);
+                Result products = current[index].ReplaceProducts([.. next.ProductIds]);
+                if (products.IsFailure)
+                {
+                    return products;
+                }
             }
 
             return Result.Success();
@@ -595,6 +641,9 @@ public sealed class Discount : AggregateRoot
         _tiers.AddRange(incoming);
         return Result.Success();
     }
+
+    public IReadOnlySet<Guid> VolumeProductIds() =>
+        _tiers.SelectMany(tier => tier.ProductIds).ToHashSet();
 
     private static bool SchemeValueAllowed(DiscountCategory category, PromotionValueKind valueKind, decimal value) =>
         (category is DiscountCategory.Volume or DiscountCategory.Combo ? value >= 0 : value > 0)

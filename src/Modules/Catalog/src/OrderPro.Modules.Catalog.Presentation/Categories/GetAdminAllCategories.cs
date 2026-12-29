@@ -10,11 +10,12 @@ internal sealed class GetAdminAllCategories : IEndpoint
     {
         app.MapGet("catalog/admin/categories/all", async (
             Guid? parentId,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<AllCategoryResponse>> result =
-                await sender.Send(new GetAllCategoriesQuery(parentId), cancellationToken);
+                await sender.Send(new GetAllCategoriesQuery(parentId, searchTerm ?? ""), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

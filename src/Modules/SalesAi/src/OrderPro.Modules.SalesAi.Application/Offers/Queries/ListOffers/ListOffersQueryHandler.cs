@@ -4,22 +4,50 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Catalog;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Customers;
-using OrderPro.Modules.SalesAi.Application.Offers;
 
 namespace OrderPro.Modules.SalesAi.Application.Offers.Queries.ListOffers;
 
 internal sealed class ListOffersQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICustomerDirectoryClient customers,
-    ICatalogProductClient catalog) : IQueryHandler<ListOffersQuery, PaginatedResult<ListedOffer>>
+    ICatalogProductClient catalog,
+    ICustomerDirectoryApi customerApi,
+    ICatalogApi catalogApi) : IQueryHandler<ListOffersQuery, PaginatedResult<ListedOffer>>
 {
     public async Task<Result<PaginatedResult<ListedOffer>>> Handle(
         ListOffersQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
+
+        Guid[] matchedCustomerIds = [];
+        Guid[] matchedStoreIds = [];
+        Guid[] matchedProductIds = [];
+        string[] matchedKinds = [];
+        string[] matchedStatuses = [];
+        if (search is not null)
+        {
+            Task<IReadOnlyList<Guid>> customersTask = customerApi.SearchCustomerIdsAsync(search, cancellationToken);
+            Task<IReadOnlyList<Guid>> storesTask = customerApi.SearchStoreIdsAsync(search, cancellationToken);
+            Task<IReadOnlyList<Guid>> productsTask = catalogApi.SearchProductIdsAsync(search, includeInactive: true, cancellationToken);
+            await Task.WhenAll(customersTask, storesTask, productsTask);
+            matchedCustomerIds = [.. (await customersTask).Where(id => id != Guid.Empty).Distinct()];
+            matchedStoreIds = [.. (await storesTask).Where(id => id != Guid.Empty).Distinct()];
+            matchedProductIds = [.. (await productsTask).Where(id => id != Guid.Empty).Distinct()];
+            matchedKinds = OfferLabels.KindsMatching(search);
+            matchedStatuses = OfferLabels.StatusesMatching(search);
+        }
+
+        bool hasCustomerMatch = matchedCustomerIds.Length > 0;
+        bool hasStoreMatch = matchedStoreIds.Length > 0;
+        bool hasProductMatch = matchedProductIds.Length > 0;
+        bool hasKindMatch = matchedKinds.Length > 0;
+        bool hasStatusMatch = matchedStatuses.Length > 0;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string fromSql =
@@ -28,12 +56,37 @@ internal sealed class ListOffersQueryHandler(
             WHERE (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
               AND (@StoreId IS NULL OR o.StoreId = @StoreId)
               AND (@UserId IS NULL OR o.UserId IS NULL OR o.UserId = @UserId)
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), o.Id) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), o.CustomerId) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), o.StoreId) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), o.ProductId) LIKE N'%' + @Search + N'%'
+                    OR LOWER(o.OfferKind) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(o.Status) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR (@HasCustomerMatch = 1 AND o.CustomerId IN @CustomerIds)
+                    OR (@HasStoreMatch = 1 AND o.StoreId IN @StoreIds)
+                    OR (@HasProductMatch = 1 AND o.ProductId IN @ProductIds)
+                    OR (@HasKindMatch = 1 AND o.OfferKind IN @Kinds)
+                    OR (@HasStatusMatch = 1 AND o.Status IN @Statuses)
+                  )
             """;
         var parameters = new
         {
             request.CustomerId,
             request.StoreId,
             request.UserId,
+            Search = search,
+            HasCustomerMatch = hasCustomerMatch ? 1 : 0,
+            HasStoreMatch = hasStoreMatch ? 1 : 0,
+            HasProductMatch = hasProductMatch ? 1 : 0,
+            HasKindMatch = hasKindMatch ? 1 : 0,
+            HasStatusMatch = hasStatusMatch ? 1 : 0,
+            CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty],
+            StoreIds = hasStoreMatch ? matchedStoreIds : [Guid.Empty],
+            ProductIds = hasProductMatch ? matchedProductIds : [Guid.Empty],
+            Kinds = hasKindMatch ? matchedKinds : [string.Empty],
+            Statuses = hasStatusMatch ? matchedStatuses : [string.Empty],
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };

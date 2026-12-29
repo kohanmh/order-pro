@@ -18,10 +18,11 @@ internal static class PromotionStatusCartScope
         IReadOnlyList<PromotionCartLine> vendorLines) =>
     [
         .. vendorLines.Where(line =>
-            (candidate.ProductIds.Count == 0 || candidate.ProductIds.Contains(line.ProductId))
-            && (candidate.ProductIds.Count == 0 && candidate.Scheme.Category == DiscountCategory.Volume
-                || candidate.CategoryIds.Count == 0
-                || line.CategoryIds.Any(candidate.CategoryIds.Contains)))
+            candidate.Scheme.Category == DiscountCategory.Volume
+                ? candidate.Tiers.Any(tier => tier.ProductIds.Contains(line.ProductId))
+                : (candidate.ProductIds.Count == 0 || candidate.ProductIds.Contains(line.ProductId))
+                    && (candidate.CategoryIds.Count == 0
+                        || line.CategoryIds.Any(candidate.CategoryIds.Contains)))
     ];
 
     public static long Subtotal(IReadOnlyList<PromotionCartLine> lines) =>

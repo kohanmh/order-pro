@@ -9,9 +9,13 @@ internal sealed class GetStockTransfersQueryHandler(IDbConnectionFactory dbConne
         GetStockTransfersQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
+        string? search = term.Length == 0 ? null : term;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        var filter = new { request.Status, request.WarehouseId };
+        var filter = new { request.Status, request.WarehouseId, Search = search };
 
         const string fromSql =
             """
@@ -22,6 +26,14 @@ internal sealed class GetStockTransfersQueryHandler(IDbConnectionFactory dbConne
               AND (@WarehouseId IS NULL
                    OR t.[SourceWarehouseId] = @WarehouseId
                    OR t.[DestinationWarehouseId] = @WarehouseId)
+              AND (
+                    @Search IS NULL
+                    OR t.[TransferNumber] LIKE N'%' + @Search + N'%'
+                    OR t.[Status] LIKE N'%' + @Search + N'%'
+                    OR src.[Name] LIKE N'%' + @Search + N'%'
+                    OR dest.[Name] LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), t.[Id]) LIKE N'%' + @Search + N'%'
+                  )
             """;
 
         string countSql = $"SELECT COUNT(*) {fromSql}";
@@ -53,7 +65,14 @@ internal sealed class GetStockTransfersQueryHandler(IDbConnectionFactory dbConne
         List<StockTransferMapping.TransferRow> rows = (await connection.QueryAsync<StockTransferMapping.TransferRow>(
             new CommandDefinition(
                 listSql,
-                new { request.Status, request.WarehouseId, Offset = (page - 1) * pageSize, PageSize = pageSize },
+                new
+                {
+                    filter.Status,
+                    filter.WarehouseId,
+                    filter.Search,
+                    Offset = (page - 1) * pageSize,
+                    PageSize = pageSize
+                },
                 cancellationToken: cancellationToken))).AsList();
 
         return new PaginatedResult<StockTransferResponse>(

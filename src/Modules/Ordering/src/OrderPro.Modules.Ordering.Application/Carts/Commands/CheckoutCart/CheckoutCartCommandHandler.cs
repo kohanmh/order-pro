@@ -15,11 +15,13 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
@@ -45,6 +47,7 @@ internal sealed class CheckoutCartCommandHandler(
         CheckoutCartCommand request,
         CancellationToken cancellationToken)
     {
+        var checkoutWatch = Stopwatch.StartNew();
         string notes = (request.Notes ?? string.Empty).Trim();
 
         var fingerprint = new
@@ -106,7 +109,9 @@ internal sealed class CheckoutCartCommandHandler(
             return CheckoutResponse.Submitted(replay.Value.Value);
         }
 
+        var cartWatch = Stopwatch.StartNew();
         Cart? previewCart = await carts.GetOwnedAsync(request.ActorUserId, request.CartId, cancellationToken);
+        cartWatch.Stop();
         if (previewCart is null)
         {
             return Result.Failure<CheckoutResponse>(CartErrors.NotFound(request.CartId));
@@ -137,6 +142,7 @@ internal sealed class CheckoutCartCommandHandler(
         }
 
         DateTime now = dateTimeProvider.UtcNow;
+        var prepareWatch = Stopwatch.StartNew();
         Result<CheckoutContext> context = await CheckoutWorkflow.PrepareAsync(
             previewCart,
             scoped.Value,
@@ -149,6 +155,7 @@ internal sealed class CheckoutCartCommandHandler(
             cancellationToken,
             request.PricingUserId,
             request.IsVisitorSession);
+        prepareWatch.Stop();
 
         if (context.IsFailure)
         {
@@ -208,7 +215,8 @@ internal sealed class CheckoutCartCommandHandler(
             now,
             previewCart.StoreId,
             request.OrderUserId,
-            request.VisitId);
+            request.VisitId,
+            CheckoutOrderIdentity.FromCheckoutKey(request.ActorUserId, request.CartId, request.IdempotencyKey));
 
         if (created.IsFailure)
         {
@@ -219,6 +227,7 @@ internal sealed class CheckoutCartCommandHandler(
         string[] coupons = previewCart.CouponCodes.Split(
             ',',
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var reserveWatch = Stopwatch.StartNew();
         EngagementDiscountReservationResult reserved = await engagement.ReserveDiscountsAsync(
             order.Id,
             previewCart.CustomerId,
@@ -228,63 +237,93 @@ internal sealed class CheckoutCartCommandHandler(
             coupons,
             [.. context.Value.QuoteLines.Select(ToEngagementLine)],
             cancellationToken);
+        reserveWatch.Stop();
 
         if (!reserved.Succeeded || reserved.Quote is null)
         {
-            return Result.Failure<CheckoutResponse>(OrderingErrors.DiscountReservationFailed);
+            logger.LogWarning(
+                "Discount reservation failed: CartId={CartId}, OrderId={OrderId}, FailureCode={FailureCode}, FailureStage={FailureStage}, ReserveMs={ReserveMs}",
+                request.CartId,
+                order.Id,
+                reserved.ErrorCode,
+                "reserve",
+                reserveWatch.ElapsedMilliseconds);
+            return Result.Failure<CheckoutResponse>(EngagementDiscountReservationErrors.Map(reserved.ErrorCode));
         }
 
         CheckoutDiscountReservation reservation = ToCheckoutReservation(reserved);
 
-        Result<CheckoutResponse> persisted = await PersistWithActiveStoreAsync(
-            request, fingerprint, notes, payment.Value, delivery.Value, context.Value, order, reservation, cancellationToken);
+        var persistWatch = Stopwatch.StartNew();
+        Result<CheckoutResponse> persisted;
+        try
+        {
+            persisted = await PersistWithActiveStoreAsync(
+                request, fingerprint, notes, payment.Value, delivery.Value, context.Value, order, reservation, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            persistWatch.Stop();
+            logger.LogWarning(
+                exception,
+                "Checkout persist threw after discount reservation: CartId={CartId}, OrderId={OrderId}, ReservationId={ReservationId}, FailureStage={FailureStage}, PersistMs={PersistMs}",
+                request.CartId,
+                order.Id,
+                reservation.ReservationId,
+                "persist",
+                persistWatch.ElapsedMilliseconds);
+            Result<CheckoutResponse>? recovered = await RecoverReservationAfterPersistFailureAsync(order, reservation);
+            if (recovered is not null)
+            {
+                return recovered;
+            }
+
+            throw new InvalidOperationException(
+                $"Checkout persist failed after discount reservation for order {order.Id}.",
+                exception);
+        }
+
+        persistWatch.Stop();
 
         if (persisted.IsFailure)
         {
-            try
-            {
-                if (await orders.ExistsAsync(order.Id, CancellationToken.None))
-                {
-                    logger.LogWarning("Order {OrderId} exists after checkout persistence reported failure; discount commit remains pending", order.Id);
-                    return CheckoutResponse.PendingDiscountCommit(order.Id);
-                }
-            }
-            catch (Exception exception)
-            {
-                logger.LogWarning(exception,
-                    "Could not verify whether order {OrderId} persisted; reservation {ReservationId} will be reconciled",
-                    order.Id, reservation.ReservationId);
-                return persisted;
-            }
-
-            try
-            {
-                EngagementReservationCommitResult released = await engagement.ReleaseReservationAsync(
-                    reservation.ReservationId,
-                    order.Id,
-                    CancellationToken.None);
-                if (!released.Succeeded)
-                {
-                    logger.LogError("Discount reservation {ReservationId} could not be released after order {OrderId} failed to save: {ErrorCode}",
-                        reservation.ReservationId, order.Id, released.ErrorCode);
-                }
-            }
-            catch (Exception exception)
-            {
-                logger.LogError(exception, "Discount reservation {ReservationId} could not be released after order {OrderId} failed to save",
-                    reservation.ReservationId, order.Id);
-            }
-            return persisted;
+            logger.LogWarning(
+                "Checkout persist failed after discount reservation: CartId={CartId}, OrderId={OrderId}, ReservationId={ReservationId}, FailureCode={FailureCode}, FailureStage={FailureStage}, PersistMs={PersistMs}",
+                request.CartId,
+                order.Id,
+                reservation.ReservationId,
+                persisted.Error.Code,
+                "persist",
+                persistWatch.ElapsedMilliseconds);
+            Result<CheckoutResponse>? recovered = await RecoverReservationAfterPersistFailureAsync(order, reservation);
+            return recovered ?? persisted;
         }
 
         try
         {
+            var commitWatch = Stopwatch.StartNew();
             EngagementReservationCommitResult committed = await engagement.CommitReservationAsync(
                 reservation.ReservationId,
                 order.Id,
                 CancellationToken.None);
+            commitWatch.Stop();
             if (committed.Succeeded)
             {
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation(
+                        "Checkout completed: CartId={CartId}, OrderId={OrderId}, ReservationId={ReservationId}, CartLoadMs={CartLoadMs}, PrepareMs={PrepareMs}, ReserveMs={ReserveMs}, PersistMs={PersistMs}, CommitMs={CommitMs}, TotalMs={TotalMs}, FailureStage={FailureStage}",
+                        request.CartId,
+                        order.Id,
+                        reservation.ReservationId,
+                        cartWatch.ElapsedMilliseconds,
+                        prepareWatch.ElapsedMilliseconds,
+                        reserveWatch.ElapsedMilliseconds,
+                        persistWatch.ElapsedMilliseconds,
+                        commitWatch.ElapsedMilliseconds,
+                        checkoutWatch.ElapsedMilliseconds,
+                        "none");
+                }
+
                 return persisted;
             }
 
@@ -296,6 +335,57 @@ internal sealed class CheckoutCartCommandHandler(
             logger.LogWarning(exception, "Discount commit for order {OrderId} is pending", order.Id);
             return CheckoutResponse.PendingDiscountCommit(order.Id);
         }
+    }
+
+    private async Task<Result<CheckoutResponse>?> RecoverReservationAfterPersistFailureAsync(
+        Order order,
+        CheckoutDiscountReservation reservation)
+    {
+        try
+        {
+            if (await orders.ExistsAsync(order.Id, CancellationToken.None))
+            {
+                logger.LogWarning(
+                    "Order {OrderId} exists after checkout persistence reported failure; discount commit remains pending",
+                    order.Id);
+                return CheckoutResponse.PendingDiscountCommit(order.Id);
+            }
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(
+                exception,
+                "Could not verify whether order {OrderId} persisted; reservation {ReservationId} will be reconciled",
+                order.Id,
+                reservation.ReservationId);
+            return null;
+        }
+
+        try
+        {
+            EngagementReservationCommitResult released = await engagement.ReleaseReservationAsync(
+                reservation.ReservationId,
+                order.Id,
+                CancellationToken.None);
+            if (!released.Succeeded)
+            {
+                logger.LogError(
+                    "Discount reservation {ReservationId} could not be released after order {OrderId} failed to save: {ErrorCode}",
+                    reservation.ReservationId,
+                    order.Id,
+                    released.ErrorCode);
+            }
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(
+                exception,
+                "Discount reservation {ReservationId} could not be released after order {OrderId} failed to save",
+                reservation.ReservationId,
+                order.Id);
+        }
+
+        return null;
     }
 
     private static EngagementCartPriceLine ToEngagementLine(DiscountQuoteLine line) =>

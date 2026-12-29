@@ -1,3 +1,4 @@
+using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
@@ -15,7 +16,12 @@ internal sealed class GetVendorOrdersQueryHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, null, defaultPageSize: 25);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm,
+            defaultPageSize: 25);
+        string? search = term.Length == 0 ? null : term;
 
         string? status = null;
         if (!string.IsNullOrWhiteSpace(request.Status)
@@ -23,6 +29,21 @@ internal sealed class GetVendorOrdersQueryHandler(
         {
             status = parsed.ToString();
         }
+
+        Guid[] matchedBranchIds = [];
+        if (search is not null)
+        {
+            matchedBranchIds =
+            [
+                .. (await pricing.SearchVendorBranchIdsAsync(search, cancellationToken))
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+
+        bool hasBranchMatch = matchedBranchIds.Length > 0;
+        string[] matchedStatuses = search is null ? [] : OrderingStatusDisplay.VendorOrderStatusesMatching(search);
+        bool hasStatusMatch = matchedStatuses.Length > 0;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
@@ -34,13 +55,30 @@ internal sealed class GetVendorOrdersQueryHandler(
             WHERE (@OrderId IS NULL OR v.OrderId = @OrderId)
               AND (@VendorBranchId IS NULL OR v.VendorBranchId = @VendorBranchId)
               AND (@Status IS NULL OR v.Status = @Status)
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), v.Id) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), v.OrderId) LIKE N'%' + @Search + N'%'
+                    OR o.CustomerNameSnapshot LIKE N'%' + @Search + N'%'
+                    OR o.StoreNameSnapshot LIKE N'%' + @Search + N'%'
+                    OR o.VendorNameSnapshot LIKE N'%' + @Search + N'%'
+                    OR pm.Name LIKE N'%' + @Search + N'%'
+                    OR dm.Name LIKE N'%' + @Search + N'%'
+                    OR (@HasBranchMatch = 1 AND v.VendorBranchId IN @BranchIds)
+                    OR (@HasStatusMatch = 1 AND v.Status IN @Statuses)
+                  )
             """;
 
         var filter = new
         {
             request.OrderId,
             request.VendorBranchId,
-            Status = status
+            Status = status,
+            Search = search,
+            HasBranchMatch = hasBranchMatch ? 1 : 0,
+            BranchIds = hasBranchMatch ? matchedBranchIds : [Guid.Empty],
+            HasStatusMatch = hasStatusMatch ? 1 : 0,
+            Statuses = hasStatusMatch ? matchedStatuses : [string.Empty]
         };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
@@ -76,6 +114,11 @@ internal sealed class GetVendorOrdersQueryHandler(
             request.OrderId,
             request.VendorBranchId,
             Status = status,
+            Search = search,
+            filter.HasBranchMatch,
+            filter.BranchIds,
+            filter.HasStatusMatch,
+            filter.Statuses,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };

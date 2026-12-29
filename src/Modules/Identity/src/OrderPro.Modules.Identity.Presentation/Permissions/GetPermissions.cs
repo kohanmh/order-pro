@@ -10,12 +10,13 @@ internal sealed class GetPermissionsGroupedQuerys : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapPermissionApi().MapGet("all", async (
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
 
             Result<List<PermissionModuleResponse>> result =
-                await sender.Send(new GetPermissionsGroupedQuery(), cancellationToken);
+                await sender.Send(new GetPermissionsGroupedQuery(searchTerm ?? ""), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

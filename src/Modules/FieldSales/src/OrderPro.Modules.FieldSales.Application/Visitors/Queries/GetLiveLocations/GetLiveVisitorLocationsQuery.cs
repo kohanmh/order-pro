@@ -2,7 +2,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetLiveLocations;
 
-public sealed record GetLiveVisitorLocationsQuery(int ActiveWithinMinutes = 2)
+public sealed record GetLiveVisitorLocationsQuery(int ActiveWithinMinutes = 2, string SearchTerm = "")
     : IQuery<IReadOnlyList<LiveVisitorLocationResponse>>;
 
 public sealed record LiveVisitorLocationResponse(

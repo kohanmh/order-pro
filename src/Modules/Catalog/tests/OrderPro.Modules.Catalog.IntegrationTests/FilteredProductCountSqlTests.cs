@@ -33,7 +33,7 @@ public sealed class FilteredProductCountSqlTests
         string? configured = Environment.GetEnvironmentVariable("ORDERPRO_CATALOG_COUNT_TEST_SQLSERVER");
         if (string.IsNullOrWhiteSpace(configured))
         {
-            return;
+            Assert.Skip("ORDERPRO_CATALOG_COUNT_TEST_SQLSERVER is not set. This check needs a local SQL Server.");
         }
 
         var masterBuilder = new SqlConnectionStringBuilder(configured) { InitialCatalog = "master" };
@@ -92,6 +92,10 @@ public sealed class FilteredProductCountSqlTests
                 "INSERT INTO [catalog].ProductAudienceRestrictions (ProductId, Kind, AudienceId) VALUES (@Id, 'CustomerCategory', @AudienceId)",
                 new[] { new { Id = ids[3], AudienceId = customerCategory },
                     new { Id = ids[4], AudienceId = otherCustomerCategory } });
+            var vendorId = Guid.NewGuid();
+            await db.ExecuteAsync(
+                "UPDATE [catalog].Products SET VendorID = @VendorId",
+                new { VendorId = vendorId });
 
             string baseSql = Assembly.Load("OrderPro.Modules.Catalog.Application")
                 .GetType("OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.ProductCatalogSql")?
@@ -107,6 +111,7 @@ public sealed class FilteredProductCountSqlTests
                 UseContains = 0, HasCategory = 1, CategoryIds = JsonSerializer.Serialize(new[] { root, child }),
                 HasBrandIds = 0, BrandIds = "[]", HasVendorIds = 0, VendorIds = "[]",
                 HasSection = 0, SectionProductIds = "[]",
+                HasDiscountedSection = 0, DiscountedProductIds = "[]",
                 HasStoreBranchProducts = 0, StoreBranchProductIds = "[]",
                 HasVisitorProducts = 0, VisitorProductIds = "[]", ApplyAudience = 1,
                 CustomerCategoryIds = JsonSerializer.Serialize(new[] { customerCategory }),
@@ -159,7 +164,7 @@ public sealed class FilteredProductCountSqlTests
         string? configured = Environment.GetEnvironmentVariable("ORDERPRO_CATALOG_COUNT_TEST_SQLSERVER");
         if (string.IsNullOrWhiteSpace(configured))
         {
-            return;
+            Assert.Skip("ORDERPRO_CATALOG_COUNT_TEST_SQLSERVER is not set. This check needs a local SQL Server.");
         }
 
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
@@ -271,6 +276,8 @@ public sealed class FilteredProductCountSqlTests
                 VendorIds = "[]",
                 HasSection = 0,
                 SectionProductIds = "[]",
+                HasDiscountedSection = 0,
+                DiscountedProductIds = "[]",
                 HasStoreBranchProducts = 0,
                 StoreBranchProductIds = "[]",
                 HasVisitorProducts = 0,
@@ -300,9 +307,9 @@ public sealed class FilteredProductCountSqlTests
             // Inactive brand and fully unknown selection return an empty filter.
             Assert.Empty(await FilteredIds([brandOff]));
             Assert.Empty(await FilteredIds([Guid.NewGuid()]));
-            // Without a brand filter, brand does not restrict the category.
+            // Without a brand filter, unbranded and inactive-brand products stay visible.
             Assert.Equal(
-                new[] { inCatA, inCatB, inCatOff }.Order().ToArray(),
+                new[] { inCatA, inCatB, inCatOff, inCatNoBrand }.Order().ToArray(),
                 (await FilteredIds([])).Order().ToArray());
 
             DynamicParameters section = Parameters([brandA, brandB], withCategory: false);
@@ -325,6 +332,24 @@ public sealed class FilteredProductCountSqlTests
                 multi)).ToArray();
             Assert.Single(secondPage);
             Assert.Contains(secondPage[0], new[] { inCatA, inCatB });
+
+            DynamicParameters discountedOff = Parameters([]);
+            Assert.True(await db.ExecuteScalarAsync<int>("SELECT COUNT(*) " + baseSql, discountedOff) > 0);
+
+            DynamicParameters discountedEmpty = Parameters([]);
+            discountedEmpty.Add("HasDiscountedSection", 1);
+            discountedEmpty.Add("DiscountedProductIds", "[]");
+            Assert.Equal(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) " + baseSql, discountedEmpty));
+
+            DynamicParameters discounted = Parameters([brandA, brandB]);
+            discounted.Add("HasDiscountedSection", 1);
+            discounted.Add("DiscountedProductIds", JsonSerializer.Serialize(new[] { inCatA }));
+            discounted.Add("HasVendorIds", 1);
+            discounted.Add("VendorIds", JsonSerializer.Serialize(new[] { vendorA, vendorB }));
+            Guid[] discountedIds = (await db.QueryAsync<Guid>(
+                "SELECT p.Id " + baseSql + " ORDER BY p.Id ASC", discounted)).ToArray();
+            Assert.Equal([inCatA], discountedIds);
+            Assert.Equal(1, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) " + baseSql, discounted));
         }
         finally
         {

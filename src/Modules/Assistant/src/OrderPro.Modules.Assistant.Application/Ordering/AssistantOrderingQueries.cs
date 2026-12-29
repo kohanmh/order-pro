@@ -22,7 +22,10 @@ internal static class AssistantOrderingQueries
         }
 
         cache?.IncrementCartCalls();
+        var cartWatch = System.Diagnostics.Stopwatch.StartNew();
         Result<string> listed = await ordering.ListCartsAsync(userId, storeId, bearer, cancellationToken);
+        cartWatch.Stop();
+        cache?.NoteStage("assistant.cart.read", cartWatch.ElapsedMilliseconds);
         if (listed.IsFailure)
         {
             return listed;
@@ -49,6 +52,7 @@ internal static class AssistantOrderingQueries
             return Result.Failure<string>(AssistantErrors.Invalid);
         }
 
+        var writeWatch = System.Diagnostics.Stopwatch.StartNew();
         Result<string> posted = await ordering.AddProductsAsync(
             userId,
             customerId,
@@ -57,22 +61,44 @@ internal static class AssistantOrderingQueries
             idempotencyKey,
             bearer,
             allowPartialStockFailures,
-            pricingUserId: userId,
-            isVisitorSession: false,
+            pricingUserId: AssistantRequestCache.Current?.PricingUserId is Guid pricingUser && pricingUser != Guid.Empty
+                ? pricingUser
+                : userId,
+            isVisitorSession: AssistantRequestCache.Current?.IsVisitorSession ?? false,
             cancellationToken);
+        writeWatch.Stop();
+        AssistantRequestCache.Current?.NoteStage("assistant.cart.write", writeWatch.ElapsedMilliseconds);
         AssistantRequestCache.Current?.InvalidateMutableReads();
         if (posted.IsFailure)
         {
-            return AssistantCartReply.FromTransportFailure(posted.Error.Description);
+            Result<string> failed = AssistantCartReply.FromTransportFailure(posted.Error.Description);
+            using var failure = JsonDocument.Parse(failed.Value);
+            string message = failure.RootElement.GetProperty("message").GetString() ?? string.Empty;
+            return Result.Success(JsonSerializer.Serialize(
+                new
+                {
+                    success = false,
+                    outcome = "unknown",
+                    idempotencyKey,
+                    message = message + " وضعیت همین درخواست نامشخص است. سبد را دوباره بخوانید و با کلید جدید ننویسید."
+                },
+                AssistantJson.Web));
         }
 
         try
         {
-            return NormalizeAddJson(posted.Value);
+            return Result.Success(NormalizeAddJson(posted.Value));
         }
         catch (JsonException)
         {
-            return posted.Value;
+            return Result.Success(JsonSerializer.Serialize(
+                new
+                {
+                    success = false,
+                    outcome = "unknown",
+                    message = "پاسخ ثبت سبد خوانده نشد. وضعیت این درخواست نامشخص است و دوباره با کلید جدید نوشته نمی\u200Cشود."
+                },
+                AssistantJson.Web));
         }
     }
 
@@ -83,7 +109,8 @@ internal static class AssistantOrderingQueries
         Guid customerId,
         Guid storeId,
         Guid productId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? idempotencyKey = null)
     {
         Result<string> listed = await ordering.ListCartsAsync(userId, storeId, bearer, cancellationToken);
         if (listed.IsFailure)
@@ -110,8 +137,12 @@ internal static class AssistantOrderingQueries
                 AssistantJson.Web);
         }
 
-        string key = Guid.NewGuid().ToString("N");
-        return await ordering.RemoveCartItemAsync(userId, cartId, itemId, key, bearer, cancellationToken);
+        string key = string.IsNullOrWhiteSpace(idempotencyKey)
+            ? $"{customerId:N}-{storeId:N}-{productId:N}"
+            : idempotencyKey;
+        Result<string> removed = await ordering.RemoveCartItemAsync(userId, cartId, itemId, key, bearer, cancellationToken);
+        AssistantRequestCache.Current?.InvalidateMutableReads();
+        return removed;
     }
 
     internal static Task<Result<string>> GetRecentOrdersAsync(
@@ -121,51 +152,126 @@ internal static class AssistantOrderingQueries
         Guid customerId,
         Guid storeId,
         int limit,
-        CancellationToken cancellationToken) =>
-        ordering.GetRecentOrdersAsync(userId, customerId, storeId, limit, bearer, cancellationToken);
+        CancellationToken cancellationToken,
+        string? search = null) =>
+        ordering.GetRecentOrdersAsync(userId, customerId, storeId, limit, bearer, search, cancellationToken);
 
-    internal static Task<Result<string>> PreviewCheckoutAsync(
+    internal static async Task<Result<string>> PreviewCheckoutAsync(
         IOrderingCartApi ordering,
         Guid cartId,
         Guid userId,
         string bearer,
         string bodyJson,
-        CancellationToken cancellationToken) =>
-        ordering.PreviewCheckoutAsync(userId, cartId, bearer, bodyJson, userId, false, cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        var previewWatch = System.Diagnostics.Stopwatch.StartNew();
+        Result<string> preview = await ordering.PreviewCheckoutAsync(
+            userId,
+            cartId,
+            bearer,
+            bodyJson,
+            AssistantRequestCache.Current?.PricingUserId is Guid pricingUser && pricingUser != Guid.Empty ? pricingUser : userId,
+            AssistantRequestCache.Current?.IsVisitorSession ?? false,
+            cancellationToken);
+        previewWatch.Stop();
+        AssistantRequestCache.Current?.NoteStage("assistant.checkout.preview", previewWatch.ElapsedMilliseconds);
+        return preview;
+    }
 
-    internal static Task<Result<string>> ConfirmCheckoutAsync(
+    internal static async Task<Result<string>> ConfirmCheckoutAsync(
         IOrderingCartApi ordering,
         Guid cartId,
         Guid userId,
         string bearer,
         string bodyJson,
-        CancellationToken cancellationToken) =>
-        ordering.ConfirmCheckoutAsync(userId, userId, cartId, bearer, bodyJson, null, userId, false, cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        var confirmWatch = System.Diagnostics.Stopwatch.StartNew();
+        Result<string> confirmed = await ordering.ConfirmCheckoutAsync(
+            userId,
+            userId,
+            cartId,
+            bearer,
+            bodyJson,
+            null,
+            AssistantRequestCache.Current?.PricingUserId is Guid pricingUser && pricingUser != Guid.Empty ? pricingUser : userId,
+            AssistantRequestCache.Current?.IsVisitorSession ?? false,
+            cancellationToken);
+        confirmWatch.Stop();
+        AssistantRequestCache.Current?.NoteStage("assistant.checkout.confirm", confirmWatch.ElapsedMilliseconds);
+        return confirmed;
+    }
 
     internal static string NormalizeAddJson(string payload)
     {
         using var document = JsonDocument.Parse(payload);
         JsonElement root = Unwrap(document.RootElement);
-        bool addedAny = HasArrayItems(root, "added") || HasArrayItems(root, "Added");
         Guid? cartId = ReadGuid(root, "cartId") ?? ReadGuid(root, "CartId");
+        string? rowVersion = ReadString(root, "cartRowVersion") ?? ReadString(root, "rowVersion");
         bool skipped = HasArrayItems(root, "skipped") || HasArrayItems(root, "Skipped");
         bool replayed = ReadBool(root, "replayed") || ReadBool(root, "Replayed");
-        bool changed = addedAny || replayed && cartId is not null && !skipped;
+        bool changed = AssistantCartMutation.HasChangeEvidence(root);
+        string outcome = AssistantCartMutation.Outcome(root);
         JsonElement snapshot = JsonSerializer.Deserialize<JsonElement>(root.GetRawText());
         return JsonSerializer.Serialize(
             new
             {
                 success = changed,
+                outcome,
                 cartId,
-                added = addedAny,
+                cartRowVersion = rowVersion,
+                added = changed,
                 skipped,
                 replayed,
-                message = changed
-                    ? "محصول به سبد همین مشتری اضافه شد."
-                    : AssistantCartReply.Skipped(snapshot),
+                message = AddMessage(changed, replayed, snapshot),
+                lines = ReadMutationLines(root),
                 result = snapshot
             },
             AssistantJson.Web);
+    }
+
+    private static object[] ReadMutationLines(JsonElement root)
+    {
+        var lines = new List<object>();
+        AppendLines(root, "added", "Added", added: true, lines);
+        AppendLines(root, "skipped", "Skipped", added: false, lines);
+        return [.. lines];
+    }
+
+    private static void AppendLines(JsonElement root, string camel, string pascal, bool added, List<object> lines)
+    {
+        if (!root.TryGetProperty(camel, out JsonElement array) && !root.TryGetProperty(pascal, out array))
+        {
+            return;
+        }
+
+        if (array.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (JsonElement line in array.EnumerateArray())
+        {
+            if (line.ValueKind != JsonValueKind.Object || !TryReadLineProductId(line, out Guid productId))
+            {
+                continue;
+            }
+
+            int quantity = 0;
+            if (line.TryGetProperty("quantity", out JsonElement quantityNode) && quantityNode.TryGetInt32(out int parsed))
+            {
+                quantity = parsed;
+            }
+
+            string? reason = ReadString(line, "reason") ?? ReadString(line, "Reason");
+            lines.Add(new
+            {
+                productId,
+                requestedQuantity = quantity,
+                addedQuantity = added ? quantity : 0,
+                reason
+            });
+        }
     }
 
     internal static Result<string> NormalizeCartJson(string payload, Guid customerId) =>
@@ -308,6 +414,23 @@ internal static class AssistantOrderingQueries
         && array.ValueKind == JsonValueKind.Array
         && array.GetArrayLength() > 0;
 
+    private static string AddMessage(bool changed, bool replayed, JsonElement snapshot)
+    {
+        if (!changed)
+        {
+            return AssistantCartReply.Skipped(snapshot);
+        }
+
+        return replayed
+            ? "همین درخواست قبلاً در سبد ثبت شده بود."
+            : "محصول به سبد همین مشتری اضافه شد.";
+    }
+
     private static Guid? ReadGuid(JsonElement root, string name) =>
         TryReadGuid(root, name, out Guid id) ? id : null;
+
+    private static string? ReadString(JsonElement root, string name) =>
+        root.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 }

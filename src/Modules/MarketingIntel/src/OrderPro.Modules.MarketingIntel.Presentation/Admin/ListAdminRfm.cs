@@ -8,10 +8,11 @@ internal sealed class ListAdminRfm : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("intelligence/admin/rfm", async (
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<ListedRfm>> result = await sender.Send(new ListRfmQuery(), cancellationToken);
+            Result<IReadOnlyList<ListedRfm>> result = await sender.Send(new ListRfmQuery(searchTerm ?? ""), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.View)

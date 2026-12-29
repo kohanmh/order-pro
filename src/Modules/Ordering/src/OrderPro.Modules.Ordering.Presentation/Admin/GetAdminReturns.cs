@@ -11,11 +11,14 @@ internal sealed class GetAdminReturns : IEndpoint
             string? status,
             Guid? orderId,
             int? limit,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<AdminReturnListItemResponse>> result =
-                await sender.Send(new GetAdminReturnsQuery(status, orderId, limit), cancellationToken);
+                await sender.Send(
+                    new GetAdminReturnsQuery(status, orderId, limit, searchTerm ?? string.Empty),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetOrders)

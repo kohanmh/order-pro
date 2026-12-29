@@ -1,9 +1,5 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
-using System.Data.Common;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
+using Microsoft.Extensions.Logging;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
@@ -11,17 +7,30 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.QuoteDiscoun
 
 internal sealed class QuoteDiscountsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IDateTimeProvider dateTimeProvider)
+    IDateTimeProvider dateTimeProvider,
+    ILogger<QuoteDiscountsQueryHandler> logger)
     : IQueryHandler<QuoteDiscountsQuery, DiscountQuoteResponse>
 {
     public async Task<Result<DiscountQuoteResponse>> Handle(
         QuoteDiscountsQuery request,
         CancellationToken cancellationToken)
     {
+        string? sizeReason = DiscountQuoteSizeGuard.ValidateQuote(request.Quote);
+        if (sizeReason is not null)
+        {
+            logger.LogWarning(
+                "Discount quote rejected: Reason={Reason}, LineCount={LineCount}, CouponCount={CouponCount}",
+                sizeReason,
+                request.Quote.Lines?.Count ?? 0,
+                request.Quote.CouponCodes?.Count ?? 0);
+            return Result.Failure<DiscountQuoteResponse>(DiscountErrors.InvalidQuoteSize);
+        }
+
         Result<DiscountEvaluation> evaluation = await DiscountQuoteEvaluator.EvaluateAsync(
             dbConnectionFactory,
             dateTimeProvider.UtcNow,
             request.Quote,
+            logger,
             cancellationToken);
         if (evaluation.IsFailure)
         {
@@ -34,7 +43,8 @@ internal sealed class QuoteDiscountsQueryHandler(
 
 internal sealed class QuoteDiscountAlternativesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IDateTimeProvider dateTimeProvider)
+    IDateTimeProvider dateTimeProvider,
+    ILogger<QuoteDiscountAlternativesQueryHandler> logger)
     : IQueryHandler<QuoteDiscountAlternativesQuery, IReadOnlyList<DiscountQuoteAlternativeResponse>>
 {
     public async Task<Result<IReadOnlyList<DiscountQuoteAlternativeResponse>>> Handle(
@@ -42,15 +52,18 @@ internal sealed class QuoteDiscountAlternativesQueryHandler(
         CancellationToken cancellationToken)
     {
         IReadOnlyList<DiscountQuoteAlternative> alternatives = request.Alternatives ?? [];
-        if (alternatives.Count is 0 or > 100
-            || alternatives.Any(item => item.Key == Guid.Empty)
-            || alternatives.Select(item => item.Key).Distinct().Count() != alternatives.Count)
+        string? sizeReason = DiscountQuoteSizeGuard.ValidateAlternatives(alternatives);
+        if (sizeReason is not null)
         {
+            logger.LogWarning(
+                "Discount quote alternatives rejected: Reason={Reason}, AlternativeCount={AlternativeCount}",
+                sizeReason,
+                alternatives.Count);
             return Result.Failure<IReadOnlyList<DiscountQuoteAlternativeResponse>>(
                 DiscountErrors.InvalidQuoteSize);
         }
 
-        DateTime now = dateTimeProvider.UtcNow;
+        DateTime now = request.EvaluationTimeUtc ?? dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         QuoteDiscountLine[] allLines =
         [
@@ -67,8 +80,10 @@ internal sealed class QuoteDiscountAlternativesQueryHandler(
                     CustomerId: alternatives[0].Quote.CustomerId,
                     CustomerCategoryIds: alternatives[0].Quote.CustomerCategoryIds ?? [],
                     StoreCategoryIds: alternatives[0].Quote.StoreCategoryIds ?? [],
-                    VendorIds: [.. allLines.Select(line => line.VendorId ?? Guid.Empty)]),
+                    VendorIds: [.. allLines.Select(line => line.VendorId ?? Guid.Empty)],
+                    FilterAudienceCategories: true),
                 cancellationToken: cancellationToken);
+        DiscountQuoteEvaluator.LogInvalidPackaging(logger, alternatives[0].Quote, candidates);
         var responses = new List<DiscountQuoteAlternativeResponse>(alternatives.Count);
         foreach (DiscountQuoteAlternative alternative in alternatives)
         {
@@ -78,6 +93,16 @@ internal sealed class QuoteDiscountAlternativesQueryHandler(
                 candidates);
             if (evaluation.IsFailure)
             {
+                string? quoteReason = DiscountQuoteSizeGuard.ValidateQuote(alternative.Quote);
+                if (quoteReason is not null)
+                {
+                    logger.LogWarning(
+                        "Discount quote alternative rejected: Reason={Reason}, AlternativeKey={AlternativeKey}, LineCount={LineCount}",
+                        quoteReason,
+                        alternative.Key,
+                        alternative.Quote.Lines?.Count ?? 0);
+                }
+
                 return Result.Failure<IReadOnlyList<DiscountQuoteAlternativeResponse>>(evaluation.Error);
             }
 
@@ -96,15 +121,16 @@ internal static class DiscountQuoteEvaluator
         IDbConnectionFactory dbConnectionFactory,
         DateTime now,
         QuoteDiscountsInput quote,
+        ILogger? logger = null,
         CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<QuoteDiscountLine> lines = quote.Lines ?? [];
-        IReadOnlyList<string> coupons = quote.CouponCodes ?? [];
-        if (lines.Count is 0 or > 500 || coupons.Count > 20)
+        string? sizeReason = DiscountQuoteSizeGuard.ValidateQuote(quote);
+        if (sizeReason is not null)
         {
             return Result.Failure<DiscountEvaluation>(DiscountErrors.InvalidQuoteSize);
         }
 
+        IReadOnlyList<QuoteDiscountLine> lines = quote.Lines ?? [];
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<DiscountCandidate> candidates =
             await DiscountSchemeLoader.LoadRunningAsync(
@@ -117,10 +143,35 @@ internal static class DiscountQuoteEvaluator
                     CustomerId: quote.CustomerId,
                     CustomerCategoryIds: quote.CustomerCategoryIds ?? [],
                     StoreCategoryIds: quote.StoreCategoryIds ?? [],
-                    VendorIds: [.. lines.Select(line => line.VendorId ?? Guid.Empty)]),
+                    VendorIds: [.. lines.Select(line => line.VendorId ?? Guid.Empty)],
+                    FilterAudienceCategories: true),
                 cancellationToken: cancellationToken);
 
+        if (logger is not null)
+        {
+            LogInvalidPackaging(logger, quote, candidates);
+        }
+
         return Evaluate(now, quote, candidates);
+    }
+
+    internal static void LogInvalidPackaging(
+        ILogger logger,
+        QuoteDiscountsInput quote,
+        IReadOnlyList<DiscountCandidate> candidates)
+    {
+        DiscountLine[] engineLines = (quote.Lines ?? [])
+            .Select(x => new DiscountLine(
+                x.ItemId,
+                x.ProductId,
+                x.VendorId,
+                x.Quantity,
+                x.UnitPriceMinorUnits,
+                x.PiecesPerCarton,
+                (x.CategoryIds ?? []).ToHashSet(),
+                x.VendorBranchId))
+            .ToArray();
+        VolumeInvalidPackagingLog.Write(logger, candidates, engineLines);
     }
 
     internal static Result<DiscountEvaluation> Evaluate(
@@ -128,13 +179,14 @@ internal static class DiscountQuoteEvaluator
         QuoteDiscountsInput quote,
         IReadOnlyList<DiscountCandidate> candidates)
     {
-        IReadOnlyList<QuoteDiscountLine> lines = quote.Lines ?? [];
-        IReadOnlyList<string> coupons = quote.CouponCodes ?? [];
-        if (lines.Count is 0 or > 500 || coupons.Count > 20)
+        string? sizeReason = DiscountQuoteSizeGuard.ValidateQuote(quote);
+        if (sizeReason is not null)
         {
             return Result.Failure<DiscountEvaluation>(DiscountErrors.InvalidQuoteSize);
         }
 
+        IReadOnlyList<QuoteDiscountLine> lines = quote.Lines ?? [];
+        IReadOnlyList<string> coupons = quote.CouponCodes ?? [];
         DiscountLine[] engineLines = lines
             .Select(x => new DiscountLine(
                 x.ItemId,

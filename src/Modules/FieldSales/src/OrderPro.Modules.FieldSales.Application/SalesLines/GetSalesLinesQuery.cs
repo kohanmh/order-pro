@@ -6,4 +6,5 @@ namespace OrderPro.Modules.FieldSales.Application.SalesLines;
 
 public sealed record GetSalesLinesQuery(
     int Page,
-    int PageSize) : IQuery<PaginatedResult<SalesLineResponse>>;
+    int PageSize,
+    string SearchTerm = "") : IQuery<PaginatedResult<SalesLineResponse>>;

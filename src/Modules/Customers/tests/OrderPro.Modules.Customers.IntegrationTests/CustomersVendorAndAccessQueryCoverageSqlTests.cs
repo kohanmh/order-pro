@@ -23,6 +23,7 @@ using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Queries.
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
 using OrderPro.Modules.Pricing.PublicApi;
+using ICustomerDirectoryApi = OrderPro.Modules.Customers.PublicApi.ICustomerDirectoryApi;
 
 namespace OrderPro.Modules.Customers.IntegrationTests;
 
@@ -79,6 +80,23 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             var orderable = new GetOrderableBranchesQuery(seed.Restricted, seed.Customer, seed.Store);
             Assert.Equal(seed.Branch, Assert.Single((await SendCommandAsync(provider, orderable, ct)).Value.VendorBranchIds));
             Assert.True((await SendCommandAsync(provider, orderable with { StoreId = seed.SecondStore }, ct)).IsFailure);
+        });
+
+    [Fact]
+    public Task Administrative_id_search_uses_directory_contract_and_scoped_SQL_filters() =>
+        WithQueryCoverageAsync(async (provider, seed, ct) =>
+        {
+            await using AsyncServiceScope scope = provider.CreateAsyncScope();
+            ICustomerDirectoryApi directory = scope.ServiceProvider.GetRequiredService<ICustomerDirectoryApi>();
+            Assert.Equal(seed.OtherCustomer, Assert.Single(await directory.SearchCustomerIdsAsync("  other  ", ct)));
+            Assert.Equal(seed.Store, Assert.Single(await directory.SearchStoreIdsAsync(seed.Store.ToString("D"), ct)));
+            Assert.Empty(await directory.SearchStoreIdsAsync("  ", ct));
+
+            var command = new OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleStores.GetAccessibleStoresQuery(
+                seed.Restricted, seed.Customer, SearchTerm: "Foreign");
+            Assert.Empty((await SendCommandAsync(provider, command, ct)).Value);
+            Assert.Equal(seed.Store, Assert.Single((await SendCommandAsync(provider,
+                command with { SearchTerm = "Market" }, ct)).Value).Id);
         });
 
     [Fact]

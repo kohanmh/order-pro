@@ -10,11 +10,12 @@ internal sealed class GetAssignedStoreCategories : IEndpoint
     {
         app.MapGet("stores/{storeId:guid}/categories", async (
             Guid storeId,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<StoreCategoryResponse>> result =
-                await sender.Send(new GetStoreCategoriesQuery(storeId), cancellationToken);
+                await sender.Send(new GetStoreCategoriesQuery(storeId, searchTerm ?? ""), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

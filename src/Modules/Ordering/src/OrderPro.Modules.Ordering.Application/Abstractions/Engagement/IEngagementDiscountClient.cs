@@ -102,7 +102,11 @@ public sealed record DiscountCartonVolumeTier(
     decimal? MinQuantity,
     decimal? MaxQuantity,
     decimal MinAmount,
-    decimal Value);
+    decimal Value,
+    IReadOnlyList<Guid>? ProductIds = null,
+    string? CalculationBasis = null,
+    int TierOrder = 0,
+    string? RewardKind = null);
 
 public sealed record DiscountCartonVolumeCandidate(
     Guid DiscountId,
@@ -114,10 +118,18 @@ public sealed record DiscountCartonVolumeCandidate(
 public sealed record DiscountProductCandidates(
     IReadOnlyList<Guid> ProductIds,
     IReadOnlyList<DiscountComboCandidate> ComboCandidates,
-    IReadOnlyList<DiscountCartonVolumeCandidate>? CartonVolumeCandidates = null)
+    IReadOnlyList<DiscountCartonVolumeCandidate>? CartonVolumeCandidates = null,
+    IReadOnlyList<DiscountCartonVolumeCandidate>? PieceVolumeCandidates = null,
+    IReadOnlyList<DiscountCartonVolumeCandidate>? RialVolumeCandidates = null)
 {
     public IReadOnlyList<DiscountCartonVolumeCandidate> EffectiveCartonVolumeCandidates =>
         CartonVolumeCandidates ?? [];
+
+    public IReadOnlyList<DiscountCartonVolumeCandidate> EffectivePieceVolumeCandidates =>
+        PieceVolumeCandidates ?? [];
+
+    public IReadOnlyList<DiscountCartonVolumeCandidate> EffectiveRialVolumeCandidates =>
+        RialVolumeCandidates ?? [];
 }
 
 public interface IEngagementDiscountClient
@@ -153,7 +165,8 @@ public interface IEngagementDiscountClient
         IReadOnlyList<DiscountQuoteLine> quoteLines,
         string bearer,
         CancellationToken cancellationToken,
-        Guid? paymentMethodId = null) =>
+        Guid? paymentMethodId = null,
+        Guid? storeId = null) =>
         Task.FromResult(Result.Failure<CartPricingBundle>(
             Error.Problem("Ordering.CartPricingUnavailable", "Combined cart pricing is not available.")));
 
@@ -164,7 +177,8 @@ public interface IEngagementDiscountClient
         IReadOnlyList<CartPricePreviewLine> lines,
         string bearer,
         CancellationToken cancellationToken,
-        IReadOnlyList<string>? couponCodes = null);
+        IReadOnlyList<string>? couponCodes = null,
+        Guid? storeId = null);
 
     Task<Result<CheckoutDiscountQuote>> QuoteAsync(
         Guid customerId,

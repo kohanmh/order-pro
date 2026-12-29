@@ -47,10 +47,16 @@ public sealed record GetAdminDiscountTierResponse(
     string RewardKind,
     decimal? Percent,
     decimal? FixedAmount,
-    IReadOnlyList<GetAdminDiscountGiftOptionResponse> GiftOptions);
+    IReadOnlyList<GetAdminDiscountGiftOptionResponse> GiftOptions,
+    int TierOrder = 0,
+    string CalculationBasis = "Unit",
+    decimal? MinValue = null,
+    decimal? MaxValue = null,
+    IReadOnlyList<GetAdminDiscountProductResponse>? Products = null);
 
 public sealed record GetAdminDiscountGiftOptionResponse(
     Guid Id,
-    IReadOnlyList<GetAdminDiscountGiftItemResponse> Items);
+    IReadOnlyList<GetAdminDiscountGiftItemResponse> Items,
+    string Title = "");
 
 public sealed record GetAdminDiscountGiftItemResponse(Guid ProductId, string Name, int Quantity, string Unit);

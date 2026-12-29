@@ -34,6 +34,10 @@ internal sealed class GetAdminDiscounts : IEndpoint
             int page,
             int pageSize,
             string? searchTerm,
+            Guid? vendorId,
+            bool? isActive,
+            DateTime? activeFromUtc,
+            DateTime? activeToUtc,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -42,7 +46,11 @@ internal sealed class GetAdminDiscounts : IEndpoint
                     page,
                     pageSize,
                     searchTerm ?? string.Empty,
-                    category),
+                    category,
+                    vendorId,
+                    isActive,
+                    activeFromUtc,
+                    activeToUtc),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

@@ -12,7 +12,7 @@ internal interface ICategoryQueryRepository : IQueryRepository
 {
     Task<CustomerCategoryDetailRow?> GetCustomerCategoryAsync(Guid id, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<CustomerCategoryLookupResponse>> GetAllCustomerCategoriesAsync(bool onlyActive, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CustomerCategoryLookupResponse>> GetAllCustomerCategoriesAsync(bool onlyActive, string? search, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<CategoryNameResponse>> GetCustomerCategoriesByIdsAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken);
 

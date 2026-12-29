@@ -37,7 +37,7 @@ internal sealed class SearchProductIdsQueryHandler(IDbConnectionFactory dbConnec
             SELECT TOP (200) p.[Id]
             FROM [catalog].Products AS p
             WHERE
-                p.[IsActive] = 1
+                (@IncludeInactive = 1 OR p.[IsActive] = 1)
                 AND (
                     p.Name LIKE '%' + @Search + '%'
                     OR p.Slug LIKE '%' + @Search + '%'
@@ -61,7 +61,8 @@ internal sealed class SearchProductIdsQueryHandler(IDbConnectionFactory dbConnec
                     Search = term,
                     RawSearch = rawTerm,
                     Normalized = normalized,
-                    RawNormalized = rawNormalized
+                    RawNormalized = rawNormalized,
+                    IncludeInactive = request.IncludeInactive ? 1 : 0
                 },
                 cancellationToken: cancellationToken))).AsList();
 

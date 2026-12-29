@@ -34,15 +34,22 @@ public static class FinanceReadReply
                 return new FinanceRead(Unavailable, "none", false);
             }
 
-            if (root.TryGetProperty("success", out JsonElement success) && success.ValueKind == JsonValueKind.False)
+            JsonElement wallet = Child(root, "wallet");
+            JsonElement credit = Child(root, "credit");
+            bool walletUnavailable = IsUnavailable(wallet);
+            bool creditUnavailable = IsUnavailable(credit);
+            long walletBalance = 0;
+            long available = 0;
+            bool hasWallet = !walletUnavailable && TryMoney(wallet, "balanceMinorUnits", out walletBalance);
+            bool hasCredit = !creditUnavailable && TryMoney(credit, "availableMinorUnits", out available);
+
+            if (root.TryGetProperty("success", out JsonElement success)
+                && success.ValueKind == JsonValueKind.False
+                && !hasWallet
+                && !hasCredit)
             {
                 return new FinanceRead(Unavailable, ReadSource(root), false);
             }
-
-            JsonElement wallet = Child(root, "wallet");
-            JsonElement credit = Child(root, "credit");
-            bool hasWallet = TryMoney(wallet, "balanceMinorUnits", out long walletBalance);
-            bool hasCredit = TryMoney(credit, "availableMinorUnits", out long available);
             TryMoney(credit, "limitMinorUnits", out long limit);
             if (!hasWallet && !hasCredit)
             {
@@ -54,10 +61,13 @@ public static class FinanceReadReply
                 return new FinanceRead("مبلغ مالی نامعتبر است و نمایش داده نمی شود.", ReadSource(root), false);
             }
 
+            bool currencyConfirmed = root.TryGetProperty("currencyConfirmed", out JsonElement currencyFlag)
+                && currencyFlag.ValueKind == JsonValueKind.True;
+            string unit = currencyConfirmed ? " ریال" : " و واحد پول تأیید نشده است";
             string walletText = hasWallet
-                ? $"موجودی کیف پول {walletBalance.ToString(CultureInfo.InvariantCulture)} ریال است."
+                ? $"موجودی کیف پول {walletBalance.ToString(CultureInfo.InvariantCulture)}{unit}."
                 : "اطلاعات کیف پول در دسترس نیست.";
-            return new FinanceRead($"{walletText} {CreditText(hasCredit, available, limit)}", ReadSource(root), true);
+            return new FinanceRead($"{walletText} {CreditText(hasCredit, available, limit, unit)}", ReadSource(root), true);
         }
         catch (JsonException)
         {
@@ -101,7 +111,7 @@ public static class FinanceReadReply
             || text.Contains("null", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string CreditText(bool hasCredit, long available, long limit)
+    private static string CreditText(bool hasCredit, long available, long limit, string unit)
     {
         if (!hasCredit)
         {
@@ -110,9 +120,15 @@ public static class FinanceReadReply
 
         string amount = available.ToString(CultureInfo.InvariantCulture);
         return available <= 0 && limit > 0
-            ? $"اعتبار کافی نیست. اعتبار قابل استفاده {amount} ریال است."
-            : $"اعتبار قابل استفاده {amount} ریال است.";
+            ? $"اعتبار کافی نیست. اعتبار قابل استفاده {amount}{unit}."
+            : $"اعتبار قابل استفاده {amount}{unit}.";
     }
+
+    private static bool IsUnavailable(JsonElement element) =>
+        element.ValueKind == JsonValueKind.Object
+        && element.TryGetProperty("status", out JsonElement status)
+        && status.ValueKind == JsonValueKind.String
+        && string.Equals(status.GetString(), "unavailable", StringComparison.OrdinalIgnoreCase);
 
     private static string ReadSource(JsonElement root)
     {

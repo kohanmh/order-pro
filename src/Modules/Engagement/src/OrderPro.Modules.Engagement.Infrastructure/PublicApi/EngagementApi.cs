@@ -214,9 +214,59 @@ internal sealed class EngagementApi(
             return [];
         }
 
-        return
+        return MapPreview(result.Value);
+    }
+
+    public async Task<EngagementPricePreviewBatch> TryPreviewProductPricesAsync(
+        IReadOnlyList<EngagementPricePreviewItem> items,
+        Guid? customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        Guid? vendorId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (items is null || items.Count == 0)
+        {
+            return new EngagementPricePreviewBatch(true, []);
+        }
+
+        Result<IReadOnlyList<ProductPricePreviewItemResponse>> result = await sender.Send(
+            new PreviewProductPricesQuery(
+                [
+                    .. items.Select(item => new PreviewProductPriceItem(
+                        item.ProductId,
+                        (long)Math.Round(item.UnitPrice, MidpointRounding.AwayFromZero),
+                        item.Quantity,
+                        item.PiecesPerCarton,
+                        item.CategoryIds ?? [],
+                        item.VendorId))
+                ],
+                customerId,
+                customerCategoryIds ?? [],
+                storeCategoryIds ?? [],
+                vendorId),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "EngagementApi TryPreviewProductPricesAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return new EngagementPricePreviewBatch(false, []);
+        }
+
+        return new EngagementPricePreviewBatch(true, MapPreview(result.Value));
+    }
+
+    private static EngagementPricePreviewResult[] MapPreview(
+        IReadOnlyList<ProductPricePreviewItemResponse> items) =>
         [
-            .. result.Value.Select(item => new EngagementPricePreviewResult(
+            .. items.Select(item => new EngagementPricePreviewResult(
                 item.ProductId,
                 item.HasDiscount,
                 item.FinalPriceMinorUnits,
@@ -224,7 +274,6 @@ internal sealed class EngagementApi(
                 item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent,
                 item.HasTimedDiscount))
         ];
-    }
 
     public async Task<EngagementCartPricingResult> PriceCartAsync(
         Guid? customerId,
@@ -435,18 +484,13 @@ internal sealed class EngagementApi(
                     candidate.MaximumDistinctProducts))
             ],
             [
-                .. (body.CartonVolumeCandidates ?? []).Select(candidate => new EngagementCartonVolumeCandidate(
-                    candidate.DiscountId,
-                    candidate.Name,
-                    candidate.ProductIds ?? [],
-                    [
-                        .. candidate.Tiers.Select(tier => new EngagementCartonVolumeTier(
-                            tier.MinQuantity,
-                            tier.MaxQuantity,
-                            tier.MinAmount,
-                            tier.Value))
-                    ],
-                    candidate.IsPercentReward))
+                .. (body.CartonVolumeCandidates ?? []).Select(MapVolumeCandidate)
+            ],
+            [
+                .. (body.PieceVolumeCandidates ?? []).Select(MapVolumeCandidate)
+            ],
+            [
+                .. (body.RialVolumeCandidates ?? []).Select(MapVolumeCandidate)
             ]);
     }
 
@@ -459,10 +503,33 @@ internal sealed class EngagementApi(
         Guid? paymentMethodId = null,
         CancellationToken cancellationToken = default)
     {
+        return await QuoteCartAlternativesAtAsync(
+            customerId,
+            customerCategoryIds,
+            storeCategoryIds,
+            couponCodes,
+            alternatives,
+            clock.UtcNow,
+            paymentMethodId,
+            cancellationToken);
+    }
+
+    public async Task<EngagementQuoteAlternativesResult> QuoteCartAlternativesAtAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        IReadOnlyList<string> couponCodes,
+        IReadOnlyList<EngagementQuoteAlternative> alternatives,
+        DateTime evaluationTimeUtc,
+        Guid? paymentMethodId = null,
+        CancellationToken cancellationToken = default)
+    {
         IReadOnlyList<EngagementQuoteAlternative> items = alternatives ?? [];
         if (customerId == Guid.Empty || items.Count == 0)
         {
-            return EngagementQuoteAlternativesResult.Failed();
+            return EngagementQuoteAlternativesResult.Failed(
+                "Discounts.InvalidQuoteSize",
+                items.Count == 0 ? "EmptyAlternatives" : "EmptyCustomerId");
         }
 
         DiscountQuoteAlternative[] mapped =
@@ -479,12 +546,13 @@ internal sealed class EngagementApi(
         ];
 
         Result<IReadOnlyList<DiscountQuoteAlternativeResponse>> result = await sender.Send(
-            new QuoteDiscountAlternativesQuery(mapped),
+            new QuoteDiscountAlternativesQuery(mapped, evaluationTimeUtc),
             cancellationToken);
         if (result.IsFailure)
         {
-            LogPricingFailure("QuoteCartAlternatives", result.Error.Code);
-            return EngagementQuoteAlternativesResult.Failed();
+            string? failureReason = DiscountQuoteSizeGuard.ValidateAlternatives(mapped);
+            LogPricingFailure("QuoteCartAlternatives", result.Error.Code, failureReason);
+            return EngagementQuoteAlternativesResult.Failed(result.Error.Code, failureReason);
         }
 
         return new EngagementQuoteAlternativesResult(
@@ -496,11 +564,15 @@ internal sealed class EngagementApi(
             ]);
     }
 
-    private void LogPricingFailure(string operation, string errorCode)
+    private void LogPricingFailure(string operation, string errorCode, string? failureReason = null)
     {
         if (logger.IsEnabled(LogLevel.Error))
         {
-            logger.LogError("EngagementApi {Operation} failed: {ErrorCode}", operation, errorCode);
+            logger.LogError(
+                "EngagementApi {Operation} failed: {ErrorCode} Reason={FailureReason}",
+                operation,
+                errorCode,
+                failureReason);
         }
     }
 
@@ -581,4 +653,22 @@ internal sealed class EngagementApi(
                             .ToArray(), reward.Name, reward.TierMinimum))
                 ]
             };
+    private static EngagementCartonVolumeCandidate MapVolumeCandidate(
+        AmazingCartonVolumeCandidateResponse candidate) =>
+        new(
+            candidate.DiscountId,
+            candidate.Name,
+            candidate.ProductIds ?? [],
+            [
+                .. candidate.Tiers.Select(tier => new EngagementCartonVolumeTier(
+                    tier.MinQuantity,
+                    tier.MaxQuantity,
+                    tier.MinAmount,
+                    tier.Value,
+                    tier.ProductIds,
+                    tier.CalculationBasis,
+                    tier.TierOrder,
+                    tier.RewardKind))
+            ],
+            candidate.IsPercentReward);
 }

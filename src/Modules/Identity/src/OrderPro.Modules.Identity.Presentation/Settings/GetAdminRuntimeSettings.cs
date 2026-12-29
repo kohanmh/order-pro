@@ -9,11 +9,12 @@ internal sealed class GetAdminRuntimeSettings : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("identity/admin/runtime-settings", async (
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<RuntimeSettingItemResponse>> result =
-                await sender.Send(new ListAdminRuntimeSettingsQuery(), cancellationToken);
+                await sender.Send(new ListAdminRuntimeSettingsQuery(searchTerm ?? string.Empty), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(PermissionCode.RuntimeSettingsRead)

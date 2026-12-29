@@ -90,4 +90,8 @@ public interface ICustomerDirectoryApi
     Task<DirectoryStore?> GetDirectoryStoreAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     Task<DirectoryPage<DirectoryStore>> ListDirectoryStoresAsync(int page, int pageSize, Guid? customerId, string searchTerm, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    Task<IReadOnlyList<Guid>> SearchCustomerIdsAsync(string searchTerm, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>([]);
+    Task<IReadOnlyList<Guid>> SearchStoreIdsAsync(string searchTerm, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>([]);
 }

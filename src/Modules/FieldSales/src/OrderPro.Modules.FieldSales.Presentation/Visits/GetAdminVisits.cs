@@ -21,11 +21,19 @@ internal sealed class GetAdminVisits : IEndpoint
             Guid? routeId,
             int? page,
             int? pageSize,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<AdminRouteVisitResponse>> result = await sender.Send(
-                new GetAdminVisitsQuery(day, status, visitorId, routeId, page ?? 1, pageSize ?? 20),
+                new GetAdminVisitsQuery(
+                    day,
+                    status,
+                    visitorId,
+                    routeId,
+                    page ?? 1,
+                    pageSize ?? 20,
+                    searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

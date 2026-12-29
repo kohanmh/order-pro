@@ -9,4 +9,7 @@ public sealed record SendAssistantMessageCommand(
     string Text,
     string Bearer,
     Guid? ConversationId,
-    string? IdempotencyKey) : ICommand<AssistantTurnOutcome>;
+    string? IdempotencyKey,
+    IReadOnlySet<string>? Permissions = null,
+    bool IsVisitorSession = false,
+    Guid PricingUserId = default) : ICommand<AssistantTurnOutcome>;

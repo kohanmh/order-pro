@@ -15,11 +15,12 @@ internal sealed class Endpoint : IEndpoint
     {
         app.MapGet("fieldsales/admin/locations/live", async (
             int? activeWithinMinutes,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<LiveVisitorLocationResponse>> result = await sender.Send(
-                new GetLiveVisitorLocationsQuery(activeWithinMinutes ?? 2),
+                new GetLiveVisitorLocationsQuery(activeWithinMinutes ?? 2, searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

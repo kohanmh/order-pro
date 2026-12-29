@@ -11,13 +11,17 @@ internal sealed class ListTurnsQueryHandler(IAssistantRepository store)
     {
         TurnStatus? status = Enum.TryParse(request.Status, true, out TurnStatus parsed) ? parsed : null;
 
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
 
         (IReadOnlyList<AgentTurn> items, int total) = await store.SearchTurnsAsync(
             page,
             pageSize,
             request.ConversationId,
             status,
+            term.Length == 0 ? null : term,
             cancellationToken);
         return new PaginatedResult<ListedTurn>(
             items.Select(item => new ListedTurn(

@@ -146,6 +146,11 @@ internal sealed class CreateMyStoreCommandHandler(
 
         async Task<Result> StageStoreAsync(CancellationToken ct)
         {
+            if (!await customers.TryLockRegistrationAsync(ct))
+            {
+                return Result.Failure(StoreErrors.ConcurrencyConflict);
+            }
+
             Customer? customer = await customers.GetByIdAsync(request.CustomerId, ct);
             if (customer is not { IsActive: true, IsDeleted: false }
                 || !await access.IsMemberAsync(request.UserId, request.CustomerId, ct))

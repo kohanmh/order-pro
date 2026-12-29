@@ -13,9 +13,11 @@ namespace OrderPro.Modules.Customers.Application.Customers.Queries;
 
 internal interface ICustomerQueryRepository : IQueryRepository
 {
+    Task<IReadOnlyList<Guid>> SearchCustomerIdsAsync(string term, CancellationToken cancellationToken);
+
     Task<CustomerResponse?> GetByIdAsync(Guid customerId, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<AccessibleCustomerResponse>> GetAccessibleAsync(Guid userId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<AccessibleCustomerResponse>> GetAccessibleAsync(Guid userId, string? search, CancellationToken cancellationToken);
 
     Task<PaginatedResult<CustomerItemResponse>> GetPageAsync(
         CustomerPageFilter filter, CancellationToken cancellationToken);
@@ -26,20 +28,20 @@ internal interface ICustomerQueryRepository : IQueryRepository
     Task<IReadOnlyList<CustomerNameResponse>> GetCustomersByIdsAsync(
         IReadOnlyList<Guid> ids, CancellationToken cancellationToken, CustomerSearchScope? scope = null);
 
-    Task<IReadOnlyList<IntelligenceCustomerResponse>> GetIntelligenceCustomersAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<IntelligenceCustomerResponse>> GetIntelligenceCustomersAsync(string? search, CancellationToken cancellationToken);
 
     Task<IntelligenceCustomerResponse?> GetIntelligenceCustomerAsync(Guid customerId, CancellationToken cancellationToken);
 
     Task<bool> CustomerExistsAsync(Guid customerId, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<CustomerCategoryResponse>> GetAssignedCustomerCategoriesAsync(Guid customerId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CustomerCategoryResponse>> GetAssignedCustomerCategoriesAsync(Guid customerId, string? search, CancellationToken cancellationToken);
 
     Task<(int TotalCount, IReadOnlyList<CustomerCreditLedgerResponse> Items)> GetCustomerCreditLedgerPageAsync(
         Guid? customerId,
         string? changeType,
         string? orderNumber,
         DateTime? fromUtc,
-        DateTime? toUtc,
+        DateTime? toUtc, string? search,
         int page,
         int pageSize,
         CancellationToken cancellationToken);

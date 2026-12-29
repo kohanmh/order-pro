@@ -1,16 +1,12 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
 using System.Text.Json;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
-using OrderPro.Modules.Engagement.Application.Discounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Commands.CreateDiscount;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
@@ -32,9 +28,18 @@ internal sealed class UpdateDiscountCommandHandler(
                 request.ProductIds,
                 request.ProductRequirements);
         Guid[] productIds = [.. productRequirements.Select(x => x.ProductId)];
+        if (Enum.TryParse(request.Category, true, out DiscountCategory previewCategory)
+            && previewCategory == DiscountCategory.Volume)
+        {
+            productIds = VolumeTierProducts.Collect(request.Tiers);
+            productRequirements = [.. productIds.Select(id => new DiscountProductRequirementInput(id, 0))];
+        }
+
         if (!Enum.TryParse(request.Category, true, out DiscountCategory category)
             || !Enum.TryParse(request.ValueKind, true, out PromotionValueKind valueKind)
-            || !DiscountQuantityUnits.TryParse(request.QuantityUnit, out DiscountQuantityUnit unit))
+            || !DiscountQuantityUnits.TryParse(
+                string.IsNullOrWhiteSpace(request.QuantityUnit) ? nameof(DiscountQuantityUnit.Piece) : request.QuantityUnit,
+                out DiscountQuantityUnit unit))
         {
             return Result.Failure(DiscountErrors.InvalidScheme);
         }
@@ -56,15 +61,44 @@ internal sealed class UpdateDiscountCommandHandler(
             return Result.Failure(configuration.Error);
         }
 
-        Result ownership = await DiscountProductOwnership.ValidateAsync(
-            catalogApi,
-            category,
-            productIds,
-            request.VendorIds,
-            cancellationToken);
-        if (ownership.IsFailure)
+        DiscountCatalogProducts? catalogProducts = null;
+        if (category != DiscountCategory.Volume || request.Tiers is not null)
         {
-            return Result.Failure(ownership.Error);
+            Result<DiscountCatalogProducts> loaded = await DiscountCatalogLookup.LoadAsync(
+                catalogApi,
+                category == DiscountCategory.Volume
+                    ? VolumeTierProducts.CollectEligible(request.Tiers)
+                    : productIds,
+                category == DiscountCategory.Volume
+                    ? VolumeTierProducts.CollectGifts(request.Tiers)
+                    : [],
+                category == DiscountCategory.Volume
+                    ? VolumeTierProducts.CollectCarton(request.Tiers)
+                    : [],
+                cancellationToken);
+            if (loaded.IsFailure)
+            {
+                return Result.Failure(loaded.Error);
+            }
+
+            catalogProducts = loaded.Value;
+            Result ownership = DiscountProductOwnership.Validate(
+                catalogProducts,
+                category,
+                request.VendorIds);
+            if (ownership.IsFailure)
+            {
+                return Result.Failure(ownership.Error);
+            }
+
+            if (category == DiscountCategory.Volume && request.Tiers is not null)
+            {
+                Result packaging = VolumeCartonPackaging.Validate(catalogProducts);
+                if (packaging.IsFailure)
+                {
+                    return Result.Failure(packaging.Error);
+                }
+            }
         }
 
         string fingerprint = IdempotencyFingerprint.Compute(
@@ -167,7 +201,7 @@ internal sealed class UpdateDiscountCommandHandler(
 
         Result targets = CanonicalTargeting.Apply(
             discount,
-            productIds,
+            category == DiscountCategory.Volume ? [] : productIds,
             request.CategoryIds,
             request.CustomerIds,
             request.CustomerCategoryIds,
@@ -191,10 +225,68 @@ internal sealed class UpdateDiscountCommandHandler(
             return Result.Failure(comboRules.Error);
         }
 
-        Result tiers = CreateDiscountCommandHandler.ReplaceTiers(discount, request.Tiers, unit);
+        Result tiers = CreateDiscountCommandHandler.ReplaceTiers(discount, request.Tiers);
         if (tiers.IsFailure)
         {
             return tiers;
+        }
+
+        if (category == DiscountCategory.Volume && request.Tiers is null)
+        {
+            Result<DiscountCatalogProducts> loaded = await DiscountCatalogLookup.LoadAsync(
+                catalogApi,
+                VolumeTierProducts.CollectEligible(discount),
+                VolumeTierProducts.CollectGifts(discount),
+                VolumeTierProducts.CollectCarton(discount),
+                cancellationToken);
+            if (loaded.IsFailure)
+            {
+                return Result.Failure(loaded.Error);
+            }
+
+            catalogProducts = loaded.Value;
+            Result existingOwnership = DiscountProductOwnership.Validate(
+                catalogProducts,
+                DiscountCategory.Volume,
+                request.VendorIds);
+            if (existingOwnership.IsFailure)
+            {
+                return existingOwnership;
+            }
+        }
+
+        if (discount.IsActive)
+        {
+            Result ready = discount.EnsureVolumeSchemeReady();
+            if (ready.IsFailure)
+            {
+                return ready;
+            }
+
+            if (category == DiscountCategory.Volume)
+            {
+                if (catalogProducts is null)
+                {
+                    Result<DiscountCatalogProducts> loaded = await DiscountCatalogLookup.LoadAsync(
+                        catalogApi,
+                        VolumeTierProducts.CollectEligible(discount),
+                        VolumeTierProducts.CollectGifts(discount),
+                        VolumeTierProducts.CollectCarton(discount),
+                        cancellationToken);
+                    if (loaded.IsFailure)
+                    {
+                        return Result.Failure(loaded.Error);
+                    }
+
+                    catalogProducts = loaded.Value;
+                }
+
+                Result packaging = VolumeCartonPackaging.Validate(catalogProducts);
+                if (packaging.IsFailure)
+                {
+                    return packaging;
+                }
+            }
         }
 
         string previousPath = DiscountImagePlanner.Normalize(storage, discount.ImagePath);
@@ -261,6 +353,8 @@ internal sealed class UpdateDiscountCommandHandler(
         {
             await transaction.CommitAsync(cancellationToken);
         }
+
+        DiscountSchemeLoader.InvalidateAudienceCache();
 
         if (tempSource is not null)
         {

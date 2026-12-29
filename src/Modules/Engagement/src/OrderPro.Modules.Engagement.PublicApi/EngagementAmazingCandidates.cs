@@ -4,7 +4,11 @@ public sealed record EngagementCartonVolumeTier(
     decimal? MinQuantity,
     decimal? MaxQuantity,
     decimal MinAmount,
-    decimal Value);
+    decimal Value,
+    IReadOnlyList<Guid>? ProductIds = null,
+    string? CalculationBasis = null,
+    int TierOrder = 0,
+    string? RewardKind = null);
 
 public sealed record EngagementCartonVolumeCandidate(
     Guid DiscountId,
@@ -27,7 +31,9 @@ public sealed record EngagementAmazingCandidatesResult(
     bool Succeeded,
     IReadOnlyList<Guid> ProductIds,
     IReadOnlyList<EngagementComboCandidate> ComboCandidates,
-    IReadOnlyList<EngagementCartonVolumeCandidate> CartonVolumeCandidates)
+    IReadOnlyList<EngagementCartonVolumeCandidate> CartonVolumeCandidates,
+    IReadOnlyList<EngagementCartonVolumeCandidate>? PieceVolumeCandidates = null,
+    IReadOnlyList<EngagementCartonVolumeCandidate>? RialVolumeCandidates = null)
 {
     public static EngagementAmazingCandidatesResult Failed() =>
         new(false, [], [], []);
@@ -43,8 +49,12 @@ public sealed record EngagementQuoteAlternativeResult(
 
 public sealed record EngagementQuoteAlternativesResult(
     bool Succeeded,
-    IReadOnlyList<EngagementQuoteAlternativeResult> Alternatives)
+    IReadOnlyList<EngagementQuoteAlternativeResult> Alternatives,
+    string? ErrorCode = null,
+    string? FailureReason = null)
 {
-    public static EngagementQuoteAlternativesResult Failed() =>
-        new(false, []);
+    public static EngagementQuoteAlternativesResult Failed(
+        string? errorCode = null,
+        string? failureReason = null) =>
+        new(false, [], errorCode, failureReason);
 }

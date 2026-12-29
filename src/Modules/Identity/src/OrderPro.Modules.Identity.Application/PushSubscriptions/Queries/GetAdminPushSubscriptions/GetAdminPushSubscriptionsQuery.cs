@@ -1,9 +1,5 @@
-using System.Data.Common;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Identity.Application.PushSubscriptions.Queries.GetAdminPushSubscriptions;
 
@@ -40,6 +36,12 @@ internal sealed class GetAdminPushSubscriptionsQueryHandler(IDbConnectionFactory
                 OR LOWER(ISNULL(u.Email, '')) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(ISNULL(u.FirstName, '')) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(ISNULL(u.LastName, '')) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(LTRIM(RTRIM(ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, ''))))
+                    LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(ISNULL(u.Username, '')) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(ISNULL(p.Endpoint, '')) LIKE '%' + LOWER(@Search) + '%'
+                OR CONVERT(nvarchar(36), p.Id) LIKE '%' + @Search + '%'
+                OR CONVERT(nvarchar(36), p.UserId) LIKE '%' + @Search + '%'
             """;
 
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", new { Search = term }, cancellationToken: cancellationToken));

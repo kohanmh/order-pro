@@ -7,9 +7,14 @@ internal sealed class GetAdminOfferEvents : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("intelligence/admin/sales-ai/offer-events", async (ISender sender, CancellationToken cancellationToken) =>
+        app.MapGet("intelligence/admin/sales-ai/offer-events", async (
+            string? searchTerm,
+            ISender sender,
+            CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<ListedOfferEvent>> result = await sender.Send(new ListOfferEventsQuery(), cancellationToken);
+            Result<IReadOnlyList<ListedOfferEvent>> result = await sender.Send(
+                new ListOfferEventsQuery(searchTerm ?? ""),
+                cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.Read)

@@ -40,6 +40,7 @@ public interface IOrderingCartApi
         Guid storeId,
         int limit,
         string bearerToken,
+        string? search = null,
         CancellationToken cancellationToken = default);
 
     Task<Result<string>> PreviewCheckoutAsync(
@@ -60,6 +61,33 @@ public interface IOrderingCartApi
         Guid? visitId = null,
         Guid pricingUserId = default,
         bool isVisitorSession = false,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<string>> GetOrderAsync(
+        Guid actorUserId,
+        Guid orderId,
+        Guid customerId,
+        Guid storeId,
+        string bearerToken,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<string>> ReorderAsync(
+        Guid actorUserId,
+        Guid orderId,
+        Guid storeId,
+        string idempotencyKey,
+        string bearerToken,
+        Guid pricingUserId = default,
+        bool isVisitorSession = false,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<string>> GetCartDiscountSuggestionsAsync(
+        Guid actorUserId,
+        Guid cartId,
+        string bearerToken,
+        Guid pricingUserId = default,
+        bool isVisitorSession = false,
+        Guid? vendorBranchId = null,
         CancellationToken cancellationToken = default);
 }
 

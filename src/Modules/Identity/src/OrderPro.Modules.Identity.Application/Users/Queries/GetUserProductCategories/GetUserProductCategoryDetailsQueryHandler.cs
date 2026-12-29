@@ -2,6 +2,7 @@ using OrderPro.Modules.Identity.Domain.Users;
 using OrderPro.Modules.Identity.Domain.Users.UserProductCategories;
 using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Catalog;
 
@@ -29,6 +30,24 @@ internal sealed class GetUserProductCategoryDetailsQueryHandler(
             return Array.Empty<UserProductCategoryResponse>();
         }
 
-        return await catalog.GetByIdsAsync(ids, request.AccessToken, cancellationToken);
+        Result<IReadOnlyList<UserProductCategoryResponse>> loaded =
+            await catalog.GetByIdsAsync(ids, request.AccessToken, cancellationToken);
+        if (loaded.IsFailure)
+        {
+            return loaded;
+        }
+
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        if (term.Length == 0)
+        {
+            return loaded;
+        }
+
+        return loaded.Value
+            .Where(item =>
+                item.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                || item.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (item.Parent?.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false))
+            .ToArray();
     }
 }

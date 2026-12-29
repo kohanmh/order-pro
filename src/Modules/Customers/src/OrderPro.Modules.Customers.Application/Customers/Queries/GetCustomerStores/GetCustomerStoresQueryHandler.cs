@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Application.Stores.Queries;
 
@@ -17,7 +18,8 @@ internal sealed class GetCustomerStoresQueryHandler(IStoreQueryRepository reposi
             return Result.Failure<IReadOnlyList<CustomerStoreResponse>>(CustomerErrors.NotFound(request.CustomerId));
         }
 
-        IReadOnlyList<CustomerStoreResponse> stores = await repository.GetCustomerStoresAsync(request.CustomerId, cancellationToken);
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        IReadOnlyList<CustomerStoreResponse> stores = await repository.GetCustomerStoresAsync(request.CustomerId, term.Length == 0 ? null : term, cancellationToken);
 
         return Result.Success(stores);
     }

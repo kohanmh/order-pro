@@ -11,11 +11,14 @@ internal sealed class GetAdminExceptions : IEndpoint
         app.MapGet("ordering/admin/exceptions", async (
             int? page,
             int? pageSize,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<AdminExceptionResponse>> result =
-                await sender.Send(new GetAdminExceptionsQuery(page ?? 1, pageSize ?? 25), cancellationToken);
+                await sender.Send(
+                    new GetAdminExceptionsQuery(page ?? 1, pageSize ?? 25, searchTerm ?? string.Empty),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetOrders)

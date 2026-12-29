@@ -1,5 +1,5 @@
-using System.Numerics;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
+using OrderPro.Modules.Ordering.Domain.Carts;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
 
@@ -7,10 +7,10 @@ internal static class SuggestionTargetCalculator
 {
     internal static CandidateTargetPlan[] MergeTargetPlans(
         IReadOnlyList<CandidateTargetPlan> previewPlans,
-        IReadOnlyList<CandidateTargetPlan> cartonPlans)
+        IReadOnlyList<CandidateTargetPlan> volumePlans)
     {
         return previewPlans
-            .Concat(cartonPlans)
+            .Concat(volumePlans)
             .Where(plan => plan.TargetQuantity > plan.Candidate.CurrentQuantity)
             .GroupBy(plan => new
             {
@@ -24,133 +24,6 @@ internal static class SuggestionTargetCalculator
             .OrderBy(plan => plan.TargetQuantity)
             .ThenBy(plan => plan.Candidate.ItemId)
             .ToArray();
-    }
-
-    internal static CandidateTargetPlan[] BuildCartonVolumeTargetPlans(
-        IReadOnlyList<DiscountCartonVolumeCandidate> cartonCandidates,
-        IReadOnlyList<Candidate> candidates,
-        Guid? vendorBranchId,
-        IReadOnlySet<Guid>? allowedProductIds)
-    {
-        if (cartonCandidates.Count == 0)
-        {
-            return [];
-        }
-
-        var plans = new List<CandidateTargetPlan>();
-        IEnumerable<IGrouping<(Guid VendorId, Guid VendorBranchId), Candidate>> scopes = candidates
-            .Where(candidate => vendorBranchId is not Guid branch || candidate.Offer.VendorBranchId == branch)
-            .GroupBy(candidate => (candidate.Offer.VendorId, candidate.Offer.VendorBranchId));
-        foreach (IGrouping<(Guid VendorId, Guid VendorBranchId), Candidate> scope in scopes)
-        {
-            foreach (DiscountCartonVolumeCandidate scheme in cartonCandidates)
-            {
-                Candidate[] scoped =
-                [
-                    .. scope.Where(candidate => scheme.ProductIds.Count == 0
-                        || scheme.ProductIds.Contains(candidate.Offer.ProductId))
-                ];
-                if (scoped.Length > 0)
-                {
-                    AddCartonVolumeTargetPlans(plans, scheme, scoped, allowedProductIds);
-                }
-            }
-        }
-
-        return plans
-            .GroupBy(plan => new
-            {
-                plan.Candidate.ItemId,
-                plan.TargetQuantity,
-                plan.CartonDiscountId
-            })
-            .Select(group => group.First())
-            .OrderBy(plan => plan.TargetQuantity)
-            .ThenBy(plan => plan.Candidate.ItemId)
-            .ToArray();
-    }
-
-    private static void AddCartonVolumeTargetPlans(
-        List<CandidateTargetPlan> plans,
-        DiscountCartonVolumeCandidate scheme,
-        Candidate[] scoped,
-        IReadOnlySet<Guid>? allowedProductIds)
-    {
-        Candidate[] existing = [.. scoped.Where(candidate => candidate.IsExisting)];
-        (BigInteger shareNum, BigInteger shareDen) = PositiveFractionMath.Sum(
-            existing.Select(item => (item.CurrentQuantity, item.Facts.PiecesPerCarton)));
-
-        DiscountCartonVolumeTier[] nextTiers = scheme.Tiers
-            .Where(tier => tier.MinQuantity is > 0
-                && PositiveFractionMath.Compare(shareNum, shareDen, tier.MinQuantity.Value) < 0)
-            .OrderBy(tier => tier.MinQuantity)
-            .ThenBy(tier => tier.MinAmount)
-            .ToArray();
-
-        decimal currentShare = PositiveFractionMath.ToDisplayDecimal(shareNum, shareDen, 1000);
-        foreach (DiscountCartonVolumeTier nextTier in nextTiers)
-        {
-            if (nextTier.MinQuantity is not decimal targetShare)
-            {
-                continue;
-            }
-
-            foreach (Candidate candidate in scoped)
-            {
-                int piecesPerCarton = candidate.Facts.PiecesPerCarton;
-                if (piecesPerCarton <= 0
-                    || allowedProductIds is not null && !allowedProductIds.Contains(candidate.Offer.ProductId))
-                {
-                    continue;
-                }
-
-                // Keep all reachable tiers until the final quote and stock
-                // validation. A higher tier must not discard a nearer one.
-                (BigInteger otherNum, BigInteger otherDen) = PositiveFractionMath.Sum(
-                    existing.Where(item => item.ItemId != candidate.ItemId)
-                        .Select(item => (item.CurrentQuantity, item.Facts.PiecesPerCarton)));
-                int? piecesNeeded = PositiveFractionMath.UnitsToReachMinimum(
-                    otherNum, otherDen, targetShare, piecesPerCarton);
-                if (piecesNeeded is null || piecesNeeded.Value <= candidate.CurrentQuantity)
-                {
-                    continue;
-                }
-
-                int target = DiscountSuggestionTargetPolicy.Resolve(
-                    candidate.IsExisting,
-                    candidate.CurrentQuantity,
-                    candidate.Quantity,
-                    Math.Max(candidate.Quantity, piecesNeeded.Value),
-                    candidate.Facts.PackSize,
-                    candidate.Facts.MaxOrderQuantity);
-                if (target <= candidate.CurrentQuantity)
-                {
-                    continue;
-                }
-
-                PositiveFractionMath.Add(ref otherNum, ref otherDen, target, piecesPerCarton);
-                if (PositiveFractionMath.Compare(otherNum, otherDen, targetShare) < 0
-                    || nextTier.MaxQuantity is decimal maxShare
-                        && PositiveFractionMath.Compare(otherNum, otherDen, maxShare) > 0)
-                {
-                    continue;
-                }
-
-                decimal? tierPercent = scheme.IsPercentReward ? nextTier.Value : null;
-                long? tierFixedAmount = scheme.IsPercentReward
-                    ? null
-                    : checked((long)decimal.Round(nextTier.Value, 0, MidpointRounding.AwayFromZero));
-                plans.Add(new CandidateTargetPlan(
-                    candidate,
-                    target,
-                    scheme.DiscountId,
-                    scheme.Name,
-                    currentShare,
-                    targetShare,
-                    tierPercent,
-                    tierFixedAmount));
-            }
-        }
     }
 
     internal static ComboTargetPlan[] BuildComboTargetPlans(
@@ -178,6 +51,11 @@ internal static class SuggestionTargetCalculator
             {
                 if (!candidatesByProductId.TryGetValue(requirement.ProductId, out Candidate? candidate))
                 {
+                    if (!requirement.IsRequired)
+                    {
+                        continue;
+                    }
+
                     valid = false;
                     break;
                 }
@@ -216,7 +94,7 @@ internal static class SuggestionTargetCalculator
                 targets.Add(new CandidateTargetPlan(candidate, targetQuantity));
             }
 
-            if (valid && changed && targets.Count > 1)
+            if (valid && changed && targets.Count > 0)
             {
                 plans.Add(new ComboTargetPlan(combo.DiscountId, combo.Name, targets));
             }
@@ -279,7 +157,6 @@ internal static class SuggestionTargetCalculator
                 .OrderBy(item => (decimal)item.Candidate.UnitPriceMinorUnits * (item.TargetQuantity - item.Candidate.CurrentQuantity))
                 .ThenBy(item => item.Candidate.Offer.ProductId)
                 .ToArray();
-            // Quote and check stock for alternatives in the existing batches.
             int variantCount = needed == 0 ? 1 : Math.Min(orderedOptional.Length, 8);
             for (int offset = 0; offset < variantCount; offset++)
             {

@@ -55,6 +55,27 @@ public static class OrderingErrors
     public static readonly Error ProductOfferResolutionFailed =
         Error.Problem("Ordering.ProductOfferResolutionFailed", "تعیین پیشنهاد قیمت برای محصول با خطا مواجه شد.");
 
+    public static readonly Error SuggestionExpired =
+        Error.Problem("Suggestions.Expired", "این پیشنهاد تخفیف دیگر معتبر نیست. پیشنهاد تازه دریافت کنید.");
+
+    public static readonly Error SuggestionCartVersionChanged =
+        Error.Conflict("Suggestions.CartVersionChanged", "سبد خرید از زمان پیشنهاد تغییر کرده است. پیشنهاد را دوباره دریافت کنید.");
+
+    public static readonly Error SuggestionProductUnavailable =
+        Error.Problem("Suggestions.ProductUnavailable", "یکی از کالاهای پیشنهاد دیگر قابل سفارش نیست. هیچ کالایی به سبد اضافه نشد.");
+
+    public static readonly Error SuggestionStockInsufficient =
+        Error.Problem("Suggestions.StockInsufficient", "موجودی یکی از کالاهای پیشنهاد کافی نیست. هیچ کالایی به سبد اضافه نشد.");
+
+    public static readonly Error SuggestionPriceChanged =
+        Error.Problem("Suggestions.PriceChanged", "قیمت یکی از کالاهای پیشنهاد تغییر کرده است. پیشنهاد را دوباره دریافت کنید.");
+
+    public static readonly Error SuggestionInvalidBranch =
+        Error.Problem("Suggestions.InvalidBranch", "شعبه پیشنهاد با سبد خرید سازگار نیست.");
+
+    public static readonly Error SuggestionInvalidQuantity =
+        Error.Problem("Suggestions.InvalidQuantity", "تعداد یکی از کالاهای پیشنهاد معتبر نیست. هیچ کالایی به سبد اضافه نشد.");
+
     public static readonly Error CatalogFactsFailed =
         Error.Problem("Ordering.CatalogFactsFailed", "دریافت اطلاعات تخفیف از کاتالوگ با خطا مواجه شد.");
 

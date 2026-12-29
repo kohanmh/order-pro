@@ -753,6 +753,9 @@ public sealed class CartQuoteApplierEfRegressionTests
 
     private sealed class CustomerClient : ICustomerStoreAccessApi, ICustomerCheckoutApi, ICustomerRuleClient
     {
+        public bool StoreActive { get; set; } = true;
+        public bool StoreStatusAvailable { get; set; } = true;
+
         Task<bool> ICustomerStoreAccessApi.CanAccessStoreOrderHistoryAsync(
             Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken) =>
             Task.FromResult(false);
@@ -818,9 +821,18 @@ public sealed class CartQuoteApplierEfRegressionTests
 
         Task<Result<T>> ICustomerCheckoutApi.WithActiveStoreAsync<T>(
             Guid customerId, Guid storeId, Func<CancellationToken, Task<Result<T>>> action,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Failure<T>(
-                Error.Conflict("Stores.CheckoutUnavailable", "Store status is unavailable.")));
+            CancellationToken cancellationToken)
+        {
+            if (!StoreStatusAvailable)
+            {
+                return Task.FromResult(Result.Failure<T>(
+                    Error.Conflict("Stores.CheckoutUnavailable", "Store status is unavailable.")));
+            }
+
+            return StoreActive
+                ? action(cancellationToken)
+                : Task.FromResult(Result.Failure<T>(Error.Conflict("Stores.Inactive", "The store is inactive.")));
+        }
 
         Task<Result<CustomerCheckoutSnapshot>> ICustomerCheckoutApi.GetCheckoutSnapshotAsync(
             Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken) =>

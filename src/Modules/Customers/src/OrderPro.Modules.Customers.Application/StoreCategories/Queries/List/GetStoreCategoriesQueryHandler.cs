@@ -10,9 +10,9 @@ internal sealed class GetStoreCategoriesQueryHandler(ICategoryQueryRepository re
         GetStoreCategoriesQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
 
-        (int totalCount, IReadOnlyList<StoreCategoryItemResponse> items) = await repository.GetStoreCategoryPageAsync(request.SearchTerm, page, pageSize, cancellationToken);
+        (int totalCount, IReadOnlyList<StoreCategoryItemResponse> items) = await repository.GetStoreCategoryPageAsync(term, page, pageSize, cancellationToken);
 
         var pagedData = new PaginatedResult<StoreCategoryItemResponse>(
             [.. items], page, pageSize, totalCount);

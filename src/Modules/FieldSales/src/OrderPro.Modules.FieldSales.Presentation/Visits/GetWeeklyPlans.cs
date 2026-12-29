@@ -19,7 +19,8 @@ internal sealed class GetWeeklyPlans : IEndpoint
             HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken,
-            int weekOffset = 0) =>
+            int weekOffset = 0,
+            string? searchTerm = null) =>
         {
             if (!CurrentUser.TryGetId(claims, out Guid subjectId))
             {
@@ -30,7 +31,8 @@ internal sealed class GetWeeklyPlans : IEndpoint
                 new GetWeeklyPlansQuery(
                     subjectId,
                     weekOffset,
-                    CurrentUser.AccessToken(httpContext)),
+                    CurrentUser.AccessToken(httpContext),
+                    searchTerm ?? string.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

@@ -22,6 +22,18 @@ namespace OrderPro.Modules.Assistant.UnitTests.Assistant;
 /// </summary>
 public sealed class AssistantTurnRunnerControlledModelTests
 {
+    private static HashSet<string> FullCustomerPermissions() =>
+    [
+        "customer-assistant:write",
+        "customer-catalog:read",
+        "customer-pricing:read",
+        "customer-carts:write",
+        "customer-orders:read",
+        "customer-checkout:write",
+        "customer-finance:read",
+        "customer-promotions:read"
+    ];
+
     private static readonly Guid OilId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid UserId = Guid.Parse("99999999-9999-9999-9999-999999999999");
     private static readonly Guid CustomerId = Guid.Parse("11111111-1111-1111-1111-111111111111");
@@ -57,7 +69,8 @@ public sealed class AssistantTurnRunnerControlledModelTests
                 "token",
                 "یک کارتن روغن مایع بده",
                 "idem-suggest-turn-01",
-                CreateConversationIfMissing: true),
+                CreateConversationIfMissing: true,
+                Permissions: FullCustomerPermissions()),
             TestContext.Current.CancellationToken);
 
         Assert.True(suggest.IsSuccess, suggest.IsFailure ? suggest.Error.Code + ": " + suggest.Error.Description : null);
@@ -75,7 +88,8 @@ public sealed class AssistantTurnRunnerControlledModelTests
                 "token",
                 "همین‌ها را اضافه کن",
                 "idem-add-cart-turn-01",
-                CreateConversationIfMissing: false),
+                CreateConversationIfMissing: false,
+                Permissions: FullCustomerPermissions()),
             TestContext.Current.CancellationToken);
 
         Assert.True(add.IsSuccess, add.IsFailure ? add.Error.Code + ": " + add.Error.Description : null);
@@ -354,6 +368,10 @@ public sealed class AssistantTurnRunnerControlledModelTests
             Guid? customerId,
             Guid? storeId,
             ConversationStatus? status,
+            string? searchTerm,
+            IReadOnlyCollection<Guid> matchedCustomerIds,
+            IReadOnlyCollection<Guid> matchedUserIds,
+            IReadOnlyCollection<Guid> matchedStoreIds,
             CancellationToken cancellationToken) =>
             Task.FromResult<(IReadOnlyList<Conversation>, int)>(([], 0));
 
@@ -363,6 +381,10 @@ public sealed class AssistantTurnRunnerControlledModelTests
             Guid? customerId,
             Guid? storeId,
             MemoryStatus? status,
+            string? searchTerm,
+            IReadOnlyCollection<Guid> matchedCustomerIds,
+            IReadOnlyCollection<Guid> matchedStoreIds,
+            IReadOnlyCollection<Guid> matchedUserIds,
             CancellationToken cancellationToken) =>
             Task.FromResult<(IReadOnlyList<CustomerMemory>, int)>(([], 0));
 
@@ -371,6 +393,7 @@ public sealed class AssistantTurnRunnerControlledModelTests
             int pageSize,
             Guid? conversationId,
             TurnStatus? status,
+            string? searchTerm,
             CancellationToken cancellationToken) =>
             Task.FromResult<(IReadOnlyList<AgentTurn>, int)>(([], 0));
 
@@ -380,6 +403,7 @@ public sealed class AssistantTurnRunnerControlledModelTests
             Guid? conversationId,
             MessageRole? role,
             string? toolName,
+            string? searchTerm,
             CancellationToken cancellationToken) =>
             Task.FromResult<(IReadOnlyList<ConversationMessage>, int)>(([], 0));
 
@@ -445,8 +469,7 @@ public sealed class AssistantTurnRunnerControlledModelTests
             Guid storeId,
             bool delegated,
             CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Failure<IReadOnlyList<CustomerOrderableBranch>>(
-                Error.Problem("Customers.OrderableBranchesUnavailable", "Orderable branches are not available.")));
+            Task.FromResult(Result.Success<IReadOnlyList<CustomerOrderableBranch>>([]));
 
         Task<Result> ICustomerStoreAccessApi.EnsurePricingScopeAsync(
             Guid? customerId,
@@ -504,12 +527,17 @@ public sealed class AssistantTurnRunnerControlledModelTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(true);
 
+
+
         public Task<CustomerStorefrontAudienceLookup> GetStorefrontAudienceAsync(
             Guid userId,
             Guid customerId,
             Guid storeId,
             CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            Task.FromResult(new CustomerStorefrontAudienceLookup(
+                CustomerStorefrontAudienceStatus.Accessible,
+                new CustomerStorefrontAudience(customerId, storeId, [], [])));
+
     }
 
     private sealed class DefaultIdentity : IIdentityApi

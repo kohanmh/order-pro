@@ -72,7 +72,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             : executor.QueryAsync<StoreNameResponse>(QueryConsistency.Strong, "Customers.GetStoresByIds", sql, parameters, cancellationToken);
     }
 
-    public Task<IReadOnlyList<IntelligenceStoreResponse>> GetIntelligenceStoresAsync(Guid? customerId, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<IntelligenceStoreResponse>> GetIntelligenceStoresAsync(Guid? customerId, string? search, CancellationToken cancellationToken)
     {
         const string sql =
             """
@@ -84,11 +84,15 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
                 s.CityId,
                 s.IsActive
             FROM [customers].Stores AS s
-            WHERE @CustomerId IS NULL OR s.CustomerId = @CustomerId
+            WHERE (@CustomerId IS NULL OR s.CustomerId = @CustomerId)
+              AND (@Search IS NULL OR CONVERT(nvarchar(36), s.Id) LIKE N'%' + @Search + N'%'
+                   OR CONVERT(nvarchar(36), s.CustomerId) LIKE N'%' + @Search + N'%'
+                   OR LOWER(s.Code) LIKE N'%' + LOWER(@Search) + N'%'
+                   OR LOWER(s.Name) LIKE N'%' + LOWER(@Search) + N'%')
             ORDER BY s.Name;
             """;
 
-        return executor.QueryAsync<IntelligenceStoreResponse>(QueryConsistency.Eventual, "Customers.GetIntelligenceStores", sql, new { CustomerId = customerId }, cancellationToken);
+        return executor.QueryAsync<IntelligenceStoreResponse>(QueryConsistency.Eventual, "Customers.GetIntelligenceStores", sql, new { CustomerId = customerId, Search = search }, cancellationToken);
     }
 
     public Task<IntelligenceStoreResponse?> GetIntelligenceStoreAsync(Guid storeId, CancellationToken cancellationToken)
@@ -124,7 +128,8 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
               AND c.[IsDeleted] = 0
               AND {CustomerSearchAccessSql.StoreVisibility}
               AND (@CustomerId IS NULL OR s.[CustomerId] = @CustomerId)
-              AND (@Search IS NULL OR LOWER(s.[Name]) LIKE N'%' + LOWER(@Search) + N'%')
+              AND (@Search IS NULL OR LOWER(s.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
+                   OR CONVERT(nvarchar(36), s.Id) LIKE N'%' + @Search + N'%')
               AND (
                     @CreatedAt IS NULL
                     OR s.[CreatedAt] < CONVERT(datetime2(7), @CreatedAt, 126)
@@ -168,7 +173,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
         return executor.ExecuteScalarAsync<bool>(QueryConsistency.Eventual, "Customers.ExistsForCustomerLookup", sql, new { CustomerId = customerId }, cancellationToken);
     }
 
-    public Task<IReadOnlyList<CustomerStoreResponse>> GetCustomerStoresAsync(Guid customerId, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<CustomerStoreResponse>> GetCustomerStoresAsync(Guid customerId, string? search, CancellationToken cancellationToken)
     {
         const string sql =
             """
@@ -181,10 +186,14 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
                 IsActive
             FROM [customers].Stores
             WHERE CustomerId = @CustomerId
+              AND (@Search IS NULL OR LOWER(Name) LIKE N'%' + LOWER(@Search) + N'%'
+                   OR LOWER(Code) LIKE N'%' + LOWER(@Search) + N'%'
+                   OR LOWER(Phone) LIKE N'%' + LOWER(@Search) + N'%'
+                   OR CONVERT(nvarchar(36), Id) LIKE N'%' + @Search + N'%')
             ORDER BY Name, Id;
             """;
 
-        return executor.QueryAsync<CustomerStoreResponse>(QueryConsistency.Eventual, "Customers.GetCustomerStores", sql, new { CustomerId = customerId }, cancellationToken);
+        return executor.QueryAsync<CustomerStoreResponse>(QueryConsistency.Eventual, "Customers.GetCustomerStores", sql, new { CustomerId = customerId , Search = search }, cancellationToken);
     }
 
     public Task<bool> StoreExistsForCategoriesAsync(Guid storeId, CancellationToken cancellationToken)
@@ -199,7 +208,7 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
         return executor.ExecuteScalarAsync<bool>(QueryConsistency.Strong, "Customers.StoreExistsForCategories", sql, new { StoreId = storeId }, cancellationToken);
     }
 
-    public Task<IReadOnlyList<StoreCategoryResponse>> GetAssignedStoreCategoriesAsync(Guid storeId, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<StoreCategoryResponse>> GetAssignedStoreCategoriesAsync(Guid storeId, string? search, CancellationToken cancellationToken)
     {
         const string sql =
             """
@@ -209,10 +218,12 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
             FROM [customers].StoreCategoryMemberships AS m
             INNER JOIN [customers].StoreCategories AS sc ON sc.Id = m.CategoryId
             WHERE m.StoreId = @StoreId
+              AND (@Search IS NULL OR CONVERT(nvarchar(36), sc.[Id]) LIKE N'%' + @Search + N'%'
+                   OR LOWER(sc.[Name]) LIKE N'%' + LOWER(@Search) + N'%')
             ORDER BY sc.[Name] ASC;
             """;
 
-        return executor.QueryAsync<StoreCategoryResponse>(QueryConsistency.Strong, "Customers.GetAssignedStoreCategories", sql, new { StoreId = storeId }, cancellationToken);
+        return executor.QueryAsync<StoreCategoryResponse>(QueryConsistency.Strong, "Customers.GetAssignedStoreCategories", sql, new { StoreId = storeId , Search = search }, cancellationToken);
     }
 
     public Task<StoreOriginCoordinates?> GetStoreCoordinatesAsync(Guid originStoreId, CancellationToken cancellationToken)
@@ -395,5 +406,21 @@ internal sealed class StoreQueryRepository(IDapperQueryExecutor<CustomersQueryMo
 
         return executor.QueryDetailAsync<StoreDetailRow, StoreAssignedCategoryResponse, StoreMethodRestrictionRow>(
             QueryConsistency.Eventual, "Customers.GetStore", sql, new { StoreId = storeId }, cancellationToken);
+    }
+    public Task<IReadOnlyList<Guid>> SearchStoreIdsAsync(string term, CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            SELECT TOP (200) s.[Id]
+            FROM [customers].Stores AS s
+            WHERE
+                LOWER(s.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
+                OR LOWER(s.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
+                OR LOWER(ISNULL(s.[Phone], N'')) LIKE N'%' + LOWER(@Search) + N'%'
+                OR CONVERT(nvarchar(36), s.[Id]) LIKE N'%' + @Search + N'%'
+            ORDER BY s.[Name] ASC, s.[Id] ASC;
+            """;
+        return executor.QueryAsync<Guid>(QueryConsistency.Eventual, "Customers.SearchStoreIds", sql,
+            new { Search = term }, cancellationToken);
     }
 }

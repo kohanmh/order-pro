@@ -24,8 +24,7 @@ internal sealed class FakeCustomerApi : ICustomerStoreAccessApi
         Guid storeId,
         bool delegated,
         CancellationToken cancellationToken) =>
-        Task.FromResult(Result.Failure<IReadOnlyList<CustomerOrderableBranch>>(
-            Error.Problem("Customers.OrderableBranchesUnavailable", "Orderable branches are not available.")));
+        Task.FromResult(Result.Success<IReadOnlyList<CustomerOrderableBranch>>([]));
 
     Task<Result> ICustomerStoreAccessApi.EnsurePricingScopeAsync(
         Guid? customerId,
@@ -84,6 +83,8 @@ internal sealed class FakeCustomerApi : ICustomerStoreAccessApi
         Guid storeId,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(true);
+
+
 
     public Task<CustomerStorefrontAudienceLookup> GetStorefrontAudienceAsync(
         Guid userId,

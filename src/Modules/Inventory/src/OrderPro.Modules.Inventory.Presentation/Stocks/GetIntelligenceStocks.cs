@@ -10,11 +10,14 @@ internal sealed class GetIntelligenceStocks : IEndpoint
         app.MapGet("inventory/intelligence/stocks", async (
             Guid? warehouseId,
             Guid? productId,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<StockAdminResponse>> result =
-                await sender.Send(new GetIntelligenceStocksQuery(warehouseId, productId), cancellationToken);
+                await sender.Send(
+                    new GetIntelligenceStocksQuery(warehouseId, productId, searchTerm ?? string.Empty),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetWarehouses)

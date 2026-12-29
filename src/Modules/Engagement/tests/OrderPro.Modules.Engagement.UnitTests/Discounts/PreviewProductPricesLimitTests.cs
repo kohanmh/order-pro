@@ -14,7 +14,8 @@ public sealed class PreviewProductPricesLimitTests
     {
         var handler = new PreviewProductPricesQueryHandler(
             new ThrowingDbConnectionFactory(),
-            new FixedClock());
+            new FixedClock(),
+            null!, null!);
         PreviewProductPriceItem[] items =
         [
             .. Enumerable.Range(0, 101).Select(index => new PreviewProductPriceItem(
@@ -39,7 +40,8 @@ public sealed class PreviewProductPricesLimitTests
     {
         var handler = new PreviewProductPricesQueryHandler(
             new ThrowingDbConnectionFactory(),
-            new FixedClock());
+            new FixedClock(),
+            null!, null!);
         PreviewProductPriceItem[] items =
         [
             .. Enumerable.Range(0, 100).Select(index => new PreviewProductPriceItem(

@@ -42,7 +42,7 @@ internal sealed class GetStocksQueryHandler(
         Guid[] matchedWarehouseIds = [];
         if (term.Length > 0)
         {
-            matchedProductIds = [.. (await catalog.SearchProductIdsAsync(term, cancellationToken))
+            matchedProductIds = [.. (await catalog.SearchProductIdsAsync(term, includeInactive: true, cancellationToken))
                 .Where(id => id != Guid.Empty)
                 .Distinct()];
             matchedWarehouseIds = await MatchWarehouseIdsAsync(

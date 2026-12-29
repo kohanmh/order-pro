@@ -15,7 +15,7 @@ internal sealed class GetAdminVisits : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<ListedVisit>> result = await sender.Send(
-                new ListVisitsQuery(request.Page, request.PageSize ?? 10),
+                new ListVisitsQuery(request.Page, request.PageSize ?? 10, SearchTerm: request.SearchTerm ?? ""),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -29,5 +29,6 @@ internal sealed class GetAdminVisits : IEndpoint
     {
         public int Page { get; init; } = 1;
         public int? PageSize { get; init; } = 10;
+        public string? SearchTerm { get; init; }
     }
 }

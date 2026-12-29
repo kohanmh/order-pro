@@ -9,5 +9,7 @@ public sealed record DiscountQuoteAlternative(Guid Key, QuoteDiscountsInput Quot
 
 public sealed record DiscountQuoteAlternativeResponse(Guid Key, DiscountQuoteResponse Quote);
 
-public sealed record QuoteDiscountAlternativesQuery(IReadOnlyList<DiscountQuoteAlternative> Alternatives)
+public sealed record QuoteDiscountAlternativesQuery(
+    IReadOnlyList<DiscountQuoteAlternative> Alternatives,
+    DateTime? EvaluationTimeUtc = null)
     : IQuery<IReadOnlyList<DiscountQuoteAlternativeResponse>>;

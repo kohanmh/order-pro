@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -15,9 +17,17 @@ internal sealed class PreviewProductPrices : IEndpoint
     {
         app.MapPost("engagement/promotions/price-previews", async (
             Request request,
+            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            Guid userId = Guid.Empty;
+            if (request.CustomerId is Guid customerId && customerId != Guid.Empty
+                && !CurrentUser.TryGetId(claims, out userId))
+            {
+                return Results.Unauthorized();
+            }
+
             PreviewProductPriceItem[] items = (request.Items ?? [])
                 .Select(item => new PreviewProductPriceItem(
                     item.ProductId,
@@ -36,7 +46,10 @@ internal sealed class PreviewProductPrices : IEndpoint
                     request.CustomerCategoryIds ?? [],
                     request.StoreCategoryIds ?? [],
                     request.VendorId,
-                    request.CouponCodes ?? []),
+                    request.CouponCodes ?? [],
+                    request.StoreId,
+                    userId,
+                    ResolveAudienceFromServer: request.CustomerId is Guid scopedCustomer && scopedCustomer != Guid.Empty),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -52,6 +65,7 @@ internal sealed class PreviewProductPrices : IEndpoint
         public IReadOnlyList<Guid>? CustomerCategoryIds { get; init; }
         public IReadOnlyList<Guid>? StoreCategoryIds { get; init; }
         public Guid? VendorId { get; init; }
+        public Guid? StoreId { get; init; }
         public IReadOnlyList<string>? CouponCodes { get; init; }
     }
 

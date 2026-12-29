@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.LookupProducts;
 
 public sealed record ProductLookupResponse(
@@ -10,4 +12,9 @@ public sealed record ProductLookupResponse(
     string DisplayUnit,
     Guid? VendorId = null,
     string VendorName = "",
-    bool IsActive = true);
+    bool IsActive = true,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    string? ImagePath = null,
+    Guid? BrandId = null,
+    string BrandName = "",
+    int PiecesPerCarton = 0);

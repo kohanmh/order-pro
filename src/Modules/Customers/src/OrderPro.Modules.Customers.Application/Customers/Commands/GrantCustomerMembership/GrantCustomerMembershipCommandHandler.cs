@@ -6,17 +6,23 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.GrantCustome
 internal sealed class GrantCustomerMembershipCommandHandler(
     ICustomerCommandRepository customerRepository,
     ICustomerAccessCommandRepository accessRepository,
-    ICustomersUnitOfWork unitOfWork) : ICommandHandler<GrantCustomerMembershipCommand>
+    ICustomersUnitOfWork unitOfWork,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<GrantCustomerMembershipCommand>
 {
-    public async Task<Result> Handle(GrantCustomerMembershipCommand request, CancellationToken cancellationToken)
-    {
-        if (!await customerRepository.ExistsUndeletedAsync(request.CustomerId, cancellationToken))
+    public Task<Result> Handle(GrantCustomerMembershipCommand request, CancellationToken cancellationToken) =>
+        transactions.ExecuteAsync(unitOfWork, async ct =>
         {
-            return Result.Failure(CustomerErrors.NotFound(request.CustomerId));
-        }
+            if (!await customerRepository.TryLockRegistrationAsync(ct))
+            {
+                return Result.Failure(CustomerErrors.ConcurrencyConflict);
+            }
 
-        await accessRepository.GrantMembershipAsync(request.UserId, request.CustomerId, cancellationToken);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        return Result.Success();
-    }
+            if (!await customerRepository.ExistsUndeletedAsync(request.CustomerId, ct))
+            {
+                return Result.Failure(CustomerErrors.NotFound(request.CustomerId));
+            }
+
+            await accessRepository.GrantMembershipAsync(request.UserId, request.CustomerId, ct);
+            return Result.Success();
+        }, TransactionIsolation.Serializable, retryOnDeadlock: true, cancellationToken: cancellationToken);
 }

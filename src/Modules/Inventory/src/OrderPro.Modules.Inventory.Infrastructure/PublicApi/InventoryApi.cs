@@ -124,6 +124,77 @@ internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger)
         return quantities;
     }
 
+    public async Task<InventoryAvailabilityLookup> LookupAvailableQuantitiesAsync(
+        Guid storeId,
+        IReadOnlyCollection<InventoryAvailabilityKey> keys,
+        CancellationToken cancellationToken = default)
+    {
+        var quantities = new Dictionary<InventoryAvailabilityKey, decimal>();
+        var failed = new HashSet<InventoryAvailabilityKey>();
+        InventoryAvailabilityKey[] distinct =
+        [
+            .. keys
+                .Where(key => key.ProductId != Guid.Empty && key.VendorBranchId != Guid.Empty)
+                .Distinct()
+        ];
+        foreach (InventoryAvailabilityKey invalid in keys.Where(key =>
+                     key.ProductId == Guid.Empty || key.VendorBranchId == Guid.Empty))
+        {
+            failed.Add(invalid);
+        }
+
+        const int batchSize = 500;
+        int batchCount = 0;
+        foreach (IGrouping<Guid, InventoryAvailabilityKey> branchGroup in distinct.GroupBy(key => key.VendorBranchId))
+        {
+            Guid[] productIds = [.. branchGroup.Select(key => key.ProductId).Distinct()];
+            foreach (Guid[] batch in productIds.Chunk(batchSize))
+            {
+                batchCount++;
+                try
+                {
+                    Result<IReadOnlyList<StoreProductAvailabilityResponse>> result = await sender.Send(
+                        new GetStoreProductsAvailabilityQuery(storeId, batch, branchGroup.Key),
+                        cancellationToken);
+                    if (result.IsFailure)
+                    {
+                        foreach (Guid productId in batch)
+                        {
+                            failed.Add(new InventoryAvailabilityKey(productId, branchGroup.Key));
+                        }
+
+                        continue;
+                    }
+
+                    var byProduct = result.Value
+                        .Where(row => row.ProductId != Guid.Empty)
+                        .GroupBy(row => row.ProductId)
+                        .ToDictionary(group => group.Key, group => group.First().Available);
+                    foreach (Guid productId in batch)
+                    {
+                        var key = new InventoryAvailabilityKey(productId, branchGroup.Key);
+                        quantities[key] = byProduct.TryGetValue(productId, out decimal available)
+                            ? available
+                            : 0m;
+                    }
+                }
+                catch (Exception exception) when (exception is DbException or HttpRequestException or TimeoutException)
+                {
+                    logger.LogWarning(
+                        exception,
+                        "Could not read available stock for branch {VendorBranchId}",
+                        branchGroup.Key);
+                    foreach (Guid productId in batch)
+                    {
+                        failed.Add(new InventoryAvailabilityKey(productId, branchGroup.Key));
+                    }
+                }
+            }
+        }
+
+        return new InventoryAvailabilityLookup(quantities, failed) { BatchCount = batchCount };
+    }
+
     private async Task<IReadOnlyDictionary<Guid, bool>> FetchChunkAsync(
         Guid storeId,
         InventoryBranchProductScope scope,

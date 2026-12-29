@@ -5,4 +5,5 @@ namespace OrderPro.Modules.Identity.Application.Roles.Queries.GetRoleUsers;
 public sealed record GetRoleUserQuery(
     int Id,
     int Page,
-    int PageSize) : IQuery<PaginatedResult<RoleUserResponse>>;
+    int PageSize,
+    string SearchTerm = "") : IQuery<PaginatedResult<RoleUserResponse>>;

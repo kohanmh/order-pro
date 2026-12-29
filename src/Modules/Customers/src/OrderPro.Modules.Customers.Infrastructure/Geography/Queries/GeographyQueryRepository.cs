@@ -65,6 +65,9 @@ internal sealed class GeographyQueryRepository(IDapperQueryExecutor<CustomersQue
                 @Search IS NULL
                 OR @Search = N''
                 OR LOWER(c.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
+                OR CONVERT(nvarchar(20), c.[Id]) LIKE N'%' + @Search + N'%'
+                OR LOWER(ISNULL(p.[Name], N'')) LIKE N'%' + LOWER(@Search) + N'%'
+                OR CONVERT(nvarchar(20), p.[Id]) LIKE N'%' + @Search + N'%'
               )
             """;
 
@@ -113,6 +116,9 @@ internal sealed class GeographyQueryRepository(IDapperQueryExecutor<CustomersQue
                 OR @Search = N''
                 OR LOWER(p.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
                 OR LOWER(p.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
+                OR CONVERT(nvarchar(20), p.[Id]) LIKE N'%' + @Search + N'%'
+                OR LOWER(ISNULL(c.[Name], N'')) LIKE N'%' + LOWER(@Search) + N'%'
+                OR CONVERT(nvarchar(20), c.[Id]) LIKE N'%' + @Search + N'%'
               )
             """;
 

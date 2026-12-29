@@ -25,6 +25,7 @@ public interface ICustomerCommandRepository : IGenericCommandRepository<Customer
         IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken = default);
 
+    Task<bool> TryLockRegistrationAsync(CancellationToken cancellationToken);
     Task<bool> ExistsUndeletedAsync(Guid id, CancellationToken cancellationToken = default);
     Task<bool> IsCodeTakenAsync(string code, Guid? excludeId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Customer>> FindForRegistrationAsync(string nationalCode, CancellationToken cancellationToken);

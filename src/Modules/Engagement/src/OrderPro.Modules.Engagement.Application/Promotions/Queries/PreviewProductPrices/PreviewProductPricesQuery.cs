@@ -18,7 +18,10 @@ public sealed record PreviewProductPricesQuery(
     IReadOnlyList<Guid> CustomerCategoryIds,
     IReadOnlyList<Guid> StoreCategoryIds,
     Guid? VendorId = null,
-    IReadOnlyList<string>? CouponCodes = null)
+    IReadOnlyList<string>? CouponCodes = null,
+    Guid? StoreId = null,
+    Guid UserId = default,
+    bool ResolveAudienceFromServer = false)
     : IQuery<IReadOnlyList<ProductPricePreviewItemResponse>>;
 
 public sealed record ProductPricePreviewItemResponse(

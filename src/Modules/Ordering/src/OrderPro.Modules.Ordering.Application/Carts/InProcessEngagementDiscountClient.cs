@@ -15,7 +15,8 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
         IReadOnlyList<DiscountQuoteLine> quoteLines,
         string bearer,
         CancellationToken cancellationToken,
-        Guid? paymentMethodId = null)
+        Guid? paymentMethodId = null,
+        Guid? storeId = null)
     {
         EngagementCartPricingResult priced = await engagement.PriceCartAsync(
             customerId,
@@ -36,7 +37,8 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
         IReadOnlyList<CartPricePreviewLine> lines,
         string bearer,
         CancellationToken cancellationToken,
-        IReadOnlyList<string>? couponCodes = null) =>
+        IReadOnlyList<string>? couponCodes = null,
+        Guid? storeId = null) =>
         DiscountSuggestionPreviewBatching.ExecuteAsync(
             lines,
             async (batch, ct) =>
@@ -186,20 +188,34 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
                     candidate.MaximumDistinctProducts))
             ],
             [
-                .. loaded.CartonVolumeCandidates.Select(candidate => new DiscountCartonVolumeCandidate(
-                    candidate.DiscountId,
-                    candidate.Name,
-                    candidate.ProductIds,
-                    [
-                        .. candidate.Tiers.Select(tier => new DiscountCartonVolumeTier(
-                            tier.MinQuantity,
-                            tier.MaxQuantity,
-                            tier.MinAmount,
-                            tier.Value))
-                    ],
-                    candidate.IsPercentReward))
+                .. loaded.CartonVolumeCandidates.Select(MapVolumeCandidate)
+            ],
+            [
+                .. (loaded.PieceVolumeCandidates ?? []).Select(MapVolumeCandidate)
+            ],
+            [
+                .. (loaded.RialVolumeCandidates ?? []).Select(MapVolumeCandidate)
             ]);
     }
+
+    private static DiscountCartonVolumeCandidate MapVolumeCandidate(
+        EngagementCartonVolumeCandidate candidate) =>
+        new(
+            candidate.DiscountId,
+            candidate.Name,
+            candidate.ProductIds,
+            [
+                .. candidate.Tiers.Select(tier => new DiscountCartonVolumeTier(
+                    tier.MinQuantity,
+                    tier.MaxQuantity,
+                    tier.MinAmount,
+                    tier.Value,
+                    tier.ProductIds,
+                    tier.CalculationBasis,
+                    tier.TierOrder,
+                    tier.RewardKind))
+            ],
+            candidate.IsPercentReward);
 
     public async Task<Result<CheckoutDiscountReservation>> ReserveAsync(
         Guid orderId,
@@ -223,7 +239,8 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
             cancellationToken);
         if (!reserved.Succeeded || reserved.Quote is null)
         {
-            return Result.Failure<CheckoutDiscountReservation>(OrderingErrors.DiscountReservationFailed);
+            return Result.Failure<CheckoutDiscountReservation>(
+                EngagementDiscountReservationErrors.Map(reserved.ErrorCode));
         }
 
         return new CheckoutDiscountReservation(

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Identity.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
@@ -21,10 +22,28 @@ internal sealed class GetDeliveryRoutesQueryHandler(
             request.DriverId,
             request.Status,
             cancellationToken);
-        return Result.Success(await RoutingMaps.WithPartyNamesAsync(
+        IReadOnlyList<DeliveryRouteResponse> named = await RoutingMaps.WithPartyNamesAsync(
             routes,
             pricing,
             identity,
-            cancellationToken));
+            cancellationToken);
+
+        (_, _, string searchTerm) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        if (searchTerm.Length == 0)
+        {
+            return Result.Success(named);
+        }
+
+        IReadOnlyList<DeliveryRouteResponse> filtered =
+        [
+            .. named.Where(route =>
+                route.Id.ToString().Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+                || route.RouteNumber.Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+                || route.VendorBranch.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+                || route.Driver.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+                || route.VehicleNumber.Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+                || route.Status.Contains(searchTerm, StringComparison.OrdinalIgnoreCase))
+        ];
+        return Result.Success(filtered);
     }
 }

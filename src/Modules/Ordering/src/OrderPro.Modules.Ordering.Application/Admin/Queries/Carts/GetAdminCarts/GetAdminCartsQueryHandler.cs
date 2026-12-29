@@ -15,12 +15,34 @@ internal sealed class GetAdminCartsQueryHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
 
         Guid? customerId = request.CustomerId is Guid id && id != Guid.Empty ? id : null;
         string occupancy = (request.Occupancy ?? string.Empty).Trim().ToLowerInvariant();
         bool emptyOnly = occupancy is "empty" or "cleared";
         bool occupiedOnly = occupancy is "occupied" or "has-items";
+        string? search = term.Length == 0 ? null : term;
+
+        Guid[] matchedUserIds = [];
+        Guid[] matchedCustomerIds = [];
+        Guid[] matchedStoreIds = [];
+        if (search is not null)
+        {
+            Task<IReadOnlyList<Guid>> usersTask = identity.SearchUserIdsAsync(search, cancellationToken);
+            Task<IReadOnlyList<Guid>> customersTask = customers.SearchCustomerIdsAsync(search, cancellationToken);
+            Task<IReadOnlyList<Guid>> storesTask = customers.SearchStoreIdsAsync(search, cancellationToken);
+            await Task.WhenAll(usersTask, customersTask, storesTask);
+            matchedUserIds = [.. (await usersTask).Where(item => item != Guid.Empty).Distinct()];
+            matchedCustomerIds = [.. (await customersTask).Where(item => item != Guid.Empty).Distinct()];
+            matchedStoreIds = [.. (await storesTask).Where(item => item != Guid.Empty).Distinct()];
+        }
+
+        bool hasUserMatch = matchedUserIds.Length > 0;
+        bool hasCustomerMatch = matchedCustomerIds.Length > 0;
+        bool hasStoreMatch = matchedStoreIds.Length > 0;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
@@ -41,12 +63,30 @@ internal sealed class GetAdminCartsQueryHandler(
                         FROM [ordering].CartItems AS i
                         WHERE i.CartId = c.Id)
                   )
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), c.Id) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), c.UserId) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), c.CustomerId) LIKE N'%' + @Search + N'%'
+                    OR CONVERT(nvarchar(36), c.StoreId) LIKE N'%' + @Search + N'%'
+                    OR LOWER(ISNULL(c.CouponCodes, N'')) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR (@HasUserMatch = 1 AND c.UserId IN @UserIds)
+                    OR (@HasCustomerMatch = 1 AND c.CustomerId IN @CustomerIds)
+                    OR (@HasStoreMatch = 1 AND c.StoreId IN @StoreIds)
+                  )
             """;
         var filterParameters = new
         {
             CustomerId = customerId,
             OccupiedOnly = occupiedOnly ? 1 : 0,
-            EmptyOnly = emptyOnly ? 1 : 0
+            EmptyOnly = emptyOnly ? 1 : 0,
+            Search = search,
+            HasUserMatch = hasUserMatch ? 1 : 0,
+            HasCustomerMatch = hasCustomerMatch ? 1 : 0,
+            HasStoreMatch = hasStoreMatch ? 1 : 0,
+            UserIds = hasUserMatch ? matchedUserIds : [Guid.Empty],
+            CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty],
+            StoreIds = hasStoreMatch ? matchedStoreIds : [Guid.Empty]
         };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
@@ -77,6 +117,13 @@ internal sealed class GetAdminCartsQueryHandler(
             filterParameters.CustomerId,
             filterParameters.OccupiedOnly,
             filterParameters.EmptyOnly,
+            filterParameters.Search,
+            filterParameters.HasUserMatch,
+            filterParameters.HasCustomerMatch,
+            filterParameters.HasStoreMatch,
+            filterParameters.UserIds,
+            filterParameters.CustomerIds,
+            filterParameters.StoreIds,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };
@@ -88,8 +135,8 @@ internal sealed class GetAdminCartsQueryHandler(
             return new PaginatedResult<AdminCartResponse>([], page, pageSize, totalCount);
         }
 
-        Guid[] userIds = rows.Select(row => row.UserId).Where(id => id != Guid.Empty).Distinct().ToArray();
-        Guid[] customerIds = rows.Select(row => row.CustomerId).Where(id => id != Guid.Empty).Distinct().ToArray();
+        Guid[] userIds = rows.Select(row => row.UserId).Where(rowId => rowId != Guid.Empty).Distinct().ToArray();
+        Guid[] customerIds = rows.Select(row => row.CustomerId).Where(rowId => rowId != Guid.Empty).Distinct().ToArray();
         Guid[] storeIds = rows
             .Where(row => row.StoreId is Guid storeId && storeId != Guid.Empty)
             .Select(row => row.StoreId!.Value)
