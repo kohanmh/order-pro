@@ -1,5 +1,6 @@
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProducts;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
@@ -20,18 +21,24 @@ internal sealed record ProductAdminRow(
     bool IsActive,
     bool IsFeatured,
     byte[] RowVersion,
-    string? ImagePath);
+    string? ImagePath,
+    Guid? VendorId);
 
 internal static class ProductAdminComposer
 {
     public static async Task<List<ProductAdminResponse>> ComposeAsync(
         IReadOnlyList<ProductAdminRow> rows,
-        IStorageProvider storage)
+        IStorageProvider storage,
+        IPricingApi pricingApi,
+        CancellationToken cancellationToken = default)
     {
         if (rows.Count == 0)
         {
             return [];
         }
+
+        Dictionary<Guid, IReadOnlyList<ProductAdminVendorResponse>> vendors =
+            await VendorsByProductAsync(rows, pricingApi, cancellationToken);
 
         return rows.Select(row => new ProductAdminResponse(
             row.Id,
@@ -53,6 +60,46 @@ internal static class ProductAdminComposer
                     taxRateId,
                     row.TaxRateName ?? string.Empty,
                     row.TaxRatePercent ?? 0)
-                : null)).ToList();
+                : null,
+            vendors[row.Id])).ToList();
+    }
+
+    /// <summary>
+    /// Owner first, then the other vendors with an active offer by name. Two
+    /// batch calls for the whole page, whatever its size.
+    /// </summary>
+    private static async Task<Dictionary<Guid, IReadOnlyList<ProductAdminVendorResponse>>> VendorsByProductAsync(
+        IReadOnlyList<ProductAdminRow> rows,
+        IPricingApi pricingApi,
+        CancellationToken cancellationToken)
+    {
+        ILookup<Guid, Guid> offering = (await pricingApi.GetActiveVendorOwnersAsync(
+                [.. rows.Select(row => row.Id)],
+                cancellationToken))
+            .ToLookup(owner => owner.ProductId, owner => owner.VendorId);
+
+        Guid[] vendorIds =
+        [
+            .. rows.SelectMany(row => offering[row.Id].Append(row.VendorId ?? Guid.Empty))
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+        ];
+        Dictionary<Guid, string> names = vendorIds.Length == 0
+            ? []
+            : (await pricingApi.LookupVendorProfilesAsync(vendorIds, cancellationToken))
+                .ToDictionary(profile => profile.Id, profile => profile.Name);
+
+        return rows.ToDictionary(
+            row => row.Id,
+            row => (IReadOnlyList<ProductAdminVendorResponse>)
+            [
+                .. offering[row.Id]
+                    .Append(row.VendorId ?? Guid.Empty)
+                    .Distinct()
+                    .Where(names.ContainsKey)
+                    .Select(id => new ProductAdminVendorResponse(id, names[id]))
+                    .OrderByDescending(vendor => vendor.Id == row.VendorId)
+                    .ThenBy(vendor => vendor.Name, StringComparer.Ordinal)
+            ]);
     }
 }

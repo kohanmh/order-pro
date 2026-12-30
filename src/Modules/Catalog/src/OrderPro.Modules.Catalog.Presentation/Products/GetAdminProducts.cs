@@ -22,6 +22,9 @@ internal sealed class GetAdminProducts : IEndpoint
             string? categoryIds,
             string? sortBy,
             string? sortDirection,
+            string? sku,
+            string? barcode,
+            Guid? vendorId,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -37,7 +40,10 @@ internal sealed class GetAdminProducts : IEndpoint
                 unit,
                 categoryIds,
                 sortBy,
-                sortDirection);
+                sortDirection,
+                sku,
+                barcode,
+                vendorId);
 
             Result<PaginatedResult<ProductAdminResponse>> result =
                 await sender.Send(query, cancellationToken);
