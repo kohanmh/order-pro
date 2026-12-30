@@ -31,35 +31,58 @@ internal static class StoreCoverage
         return match.CandidateCount == 0 ? Uncovered : Ambiguous;
     }
 
-    public static IReadOnlyList<StoreCoverageOutcome> Read(string? snapshot)
+    private static readonly JsonSerializerOptions RegistrationJson = new()
+    {
+        RespectRequiredConstructorParameters = true,
+        AllowDuplicateProperties = false
+    };
+
+    public static bool IsValidRegistration(IReadOnlyList<PricingCoverageMatch> matches) =>
+        matches.All(match => match is { VendorId: var vendorId, CandidateCount: >= 0 }
+            && vendorId != Guid.Empty && !string.IsNullOrWhiteSpace(match.VendorName)
+            && (match.CandidateCount != 1 || TrySelectBranch(match, out _)));
+
+    // An empty array is a valid result. Missing or corrupt evidence cannot authorize replay.
+    public static PricingCoverageMatch[]? ReadRegistration(string? snapshot)
+    {
+        PricingCoverageMatch[]? matches = Deserialize(snapshot, RegistrationJson);
+        return matches is not null && IsValidRegistration(matches) ? matches : null;
+    }
+
+    private static PricingCoverageMatch[]? Deserialize(string? snapshot, JsonSerializerOptions? options)
     {
         if (string.IsNullOrWhiteSpace(snapshot))
         {
-            return [];
+            return null;
         }
 
         try
         {
-            PricingCoverageMatch[]? matches = JsonSerializer.Deserialize<PricingCoverageMatch[]>(snapshot);
-            if (matches is null)
-            {
-                return [];
-            }
-
-            return matches.Select(match =>
-            {
-                bool selected = TrySelectBranch(match, out Guid branchId);
-                return new StoreCoverageOutcome(
-                    match.VendorId,
-                    match.VendorName,
-                    Status(match),
-                    selected ? branchId : null,
-                    selected ? match.BranchName : null);
-            }).ToArray();
+            return JsonSerializer.Deserialize<PricingCoverageMatch[]>(snapshot, options);
         }
         catch (JsonException)
         {
+            return null;
+        }
+    }
+
+    public static IReadOnlyList<StoreCoverageOutcome> Read(string? snapshot)
+    {
+        PricingCoverageMatch[]? matches = Deserialize(snapshot, null);
+        if (matches is null || matches.Any(match => match is null))
+        {
             return [];
         }
+
+        return matches.Select(match =>
+        {
+            bool selected = TrySelectBranch(match, out Guid branchId);
+            return new StoreCoverageOutcome(
+                match.VendorId,
+                match.VendorName,
+                Status(match),
+                selected ? branchId : null,
+                selected ? match.BranchName : null);
+        }).ToArray();
     }
 }

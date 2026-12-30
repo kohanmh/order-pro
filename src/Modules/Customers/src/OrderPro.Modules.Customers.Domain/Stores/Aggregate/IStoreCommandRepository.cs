@@ -43,6 +43,10 @@ public interface IStoreCommandRepository : IGenericCommandRepository<Store, Guid
     Task<IReadOnlyList<StoreVendorBranch>> ListVendorBranchesAsync(
         Guid storeId,
         CancellationToken cancellationToken = default);
+    // Compact current StoreId/VendorId uniqueness facts for transactional imports.
+    Task<IReadOnlyList<(Guid StoreId, Guid VendorId)>> ListVendorKeysByStoreIdsAsync(
+        IReadOnlyCollection<Guid> storeIds,
+        CancellationToken cancellationToken = default);
     void RemoveVendorBranch(StoreVendorBranch branch);
     Task<bool> ExistsForCustomerAsync(Guid storeId, Guid customerId, CancellationToken cancellationToken = default);
     Task ReplaceMethodRestrictionsAsync(

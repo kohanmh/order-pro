@@ -303,6 +303,16 @@ public sealed class IdempotencyPreflightTests
             return Task.FromResult(inspectionQueue.Dequeue());
         }
 
+        public Task<IReadOnlyList<BusinessIdempotencyResult>> InspectBatchAsync(
+            IReadOnlyList<BusinessIdempotencyRequest> requests, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Assert.False(InTransaction);
+            Inspected.AddRange(requests);
+            return Task.FromResult<IReadOnlyList<BusinessIdempotencyResult>>(Enumerable.Range(0, requests.Count)
+                .Select(_ => inspectionQueue.Dequeue()).ToArray());
+        }
+
         public Task<BusinessIdempotencyResult> ReserveAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken)
         {
             Assert.True(InTransaction);

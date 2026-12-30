@@ -99,6 +99,11 @@ internal sealed class CreateMyStoreCommandHandler(
             {
                 return CustomersPreflight.RegistrationCoverageFailure<PreparedRegistration>(covered.Error);
             }
+            if (!StoreCoverage.IsValidRegistration(covered.Value))
+            {
+                return CustomersPreflight.RegistrationCoverageFailure<PreparedRegistration>(
+                    Error.Problem("Coverage.Unavailable", "پوشش شعب در دسترس نیست."));
+            }
             return IdempotencyPreparation<PreparedRegistration>.Ready(new PreparedRegistration(verification, covered.Value));
         }
 
@@ -234,8 +239,7 @@ internal sealed class CreateMyStoreCommandHandler(
     private static Result<CreateMyStoreResponse> Replay(Store store, Guid customerId, StoreRegistrationDefinition registration) =>
         store.CustomerId == customerId
         && registration.MatchesFingerprint(store.RegistrationFingerprint)
-        && store.InitialCoverage is { } snapshot
-        && JsonSerializer.Deserialize<PricingCoverageMatch[]>(snapshot) is { } original
+        && StoreCoverage.ReadRegistration(store.InitialCoverage) is { } original
             ? Result.Success(new CreateMyStoreResponse(store.Id, original))
             : Result.Failure<CreateMyStoreResponse>(CustomerErrors.IdempotencyConflict);
 }

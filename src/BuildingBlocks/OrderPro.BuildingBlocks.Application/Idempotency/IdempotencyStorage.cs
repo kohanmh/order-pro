@@ -140,7 +140,7 @@ public static class IdempotencyStorage
                     record("business_reference_replay");
                 }
                 return new(result.Value, failure);
-            });
+            }, requiresScalarInspection: true);
     }
 
     private static void EnsureValid<T>(IdempotencyResponse<T> contract, T value, Action<string> record)
@@ -179,13 +179,14 @@ public sealed class IdempotencyStorage<TResponse>
 
     internal IdempotencyStorage(IEnumerable<int> versions, Func<TResponse, string?> validateResponse,
         Func<TResponse, DateTime, Guid?, Action<string>, IdempotencyCompletion> complete,
-        Func<BusinessIdempotencyResult, CancellationToken, Action<string>, Task<StorageRead<TResponse>>> replay)
+        Func<BusinessIdempotencyResult, CancellationToken, Action<string>, Task<StorageRead<TResponse>>> replay, bool requiresScalarInspection = false)
     {
         this.versions = [.. versions];
         this.validateResponse = validateResponse;
         CurrentVersion = this.versions.Max();
         this.complete = complete;
         this.replay = replay;
+        RequiresScalarInspection = requiresScalarInspection;
     }
 
     // An operation may change strategy only by explicitly registering the old policy.
@@ -210,9 +211,10 @@ public sealed class IdempotencyStorage<TResponse>
                     return restored;
                 }
                 return new(restored.Value, validateResponse(restored.Value));
-            });
+            }, requiresScalarInspection: RequiresScalarInspection || previous.RequiresScalarInspection);
     }
 
+    internal bool RequiresScalarInspection { get; }
     internal int CurrentVersion { get; }
 
     internal IdempotencyCompletion Complete(TResponse value, DateTime completedUtc, Guid? resourceId, Action<string> record) =>

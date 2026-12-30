@@ -66,6 +66,7 @@ internal sealed class ImportStoresCommandHandler(
         {
             attemptClaims = new HashSet<(Guid CustomerId, string Code)>(claimedPairs);
             stagedIndexes.Clear();
+            await importSession.AcquireWriteLockAsync(token);
             return await StageChunkAsync(items, offset, length, results, attemptClaims, stagedIndexes, now, token);
         }, TransactionIsolation.Serializable, retryOnDeadlock: true, cancellationToken: ct), StoreErrors.ConcurrencyConflict,
             cancellationToken: cancellationToken);
@@ -132,23 +133,22 @@ internal sealed class ImportStoresCommandHandler(
         var codeOwners = new Dictionary<(Guid CustomerId, string Code), Guid>(
             await storeRepository.GetCustomerCodeOwnersAsync(pairs, cancellationToken));
 
-        var batch = new IdempotencyBatch<CustomersWriteModule>();
-        for (int i = 0; i < chunk.Count; i++)
+        await idempotency.ExecuteBatchAsync(chunk.Select(CustomersOperations.ImportStore).ToArray(), (i, _) =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            ImportStoreItem item = chunk[i];
+
+            Result<bool> apply = item.Action == ImportStoreActions.Archive
+                ? ApplyArchive(item, byId, byPair, now)
+                : ApplyUpsert(item, byId, byPair, codeOwners, attemptClaims, existingCustomerIds, existingCityIds, now);
+            return Task.FromResult(apply.IsFailure ? Result.Failure(apply.Error) : Result.Success());
+        }, (i, outcome) =>
+        {
             int index = chunkIndexes[i];
             ImportStoreItem item = chunk[i];
-            IdempotencyBatchResult<Result> outcome = await idempotency.ExecuteAsync(CustomersOperations.ImportStore(item), batch, _ =>
-            {
-                Result<bool> apply = item.Action == ImportStoreActions.Archive
-                    ? ApplyArchive(item, byId, byPair, now)
-                    : ApplyUpsert(item, byId, byPair, codeOwners, attemptClaims, existingCustomerIds, existingCityIds, now);
-                return Task.FromResult(apply.IsFailure ? Result.Failure(apply.Error) : Result.Success());
-            }, cancellationToken);
             if (outcome.Outcome.IsFailure)
             {
                 results[index] = new ImportStoreItemResult(item.Id, false, outcome.Outcome.Error.Code);
-                continue;
+                return;
             }
             results[index] = new ImportStoreItemResult(item.Id, true);
             if (outcome.RequiresCommit)
@@ -164,7 +164,7 @@ internal sealed class ImportStoresCommandHandler(
                     attemptClaims.Add((item.CustomerId, code));
                 }
             }
-        }
+        }, cancellationToken);
         return Result.Success();
 
     }

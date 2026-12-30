@@ -223,6 +223,14 @@ public sealed class CustomersOperationGoldenTests
             Last = request;
             return Task.FromResult(new BusinessIdempotencyResult(BusinessIdempotencyStatus.Available));
         }
+        public Task<IReadOnlyList<BusinessIdempotencyResult>> InspectBatchAsync(
+            IReadOnlyList<BusinessIdempotencyRequest> requests, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Last = requests.Count == 0 ? null : requests[^1];
+            return Task.FromResult<IReadOnlyList<BusinessIdempotencyResult>>(Enumerable.Range(0, requests.Count)
+                .Select(_ => new BusinessIdempotencyResult(BusinessIdempotencyStatus.Available)).ToArray());
+        }
         public Task<BusinessIdempotencyResult> ReserveAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken)
         {
             Last = request;

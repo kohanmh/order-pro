@@ -7,6 +7,10 @@ public interface IBusinessIdempotency<TModule>
     Result ValidateKey(string? key);
     Task<IdempotencyInspection<TResult>> InspectAsync<TResult>(IdempotencyExecution<TModule, TResult> operation, CancellationToken cancellationToken) where TResult : Result;
 
+    // Advisory only. Special definitions retain their scalar behavior; reserve in the owning transaction.
+    Task<IReadOnlyList<IdempotencyInspection<TResult>>> InspectBatchAsync<TResult>(
+        IReadOnlyList<IdempotencyExecution<TModule, TResult>> operations, CancellationToken cancellationToken) where TResult : Result;
+
     // Preflight and preparation are outside the write transaction. The supplied transaction owner invokes
     // the bound reservation callback within its existing transaction and returns only after commit/rollback.
     Task<TResult> ExecuteAsync<TResult, TPrepared>(IdempotencyExecution<TModule, TResult> operation,
@@ -19,6 +23,13 @@ public interface IBusinessIdempotency<TModule>
     // leave no business changes; the shared executor releases only its own new reservation.
     Task<IdempotencyBatchResult<TResult>> ExecuteAsync<TResult>(IdempotencyExecution<TModule, TResult> operation,
         IdempotencyBatch<TModule> batch, Func<CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken) where TResult : Result;
+
+    // Execute and observe each item in input order inside the caller's existing transaction.
+    Task ExecuteBatchAsync<TResult>(
+        IReadOnlyList<IdempotencyExecution<TModule, TResult>> operations,
+        Func<int, CancellationToken, Task<TResult>> stage,
+        Action<int, IdempotencyBatchResult<TResult>> observe,
+        CancellationToken cancellationToken) where TResult : Result;
 
     // The caller MUST own the existing write transaction. No SaveChanges, commit, rollback or retries here.
     Task<TResult> ExecuteAsync<TResult>(IdempotencyExecution<TModule, TResult> operation,

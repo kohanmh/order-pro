@@ -16,6 +16,84 @@ public sealed class GenericIdempotencyExecutorTests
     private static readonly BusinessIdempotencyResult Replayed = new(BusinessIdempotencyStatus.Replay, Resource);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(200, 1)]
+    [InlineData(500, 1)]
+    [InlineData(501, 2)]
+    [InlineData(1000, 2)]
+    [InlineData(5000, 10)]
+    public async Task Batch_inspection_keeps_order_and_physical_batch_boundaries(int size, int batches)
+    {
+        var store = new Store { Inspection = new(BusinessIdempotencyStatus.Available) };
+        GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
+        IdempotencyExecution<CustomersWriteModule, Result>[] operations = Enumerable.Range(0, size).Select(index =>
+            IdempotencyExecution<CustomersWriteModule>.Receipt(Request() with { Key = $" key-{index} " }, IdempotencyStorage.NoResponse())).ToArray();
+        IReadOnlyList<IdempotencyInspection<Result>> results = await executor.InspectBatchAsync(operations, Ct);
+        Assert.Equal(size, results.Count);
+        Assert.All(results, result => Assert.Equal(IdempotencyInspectionStatus.Available, result.Status));
+        Assert.Equal(batches, store.Batches.Count);
+        Assert.Equal(Enumerable.Range(0, size).Select(index => $"key-{index}"), store.Batches.SelectMany(batch => batch).Select(request => request.Identity.Key));
+        Assert.All(store.Batches, batch => Assert.InRange(batch.Length, 1, 500));
+        Assert.Equal(0, store.ScalarInspections);
+        Assert.Empty(store.Steps);
+        Assert.Empty(store.Completed);
+    }
+
+    [Fact]
+    public async Task Batch_inspection_matches_scalars_and_preserves_special_fallback_order()
+    {
+        var store = new Store
+        {
+            SelectInspection = request => request.Identity.Key switch
+            {
+                "replay" => new(BusinessIdempotencyStatus.Replay) { ResultVersion = 2 },
+                "conflict" => new(BusinessIdempotencyStatus.Conflict),
+                "incomplete" => new(BusinessIdempotencyStatus.Incomplete),
+                "invalid" => new(BusinessIdempotencyStatus.Incomplete) { InvalidEvidence = true },
+                _ => new(BusinessIdempotencyStatus.Available)
+            }
+        };
+        GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
+        static IdempotencyExecution<CustomersWriteModule, Result> Def(string key) =>
+            IdempotencyExecution<CustomersWriteModule>.Receipt(Request() with { Key = key }, IdempotencyStorage.NoResponse());
+        IdempotencyExecution<CustomersWriteModule, Result> historical = IdempotencyExecution<CustomersWriteModule>.Receipt(
+            Request() with { Key = "legacy", HistoricalIdentity = new("legacy", "module", "legacy") }, IdempotencyStorage.NoResponse());
+        IdempotencyExecution<CustomersWriteModule, Result>[] operations =
+            [Def("replay"), Def("conflict"), Def(" "), Def("incomplete"), Def("invalid"), historical, Def("missing"), Def("replay")];
+        IReadOnlyList<IdempotencyInspection<Result>> batch = await executor.InspectBatchAsync(operations, Ct);
+        Assert.Equal(2, store.Batches.Count);
+        Assert.Equal(1, store.ScalarInspections);
+        Assert.Equal(6, store.Batches.Sum(x => x.Length));
+        for (int i = 0; i < operations.Length; i++)
+        {
+            IdempotencyInspection<Result> scalar = await executor.InspectAsync(operations[i], Ct);
+            Assert.Equal(scalar.Status, batch[i].Status);
+            Assert.Equal(scalar.HasResult, batch[i].HasResult);
+            if (scalar.HasResult)
+            {
+                Assert.Equal(scalar.Result.IsSuccess, batch[i].Result.IsSuccess);
+                Assert.Equal(scalar.Result.Error, batch[i].Result.Error);
+            }
+        }
+        Assert.Equal(IdempotencyInspectionStatus.InvalidEvidence, batch[4].Status);
+        Assert.Empty(store.Completed);
+    }
+
+    [Fact]
+    public async Task Batch_inspection_honors_cancellation_before_and_between_chunks()
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var store = new Store { Inspection = new(BusinessIdempotencyStatus.Available), AfterBatch = cts.Cancel };
+        GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
+        IdempotencyExecution<CustomersWriteModule, Result>[] operations = Enumerable.Range(0, 501).Select(index =>
+            IdempotencyExecution<CustomersWriteModule>.Receipt(Request() with { Key = $"key-{index}" }, IdempotencyStorage.NoResponse())).ToArray();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => executor.InspectBatchAsync(operations, cts.Token));
+        Assert.Single(store.Batches);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => executor.InspectBatchAsync(operations, cts.Token));
+        Assert.Single(store.Batches);
+    }
     [Fact]
     public async Task Preparation_keeps_scope_actor_evidence_and_both_fingerprint_versions()
     {
@@ -232,6 +310,49 @@ public sealed class GenericIdempotencyExecutorTests
     public Task Oversized_technical_key_never_inspects_reserves_or_prepares() =>
         Invalid_key_never_inspects_reserves_or_prepares(new string('x', IdempotencyKey.MaxLength + 1));
 
+    [Fact]
+    public async Task Batch_reservation_preserves_order_and_bounds_physical_candidates()
+    {
+        var store = new Store(Enumerable.Repeat(Reserved, 501).ToArray());
+        GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
+        IdempotencyExecution<CustomersWriteModule, Result>[] operations = Enumerable.Range(0, 502)
+            .Select(index => IdempotencyExecution<CustomersWriteModule>.Receipt(
+                Request() with { Key = index == 0 ? " " : $"fixture-{index}" },
+                IdempotencyStorage.ResourceReceipt(), Resource)).ToArray();
+
+        int observed = 0;
+        await executor.ExecuteBatchAsync(operations, (index, _) =>
+        {
+            Assert.Equal(observed, index);
+            return Task.FromResult(Result.Success());
+        }, (index, outcome) =>
+        {
+            Assert.Equal(observed++, index);
+            Assert.Equal(index != 0, outcome.Outcome.IsSuccess);
+            Assert.Equal(index != 0, outcome.RequiresCommit);
+        }, Ct);
+
+        Assert.Equal(502, observed);
+        Assert.Collection(store.ReservationBatchSizes, first => Assert.Equal(500, first), second => Assert.Equal(1, second));
+        Assert.Equal(501, store.Completed.Count);
+        Assert.DoesNotContain("reserve", store.Steps);
+    }
+
+    [Fact]
+    public async Task Batch_reservation_rejects_a_changed_owning_transaction_before_completion()
+    {
+        var store = new Store(Reserved);
+        GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
+        IdempotencyExecution<CustomersWriteModule, Result> operation = IdempotencyExecution<CustomersWriteModule>.Receipt(
+            Request(), IdempotencyStorage.ResourceReceipt(), Resource);
+        store.AfterReservationBatch = () => store.TransactionId = Guid.NewGuid();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => executor.ExecuteBatchAsync(
+            [operation], (_, _) => throw new Xunit.Sdk.XunitException("Unexpected stage"),
+            (_, _) => throw new Xunit.Sdk.XunitException("Unexpected result"), Ct));
+        Assert.Empty(store.Completed);
+    }
+
     private static GenericBusinessIdempotency<CustomersWriteModule> NewExecutor(Store store) => new(store, new CustomersIdempotencyPolicy(), new FixedClock());
     private static IdempotencyOperation<CustomersWriteModule> Request(string operation = "customers.fixture") =>
         new(operation, operation, BusinessIdempotencyFingerprint.UpgradeUntaggedJson("payload"));
@@ -248,17 +369,47 @@ public sealed class GenericIdempotencyExecutorTests
         public List<string> Steps { get; } = [];
         public List<BusinessIdempotencyResult> Completed { get; } = [];
         public BusinessIdempotencyResult Inspection { get; set; } = Replayed;
+        public List<BusinessIdempotencyRequest[]> Batches { get; } = [];
+        public int ScalarInspections { get; private set; }
+        public Func<BusinessIdempotencyRequest, BusinessIdempotencyResult>? SelectInspection { get; init; }
+        public Action? AfterBatch { get; init; }
+        public async Task<IReadOnlyList<BusinessIdempotencyResult>> InspectBatchAsync(
+            IReadOnlyList<BusinessIdempotencyRequest> requests, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Batches.Add(requests.ToArray());
+            BusinessIdempotencyResult[] result = requests.Select(request => SelectInspection?.Invoke(request) ?? Inspection).ToArray();
+            AfterBatch?.Invoke();
+            return await Task.FromResult(result);
+        }
         public BusinessIdempotencyRequest? LastInspection { get; private set; }
         public Task<BusinessIdempotencyResult> InspectAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken)
         {
+            ScalarInspections++;
             LastInspection = request;
-            return Task.FromResult(Inspection);
+            return Task.FromResult(SelectInspection?.Invoke(request) ?? Inspection);
         }
         public Task<BusinessIdempotencyResult> ReserveAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken)
         {
             Steps.Add("reserve");
             return Task.FromResult(queue.Dequeue());
         }
+        public Guid TransactionId { get; set; } = Guid.NewGuid();
+        public List<int> ReservationBatchSizes { get; } = [];
+        public Action? AfterReservationBatch { get; set; }
+
+        public Guid GetOwningTransactionId() => TransactionId;
+
+        public Task<IReadOnlyList<BusinessIdempotencyResult?>> ReserveBatchAsync(
+            IReadOnlyList<BusinessIdempotencyRequest> requests, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ReservationBatchSizes.Add(requests.Count);
+            BusinessIdempotencyResult?[] result = requests.Select(_ => queue.Dequeue()).ToArray();
+            AfterReservationBatch?.Invoke();
+            return Task.FromResult<IReadOnlyList<BusinessIdempotencyResult?>>(result);
+        }
+
         public void Complete(BusinessIdempotencyResult reservation, Guid resourceId, DateTime completedUtc, string? payload = null)
         {
             Assert.Equal(Resource, resourceId);

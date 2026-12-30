@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage;
 using OrderPro.BuildingBlocks.Application.Idempotency;
 
@@ -18,10 +20,69 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
         }
 
         IdempotencyRecord? record = await FindAsync(request.Identity, cancellationToken);
-        return record is null
+        return InspectCurrent(request, record);
+    }
+
+    private static BusinessIdempotencyResult InspectCurrent(BusinessIdempotencyRequest request, IdempotencyRecord? record) =>
+        record is null
             ? new(BusinessIdempotencyStatus.Available)
             : Inspect(record, BusinessIdempotencyFingerprint.MatchesApproved(record.Fingerprint, request.Fingerprint, request.CompatibleFingerprints), request.RecordId,
                 legacyReplay: !BusinessIdempotencyFingerprint.MatchesExact(record.Fingerprint, request.Fingerprint));
+
+    public async Task<IReadOnlyList<BusinessIdempotencyResult>> InspectBatchAsync(
+        IReadOnlyList<BusinessIdempotencyRequest> requests, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(requests);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (requests.Count == 0)
+        {
+            return [];
+        }
+        if (requests.Count > IdempotencyInspectionBatch.MaxSize ||
+            requests.Any(request => request.HistoricalIdentity is not null || request.RecordId is not null))
+        {
+            throw new ArgumentException("Only bounded batches of simple receipt identities are supported.", nameof(requests));
+        }
+
+        string table = MessagingSql.Table<IdempotencyRecord>(db);
+        // Only identity fields cross the persistence boundary. SQL, not CLR comparison, resolves
+        // duplicates and collation-equivalent keys; the ordinal preserves every input occurrence.
+        string json = JsonSerializer.Serialize(requests.Select((request, ordinal) => new
+        {
+            ordinal, request.Identity.OperationName, request.Identity.ScopeKey, request.Identity.Key
+        }));
+        var command = new CommandDefinition($"""
+            SELECT input.Ordinal, receipt.Id, receipt.OperationName, receipt.ScopeKey, receipt.IdempotencyKey,
+                receipt.Fingerprint, receipt.ResourceId, receipt.Result, receipt.ResultVersion,
+                receipt.CreatedAtUtc, receipt.CompletedAtUtc, receipt.ExpiresAtUtc
+            FROM OPENJSON(@json) WITH (
+                Ordinal int '$.ordinal',
+                OperationName nvarchar({IdempotencyIdentity.MaxOperationLength}) '$.OperationName',
+                ScopeKey nvarchar({IdempotencyIdentity.MaxScopeLength}) '$.ScopeKey',
+                IdempotencyKey nvarchar({IdempotencyIdentity.MaxKeyLength}) '$.Key'
+            ) input
+            JOIN {table} receipt ON receipt.OperationName = input.OperationName
+                AND receipt.ScopeKey = input.ScopeKey AND receipt.IdempotencyKey = input.IdempotencyKey;
+            """, new { json }, db.Database.CurrentTransaction?.GetDbTransaction(),
+            commandTimeout: db.Database.GetCommandTimeout(), cancellationToken: cancellationToken);
+        IEnumerable<(int Ordinal, IdempotencyRecord Record)> matches =
+            await db.Database.GetDbConnection().QueryAsync<int, IdempotencyRecord, (int, IdempotencyRecord)>(
+                command, (ordinal, record) => (ordinal, record), splitOn: "Id");
+        var results = new BusinessIdempotencyResult[requests.Count];
+        foreach ((int Ordinal, IdempotencyRecord Record) match in matches)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if ((uint)match.Ordinal >= (uint)results.Length || results[match.Ordinal] is not null)
+            {
+                throw new InvalidOperationException("Inspection batch returned invalid ordinal correlation.");
+            }
+            results[match.Ordinal] = InspectCurrent(requests[match.Ordinal], match.Record);
+        }
+        for (int index = 0; index < results.Length; index++)
+        {
+            results[index] ??= InspectCurrent(requests[index], null);
+        }
+        return results;
     }
 
     public async Task<BusinessIdempotencyResult> ReserveAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken)
@@ -46,6 +107,115 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
         return result.Status == BusinessIdempotencyStatus.Incomplete && reservation.Record.CompletedAtUtc.HasValue
             ? result with { StagedIdentity = new IdempotencyIdentity(reservation.Record.OperationName, reservation.Record.ScopeKey, reservation.Record.IdempotencyKey) }
             : result;
+    }
+
+    public async Task<IReadOnlyList<BusinessIdempotencyResult?>> ReserveBatchAsync(
+        IReadOnlyList<BusinessIdempotencyRequest> requests, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(requests);
+        cancellationToken.ThrowIfCancellationRequested();
+        IDbContextTransaction transaction = RequireTransaction();
+        if (requests.Count == 0)
+        {
+            return [];
+        }
+        if (requests.Count > IdempotencyInspectionBatch.MaxSize ||
+            requests.Any(request => request.HistoricalIdentity is not null || request.RecordId is not null))
+        {
+            throw new ArgumentException("Only bounded batches of simple receipt identities are supported.", nameof(requests));
+        }
+
+        foreach (BusinessIdempotencyRequest request in requests)
+        {
+            IdempotencyFingerprintCapacity.Validate(request.Fingerprint);
+        }
+
+        string table = MessagingSql.Table<IdempotencyRecord>(db);
+        string json = JsonSerializer.Serialize(requests.Select((request, ordinal) => new
+        {
+            ordinal, id = Guid.NewGuid(), request.Identity.OperationName, request.Identity.ScopeKey,
+            request.Identity.Key, request.Fingerprint
+        }));
+
+        // Inherit the actual receipt column collations before grouping. Leave later aliases to
+        // the scalar path after the earlier item's completion or release is known.
+        var command = new CommandDefinition($"""
+            -- Business idempotency batch reservation
+            SET NOCOUNT ON;
+            SELECT TOP (0) CONVERT(int, NULL) AS Ordinal, Id, OperationName, ScopeKey, IdempotencyKey, Fingerprint
+            INTO #IdempotencyCandidates FROM {table};
+            INSERT INTO #IdempotencyCandidates (Ordinal, Id, OperationName, ScopeKey, IdempotencyKey, Fingerprint)
+            SELECT Ordinal, Id, OperationName, ScopeKey, IdempotencyKey, Fingerprint
+            FROM OPENJSON(@json) WITH (
+                Ordinal int '$.ordinal', Id uniqueidentifier '$.id',
+                OperationName nvarchar({IdempotencyIdentity.MaxOperationLength}) '$.OperationName',
+                ScopeKey nvarchar({IdempotencyIdentity.MaxScopeLength}) '$.ScopeKey',
+                IdempotencyKey nvarchar({IdempotencyIdentity.MaxKeyLength}) '$.Key',
+                Fingerprint varchar({IdempotencyFingerprintCapacity.MaxLength}) '$.Fingerprint'
+            );
+
+            WITH Ranked AS (
+                SELECT *, ROW_NUMBER() OVER (
+                    PARTITION BY OperationName, ScopeKey, IdempotencyKey ORDER BY Ordinal) AS Occurrence
+                FROM #IdempotencyCandidates
+            )
+            SELECT candidate.Ordinal, candidate.Id, candidate.OperationName, candidate.ScopeKey,
+                candidate.IdempotencyKey, candidate.Fingerprint, receipt.Id AS ExistingId
+            INTO #IdempotencyFirst
+            FROM Ranked candidate
+            LEFT JOIN {table} receipt WITH (UPDLOCK,HOLDLOCK,FORCESEEK)
+                ON receipt.OperationName = candidate.OperationName
+                AND receipt.ScopeKey = candidate.ScopeKey AND receipt.IdempotencyKey = candidate.IdempotencyKey
+            WHERE candidate.Occurrence = 1
+            OPTION (LOOP JOIN);
+
+            DECLARE @owned TABLE (Id uniqueidentifier PRIMARY KEY);
+            INSERT INTO {table} (Id, OperationName, ScopeKey, IdempotencyKey, Fingerprint, ResultVersion)
+            OUTPUT inserted.Id INTO @owned
+            SELECT Id, OperationName, ScopeKey, IdempotencyKey, Fingerprint, {IdempotencyCompletion.LegacyResourceVersion}
+            FROM #IdempotencyFirst WHERE ExistingId IS NULL;
+
+            SELECT candidate.Ordinal, CONVERT(bit, CASE WHEN owned.Id IS NULL THEN 0 ELSE 1 END) AS Owned,
+                receipt.Id, receipt.OperationName, receipt.ScopeKey, receipt.IdempotencyKey, receipt.Fingerprint,
+                receipt.ResourceId, receipt.Result, receipt.ResultVersion, receipt.CreatedAtUtc,
+                receipt.CompletedAtUtc, receipt.ExpiresAtUtc
+            FROM #IdempotencyFirst candidate
+            INNER JOIN {table} receipt WITH (FORCESEEK) ON receipt.Id = COALESCE(candidate.ExistingId, candidate.Id)
+            LEFT JOIN @owned owned ON owned.Id = receipt.Id
+            OPTION (LOOP JOIN);
+
+            DROP TABLE #IdempotencyFirst;
+            DROP TABLE #IdempotencyCandidates;
+            """, new { json }, transaction.GetDbTransaction(), commandTimeout: db.Database.GetCommandTimeout(),
+            cancellationToken: cancellationToken);
+        IEnumerable<(int Ordinal, bool Owned, IdempotencyRecord Record)> rows =
+            await db.Database.GetDbConnection().QueryAsync<int, bool, IdempotencyRecord, (int, bool, IdempotencyRecord)>(
+                command, (ordinal, owned, record) => (ordinal, owned, record), splitOn: "Owned,Id");
+
+        var results = new BusinessIdempotencyResult?[requests.Count];
+        foreach ((int ordinal, bool owned, IdempotencyRecord record) in rows)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if ((uint)ordinal >= (uint)results.Length || results[ordinal] is not null)
+            {
+                throw new InvalidOperationException("Reservation batch returned invalid ordinal correlation.");
+            }
+
+            if (owned)
+            {
+                db.Set<IdempotencyRecord>().Attach(record);
+                results[ordinal] = new OwnedBusinessReservation(new Reservation(record, ReservationState.New, transaction.TransactionId));
+                continue;
+            }
+
+            BusinessIdempotencyResult existing = InspectCurrent(requests[ordinal], record);
+            if (existing.Status == BusinessIdempotencyStatus.Incomplete && FindTrackedRecord(record.Id)?.CompletedAtUtc is not null)
+            {
+                existing = existing with { StagedIdentity = new IdempotencyIdentity(record.OperationName, record.ScopeKey, record.IdempotencyKey) };
+            }
+            results[ordinal] = existing;
+        }
+        return results;
     }
 
     public void Complete(BusinessIdempotencyResult reservation, Guid resourceId, DateTime completedUtc, string? payload = null)
@@ -167,7 +337,7 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
             return new Reservation(persisted, ReservationState.New, transaction.TransactionId);
         }
 
-        IdempotencyRecord record = db.Set<IdempotencyRecord>().Local.FirstOrDefault(row => row.Id == persisted.Id) ?? persisted;
+        IdempotencyRecord record = FindTrackedRecord(persisted.Id) ?? persisted;
         if (outcome < 0 || !BusinessIdempotencyFingerprint.MatchesApproved(record.Fingerprint, fingerprint, compatibleFingerprints))
         {
             UnifiedMessagingDiagnostics.IdempotencyConflicts.Add(1);
@@ -182,6 +352,28 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
 
         UnifiedMessagingDiagnostics.IdempotencyReplays.Add(1);
         return new Reservation(record, ReservationState.Completed, transaction.TransactionId);
+    }
+
+    private IdempotencyRecord? FindTrackedRecord(Guid id)
+    {
+        // SQL has already resolved the authoritative primary key and taken the reservation locks.
+        // Look up that exact key in EF's identity map without scanning/detecting every tracked
+        // entity. Local.FindEntry never queries SQL. Keep the suppression synchronous and local:
+        // staging, release, transaction commit and SaveChanges retain their existing detection.
+        ChangeTracker tracker = db.ChangeTracker;
+        bool autoDetectChanges = tracker.AutoDetectChangesEnabled;
+        try
+        {
+            tracker.AutoDetectChangesEnabled = false;
+            EntityEntry<IdempotencyRecord>? entry = db.Set<IdempotencyRecord>().Local.FindEntry(id);
+            // Preserve Local's original exclusion of deleted or detached entities.
+            return entry is not null && entry.State is not (EntityState.Deleted or EntityState.Detached)
+                ? entry.Entity : null;
+        }
+        finally
+        {
+            tracker.AutoDetectChangesEnabled = autoDetectChanges;
+        }
     }
 
     public Guid GetOwningTransactionId() => RequireTransaction().TransactionId;

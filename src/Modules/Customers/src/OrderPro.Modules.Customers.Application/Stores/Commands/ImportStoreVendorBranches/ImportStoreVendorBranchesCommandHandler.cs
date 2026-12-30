@@ -31,12 +31,14 @@ internal sealed class ImportStoreVendorBranchesCommandHandler(
         // Cross-module lookups stay outside the write transaction. Completed or conflicting
         // keys do not require a fresh Pricing response. Reservation is still authoritative.
         var branchIds = new HashSet<Guid>();
-        foreach (ImportStoreVendorBranchItem item in items.Where(item => item.Action != ImportStoreVendorBranchActions.Archive))
+        ImportStoreVendorBranchItem[] upserts = items.Where(item => item.Action != ImportStoreVendorBranchActions.Archive).ToArray();
+        IReadOnlyList<IdempotencyInspection<Result>> inspections = await idempotency.InspectBatchAsync(
+            upserts.Select(CustomersOperations.ImportStoreVendorBranch).ToArray(), cancellationToken);
+        for (int index = 0; index < upserts.Length; index++)
         {
-            IdempotencyInspection<Result> inspection = await idempotency.InspectAsync(CustomersOperations.ImportStoreVendorBranch(item), cancellationToken);
-            if (!inspection.HasResult)
+            if (!inspections[index].HasResult)
             {
-                branchIds.Add(item.VendorBranchId);
+                branchIds.Add(upserts[index].VendorBranchId);
             }
         }
         IReadOnlyList<VendorBranchLookup> branchLookups = branchIds.Count == 0
@@ -47,6 +49,7 @@ internal sealed class ImportStoreVendorBranchesCommandHandler(
         Result committed = await CustomerWriteErrors.MapAsync(ct => transactions.ExecuteAsync(unitOfWork, async token =>
         {
             stagedIndexes.Clear();
+            await importSession.AcquireWriteLockAsync(token);
             return await StageAsync(items, results, ownersByBranch, stagedIndexes, token);
         }, TransactionIsolation.Serializable, retryOnDeadlock: true, cancellationToken: ct), StoreErrors.ConcurrencyConflict,
             CustomerWriteErrors.StoreVendorBranch, StoreErrors.VendorAlreadyHasBranch, cancellationToken);
@@ -86,28 +89,22 @@ internal sealed class ImportStoreVendorBranchesCommandHandler(
         IReadOnlySet<Guid> existingStoreIds =
             await storeRepository.GetExistingIdsAsync(storeIds, cancellationToken);
 
-        var byStoreVendor = new Dictionary<(Guid StoreId, Guid VendorId), StoreVendorBranch>();
-        foreach (Guid storeId in storeIds.Where(existingStoreIds.Contains))
-        {
-            foreach (StoreVendorBranch mapping in await storeRepository.ListVendorBranchesAsync(storeId, cancellationToken))
-            {
-                byStoreVendor.TryAdd((mapping.StoreId, mapping.VendorId), mapping);
-            }
-        }
+        Guid[] eligibleStoreIds = [.. storeIds.Where(existingStoreIds.Contains)];
+        HashSet<(Guid StoreId, Guid VendorId)> byStoreVendor =
+            [.. await storeRepository.ListVendorKeysByStoreIdsAsync(eligibleStoreIds, cancellationToken)];
 
         var claimedPairs = new HashSet<(Guid StoreId, Guid VendorBranchId)>();
-        var batch = new IdempotencyBatch<CustomersWriteModule>();
-        for (int i = 0; i < items.Count; i++)
+        await idempotency.ExecuteBatchAsync(items.Select(CustomersOperations.ImportStoreVendorBranch).ToArray(), (i, _) =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
             ImportStoreVendorBranchItem item = items[i];
-            IdempotencyBatchResult<Result> outcome = await idempotency.ExecuteAsync(CustomersOperations.ImportStoreVendorBranch(item), batch, _ =>
-            {
-                Result<bool> apply = item.Action == ImportStoreVendorBranchActions.Archive
-                    ? ApplyArchive(item, byId, byPair, byStoreVendor)
-                    : ApplyUpsert(item, byId, byPair, byStoreVendor, ownersByBranch, existingStoreIds, claimedPairs);
-                return Task.FromResult(apply.IsFailure ? Result.Failure(apply.Error) : Result.Success());
-            }, cancellationToken);
+
+            Result<bool> apply = item.Action == ImportStoreVendorBranchActions.Archive
+                ? ApplyArchive(item, byId, byPair, byStoreVendor)
+                : ApplyUpsert(item, byId, byPair, byStoreVendor, ownersByBranch, existingStoreIds, claimedPairs);
+            return Task.FromResult(apply.IsFailure ? Result.Failure(apply.Error) : Result.Success());
+        }, (i, outcome) =>
+        {
+            ImportStoreVendorBranchItem item = items[i];
             results[i] = outcome.Outcome.IsSuccess
                 ? new ImportStoreVendorBranchItemResult(item.Id, true)
                 : new ImportStoreVendorBranchItemResult(item.Id, false, outcome.Outcome.Error.Code);
@@ -115,7 +112,7 @@ internal sealed class ImportStoreVendorBranchesCommandHandler(
             {
                 stagedIndexes.Add(i);
             }
-        }
+        }, cancellationToken);
         return Result.Success();
     }
 
@@ -123,7 +120,7 @@ internal sealed class ImportStoreVendorBranchesCommandHandler(
         ImportStoreVendorBranchItem item,
         Dictionary<Guid, StoreVendorBranch> byId,
         Dictionary<(Guid StoreId, Guid VendorBranchId), StoreVendorBranch> byPair,
-        Dictionary<(Guid StoreId, Guid VendorId), StoreVendorBranch> byStoreVendor)
+        HashSet<(Guid StoreId, Guid VendorId)> byStoreVendor)
     {
         StoreVendorBranch? mapping = FindExisting(item, byId, byPair);
         if (mapping is null)
@@ -142,7 +139,7 @@ internal sealed class ImportStoreVendorBranchesCommandHandler(
         ImportStoreVendorBranchItem item,
         Dictionary<Guid, StoreVendorBranch> byId,
         Dictionary<(Guid StoreId, Guid VendorBranchId), StoreVendorBranch> byPair,
-        Dictionary<(Guid StoreId, Guid VendorId), StoreVendorBranch> byStoreVendor,
+        HashSet<(Guid StoreId, Guid VendorId)> byStoreVendor,
         Dictionary<Guid, Guid> ownersByBranch,
         IReadOnlySet<Guid> existingStoreIds,
         HashSet<(Guid StoreId, Guid VendorBranchId)> claimedPairs)
@@ -175,7 +172,7 @@ internal sealed class ImportStoreVendorBranchesCommandHandler(
             return Result.Failure<bool>(StoreErrors.VendorBranchAlreadyExists);
         }
 
-        if (byStoreVendor.ContainsKey((item.StoreId, actualVendorId)))
+        if (byStoreVendor.Contains((item.StoreId, actualVendorId)))
         {
             return Result.Failure<bool>(StoreErrors.VendorAlreadyHasBranch);
         }
@@ -196,7 +193,7 @@ internal sealed class ImportStoreVendorBranchesCommandHandler(
         storeRepository.InsertVendorBranch(mapping);
         byId[mapping.Id] = mapping;
         byPair[pair] = mapping;
-        byStoreVendor[(item.StoreId, actualVendorId)] = mapping;
+        byStoreVendor.Add((item.StoreId, actualVendorId));
         return true;
     }
 

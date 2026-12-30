@@ -242,7 +242,7 @@ public sealed class CommandPersistenceTests : BaseTest
                 || call.DeclaringType.FullName.StartsWith("OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyOperation`1", StringComparison.Ordinal));
             Assert.Contains(calls, call =>
                 call.DeclaringType is GenericInstanceType executor && executor.ElementType.FullName == typeof(IBusinessIdempotency<>).FullName
-                && call.Name == "ExecuteAsync");
+                && call.Name == (handler.Name is "ImportCustomersCommandHandler" or "ImportStoresCommandHandler" or "ImportStoreVendorBranchesCommandHandler" ? "ExecuteBatchAsync" : "ExecuteAsync"));
         }
     }
 
@@ -299,12 +299,32 @@ public sealed class CommandPersistenceTests : BaseTest
     public void Executor_exposes_only_operation_definitions_and_typed_execution_or_inspection()
     {
         Type contract = typeof(IBusinessIdempotency<CustomersWriteModule>);
-        Assert.All(contract.GetMethods(), method => Assert.True(method.Name is "ExecuteAsync" or "InspectAsync" or "ValidateKey", method.Name));
+        Assert.All(contract.GetMethods(), method => Assert.True(method.Name is "ExecuteAsync" or "ExecuteBatchAsync" or "InspectAsync" or "InspectBatchAsync" or "ValidateKey", method.Name));
         Assert.All(contract.GetMethods().Where(method => method.Name != "ValidateKey"), method =>
         {
             Assert.True(method.IsGenericMethodDefinition);
-            Assert.Equal(typeof(IdempotencyExecution<,>), method.GetParameters()[0].ParameterType.GetGenericTypeDefinition());
-            Assert.Equal(typeof(CustomersWriteModule), method.GetParameters()[0].ParameterType.GetGenericArguments()[0]);
+            Type operation = method.GetParameters()[0].ParameterType;
+            if (method.Name is "InspectBatchAsync" or "ExecuteBatchAsync")
+            {
+                Assert.Equal(typeof(IReadOnlyList<>), operation.GetGenericTypeDefinition());
+                operation = operation.GetGenericArguments()[0];
+            }
+            if (method.Name == "ExecuteBatchAsync")
+            {
+                Assert.Equal(typeof(Task), method.ReturnType);
+            }
+            if (method.Name == "InspectBatchAsync")
+            {
+                Assert.Equal(typeof(Task<>), method.ReturnType.GetGenericTypeDefinition());
+                Type result = method.ReturnType.GetGenericArguments()[0];
+                Assert.Equal(typeof(IReadOnlyList<>), result.GetGenericTypeDefinition());
+                Type inspection = result.GetGenericArguments()[0];
+                Assert.Equal(typeof(IdempotencyInspection<>), inspection.GetGenericTypeDefinition());
+                Assert.Equal(method.GetGenericArguments()[0], inspection.GetGenericArguments()[0]);
+            }
+            Assert.Equal(typeof(IdempotencyExecution<,>), operation.GetGenericTypeDefinition());
+            Assert.Equal(typeof(CustomersWriteModule), operation.GetGenericArguments()[0]);
+            Assert.Equal(method.GetGenericArguments()[0], operation.GetGenericArguments()[1]);
         });
         Assert.All(typeof(IIdempotencyReservationScope<CustomersWriteModule>).GetMethods().Where(method => method.Name == "ReserveAdditionalAsync"), method =>
             Assert.True(method.GetParameters()[0].ParameterType == typeof(IdempotencyOperation<CustomersWriteModule>) || method.GetParameters()[0].ParameterType == typeof(IdempotencyExecution<CustomersWriteModule, Result>)));
@@ -322,12 +342,12 @@ public sealed class CommandPersistenceTests : BaseTest
             MethodReference[] calls = [.. GetCalls(assembly.MainModule.GetType(handler.FullName!))];
             if (handler.Name == "ImportStoreVendorBranchesCommandHandler")
             {
-                Assert.Contains(calls, call => call.Name == "InspectAsync");
-                Assert.DoesNotContain(calls, call => call.Name == "AfterFailure");
+                Assert.Single(calls, call => call.Name == "InspectBatchAsync");
+                Assert.DoesNotContain(calls, call => call.Name is "InspectAsync" or "AfterFailure");
             }
             else
             {
-                Assert.DoesNotContain(calls, call => call.Name is "InspectAsync" or "AfterFailure" &&
+                Assert.DoesNotContain(calls, call => call.Name is "InspectAsync" or "InspectBatchAsync" or "AfterFailure" &&
                     call.DeclaringType.FullName.Contains("OrderPro.BuildingBlocks.Application.Idempotency", StringComparison.Ordinal));
             }
             bool prepared = calls.OfType<GenericInstanceMethod>().Any(call => call.Name == "ExecuteAsync" && call.GenericArguments.Count == 2 &&
@@ -336,6 +356,15 @@ public sealed class CommandPersistenceTests : BaseTest
         }
     }
 
+    [Fact]
+    public void Vendor_branch_import_uses_only_bulk_vendor_uniqueness_loading()
+    {
+        using var assembly = AssemblyDefinition.ReadAssembly(ApplicationAssembly.Location);
+        Type handler = Assert.Single(ApplicationAssembly.GetTypes(), type => type.Name == "ImportStoreVendorBranchesCommandHandler");
+        MethodReference[] calls = [.. GetCalls(assembly.MainModule.GetType(handler.FullName!))];
+        Assert.Single(calls, call => call.Name == "ListVendorKeysByStoreIdsAsync");
+        Assert.DoesNotContain(calls, call => call.Name is "ListVendorBranchesAsync" or "ExistsStoreVendorBranchAsync" or "GetVendorBranchAsync");
+    }
     private static bool IsPersistenceOperation(MethodReference method) =>
         method.Name is "SaveChanges" or "SaveChangesAsync" or "SaveAsync" or "ClearChanges"
             or "BeginTransaction" or "BeginTransactionAsync" or "UseTransaction" or "UseTransactionAsync"

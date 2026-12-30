@@ -38,12 +38,81 @@ public sealed class GenericBusinessIdempotency<TModule>(IBusinessIdempotencyStor
         return await InspectCoreAsync(operation, Prepare(operation.Operation, canonical), cancellationToken);
     }
 
+    public async Task<IReadOnlyList<IdempotencyInspection<TResult>>> InspectBatchAsync<TResult>(
+        IReadOnlyList<IdempotencyExecution<TModule, TResult>> operations, CancellationToken cancellationToken) where TResult : Result
+    {
+        ArgumentNullException.ThrowIfNull(operations);
+        cancellationToken.ThrowIfCancellationRequested();
+        Record("inspect_batch_attempt");
+        var results = new IdempotencyInspection<TResult>[operations.Count];
+        var pending = new List<(int Index, IdempotencyExecution<TModule, TResult> Operation, BusinessIdempotencyRequest Request)>(
+            Math.Min(operations.Count, IdempotencyInspectionBatch.MaxSize));
+
+        async Task FlushAsync()
+        {
+            if (pending.Count == 0)
+            {
+                return;
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            IReadOnlyList<BusinessIdempotencyResult> receipts = await store.InspectBatchAsync(
+                pending.Select(item => item.Request).ToArray(), cancellationToken);
+            if (receipts.Count != pending.Count)
+            {
+                throw new InvalidOperationException("Inspection batch returned an invalid result count.");
+            }
+            for (int j = 0; j < pending.Count; j++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                (int Index, IdempotencyExecution<TModule, TResult> Operation, BusinessIdempotencyRequest Request) item = pending[j];
+                Record("inspect_attempt");
+                results[item.Index] = await ResolveInspectionAsync(item.Operation, item.Request, receipts[j], cancellationToken);
+            }
+            pending.Clear();
+        }
+
+        for (int i = 0; i < operations.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            IdempotencyExecution<TModule, TResult> operation = operations[i];
+            ArgumentNullException.ThrowIfNull(operation);
+            if (!IdempotencyKey.TryCreate(operation.Operation.Key, out IdempotencyKey? canonical))
+            {
+                results[i] = new(IdempotencyInspectionStatus.Conflict, operation.Failure(policy.KeyRequired), operation.Failure, true);
+                continue;
+            }
+            BusinessIdempotencyRequest request = Prepare(operation.Operation, canonical);
+            if (request.HistoricalIdentity is not null || request.RecordId is not null || operation.Available is not null
+                || operation.OnReplay is not null || operation.RequiresScalarInspection)
+            {
+                // Legacy identities and business reference callbacks can require additional reads.
+                // Keep their scalar ordering and evidence resolution; do not promise a set-based budget.
+                await FlushAsync();
+                results[i] = await InspectCoreAsync(operation, request, cancellationToken);
+                continue;
+            }
+            pending.Add((i, operation, request));
+            if (pending.Count == IdempotencyInspectionBatch.MaxSize)
+            {
+                await FlushAsync();
+            }
+        }
+        await FlushAsync();
+        return results;
+    }
+
     private async Task<IdempotencyInspection<TResult>> InspectCoreAsync<TResult>(IdempotencyExecution<TModule, TResult> operation,
         BusinessIdempotencyRequest request, CancellationToken cancellationToken) where TResult : Result
     {
         cancellationToken.ThrowIfCancellationRequested();
         Record("inspect_attempt");
         BusinessIdempotencyResult receipt = await store.InspectAsync(request, cancellationToken);
+        return await ResolveInspectionAsync(operation, request, receipt, cancellationToken);
+    }
+
+    private async Task<IdempotencyInspection<TResult>> ResolveInspectionAsync<TResult>(IdempotencyExecution<TModule, TResult> operation,
+        BusinessIdempotencyRequest request, BusinessIdempotencyResult receipt, CancellationToken cancellationToken) where TResult : Result
+    {
         cancellationToken.ThrowIfCancellationRequested();
         RecordInspection(receipt);
         if (receipt.Status == BusinessIdempotencyStatus.Available)
@@ -263,15 +332,108 @@ public sealed class GenericBusinessIdempotency<TModule>(IBusinessIdempotencyStor
         }
     }
 
+    public async Task ExecuteBatchAsync<TResult>(
+        IReadOnlyList<IdempotencyExecution<TModule, TResult>> operations,
+        Func<int, CancellationToken, Task<TResult>> stage,
+        Action<int, IdempotencyBatchResult<TResult>> observe,
+        CancellationToken cancellationToken) where TResult : Result
+    {
+        ArgumentNullException.ThrowIfNull(operations);
+        ArgumentNullException.ThrowIfNull(stage);
+        ArgumentNullException.ThrowIfNull(observe);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (operations.Count == 0)
+        {
+            return;
+        }
+
+        var batch = new IdempotencyBatch<TModule>();
+        Guid owner = store.GetOwningTransactionId();
+        batch.Enter(owner);
+        try
+        {
+            var pending = new List<(int Index, BusinessIdempotencyRequest Request)>(IdempotencyInspectionBatch.MaxSize);
+
+            async Task FlushAsync()
+            {
+                if (pending.Count == 0)
+                {
+                    return;
+                }
+                RequireOwner();
+                IReadOnlyList<BusinessIdempotencyResult?> reservations =
+                    await store.ReserveBatchAsync(pending.Select(item => item.Request).ToArray(), cancellationToken);
+                if (reservations.Count != pending.Count)
+                {
+                    throw new InvalidOperationException("Reservation batch returned an invalid result count.");
+                }
+
+                for (int i = 0; i < pending.Count; i++)
+                {
+                    RequireOwner();
+                    (int index, BusinessIdempotencyRequest request) = pending[i];
+                    IdempotencyExecution<TModule, TResult> operation = operations[index];
+                    TResult outcome = batch.TryGet(request, out BusinessIdempotencyResult? staged)
+                        ? (await ResolveReplayAsync(operation, request.Identity.OperationName, staged!, cancellationToken)).Result
+                        : await ExecuteCoreAsync(request, operation, (_, ct) => stage(index, ct),
+                            cancellationToken, batch, reservations[i]);
+                    RequireOwner();
+                    observe(index, new(outcome, outcome.IsSuccess && batch.TryGet(request, out _)));
+                }
+                pending.Clear();
+            }
+
+            for (int index = 0; index < operations.Count; index++)
+            {
+                RequireOwner();
+                IdempotencyExecution<TModule, TResult> operation = operations[index];
+                ArgumentNullException.ThrowIfNull(operation);
+                if (!IdempotencyKey.TryCreate(operation.Operation.Key, out IdempotencyKey? canonical))
+                {
+                    await FlushAsync();
+                    observe(index, new(operation.Failure(policy.KeyRequired), false));
+                    continue;
+                }
+
+                BusinessIdempotencyRequest request = Prepare(operation.Operation, canonical);
+                if (request.HistoricalIdentity is not null || request.RecordId is not null
+                    || operation.Available is not null || operation.OnReplay is not null || operation.RequiresScalarInspection)
+                {
+                    throw new InvalidOperationException("Batch items require simple independently keyed operation definitions.");
+                }
+
+                pending.Add((index, request));
+                if (pending.Count == IdempotencyInspectionBatch.MaxSize)
+                {
+                    await FlushAsync();
+                }
+            }
+            await FlushAsync();
+        }
+        finally
+        {
+            batch.Exit();
+        }
+
+        void RequireOwner()
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (store.GetOwningTransactionId() != owner)
+            {
+                throw new InvalidOperationException("An idempotency batch belongs to one transaction attempt.");
+            }
+        }
+    }
+
     private async Task<TResult> ExecuteCoreAsync<TResult>(BusinessIdempotencyRequest request, IdempotencyExecution<TModule, TResult> operation,
-        Func<IIdempotencyReservationScope<TModule>, CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken, IdempotencyBatch<TModule>? batch = null) where TResult : Result
+        Func<IIdempotencyReservationScope<TModule>, CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken, IdempotencyBatch<TModule>? batch = null, BusinessIdempotencyResult? prepared = null) where TResult : Result
     {
         long started = Stopwatch.GetTimestamp();
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             Record("reserve_attempt");
-            BusinessIdempotencyResult primary = await store.ReserveAsync(request, cancellationToken);
+            BusinessIdempotencyResult primary = prepared ?? await store.ReserveAsync(request, cancellationToken);
             if (primary.Status != BusinessIdempotencyStatus.Reserved)
             {
                 if (batch is not null && primary.Status == BusinessIdempotencyStatus.Incomplete

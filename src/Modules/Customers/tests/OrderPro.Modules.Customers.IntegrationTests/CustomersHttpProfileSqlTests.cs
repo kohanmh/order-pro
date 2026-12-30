@@ -132,6 +132,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         }, services =>
         {
             services.AddSingleton(pricing);
+            services.AddSingleton<IPricingVendorDirectoryApi>((StoreRegistrationSqlTests.PricingStub)pricing);
             registrations = [.. services];
         }, useDedicatedReadLogin: true);
     }

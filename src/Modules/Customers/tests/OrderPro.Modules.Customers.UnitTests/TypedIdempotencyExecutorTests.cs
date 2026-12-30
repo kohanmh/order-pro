@@ -15,6 +15,48 @@ public sealed partial class TypedIdempotencyExecutorTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task Batch_inspection_restores_old_typed_versions_and_rejects_unknown_evidence()
+    {
+        var store = new SnapshotStore { Next = new(BusinessIdempotencyStatus.Replay, Payload: "42") { ResultVersion = 3 } };
+        GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
+        IdempotencyResponse<Summary> contract = new IdempotencyResponse<Summary>(4, Info<Summary>())
+            .WithHistorical(3, Info<int>(), count => new Summary(count, []));
+        IdempotencyExecution<CustomersWriteModule, Result<Summary>> operation =
+            IdempotencyExecution<CustomersWriteModule>.Typed(Request(), IdempotencyStorage.Snapshot(contract));
+        IdempotencyInspection<Result<Summary>> replay = Assert.Single(await executor.InspectBatchAsync([operation], Ct));
+        Assert.Equal(42, replay.Result.Value.Count);
+        Assert.Equal(IdempotencyInspectionStatus.Replay, replay.Status);
+        Assert.Equal(1, store.BatchInspections);
+        Assert.Equal(0, store.ScalarInspections);
+        store.Next = store.Next with { ResultVersion = 99 };
+        Assert.Equal(IdempotencyInspectionStatus.InvalidEvidence, Assert.Single(await executor.InspectBatchAsync([operation], Ct)).Status);
+        Assert.Equal(0, store.ReserveCalls);
+        Assert.Empty(store.Completions);
+    }
+
+    [Fact]
+    public async Task Batch_inspection_keeps_business_reference_read_on_scalar_path()
+    {
+        var id = Guid.NewGuid();
+        var store = new SnapshotStore { Next = new(BusinessIdempotencyStatus.Replay, id) { ResultVersion = 1 } };
+        GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
+        int reads = 0;
+        var storage = IdempotencyStorage.BusinessReference(Contract<Guid>(), value => value,
+            (resourceId, _) =>
+            {
+                reads++;
+                return Task.FromResult(Result.Success(resourceId));
+            });
+        IdempotencyExecution<CustomersWriteModule, Result<Guid>> operation = IdempotencyExecution<CustomersWriteModule>.Typed(Request(), storage);
+        IdempotencyInspection<Result<Guid>> result = Assert.Single(await executor.InspectBatchAsync([operation], Ct));
+        Assert.Equal(IdempotencyInspectionStatus.Replay, result.Status);
+        Assert.Equal(id, result.Result.Value);
+        Assert.Equal(1, reads);
+        Assert.Equal(1, store.ScalarInspections);
+        Assert.Equal(0, store.BatchInspections);
+        Assert.Equal(0, store.ReserveCalls);
+    }
+    [Fact]
     public async Task Scalars_Guid_DTO_and_collection_replay_without_artificial_resource_IDs()
     {
         await RoundTrip(42);
@@ -295,7 +337,19 @@ public sealed partial class TypedIdempotencyExecutorTests
         public BusinessIdempotencyResult Next { get; set; } = Reserved;
         public int ReserveCalls { get; private set; }
         public List<IdempotencyCompletion> Completions { get; } = [];
-        public Task<BusinessIdempotencyResult> InspectAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken) => Task.FromResult(Next);
+        public int BatchInspections { get; private set; }
+        public int ScalarInspections { get; private set; }
+        public Task<BusinessIdempotencyResult> InspectAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken)
+        {
+            ScalarInspections++;
+            return Task.FromResult(Next);
+        }
+        public Task<IReadOnlyList<BusinessIdempotencyResult>> InspectBatchAsync(
+            IReadOnlyList<BusinessIdempotencyRequest> requests, CancellationToken cancellationToken)
+        {
+            BatchInspections++;
+            return Task.FromResult<IReadOnlyList<BusinessIdempotencyResult>>(Enumerable.Repeat(Next, requests.Count).ToArray());
+        }
         public Task<BusinessIdempotencyResult> ReserveAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken)
         {
             ReserveCalls++;

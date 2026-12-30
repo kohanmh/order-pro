@@ -693,6 +693,10 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     private sealed class Idem07FaultingStore(IBusinessIdempotencyStore<CustomersWriteModule> inner, CustomersDbContext db,
         Idem07RegistrationFault fault) : IBusinessIdempotencyStore<CustomersWriteModule>
     {
+        public Task<IReadOnlyList<BusinessIdempotencyResult>> InspectBatchAsync(
+            IReadOnlyList<BusinessIdempotencyRequest> requests, CancellationToken cancellationToken) =>
+            inner.InspectBatchAsync(requests, cancellationToken);
+
         public Task<BusinessIdempotencyResult> InspectAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken) =>
             inner.InspectAsync(request, cancellationToken);
 

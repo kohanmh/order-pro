@@ -58,8 +58,16 @@ public static class BusinessIdempotencyRegistration
         public Task<BusinessIdempotencyResult> InspectAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken) =>
             store.InspectAsync(request, cancellationToken);
 
+        public Task<IReadOnlyList<BusinessIdempotencyResult>> InspectBatchAsync(
+            IReadOnlyList<BusinessIdempotencyRequest> requests, CancellationToken cancellationToken) =>
+            store.InspectBatchAsync(requests, cancellationToken);
+
         public Task<BusinessIdempotencyResult> ReserveAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken) =>
             store.ReserveAsync(request, cancellationToken);
+
+        public Task<IReadOnlyList<BusinessIdempotencyResult?>> ReserveBatchAsync(
+            IReadOnlyList<BusinessIdempotencyRequest> requests, CancellationToken cancellationToken) =>
+            store.ReserveBatchAsync(requests, cancellationToken);
 
         public void Complete(BusinessIdempotencyResult reservation, Guid resourceId, DateTime completedUtc, string? payload = null) =>
             store.Complete(reservation, resourceId, completedUtc, payload);

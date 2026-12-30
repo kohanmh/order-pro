@@ -1,11 +1,17 @@
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Import;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Database.Commands;
 
-internal sealed class CustomersBulkImportSession(CustomersDbContext context) : ICustomersBulkImportSession
+internal sealed class CustomersBulkImportSession(CustomersDbContext context,
+    CommandRepositoryContext<CustomersDbContext> commands) : ICustomersBulkImportSession
 {
     private bool chunkActive;
+
+    public Task AcquireWriteLockAsync(CancellationToken cancellationToken) =>
+        chunkActive ? commands.AcquireImportWriteLockAsync(cancellationToken)
+            : throw new InvalidOperationException("An active import chunk is required.");
 
     public IDisposable BeginChunk()
     {

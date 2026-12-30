@@ -425,6 +425,7 @@ public sealed partial class PersistenceEnforcementTests
     [InlineData("public class Probe { public object Run(IdempotencyRecord row) => row.ResultVersion; }", "OPP013", "ResultVersion")]
     [InlineData("public class Probe { public object Run(IBusinessIdempotencyStore<Marker> raw) => raw.ReserveAsync(null!, default); }", "OPP013", "ReserveAsync")]
     [InlineData("public class Probe { public object Run(IBusinessIdempotencyStore<Marker> raw) => raw.InspectAsync(null!, default); }", "OPP013", "InspectAsync")]
+    [InlineData("public class Probe { public object Run(IBusinessIdempotencyStore<Marker> raw) => raw.InspectBatchAsync(null!, default); }", "OPP013", "InspectBatchAsync")]
     [InlineData("public class Probe { public void Run(IBusinessIdempotencyStore<Marker> raw) => raw.CompleteVersioned(null!, null!); }", "OPP013", "CompleteVersioned")]
     [InlineData("public class Probe { public Action<BusinessIdempotencyResult, IdempotencyCompletion> Run(IBusinessIdempotencyStore<Marker> raw) => raw.CompleteVersioned; }", "OPP013", "raw.CompleteVersioned")]
     [InlineData("public class Probe { public Lazy<IBusinessIdempotency<WrongMarker>> Value => null!; }", "OPP010", "Value")]

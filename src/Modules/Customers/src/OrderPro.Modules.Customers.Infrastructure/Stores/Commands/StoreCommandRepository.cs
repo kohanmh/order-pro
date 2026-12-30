@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreCategoryMemberships;
@@ -127,6 +128,26 @@ internal sealed class StoreCommandRepository(CommandRepositoryContext<CustomersD
         Guid storeId,
         CancellationToken cancellationToken = default) =>
         await LoadRelatedAsync<StoreVendorBranch>(x => x.StoreId == storeId, cancellationToken, tracked: false);
+
+    public async Task<IReadOnlyList<(Guid StoreId, Guid VendorId)>> ListVendorKeysByStoreIdsAsync(
+        IReadOnlyCollection<Guid> storeIds, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (storeIds.Count == 0)
+        {
+            return [];
+        }
+
+        Guid[] ids = [.. storeIds.Distinct()];
+        // The import only needs uniqueness keys. Preserve the write-side transaction and
+        // query filters, and leave the actual mapping entities to the existing tracked lookups.
+        List<VendorAssociationKey> keys = await ProjectRelatedAsync<StoreVendorBranch, VendorAssociationKey>(
+            mapping => EF.Parameter(ids).Contains(mapping.StoreId),
+            mapping => new VendorAssociationKey(mapping.StoreId, mapping.VendorId), cancellationToken);
+        return keys.Select(key => (key.StoreId, key.VendorId)).ToArray();
+    }
+
+    private sealed record VendorAssociationKey(Guid StoreId, Guid VendorId);
 
     public void RemoveVendorBranch(StoreVendorBranch branch) =>
         RemoveRelated(branch);

@@ -59,6 +59,7 @@ internal sealed class ImportCustomersCommandHandler(
         {
             attemptClaims = new HashSet<string>(claimedCodes, StringComparer.Ordinal);
             stagedIndexes.Clear();
+            await importSession.AcquireWriteLockAsync(token);
             return await StageChunkAsync(items, offset, length, results, attemptClaims, stagedIndexes, now, token);
         }, TransactionIsolation.Serializable, retryOnDeadlock: true, cancellationToken: ct), CustomerErrors.ConcurrencyConflict,
             cancellationToken: cancellationToken);
@@ -129,23 +130,22 @@ internal sealed class ImportCustomersCommandHandler(
             await customerRepository.GetCodeOwnersAsync(codes, cancellationToken),
             StringComparer.Ordinal);
 
-        var batch = new IdempotencyBatch<CustomersWriteModule>();
-        for (int i = 0; i < chunk.Count; i++)
+        await idempotency.ExecuteBatchAsync(chunk.Select(CustomersOperations.ImportCustomer).ToArray(), (i, _) =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            ImportCustomerItem item = chunk[i];
+
+            Result<bool> apply = IsArchive(item)
+                ? ApplyArchive(item, byId, byCode, now)
+                : ApplyUpsert(item, byId, byCode, codeOwners, attemptClaims, now);
+            return Task.FromResult(apply.IsFailure ? Result.Failure(apply.Error) : Result.Success());
+        }, (i, outcome) =>
+        {
             int index = chunkIndexes[i];
             ImportCustomerItem item = chunk[i];
-            IdempotencyBatchResult<Result> outcome = await idempotency.ExecuteAsync(CustomersOperations.ImportCustomer(item), batch, _ =>
-            {
-                Result<bool> apply = IsArchive(item)
-                    ? ApplyArchive(item, byId, byCode, now)
-                    : ApplyUpsert(item, byId, byCode, codeOwners, attemptClaims, now);
-                return Task.FromResult(apply.IsFailure ? Result.Failure(apply.Error) : Result.Success());
-            }, cancellationToken);
             if (outcome.Outcome.IsFailure)
             {
                 results[index] = new ImportCustomerItemResult(item.Id, false, outcome.Outcome.Error.Code);
-                continue;
+                return;
             }
             results[index] = new ImportCustomerItemResult(item.Id, true);
             if (outcome.RequiresCommit)
@@ -161,7 +161,7 @@ internal sealed class ImportCustomersCommandHandler(
                     attemptClaims.Add(code);
                 }
             }
-        }
+        }, cancellationToken);
         return Result.Success();
 
     }

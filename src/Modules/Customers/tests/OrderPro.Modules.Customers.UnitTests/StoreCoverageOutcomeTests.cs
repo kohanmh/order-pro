@@ -7,6 +7,35 @@ namespace OrderPro.Modules.Customers.UnitTests;
 
 public sealed class StoreCoverageOutcomeTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    [InlineData("null")]
+    [InlineData("[")]
+    [InlineData("[null]")]
+    [InlineData("[{}]")]
+    [InlineData("""[{"VendorId":"12345678-1234-1234-1234-123456789012","VendorName":"Vendor","BranchId":null,"BranchName":null}]""")]
+    public void Invalid_snapshot_is_distinct_from_empty_coverage(string? snapshot)
+    {
+        Assert.Null(StoreCoverage.ReadRegistration(snapshot));
+        Assert.Empty(Assert.IsType<PricingCoverageMatch[]>(StoreCoverage.ReadRegistration("[]")));
+    }
+
+    [Fact]
+    public void Registration_checks_the_entire_snapshot_and_preserves_original_order()
+    {
+        PricingCoverageMatch match = new(Guid.NewGuid(), "Vendor", 1, Guid.NewGuid(), "Branch");
+        PricingCoverageMatch[] valid = [match, new(Guid.NewGuid(), "Other", 0, null, null)];
+        Assert.Equal(valid, StoreCoverage.ReadRegistration(JsonSerializer.Serialize(valid)));
+        PricingCoverageMatch[] invalid = [match with { VendorId = Guid.Empty }, match with { VendorName = " " },
+            match with { CandidateCount = -1 }, match with { BranchId = null }, match with { BranchId = Guid.Empty }];
+        foreach (PricingCoverageMatch item in invalid)
+        {
+            Assert.Null(StoreCoverage.ReadRegistration(JsonSerializer.Serialize(new[] { match, item })));
+        }
+        Assert.Empty(StoreCoverage.Read("[null]"));
+    }
+
     [Fact]
     public void One_match_is_connected_and_zero_or_many_are_not()
     {

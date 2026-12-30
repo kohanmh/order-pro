@@ -64,6 +64,8 @@ namespace OrderPro.Modules.Customers.IntegrationTests;
 
 public sealed partial class CustomersCommandPersistenceSqlTests
 {
+    private static readonly string[] CorruptCoverageSnapshots = ["[", "[null]", "[{}]"];
+
     [Fact]
     public async Task Store_detail_maps_all_grids_and_preserves_null_city_and_not_found()
     {
@@ -134,6 +136,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.Empty((await sender.Send(new GetStoreVendorsQuery(page, size), ct)).Value.Items);
             Assert.Empty((await sender.Send(new GetAdminStoreVendorBranchesQuery(page, size), ct)).Value.Items);
         }, services => services.AddSingleton<IPricingClient, EmptyPricingClient>()
+            .AddSingleton<IPricingVendorDirectoryApi, ImportBenchmarkPricing>()
             .AddSingleton(DispatchProxy.Create<IPricingQueryApi, StoreRegistrationSqlTests.PricingStub>()), useReadDatabase: true);
     }
 
@@ -301,6 +304,17 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.Equal(CustomerErrors.IdempotencyConflict, (await RegisterAsync(winningCommand with { Name = "Changed after upgrade" })).Error);
             Assert.Equal(pricingCalls, ((StoreRegistrationSqlTests.PricingStub)pricing).CoverageCalls);
             Assert.Equal(previousState, await SnapshotCustomersAsync(provider, ct));
+            int inquiryReads = postalInquiry.ReadCount;
+            foreach (string corrupted in CorruptCoverageSnapshots)
+            {
+                await committed.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE customers.Stores SET InitialCoverage={corrupted} WHERE Id={persisted.Id}", ct);
+                string[] damagedState = await SnapshotCustomersAsync(provider, ct);
+                Assert.Equal(CustomerErrors.IdempotencyConflict, (await RegisterAsync(winningCommand)).Error);
+                Assert.Equal(damagedState, await SnapshotCustomersAsync(provider, ct));
+                Assert.Equal(pricingCalls, ((StoreRegistrationSqlTests.PricingStub)pricing).CoverageCalls);
+                Assert.Equal(inquiryReads, postalInquiry.ReadCount);
+            }
         }, services => services
             .AddSingleton<IMyStorePostalInquiryStore>(postalInquiry)
             .AddSingleton(pricing).AddSingleton<IPricingCoverageApi>(pricing));
@@ -814,6 +828,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     {
         private readonly TaskCompletionSource bothRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int readers;
+        public int ReadCount => Volatile.Read(ref readers);
 
         public async Task<MyStorePostalInquiryRecord?> GetAsync(Guid verificationId, CancellationToken cancellationToken = default)
         {

@@ -148,7 +148,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 new GetLatestVendorBranchAccessRequestStatusQuery(seed.Store, seed.Customer, seed.PendingVendor), ct)).Value);
             Assert.Null((await SendCommandAsync(provider,
                 new GetLatestVendorBranchAccessRequestStatusQuery(seed.Store, seed.OtherCustomer, seed.PendingVendor), ct)).Value);
-        }, services => services.AddSingleton(pricing));
+        }, services => services.AddSingleton(pricing)
+            .AddSingleton<IPricingVendorDirectoryApi>((StoreRegistrationSqlTests.PricingStub)pricing));
     }
 
 }

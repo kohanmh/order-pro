@@ -95,3 +95,5 @@ The [FIX-08 final architecture audit](idem-01-fix-08-reference-audit.md) superse
 IDEM-02 technical policy enforcement: see [Business Idempotency enforcement matrix](business-idempotency.md#idem-02-fix-05-technical-enforcement-acceptance) for OPP014–OPP017, exact symbol ownership, production validation and mapping gates, runtime protection, and bounded semantic limitations. Customers remains the only opted-in pilot.
 
 The current 44-command Idempotency/state-guard acceptance and per-item import protocol is documented in [IDEM-04 operation coverage](idem-04-operation-coverage.md); the prior nine-command audit is historical evidence, not the current coverage count. The split between stable-key replay, natural-state invariants and non-durable inquiry must be preserved in future migrations.
+
+See the [final idempotency review](idem-final-review.md) for import SQL costs, registration replay checks, capacity estimates and rollout gates.

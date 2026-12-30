@@ -10,7 +10,7 @@ public sealed class IdempotencyExecution<TModule, TResult> where TResult : Resul
         Func<TResult, Guid?, DateTime, Action<string>, IdempotencyCompletion> complete,
         Func<BusinessIdempotencyResult, Action<string>, CancellationToken, Task<TResult?>> replay,
         Func<Error, TResult> failure, Func<CancellationToken, Task<TResult?>>? available = null,
-        Action? onReplay = null)
+        Action? onReplay = null, bool requiresScalarInspection = false)
     {
         Operation = operation ?? throw new ArgumentNullException(nameof(operation));
         Complete = complete;
@@ -18,6 +18,7 @@ public sealed class IdempotencyExecution<TModule, TResult> where TResult : Resul
         Failure = failure;
         Available = available;
         OnReplay = onReplay;
+        RequiresScalarInspection = requiresScalarInspection;
     }
 
     internal IdempotencyOperation<TModule> Operation { get; }
@@ -26,6 +27,7 @@ public sealed class IdempotencyExecution<TModule, TResult> where TResult : Resul
     internal Func<Error, TResult> Failure { get; }
     internal Func<CancellationToken, Task<TResult?>>? Available { get; }
     internal Action? OnReplay { get; }
+    internal bool RequiresScalarInspection { get; }
 }
 
 public static class IdempotencyExecution<TModule>
@@ -53,7 +55,7 @@ public static class IdempotencyExecution<TModule>
                 }
                 record(restored.Failure ?? "invalid_completion_evidence");
                 return null;
-            }, Result.Failure<TResponse>, onReplay: onReplay);
+            }, Result.Failure<TResponse>, onReplay: onReplay, requiresScalarInspection: storage.RequiresScalarInspection);
     }
 
     // A void business result may still require an existing real resource receipt. A declared resource is
@@ -124,7 +126,7 @@ public static class IdempotencyExecution<TModule>
                     record("business_reference_replay");
                 }
                 return result;
-            }, Result.Failure, whenAvailable is null ? null : async ct => await whenAvailable(ct));
+            }, Result.Failure, whenAvailable is null ? null : async ct => await whenAvailable(ct), requiresScalarInspection: true);
     }
 
     private static Guid ResolveResource(Guid? declared, Guid? supplied)

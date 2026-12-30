@@ -1,0 +1,1125 @@
+<ActualReservationPlans>
+  <ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Version="1.564" Build="16.0.4295.3">
+    <BatchSequence>
+      <Batch>
+        <Statements>
+          <StmtSimple StatementText="SELECT TOP (0) CONVERT(int, NULL) AS Ordinal, Id, OperationName, ScopeKey, IdempotencyKey, Fingerprint&#xA;INTO #IdempotencyCandidates FROM [customers].[IdempotencyRecords]" StatementId="1" StatementCompId="3" StatementType="SELECT INTO" StatementSqlHandle="0x0900FAF303084472AC4FC198DF3808D8096A0000000000000000000000000000000000000000000000000000" DatabaseContextSettingsId="1" ParentObjectId="0" StatementParameterizationType="1" RetrievedFromCache="true" StatementSubTreeCost="0.0100022" StatementEstRows="1" SecurityPolicyApplied="false" StatementOptmLevel="TRIVIAL" QueryHash="0x30309B5A83102005" QueryPlanHash="0xA1178C2FC35B6CC8" CardinalityEstimationModelVersion="160">
+            <StatementSetOptions QUOTED_IDENTIFIER="true" ARITHABORT="false" CONCAT_NULL_YIELDS_NULL="true" ANSI_NULLS="true" ANSI_PADDING="true" ANSI_WARNINGS="true" NUMERIC_ROUNDABORT="false"></StatementSetOptions>
+            <QueryPlan DegreeOfParallelism="1" CachedPlanSize="48" CompileTime="0" CompileCPU="0" CompileMemory="312">
+              <MemoryGrantInfo SerialRequiredMemory="0" SerialDesiredMemory="0" GrantedMemory="0" MaxUsedMemory="0"></MemoryGrantInfo>
+              <OptimizerHardwareDependentProperties EstimatedAvailableMemoryGrant="64972" EstimatedPagesCached="81216" EstimatedAvailableDegreeOfParallelism="10" MaxCompileMemory="8588320"></OptimizerHardwareDependentProperties>
+              <QueryTimeStats ElapsedTime="0" CpuTime="0"></QueryTimeStats>
+              <RelOp NodeId="0" PhysicalOp="Table Insert" LogicalOp="Insert" EstimateRows="1" EstimateIO="0.01" EstimateCPU="1e-06" AvgRowSize="9" EstimatedTotalSubtreeCost="0.0100022" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                <OutputList></OutputList>
+                <RunTimeInformation>
+                  <RunTimeCountersPerThread Thread="0" ActualRows="0" Batches="0" ActualElapsedms="0" ActualCPUms="0" ActualScans="0" ActualLogicalReads="0" ActualPhysicalReads="0" ActualReadAheads="0" ActualLobLogicalReads="0" ActualLobPhysicalReads="0" ActualLobReadAheads="0" ActualEndOfScans="1" ActualExecutions="1" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                </RunTimeInformation>
+                <Update DMLRequestSort="0">
+                  <Object Table="[#IdempotencyCandidates]" Storage="RowStore"></Object>
+                  <SetPredicate>
+                    <ScalarOperator ScalarString="[#IdempotencyCandidates].[Ordinal] = [Expr1005],[#IdempotencyCandidates].[Id] = [OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[Id],[#IdempotencyCandidates].[OperationName] = [OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[OperationName],[#IdempotencyCandidates].[ScopeKey] = [OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[ScopeKey],[#IdempotencyCandidates].[IdempotencyKey] = [OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[IdempotencyKey],[#IdempotencyCandidates].[Fingerprint] = [OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[Fingerprint]">
+                      <ScalarExpressionList>
+                        <ScalarOperator>
+                          <MultipleAssign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="Ordinal"></ColumnReference>
+                              <ScalarOperator>
+                                <Identifier>
+                                  <ColumnReference Column="Expr1005"></ColumnReference>
+                                </Identifier>
+                              </ScalarOperator>
+                            </Assign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="Id"></ColumnReference>
+                              <ScalarOperator>
+                                <Identifier>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="Id"></ColumnReference>
+                                </Identifier>
+                              </ScalarOperator>
+                            </Assign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="OperationName"></ColumnReference>
+                              <ScalarOperator>
+                                <Identifier>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="OperationName"></ColumnReference>
+                                </Identifier>
+                              </ScalarOperator>
+                            </Assign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="ScopeKey"></ColumnReference>
+                              <ScalarOperator>
+                                <Identifier>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="ScopeKey"></ColumnReference>
+                                </Identifier>
+                              </ScalarOperator>
+                            </Assign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="IdempotencyKey"></ColumnReference>
+                              <ScalarOperator>
+                                <Identifier>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="IdempotencyKey"></ColumnReference>
+                                </Identifier>
+                              </ScalarOperator>
+                            </Assign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="Fingerprint"></ColumnReference>
+                              <ScalarOperator>
+                                <Identifier>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="Fingerprint"></ColumnReference>
+                                </Identifier>
+                              </ScalarOperator>
+                            </Assign>
+                          </MultipleAssign>
+                        </ScalarOperator>
+                      </ScalarExpressionList>
+                    </ScalarOperator>
+                  </SetPredicate>
+                  <RelOp NodeId="1" PhysicalOp="Constant Scan" LogicalOp="Constant Scan" EstimateRows="1" EstimateIO="0" EstimateCPU="1.157e-06" AvgRowSize="489" EstimatedTotalSubtreeCost="1.157e-06" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                    <OutputList>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="Id"></ColumnReference>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="OperationName"></ColumnReference>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="ScopeKey"></ColumnReference>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="IdempotencyKey"></ColumnReference>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="Fingerprint"></ColumnReference>
+                      <ColumnReference Column="Expr1005"></ColumnReference>
+                    </OutputList>
+                    <RunTimeInformation>
+                      <RunTimeCountersPerThread Thread="0" ActualRows="0" Batches="0" ActualElapsedms="0" ActualCPUms="0" ActualEndOfScans="1" ActualExecutions="1" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                    </RunTimeInformation>
+                    <ConstantScan></ConstantScan>
+                  </RelOp>
+                </Update>
+              </RelOp>
+            </QueryPlan>
+          </StmtSimple>
+        </Statements>
+      </Batch>
+    </BatchSequence>
+  </ShowPlanXML>
+  <ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Version="1.564" Build="16.0.4295.3">
+    <BatchSequence>
+      <Batch>
+        <Statements>
+          <StmtSimple StatementText="INSERT INTO #IdempotencyCandidates (Ordinal, Id, OperationName, ScopeKey, IdempotencyKey, Fingerprint)&#xA;SELECT Ordinal, Id, OperationName, ScopeKey, IdempotencyKey, Fingerprint&#xA;FROM OPENJSON(@json) WITH (&#xA;    Ordinal int '$.ordinal', Id uniqueidentifier '$.id',&#xA;    OperationName nvarchar(100) '$.OperationName',&#xA;    ScopeKey nvarchar(160) '$.ScopeKey',&#xA;    IdempotencyKey nvarchar(160) '$.Key',&#xA;    Fingerprint varchar(64) '$.Fingerprint'&#xA;)" StatementId="2" StatementCompId="4" StatementType="INSERT" StatementSqlHandle="0x0900B10C8207F5D2749CE6BFB85EC50ACB190000000000000000000000000000000000000000000000000000" DatabaseContextSettingsId="1" ParentObjectId="0" BatchSqlHandle="0x020000004741B4023F8C111F5120091DBAEED32AEC217AA30000000000000000000000000000000000000000" StatementParameterizationType="1" RetrievedFromCache="true" StatementSubTreeCost="0.0235097" StatementEstRows="50" SecurityPolicyApplied="false" StatementOptmLevel="FULL" QueryHash="0x4141137CAC7E00BD" QueryPlanHash="0xDB19D1B95DDD3D35" StatementOptmEarlyAbortReason="GoodEnoughPlanFound" CardinalityEstimationModelVersion="160">
+            <StatementSetOptions QUOTED_IDENTIFIER="true" ARITHABORT="false" CONCAT_NULL_YIELDS_NULL="true" ANSI_NULLS="true" ANSI_PADDING="true" ANSI_WARNINGS="true" NUMERIC_ROUNDABORT="false"></StatementSetOptions>
+            <QueryPlan DegreeOfParallelism="1" MemoryGrant="1024" CachedPlanSize="32" CompileTime="0" CompileCPU="0" CompileMemory="192">
+              <MemoryGrantInfo SerialRequiredMemory="32" SerialDesiredMemory="32" RequiredMemory="32" DesiredMemory="32" RequestedMemory="1024" GrantWaitTime="0" MaxQueryMemory="2094264" GrantedMemory="1024" MaxUsedMemory="0"></MemoryGrantInfo>
+              <OptimizerHardwareDependentProperties EstimatedAvailableMemoryGrant="64972" EstimatedPagesCached="81216" EstimatedAvailableDegreeOfParallelism="10" MaxCompileMemory="8588320"></OptimizerHardwareDependentProperties>
+              <QueryTimeStats ElapsedTime="2" CpuTime="2"></QueryTimeStats>
+              <RelOp NodeId="0" PhysicalOp="Table Insert" LogicalOp="Insert" EstimateRows="50" EstimateIO="0.0234096" EstimateCPU="5e-05" AvgRowSize="9" EstimatedTotalSubtreeCost="0.0235097" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                <OutputList></OutputList>
+                <RunTimeInformation>
+                  <RunTimeCountersPerThread Thread="0" ActualRows="500" Batches="0" ActualElapsedms="2" ActualCPUms="2" ActualScans="0" ActualLogicalReads="511" ActualPhysicalReads="0" ActualReadAheads="0" ActualLobLogicalReads="0" ActualLobPhysicalReads="0" ActualLobReadAheads="0" ActualEndOfScans="1" ActualExecutions="1" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                </RunTimeInformation>
+                <Update DMLRequestSort="0">
+                  <Object Database="[tempdb]" Schema="[dbo]" Table="[#IdempotencyCandidates]" Storage="RowStore"></Object>
+                  <SetPredicate>
+                    <ScalarOperator ScalarString="[#IdempotencyCandidates].[Ordinal] = OPENJSON_EXPLICIT.[Ordinal],[#IdempotencyCandidates].[Id] = RaiseIfNullInsert(OPENJSON_EXPLICIT.[Id]),[#IdempotencyCandidates].[OperationName] = RaiseIfNullInsert(OPENJSON_EXPLICIT.[OperationName]),[#IdempotencyCandidates].[ScopeKey] = RaiseIfNullInsert(OPENJSON_EXPLICIT.[ScopeKey]),[#IdempotencyCandidates].[IdempotencyKey] = RaiseIfNullInsert(OPENJSON_EXPLICIT.[IdempotencyKey]),[#IdempotencyCandidates].[Fingerprint] = RaiseIfNullInsert(OPENJSON_EXPLICIT.[Fingerprint])">
+                      <ScalarExpressionList>
+                        <ScalarOperator>
+                          <MultipleAssign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="Ordinal"></ColumnReference>
+                              <ScalarOperator>
+                                <Identifier>
+                                  <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="Ordinal"></ColumnReference>
+                                </Identifier>
+                              </ScalarOperator>
+                            </Assign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="Id"></ColumnReference>
+                              <ScalarOperator>
+                                <Intrinsic FunctionName="RaiseIfNullInsert">
+                                  <ScalarOperator>
+                                    <Identifier>
+                                      <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="Id"></ColumnReference>
+                                    </Identifier>
+                                  </ScalarOperator>
+                                </Intrinsic>
+                              </ScalarOperator>
+                            </Assign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="OperationName"></ColumnReference>
+                              <ScalarOperator>
+                                <Intrinsic FunctionName="RaiseIfNullInsert">
+                                  <ScalarOperator>
+                                    <Identifier>
+                                      <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="OperationName"></ColumnReference>
+                                    </Identifier>
+                                  </ScalarOperator>
+                                </Intrinsic>
+                              </ScalarOperator>
+                            </Assign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="ScopeKey"></ColumnReference>
+                              <ScalarOperator>
+                                <Intrinsic FunctionName="RaiseIfNullInsert">
+                                  <ScalarOperator>
+                                    <Identifier>
+                                      <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="ScopeKey"></ColumnReference>
+                                    </Identifier>
+                                  </ScalarOperator>
+                                </Intrinsic>
+                              </ScalarOperator>
+                            </Assign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="IdempotencyKey"></ColumnReference>
+                              <ScalarOperator>
+                                <Intrinsic FunctionName="RaiseIfNullInsert">
+                                  <ScalarOperator>
+                                    <Identifier>
+                                      <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="IdempotencyKey"></ColumnReference>
+                                    </Identifier>
+                                  </ScalarOperator>
+                                </Intrinsic>
+                              </ScalarOperator>
+                            </Assign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="Fingerprint"></ColumnReference>
+                              <ScalarOperator>
+                                <Intrinsic FunctionName="RaiseIfNullInsert">
+                                  <ScalarOperator>
+                                    <Identifier>
+                                      <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="Fingerprint"></ColumnReference>
+                                    </Identifier>
+                                  </ScalarOperator>
+                                </Intrinsic>
+                              </ScalarOperator>
+                            </Assign>
+                          </MultipleAssign>
+                        </ScalarOperator>
+                      </ScalarExpressionList>
+                    </ScalarOperator>
+                  </SetPredicate>
+                  <RelOp NodeId="1" PhysicalOp="Table-valued function" LogicalOp="Table-valued function" EstimateRows="50" EstimateIO="0" EstimateCPU="5.0157e-05" AvgRowSize="489" EstimatedTotalSubtreeCost="5.0157e-05" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                    <OutputList>
+                      <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="Ordinal"></ColumnReference>
+                      <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="Id"></ColumnReference>
+                      <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="OperationName"></ColumnReference>
+                      <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="ScopeKey"></ColumnReference>
+                      <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="IdempotencyKey"></ColumnReference>
+                      <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="Fingerprint"></ColumnReference>
+                    </OutputList>
+                    <MemoryFractions Input="1" Output="1"></MemoryFractions>
+                    <RunTimeInformation>
+                      <RunTimeCountersPerThread Thread="0" ActualRows="500" Batches="0" ActualElapsedms="1" ActualCPUms="1" ActualRebinds="1" ActualRewinds="0" ActualEndOfScans="1" ActualExecutions="1" InputMemoryGrant="1024" OutputMemoryGrant="1024" UsedMemoryGrant="0" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                    </RunTimeInformation>
+                    <TableValuedFunction>
+                      <DefinedValues>
+                        <DefinedValue>
+                          <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="Ordinal"></ColumnReference>
+                        </DefinedValue>
+                        <DefinedValue>
+                          <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="Id"></ColumnReference>
+                        </DefinedValue>
+                        <DefinedValue>
+                          <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="OperationName"></ColumnReference>
+                        </DefinedValue>
+                        <DefinedValue>
+                          <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="ScopeKey"></ColumnReference>
+                        </DefinedValue>
+                        <DefinedValue>
+                          <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="IdempotencyKey"></ColumnReference>
+                        </DefinedValue>
+                        <DefinedValue>
+                          <ColumnReference Table="[OPENJSON_EXPLICIT]" Column="Fingerprint"></ColumnReference>
+                        </DefinedValue>
+                      </DefinedValues>
+                      <Object Table="[OPENJSON_EXPLICIT]"></Object>
+                      <ParameterList>
+                        <ScalarOperator ScalarString="CONVERT_IMPLICIT(nvarchar(max),[@json],0)">
+                          <Identifier>
+                            <ColumnReference Column="ConstExpr1003">
+                              <ScalarOperator>
+                                <Convert DataType="nvarchar(max)" Length="2147483647" Style="0" Implicit="1">
+                                  <ScalarOperator>
+                                    <Identifier>
+                                      <ColumnReference Column="@json"></ColumnReference>
+                                    </Identifier>
+                                  </ScalarOperator>
+                                </Convert>
+                              </ScalarOperator>
+                            </ColumnReference>
+                          </Identifier>
+                        </ScalarOperator>
+                        <ScalarOperator ScalarString="N'$'">
+                          <Const ConstValue="N'$'"></Const>
+                        </ScalarOperator>
+                        <ScalarOperator ScalarString="N'$.ordinal'">
+                          <Const ConstValue="N'$.ordinal'"></Const>
+                        </ScalarOperator>
+                        <ScalarOperator ScalarString="N'$.id'">
+                          <Const ConstValue="N'$.id'"></Const>
+                        </ScalarOperator>
+                        <ScalarOperator ScalarString="N'$.OperationName'">
+                          <Const ConstValue="N'$.OperationName'"></Const>
+                        </ScalarOperator>
+                        <ScalarOperator ScalarString="N'$.ScopeKey'">
+                          <Const ConstValue="N'$.ScopeKey'"></Const>
+                        </ScalarOperator>
+                        <ScalarOperator ScalarString="N'$.Key'">
+                          <Const ConstValue="N'$.Key'"></Const>
+                        </ScalarOperator>
+                        <ScalarOperator ScalarString="N'$.Fingerprint'">
+                          <Const ConstValue="N'$.Fingerprint'"></Const>
+                        </ScalarOperator>
+                      </ParameterList>
+                    </TableValuedFunction>
+                  </RelOp>
+                </Update>
+              </RelOp>
+              <ParameterList>
+                <ColumnReference Column="@json" ParameterDataType="nvarchar(max)" ParameterCompiledValue="N'[{&quot;ordinal&quot;:0,&quot;id&quot;:&quot;5832d67c-6d4c-498a-b14c-2b5c398ea3f6&quot;,&quot;OperationName&quot;:&quot;customers.fixture-reserve-batch-plan&quot;,&quot;ScopeKey&quot;:&quot;plan&quot;,&quot;Key&quot;:&quot;plan-9751&quot;,&quot;Fingerprint&quot;:&quot;v2:knRMtmTUu031jPJhrbKYv/o5TGeRiT5vIqnioGnRW1I=&quot;},{&quot;ordinal&quot;:1,&quot;id&quot;:&quot;b714f854-a7f9-40a3-8a5b'" ParameterRuntimeValue="N'[{&quot;ordinal&quot;:0,&quot;id&quot;:&quot;5832d67c-6d4c-498a-b14c-2b5c398ea3f6&quot;,&quot;OperationName&quot;:&quot;customers.fixture-reserve-batch-plan&quot;,&quot;ScopeKey&quot;:&quot;plan&quot;,&quot;Key&quot;:&quot;plan-9751&quot;,&quot;Fingerprint&quot;:&quot;v2:knRMtmTUu031jPJhrbKYv/o5TGeRiT5vIqnioGnRW1I=&quot;},{&quot;ordinal&quot;:1,&quot;id&quot;:&quot;b714f854-a7f9-40a3-8a5b'"></ColumnReference>
+              </ParameterList>
+            </QueryPlan>
+          </StmtSimple>
+        </Statements>
+      </Batch>
+    </BatchSequence>
+  </ShowPlanXML>
+  <ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Version="1.564" Build="16.0.4295.3">
+    <BatchSequence>
+      <Batch>
+        <Statements>
+          <StmtSimple StatementText="WITH Ranked AS (&#xA;    SELECT *, ROW_NUMBER() OVER (&#xA;        PARTITION BY OperationName, ScopeKey, IdempotencyKey ORDER BY Ordinal) AS Occurrence&#xA;    FROM #IdempotencyCandidates&#xA;)&#xA;SELECT candidate.Ordinal, candidate.Id, candidate.OperationName, candidate.ScopeKey,&#xA;    candidate.IdempotencyKey, candidate.Fingerprint, receipt.Id AS ExistingId&#xA;INTO #IdempotencyFirst&#xA;FROM Ranked candidate&#xA;LEFT JOIN [customers].[IdempotencyRecords] receipt WITH (UPDLOCK,HOLDLOCK,FORCESEEK)&#xA;    ON receipt.OperationName = candidate.OperationName&#xA;    AND receipt.ScopeKey = candidate.ScopeKey AND receipt.IdempotencyKey = candidate.IdempotencyKey&#xA;WHERE candidate.Occurrence = 1&#xA;OPTION (LOOP JOIN)" StatementId="3" StatementCompId="5" StatementType="SELECT INTO" StatementSqlHandle="0x090073E692833314E267FD2934A4BAF02C150000000000000000000000000000000000000000000000000000" DatabaseContextSettingsId="1" ParentObjectId="0" BatchSqlHandle="0x020000004741B4023F8C111F5120091DBAEED32AEC217AA30000000000000000000000000000000000000000" StatementParameterizationType="1" RetrievedFromCache="true" StatementSubTreeCost="0.909528" StatementEstRows="500" SecurityPolicyApplied="false" StatementOptmLevel="FULL" QueryHash="0x8677B00407DBBCA2" QueryPlanHash="0x3B6199D4F0AD189D" CardinalityEstimationModelVersion="160">
+            <StatementSetOptions QUOTED_IDENTIFIER="true" ARITHABORT="false" CONCAT_NULL_YIELDS_NULL="true" ANSI_NULLS="true" ANSI_PADDING="true" ANSI_WARNINGS="true" NUMERIC_ROUNDABORT="false"></StatementSetOptions>
+            <QueryPlan DegreeOfParallelism="1" MemoryGrant="1024" CachedPlanSize="80" CompileTime="26" CompileCPU="25" CompileMemory="480">
+              <MemoryGrantInfo SerialRequiredMemory="512" SerialDesiredMemory="736" RequiredMemory="512" DesiredMemory="736" RequestedMemory="1024" GrantWaitTime="0" MaxQueryMemory="2094264" GrantedMemory="1024" MaxUsedMemory="120" LastRequestedMemory="0" IsMemoryGrantFeedbackAdjusted="No: First Execution"></MemoryGrantInfo>
+              <OptimizerHardwareDependentProperties EstimatedAvailableMemoryGrant="64972" EstimatedPagesCached="81216" EstimatedAvailableDegreeOfParallelism="10" MaxCompileMemory="8588320"></OptimizerHardwareDependentProperties>
+              <OptimizerStatsUsage>
+                <StatisticsInfo LastUpdate="2026-12-30T18:27:04.30" ModificationCount="0" SamplingPercent="100" Statistics="[_WA_Sys_00000005_B18521D8]" Table="[#IdempotencyCandidates______________________________________________________________________________________________0000000000B6]" Schema="[dbo]" Database="[tempdb]"></StatisticsInfo>
+                <StatisticsInfo LastUpdate="2026-12-30T18:27:04.30" ModificationCount="0" SamplingPercent="100" Statistics="[_WA_Sys_00000004_B18521D8]" Table="[#IdempotencyCandidates______________________________________________________________________________________________0000000000B6]" Schema="[dbo]" Database="[tempdb]"></StatisticsInfo>
+                <StatisticsInfo LastUpdate="2026-12-30T18:27:04.32" ModificationCount="0" SamplingPercent="100" Statistics="[_WA_Sys_00000004_4D94879B]" Table="[IdempotencyRecords]" Schema="[customers]" Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]"></StatisticsInfo>
+                <StatisticsInfo LastUpdate="2026-12-30T18:27:04.30" ModificationCount="0" SamplingPercent="100" Statistics="[_WA_Sys_00000003_B18521D8]" Table="[#IdempotencyCandidates______________________________________________________________________________________________0000000000B6]" Schema="[dbo]" Database="[tempdb]"></StatisticsInfo>
+                <StatisticsInfo LastUpdate="2026-12-30T18:27:04.31" ModificationCount="0" SamplingPercent="100" Statistics="[_WA_Sys_00000003_4D94879B]" Table="[IdempotencyRecords]" Schema="[customers]" Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]"></StatisticsInfo>
+                <StatisticsInfo LastUpdate="2026-12-30T18:27:04.31" ModificationCount="0" SamplingPercent="100" Statistics="[IX_IdempotencyRecords_OperationName_ScopeKey_IdempotencyKey]" Table="[IdempotencyRecords]" Schema="[customers]" Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]"></StatisticsInfo>
+              </OptimizerStatsUsage>
+              <QueryTimeStats ElapsedTime="2" CpuTime="2"></QueryTimeStats>
+              <RelOp NodeId="0" PhysicalOp="Table Insert" LogicalOp="Insert" EstimateRows="500" EstimateIO="0.0791248" EstimateCPU="0.0005" AvgRowSize="9" EstimatedTotalSubtreeCost="0.909528" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                <OutputList></OutputList>
+                <RunTimeInformation>
+                  <RunTimeCountersPerThread Thread="0" ActualRows="500" Batches="0" ActualElapsedms="1" ActualCPUms="1" ActualScans="0" ActualLogicalReads="0" ActualPhysicalReads="0" ActualReadAheads="0" ActualLobLogicalReads="0" ActualLobPhysicalReads="0" ActualLobReadAheads="0" ActualEndOfScans="1" ActualExecutions="1" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                </RunTimeInformation>
+                <Update DMLRequestSort="0">
+                  <Object Table="[#IdempotencyFirst]" Storage="RowStore"></Object>
+                  <SetPredicate>
+                    <ScalarOperator ScalarString="[#IdempotencyFirst].[Ordinal] = [#IdempotencyCandidates].[Ordinal],[#IdempotencyFirst].[Id] = [#IdempotencyCandidates].[Id],[#IdempotencyFirst].[OperationName] = [#IdempotencyCandidates].[OperationName],[#IdempotencyFirst].[ScopeKey] = [#IdempotencyCandidates].[ScopeKey],[#IdempotencyFirst].[IdempotencyKey] = [#IdempotencyCandidates].[IdempotencyKey],[#IdempotencyFirst].[Fingerprint] = [#IdempotencyCandidates].[Fingerprint],[#IdempotencyFirst].[ExistingId] = [OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[Id] as [receipt].[Id]">
+                      <ScalarExpressionList>
+                        <ScalarOperator>
+                          <MultipleAssign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyFirst]" Column="Ordinal"></ColumnReference>
+                              <ScalarOperator>
+                                <Identifier>
+                                  <ColumnReference Table="[#IdempotencyCandidates]" Column="Ordinal"></ColumnReference>
+                                </Identifier>
+                              </ScalarOperator>
+                            </Assign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyFirst]" Column="Id"></ColumnReference>
+                              <ScalarOperator>
+                                <Identifier>
+                                  <ColumnReference Table="[#IdempotencyCandidates]" Column="Id"></ColumnReference>
+                                </Identifier>
+                              </ScalarOperator>
+                            </Assign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyFirst]" Column="OperationName"></ColumnReference>
+                              <ScalarOperator>
+                                <Identifier>
+                                  <ColumnReference Table="[#IdempotencyCandidates]" Column="OperationName"></ColumnReference>
+                                </Identifier>
+                              </ScalarOperator>
+                            </Assign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyFirst]" Column="ScopeKey"></ColumnReference>
+                              <ScalarOperator>
+                                <Identifier>
+                                  <ColumnReference Table="[#IdempotencyCandidates]" Column="ScopeKey"></ColumnReference>
+                                </Identifier>
+                              </ScalarOperator>
+                            </Assign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyFirst]" Column="IdempotencyKey"></ColumnReference>
+                              <ScalarOperator>
+                                <Identifier>
+                                  <ColumnReference Table="[#IdempotencyCandidates]" Column="IdempotencyKey"></ColumnReference>
+                                </Identifier>
+                              </ScalarOperator>
+                            </Assign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyFirst]" Column="Fingerprint"></ColumnReference>
+                              <ScalarOperator>
+                                <Identifier>
+                                  <ColumnReference Table="[#IdempotencyCandidates]" Column="Fingerprint"></ColumnReference>
+                                </Identifier>
+                              </ScalarOperator>
+                            </Assign>
+                            <Assign>
+                              <ColumnReference Table="[#IdempotencyFirst]" Column="ExistingId"></ColumnReference>
+                              <ScalarOperator>
+                                <Identifier>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Id"></ColumnReference>
+                                </Identifier>
+                              </ScalarOperator>
+                            </Assign>
+                          </MultipleAssign>
+                        </ScalarOperator>
+                      </ScalarExpressionList>
+                    </ScalarOperator>
+                  </SetPredicate>
+                  <RelOp NodeId="1" PhysicalOp="Nested Loops" LogicalOp="Left Outer Join" EstimateRows="500" EstimateIO="0" EstimateCPU="0.00209" AvgRowSize="184" EstimatedTotalSubtreeCost="0.829903" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                    <OutputList>
+                      <ColumnReference Table="[#IdempotencyCandidates]" Column="Ordinal"></ColumnReference>
+                      <ColumnReference Table="[#IdempotencyCandidates]" Column="Id"></ColumnReference>
+                      <ColumnReference Table="[#IdempotencyCandidates]" Column="OperationName"></ColumnReference>
+                      <ColumnReference Table="[#IdempotencyCandidates]" Column="ScopeKey"></ColumnReference>
+                      <ColumnReference Table="[#IdempotencyCandidates]" Column="IdempotencyKey"></ColumnReference>
+                      <ColumnReference Table="[#IdempotencyCandidates]" Column="Fingerprint"></ColumnReference>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Id"></ColumnReference>
+                    </OutputList>
+                    <RunTimeInformation>
+                      <RunTimeCountersPerThread Thread="0" ActualRows="500" Batches="0" ActualElapsedms="1" ActualCPUms="1" ActualEndOfScans="1" ActualExecutions="1" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                    </RunTimeInformation>
+                    <NestedLoops Optimized="0" WithUnorderedPrefetch="1">
+                      <OuterReferences>
+                        <ColumnReference Table="[#IdempotencyCandidates]" Column="OperationName"></ColumnReference>
+                        <ColumnReference Table="[#IdempotencyCandidates]" Column="ScopeKey"></ColumnReference>
+                        <ColumnReference Table="[#IdempotencyCandidates]" Column="IdempotencyKey"></ColumnReference>
+                        <ColumnReference Column="Expr1009"></ColumnReference>
+                      </OuterReferences>
+                      <RelOp NodeId="3" PhysicalOp="Filter" LogicalOp="Filter" EstimateRows="500" EstimateIO="0" EstimateCPU="0.00024" AvgRowSize="168" EstimatedTotalSubtreeCost="0.0306249" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                        <OutputList>
+                          <ColumnReference Table="[#IdempotencyCandidates]" Column="Ordinal"></ColumnReference>
+                          <ColumnReference Table="[#IdempotencyCandidates]" Column="Id"></ColumnReference>
+                          <ColumnReference Table="[#IdempotencyCandidates]" Column="OperationName"></ColumnReference>
+                          <ColumnReference Table="[#IdempotencyCandidates]" Column="ScopeKey"></ColumnReference>
+                          <ColumnReference Table="[#IdempotencyCandidates]" Column="IdempotencyKey"></ColumnReference>
+                          <ColumnReference Table="[#IdempotencyCandidates]" Column="Fingerprint"></ColumnReference>
+                        </OutputList>
+                        <RunTimeInformation>
+                          <RunTimeCountersPerThread Thread="0" ActualRows="500" Batches="0" ActualElapsedms="0" ActualCPUms="0" ActualEndOfScans="1" ActualExecutions="1" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                        </RunTimeInformation>
+                        <Filter StartupExpression="0">
+                          <RelOp NodeId="4" PhysicalOp="Sequence Project" LogicalOp="Compute Scalar" EstimateRows="500" EstimateIO="0" EstimateCPU="4e-05" AvgRowSize="176" EstimatedTotalSubtreeCost="0.0303849" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                            <OutputList>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="Ordinal"></ColumnReference>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="Id"></ColumnReference>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="OperationName"></ColumnReference>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="ScopeKey"></ColumnReference>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="IdempotencyKey"></ColumnReference>
+                              <ColumnReference Table="[#IdempotencyCandidates]" Column="Fingerprint"></ColumnReference>
+                              <ColumnReference Column="Expr1006"></ColumnReference>
+                            </OutputList>
+                            <RunTimeInformation>
+                              <RunTimeCountersPerThread Thread="0" ActualRows="500" Batches="0" ActualElapsedms="0" ActualCPUms="0" ActualEndOfScans="1" ActualExecutions="1" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                            </RunTimeInformation>
+                            <SequenceProject>
+                              <DefinedValues>
+                                <DefinedValue>
+                                  <ColumnReference Column="Expr1006"></ColumnReference>
+                                  <ScalarOperator ScalarString="row_number">
+                                    <Sequence FunctionName="row_number"></Sequence>
+                                  </ScalarOperator>
+                                </DefinedValue>
+                              </DefinedValues>
+                              <RelOp NodeId="5" PhysicalOp="Segment" LogicalOp="Segment" EstimateRows="500" EstimateIO="0" EstimateCPU="1e-05" AvgRowSize="176" EstimatedTotalSubtreeCost="0.0303449" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                                <OutputList>
+                                  <ColumnReference Table="[#IdempotencyCandidates]" Column="Ordinal"></ColumnReference>
+                                  <ColumnReference Table="[#IdempotencyCandidates]" Column="Id"></ColumnReference>
+                                  <ColumnReference Table="[#IdempotencyCandidates]" Column="OperationName"></ColumnReference>
+                                  <ColumnReference Table="[#IdempotencyCandidates]" Column="ScopeKey"></ColumnReference>
+                                  <ColumnReference Table="[#IdempotencyCandidates]" Column="IdempotencyKey"></ColumnReference>
+                                  <ColumnReference Table="[#IdempotencyCandidates]" Column="Fingerprint"></ColumnReference>
+                                  <ColumnReference Column="Segment1008"></ColumnReference>
+                                </OutputList>
+                                <RunTimeInformation>
+                                  <RunTimeCountersPerThread Thread="0" ActualRows="500" Batches="0" ActualElapsedms="0" ActualCPUms="0" ActualEndOfScans="1" ActualExecutions="1" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                                </RunTimeInformation>
+                                <Segment>
+                                  <GroupBy>
+                                    <ColumnReference Table="[#IdempotencyCandidates]" Column="OperationName"></ColumnReference>
+                                    <ColumnReference Table="[#IdempotencyCandidates]" Column="ScopeKey"></ColumnReference>
+                                    <ColumnReference Table="[#IdempotencyCandidates]" Column="IdempotencyKey"></ColumnReference>
+                                  </GroupBy>
+                                  <SegmentColumn>
+                                    <ColumnReference Column="Segment1008"></ColumnReference>
+                                  </SegmentColumn>
+                                  <RelOp NodeId="6" PhysicalOp="Sort" LogicalOp="Sort" EstimateRows="500" EstimateIO="0.0112613" EstimateCPU="0.00709348" AvgRowSize="168" EstimatedTotalSubtreeCost="0.0303349" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                                    <OutputList>
+                                      <ColumnReference Table="[#IdempotencyCandidates]" Column="Ordinal"></ColumnReference>
+                                      <ColumnReference Table="[#IdempotencyCandidates]" Column="Id"></ColumnReference>
+                                      <ColumnReference Table="[#IdempotencyCandidates]" Column="OperationName"></ColumnReference>
+                                      <ColumnReference Table="[#IdempotencyCandidates]" Column="ScopeKey"></ColumnReference>
+                                      <ColumnReference Table="[#IdempotencyCandidates]" Column="IdempotencyKey"></ColumnReference>
+                                      <ColumnReference Table="[#IdempotencyCandidates]" Column="Fingerprint"></ColumnReference>
+                                    </OutputList>
+                                    <MemoryFractions Input="1" Output="1"></MemoryFractions>
+                                    <RunTimeInformation>
+                                      <RunTimeCountersPerThread Thread="0" ActualRows="500" Batches="0" ActualElapsedms="0" ActualCPUms="0" ActualScans="0" ActualLogicalReads="0" ActualPhysicalReads="0" ActualReadAheads="0" ActualLobLogicalReads="0" ActualLobPhysicalReads="0" ActualLobReadAheads="0" ActualRebinds="1" ActualRewinds="0" ActualEndOfScans="1" ActualExecutions="1" InputMemoryGrant="1024" OutputMemoryGrant="640" UsedMemoryGrant="120" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                                    </RunTimeInformation>
+                                    <Sort Distinct="0">
+                                      <OrderBy>
+                                        <OrderByColumn Ascending="1">
+                                          <ColumnReference Table="[#IdempotencyCandidates]" Column="OperationName"></ColumnReference>
+                                        </OrderByColumn>
+                                        <OrderByColumn Ascending="1">
+                                          <ColumnReference Table="[#IdempotencyCandidates]" Column="ScopeKey"></ColumnReference>
+                                        </OrderByColumn>
+                                        <OrderByColumn Ascending="1">
+                                          <ColumnReference Table="[#IdempotencyCandidates]" Column="IdempotencyKey"></ColumnReference>
+                                        </OrderByColumn>
+                                        <OrderByColumn Ascending="1">
+                                          <ColumnReference Table="[#IdempotencyCandidates]" Column="Ordinal"></ColumnReference>
+                                        </OrderByColumn>
+                                      </OrderBy>
+                                      <RelOp NodeId="7" PhysicalOp="Table Scan" LogicalOp="Table Scan" EstimateRows="500" EstimatedRowsRead="500" EstimateIO="0.0112731" EstimateCPU="0.000707" AvgRowSize="168" EstimatedTotalSubtreeCost="0.0119801" TableCardinality="500" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                                        <OutputList>
+                                          <ColumnReference Table="[#IdempotencyCandidates]" Column="Ordinal"></ColumnReference>
+                                          <ColumnReference Table="[#IdempotencyCandidates]" Column="Id"></ColumnReference>
+                                          <ColumnReference Table="[#IdempotencyCandidates]" Column="OperationName"></ColumnReference>
+                                          <ColumnReference Table="[#IdempotencyCandidates]" Column="ScopeKey"></ColumnReference>
+                                          <ColumnReference Table="[#IdempotencyCandidates]" Column="IdempotencyKey"></ColumnReference>
+                                          <ColumnReference Table="[#IdempotencyCandidates]" Column="Fingerprint"></ColumnReference>
+                                        </OutputList>
+                                        <RunTimeInformation>
+                                          <RunTimeCountersPerThread Thread="0" ActualRows="500" Batches="0" ActualElapsedms="0" ActualCPUms="0" ActualScans="1" ActualLogicalReads="12" ActualPhysicalReads="0" ActualReadAheads="0" ActualLobLogicalReads="0" ActualLobPhysicalReads="0" ActualLobReadAheads="0" ActualRowsRead="500" ActualEndOfScans="1" ActualExecutions="1" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                                        </RunTimeInformation>
+                                        <TableScan Ordered="0" ForcedIndex="0" ForceScan="0" NoExpandHint="0" Storage="RowStore">
+                                          <DefinedValues>
+                                            <DefinedValue>
+                                              <ColumnReference Table="[#IdempotencyCandidates]" Column="Ordinal"></ColumnReference>
+                                            </DefinedValue>
+                                            <DefinedValue>
+                                              <ColumnReference Table="[#IdempotencyCandidates]" Column="Id"></ColumnReference>
+                                            </DefinedValue>
+                                            <DefinedValue>
+                                              <ColumnReference Table="[#IdempotencyCandidates]" Column="OperationName"></ColumnReference>
+                                            </DefinedValue>
+                                            <DefinedValue>
+                                              <ColumnReference Table="[#IdempotencyCandidates]" Column="ScopeKey"></ColumnReference>
+                                            </DefinedValue>
+                                            <DefinedValue>
+                                              <ColumnReference Table="[#IdempotencyCandidates]" Column="IdempotencyKey"></ColumnReference>
+                                            </DefinedValue>
+                                            <DefinedValue>
+                                              <ColumnReference Table="[#IdempotencyCandidates]" Column="Fingerprint"></ColumnReference>
+                                            </DefinedValue>
+                                          </DefinedValues>
+                                          <Object Database="[tempdb]" Schema="[dbo]" Table="[#IdempotencyCandidates]" Storage="RowStore"></Object>
+                                        </TableScan>
+                                      </RelOp>
+                                    </Sort>
+                                  </RelOp>
+                                </Segment>
+                              </RelOp>
+                            </SequenceProject>
+                          </RelOp>
+                          <Predicate>
+                            <ScalarOperator ScalarString="[Expr1006]=(1)">
+                              <Compare CompareOp="EQ">
+                                <ScalarOperator>
+                                  <Identifier>
+                                    <ColumnReference Column="Expr1006"></ColumnReference>
+                                  </Identifier>
+                                </ScalarOperator>
+                                <ScalarOperator>
+                                  <Const ConstValue="(1)"></Const>
+                                </ScalarOperator>
+                              </Compare>
+                            </ScalarOperator>
+                          </Predicate>
+                        </Filter>
+                      </RelOp>
+                      <RelOp NodeId="8" PhysicalOp="Index Seek" LogicalOp="Index Seek" EstimateRows="1" EstimatedRowsRead="1" EstimateIO="0.003125" EstimateCPU="0.0001581" AvgRowSize="23" EstimatedTotalSubtreeCost="0.797188" TableCardinality="10000" Parallel="0" EstimateRebinds="499" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                        <OutputList>
+                          <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Id"></ColumnReference>
+                        </OutputList>
+                        <RunTimeInformation>
+                          <RunTimeCountersPerThread Thread="0" ActualRows="250" Batches="0" ActualElapsedms="1" ActualCPUms="1" ActualScans="0" ActualLogicalReads="1430" ActualPhysicalReads="0" ActualReadAheads="0" ActualLobLogicalReads="0" ActualLobPhysicalReads="0" ActualLobReadAheads="0" ActualRowsRead="250" ActualEndOfScans="250" ActualExecutions="500" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                        </RunTimeInformation>
+                        <IndexScan Ordered="1" ScanDirection="FORWARD" ForcedIndex="0" ForceSeek="1" ForceScan="0" NoExpandHint="0" Storage="RowStore">
+                          <DefinedValues>
+                            <DefinedValue>
+                              <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Id"></ColumnReference>
+                            </DefinedValue>
+                          </DefinedValues>
+                          <Object Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Index="[IX_IdempotencyRecords_OperationName_ScopeKey_IdempotencyKey]" Alias="[receipt]" IndexKind="NonClustered" Storage="RowStore"></Object>
+                          <SeekPredicates>
+                            <SeekPredicateNew>
+                              <SeekKeys>
+                                <Prefix ScanType="EQ">
+                                  <RangeColumns>
+                                    <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="OperationName"></ColumnReference>
+                                    <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ScopeKey"></ColumnReference>
+                                    <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="IdempotencyKey"></ColumnReference>
+                                  </RangeColumns>
+                                  <RangeExpressions>
+                                    <ScalarOperator ScalarString="[#IdempotencyCandidates].[OperationName]">
+                                      <Identifier>
+                                        <ColumnReference Table="[#IdempotencyCandidates]" Column="OperationName"></ColumnReference>
+                                      </Identifier>
+                                    </ScalarOperator>
+                                    <ScalarOperator ScalarString="[#IdempotencyCandidates].[ScopeKey]">
+                                      <Identifier>
+                                        <ColumnReference Table="[#IdempotencyCandidates]" Column="ScopeKey"></ColumnReference>
+                                      </Identifier>
+                                    </ScalarOperator>
+                                    <ScalarOperator ScalarString="[#IdempotencyCandidates].[IdempotencyKey]">
+                                      <Identifier>
+                                        <ColumnReference Table="[#IdempotencyCandidates]" Column="IdempotencyKey"></ColumnReference>
+                                      </Identifier>
+                                    </ScalarOperator>
+                                  </RangeExpressions>
+                                </Prefix>
+                              </SeekKeys>
+                            </SeekPredicateNew>
+                          </SeekPredicates>
+                        </IndexScan>
+                      </RelOp>
+                    </NestedLoops>
+                  </RelOp>
+                </Update>
+              </RelOp>
+            </QueryPlan>
+          </StmtSimple>
+        </Statements>
+      </Batch>
+    </BatchSequence>
+  </ShowPlanXML>
+  <ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Version="1.564" Build="16.0.4295.3">
+    <BatchSequence>
+      <Batch>
+        <Statements>
+          <StmtSimple StatementText="INSERT INTO [customers].[IdempotencyRecords] (Id, OperationName, ScopeKey, IdempotencyKey, Fingerprint, ResultVersion)&#xA;OUTPUT inserted.Id INTO @owned&#xA;SELECT Id, OperationName, ScopeKey, IdempotencyKey, Fingerprint, 1&#xA;FROM #IdempotencyFirst WHERE ExistingId IS NULL" StatementId="4" StatementCompId="7" StatementType="INSERT" StatementSqlHandle="0x09000F15F916F176FFF5EA6CD2280D6FCCBA0000000000000000000000000000000000000000000000000000" DatabaseContextSettingsId="1" ParentObjectId="0" BatchSqlHandle="0x020000004741B4023F8C111F5120091DBAEED32AEC217AA30000000000000000000000000000000000000000" StatementParameterizationType="1" RetrievedFromCache="true" StatementSubTreeCost="0.235035" StatementEstRows="250" SecurityPolicyApplied="false" StatementOptmLevel="TRIVIAL" QueryHash="0xAC9A371B45E71840" QueryPlanHash="0x857B16043F917327" CardinalityEstimationModelVersion="160">
+            <StatementSetOptions QUOTED_IDENTIFIER="true" ARITHABORT="false" CONCAT_NULL_YIELDS_NULL="true" ANSI_NULLS="true" ANSI_PADDING="true" ANSI_WARNINGS="true" NUMERIC_ROUNDABORT="false"></StatementSetOptions>
+            <QueryPlan DegreeOfParallelism="0" NonParallelPlanReason="TableVariableTransactionsDoNotSupportParallelNestedTransaction" CachedPlanSize="40" CompileTime="1" CompileCPU="1" CompileMemory="312">
+              <MemoryGrantInfo SerialRequiredMemory="0" SerialDesiredMemory="0" GrantedMemory="0" MaxUsedMemory="0"></MemoryGrantInfo>
+              <OptimizerHardwareDependentProperties EstimatedAvailableMemoryGrant="64972" EstimatedPagesCached="81216" EstimatedAvailableDegreeOfParallelism="10" MaxCompileMemory="8588320"></OptimizerHardwareDependentProperties>
+              <OptimizerStatsUsage>
+                <StatisticsInfo LastUpdate="2026-12-30T18:27:04.33" ModificationCount="0" SamplingPercent="100" Statistics="[_WA_Sys_00000007_B2794611]" Table="[#IdempotencyFirst___________________________________________________________________________________________________0000000000B7]" Schema="[dbo]" Database="[tempdb]"></StatisticsInfo>
+              </OptimizerStatsUsage>
+              <QueryTimeStats ElapsedTime="2" CpuTime="2"></QueryTimeStats>
+              <RelOp NodeId="0" PhysicalOp="Clustered Index Insert" LogicalOp="Insert" EstimateRows="250" EstimateIO="0.01" EstimateCPU="0.00025" AvgRowSize="9" EstimatedTotalSubtreeCost="0.235035" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                <OutputList></OutputList>
+                <RunTimeInformation>
+                  <RunTimeCountersPerThread Thread="0" ActualRows="250" Batches="0" ActualElapsedms="2" ActualCPUms="2" ActualScans="0" ActualLogicalReads="501" ActualPhysicalReads="0" ActualReadAheads="0" ActualLobLogicalReads="0" ActualLobPhysicalReads="0" ActualLobReadAheads="0" ActualEndOfScans="1" ActualExecutions="1" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                </RunTimeInformation>
+                <Update DMLRequestSort="0">
+                  <Object Table="[@owned]" Index="[PK__#AF9CD96__3214EC070FBD01FF]" Storage="RowStore"></Object>
+                  <SetPredicate>
+                    <ScalarOperator ScalarString="[Id] = [OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[Id]">
+                      <ScalarExpressionList>
+                        <ScalarOperator>
+                          <MultipleAssign>
+                            <Assign>
+                              <ColumnReference Column="Id"></ColumnReference>
+                              <ScalarOperator>
+                                <Identifier>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="Id"></ColumnReference>
+                                </Identifier>
+                              </ScalarOperator>
+                            </Assign>
+                          </MultipleAssign>
+                        </ScalarOperator>
+                      </ScalarExpressionList>
+                    </ScalarOperator>
+                  </SetPredicate>
+                  <RelOp NodeId="1" PhysicalOp="Clustered Index Insert" LogicalOp="Insert" EstimateRows="250" EstimateIO="0.211449" EstimateCPU="0.0005" AvgRowSize="23" EstimatedTotalSubtreeCost="0.224785" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                    <OutputList>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="Id"></ColumnReference>
+                    </OutputList>
+                    <RunTimeInformation>
+                      <RunTimeCountersPerThread Thread="0" ActualRows="250" Batches="0" ActualElapsedms="2" ActualCPUms="2" ActualScans="0" ActualLogicalReads="882" ActualPhysicalReads="0" ActualReadAheads="0" ActualLobLogicalReads="0" ActualLobPhysicalReads="0" ActualLobReadAheads="0" ActualEndOfScans="1" ActualExecutions="1" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                    </RunTimeInformation>
+                    <Update WithUnorderedPrefetch="1" DMLRequestSort="0">
+                      <Object Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Index="[PK_IdempotencyRecords]" IndexKind="Clustered" Storage="RowStore"></Object>
+                      <Object Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Index="[IX_IdempotencyRecords_OperationName_ScopeKey_IdempotencyKey]" IndexKind="NonClustered" Storage="RowStore"></Object>
+                      <SetPredicate>
+                        <ScalarOperator ScalarString="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[Id] = [#IdempotencyFirst].[Id],[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[OperationName] = [#IdempotencyFirst].[OperationName],[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[ScopeKey] = [#IdempotencyFirst].[ScopeKey],[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[IdempotencyKey] = [#IdempotencyFirst].[IdempotencyKey],[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[Fingerprint] = [#IdempotencyFirst].[Fingerprint],[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[ResultVersion] = [Expr1007],[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[CreatedAtUtc] = RaiseIfNullInsert([Expr1008]),[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[ExpiresAtUtc] = NULL,[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[ResourceId] = NULL,[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[Result] = NULL,[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[CompletedAtUtc] = NULL">
+                          <ScalarExpressionList>
+                            <ScalarOperator>
+                              <MultipleAssign>
+                                <Assign>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="Id"></ColumnReference>
+                                  <ScalarOperator>
+                                    <Identifier>
+                                      <ColumnReference Table="[#IdempotencyFirst]" Column="Id"></ColumnReference>
+                                    </Identifier>
+                                  </ScalarOperator>
+                                </Assign>
+                                <Assign>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="OperationName"></ColumnReference>
+                                  <ScalarOperator>
+                                    <Identifier>
+                                      <ColumnReference Table="[#IdempotencyFirst]" Column="OperationName"></ColumnReference>
+                                    </Identifier>
+                                  </ScalarOperator>
+                                </Assign>
+                                <Assign>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="ScopeKey"></ColumnReference>
+                                  <ScalarOperator>
+                                    <Identifier>
+                                      <ColumnReference Table="[#IdempotencyFirst]" Column="ScopeKey"></ColumnReference>
+                                    </Identifier>
+                                  </ScalarOperator>
+                                </Assign>
+                                <Assign>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="IdempotencyKey"></ColumnReference>
+                                  <ScalarOperator>
+                                    <Identifier>
+                                      <ColumnReference Table="[#IdempotencyFirst]" Column="IdempotencyKey"></ColumnReference>
+                                    </Identifier>
+                                  </ScalarOperator>
+                                </Assign>
+                                <Assign>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="Fingerprint"></ColumnReference>
+                                  <ScalarOperator>
+                                    <Identifier>
+                                      <ColumnReference Table="[#IdempotencyFirst]" Column="Fingerprint"></ColumnReference>
+                                    </Identifier>
+                                  </ScalarOperator>
+                                </Assign>
+                                <Assign>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="ResultVersion"></ColumnReference>
+                                  <ScalarOperator>
+                                    <Identifier>
+                                      <ColumnReference Column="Expr1007"></ColumnReference>
+                                    </Identifier>
+                                  </ScalarOperator>
+                                </Assign>
+                                <Assign>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="CreatedAtUtc"></ColumnReference>
+                                  <ScalarOperator>
+                                    <Intrinsic FunctionName="RaiseIfNullInsert">
+                                      <ScalarOperator>
+                                        <Identifier>
+                                          <ColumnReference Column="Expr1008"></ColumnReference>
+                                        </Identifier>
+                                      </ScalarOperator>
+                                    </Intrinsic>
+                                  </ScalarOperator>
+                                </Assign>
+                                <Assign>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="ExpiresAtUtc"></ColumnReference>
+                                  <ScalarOperator>
+                                    <Const ConstValue="NULL"></Const>
+                                  </ScalarOperator>
+                                </Assign>
+                                <Assign>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="ResourceId"></ColumnReference>
+                                  <ScalarOperator>
+                                    <Const ConstValue="NULL"></Const>
+                                  </ScalarOperator>
+                                </Assign>
+                                <Assign>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="Result"></ColumnReference>
+                                  <ScalarOperator>
+                                    <Const ConstValue="NULL"></Const>
+                                  </ScalarOperator>
+                                </Assign>
+                                <Assign>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Column="CompletedAtUtc"></ColumnReference>
+                                  <ScalarOperator>
+                                    <Const ConstValue="NULL"></Const>
+                                  </ScalarOperator>
+                                </Assign>
+                              </MultipleAssign>
+                            </ScalarOperator>
+                          </ScalarExpressionList>
+                        </ScalarOperator>
+                      </SetPredicate>
+                      <RelOp NodeId="3" PhysicalOp="Compute Scalar" LogicalOp="Compute Scalar" EstimateRows="250" EstimateIO="0" EstimateCPU="2.5e-05" AvgRowSize="497" EstimatedTotalSubtreeCost="0.0128359" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                        <OutputList>
+                          <ColumnReference Table="[#IdempotencyFirst]" Column="Id"></ColumnReference>
+                          <ColumnReference Table="[#IdempotencyFirst]" Column="OperationName"></ColumnReference>
+                          <ColumnReference Table="[#IdempotencyFirst]" Column="ScopeKey"></ColumnReference>
+                          <ColumnReference Table="[#IdempotencyFirst]" Column="IdempotencyKey"></ColumnReference>
+                          <ColumnReference Table="[#IdempotencyFirst]" Column="Fingerprint"></ColumnReference>
+                          <ColumnReference Column="Expr1007"></ColumnReference>
+                          <ColumnReference Column="Expr1008"></ColumnReference>
+                        </OutputList>
+                        <ComputeScalar>
+                          <DefinedValues>
+                            <DefinedValue>
+                              <ColumnReference Column="Expr1007"></ColumnReference>
+                              <ScalarOperator ScalarString="(1)">
+                                <Const ConstValue="(1)"></Const>
+                              </ScalarOperator>
+                            </DefinedValue>
+                            <DefinedValue>
+                              <ColumnReference Column="Expr1008"></ColumnReference>
+                              <ScalarOperator ScalarString="sysutcdatetime()">
+                                <Identifier>
+                                  <ColumnReference Column="ConstExpr1009">
+                                    <ScalarOperator>
+                                      <Intrinsic FunctionName="sysutcdatetime"></Intrinsic>
+                                    </ScalarOperator>
+                                  </ColumnReference>
+                                </Identifier>
+                              </ScalarOperator>
+                            </DefinedValue>
+                          </DefinedValues>
+                          <RelOp NodeId="4" PhysicalOp="Table Scan" LogicalOp="Table Scan" EstimateRows="250" EstimatedRowsRead="500" EstimateIO="0.0120924" EstimateCPU="0.0006285" AvgRowSize="501" EstimatedTotalSubtreeCost="0.0127209" TableCardinality="500" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                            <OutputList>
+                              <ColumnReference Table="[#IdempotencyFirst]" Column="Id"></ColumnReference>
+                              <ColumnReference Table="[#IdempotencyFirst]" Column="OperationName"></ColumnReference>
+                              <ColumnReference Table="[#IdempotencyFirst]" Column="ScopeKey"></ColumnReference>
+                              <ColumnReference Table="[#IdempotencyFirst]" Column="IdempotencyKey"></ColumnReference>
+                              <ColumnReference Table="[#IdempotencyFirst]" Column="Fingerprint"></ColumnReference>
+                            </OutputList>
+                            <RunTimeInformation>
+                              <RunTimeCountersPerThread Thread="0" ActualRows="250" Batches="0" ActualElapsedms="0" ActualCPUms="0" ActualScans="1" ActualLogicalReads="13" ActualPhysicalReads="0" ActualReadAheads="0" ActualLobLogicalReads="0" ActualLobPhysicalReads="0" ActualLobReadAheads="0" ActualRowsRead="500" ActualEndOfScans="1" ActualExecutions="1" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                            </RunTimeInformation>
+                            <TableScan Ordered="0" ForcedIndex="0" ForceScan="0" NoExpandHint="0" Storage="RowStore">
+                              <DefinedValues>
+                                <DefinedValue>
+                                  <ColumnReference Table="[#IdempotencyFirst]" Column="Id"></ColumnReference>
+                                </DefinedValue>
+                                <DefinedValue>
+                                  <ColumnReference Table="[#IdempotencyFirst]" Column="OperationName"></ColumnReference>
+                                </DefinedValue>
+                                <DefinedValue>
+                                  <ColumnReference Table="[#IdempotencyFirst]" Column="ScopeKey"></ColumnReference>
+                                </DefinedValue>
+                                <DefinedValue>
+                                  <ColumnReference Table="[#IdempotencyFirst]" Column="IdempotencyKey"></ColumnReference>
+                                </DefinedValue>
+                                <DefinedValue>
+                                  <ColumnReference Table="[#IdempotencyFirst]" Column="Fingerprint"></ColumnReference>
+                                </DefinedValue>
+                              </DefinedValues>
+                              <Object Database="[tempdb]" Schema="[dbo]" Table="[#IdempotencyFirst]" Storage="RowStore"></Object>
+                              <Predicate>
+                                <ScalarOperator ScalarString="[#IdempotencyFirst].[ExistingId] IS NULL">
+                                  <Compare CompareOp="IS">
+                                    <ScalarOperator>
+                                      <Identifier>
+                                        <ColumnReference Table="[#IdempotencyFirst]" Column="ExistingId"></ColumnReference>
+                                      </Identifier>
+                                    </ScalarOperator>
+                                    <ScalarOperator>
+                                      <Const ConstValue="NULL"></Const>
+                                    </ScalarOperator>
+                                  </Compare>
+                                </ScalarOperator>
+                              </Predicate>
+                            </TableScan>
+                          </RelOp>
+                        </ComputeScalar>
+                      </RelOp>
+                    </Update>
+                  </RelOp>
+                </Update>
+              </RelOp>
+            </QueryPlan>
+          </StmtSimple>
+        </Statements>
+      </Batch>
+    </BatchSequence>
+  </ShowPlanXML>
+  <ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Version="1.564" Build="16.0.4295.3">
+    <BatchSequence>
+      <Batch>
+        <Statements>
+          <StmtSimple StatementText="SELECT candidate.Ordinal, CONVERT(bit, CASE WHEN owned.Id IS NULL THEN 0 ELSE 1 END) AS Owned,&#xA;    receipt.Id, receipt.OperationName, receipt.ScopeKey, receipt.IdempotencyKey, receipt.Fingerprint,&#xA;    receipt.ResourceId, receipt.Result, receipt.ResultVersion, receipt.CreatedAtUtc,&#xA;    receipt.CompletedAtUtc, receipt.ExpiresAtUtc&#xA;FROM #IdempotencyFirst candidate&#xA;INNER JOIN [customers].[IdempotencyRecords] receipt WITH (FORCESEEK) ON receipt.Id = COALESCE(candidate.ExistingId, candidate.Id)&#xA;LEFT JOIN @owned owned ON owned.Id = receipt.Id&#xA;OPTION (LOOP JOIN)" StatementId="5" StatementCompId="8" StatementType="SELECT" StatementSqlHandle="0x09002F5B5D664D6D02C133B61321D3F246A20000000000000000000000000000000000000000000000000000" DatabaseContextSettingsId="1" ParentObjectId="0" BatchSqlHandle="0x020000004741B4023F8C111F5120091DBAEED32AEC217AA30000000000000000000000000000000000000000" StatementParameterizationType="1" RetrievedFromCache="true" StatementSubTreeCost="1.06329" StatementEstRows="262.195" SecurityPolicyApplied="false" StatementOptmLevel="FULL" QueryHash="0x16ABE4915CFD42F3" QueryPlanHash="0xFAFAAD8C2A7D7575" CardinalityEstimationModelVersion="160">
+            <StatementSetOptions QUOTED_IDENTIFIER="true" ARITHABORT="false" CONCAT_NULL_YIELDS_NULL="true" ANSI_NULLS="true" ANSI_PADDING="true" ANSI_WARNINGS="true" NUMERIC_ROUNDABORT="false"></StatementSetOptions>
+            <QueryPlan DegreeOfParallelism="1" CachedPlanSize="48" CompileTime="7" CompileCPU="7" CompileMemory="584">
+              <MemoryGrantInfo SerialRequiredMemory="0" SerialDesiredMemory="0" GrantedMemory="0" MaxUsedMemory="0"></MemoryGrantInfo>
+              <OptimizerHardwareDependentProperties EstimatedAvailableMemoryGrant="64972" EstimatedPagesCached="81216" EstimatedAvailableDegreeOfParallelism="10" MaxCompileMemory="8588320"></OptimizerHardwareDependentProperties>
+              <OptimizerStatsUsage>
+                <StatisticsInfo LastUpdate="2026-12-30T18:27:04.34" ModificationCount="0" SamplingPercent="100" Statistics="[PK_IdempotencyRecords]" Table="[IdempotencyRecords]" Schema="[customers]" Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]"></StatisticsInfo>
+                <StatisticsInfo LastUpdate="2026-12-30T18:27:04.33" ModificationCount="0" SamplingPercent="100" Statistics="[_WA_Sys_00000002_B2794611]" Table="[#IdempotencyFirst___________________________________________________________________________________________________0000000000B7]" Schema="[dbo]" Database="[tempdb]"></StatisticsInfo>
+                <StatisticsInfo LastUpdate="2026-12-30T18:27:04.33" ModificationCount="0" SamplingPercent="100" Statistics="[_WA_Sys_00000007_B2794611]" Table="[#IdempotencyFirst___________________________________________________________________________________________________0000000000B7]" Schema="[dbo]" Database="[tempdb]"></StatisticsInfo>
+              </OptimizerStatsUsage>
+              <QueryTimeStats ElapsedTime="2" CpuTime="2"></QueryTimeStats>
+              <RelOp NodeId="0" PhysicalOp="Compute Scalar" LogicalOp="Compute Scalar" EstimateRows="262.195" EstimateIO="0" EstimateCPU="2.62195e-05" AvgRowSize="2537" EstimatedTotalSubtreeCost="1.06329" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                <OutputList>
+                  <ColumnReference Table="#IdempotencyFirst" Alias="[candidate]" Column="Ordinal"></ColumnReference>
+                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Id"></ColumnReference>
+                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="OperationName"></ColumnReference>
+                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ScopeKey"></ColumnReference>
+                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="IdempotencyKey"></ColumnReference>
+                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Fingerprint"></ColumnReference>
+                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ResourceId"></ColumnReference>
+                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Result"></ColumnReference>
+                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ResultVersion"></ColumnReference>
+                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="CreatedAtUtc"></ColumnReference>
+                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="CompletedAtUtc"></ColumnReference>
+                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ExpiresAtUtc"></ColumnReference>
+                  <ColumnReference Column="Expr1004"></ColumnReference>
+                </OutputList>
+                <ComputeScalar>
+                  <DefinedValues>
+                    <DefinedValue>
+                      <ColumnReference Column="Expr1004"></ColumnReference>
+                      <ScalarOperator ScalarString="CONVERT(bit,CASE WHEN @owned.[Id] as [owned].[Id] IS NULL THEN (0) ELSE (1) END,0)">
+                        <Convert DataType="bit" Style="0" Implicit="0">
+                          <ScalarOperator>
+                            <IF>
+                              <Condition>
+                                <ScalarOperator>
+                                  <Compare CompareOp="IS">
+                                    <ScalarOperator>
+                                      <Identifier>
+                                        <ColumnReference Table="@owned" Alias="[owned]" Column="Id"></ColumnReference>
+                                      </Identifier>
+                                    </ScalarOperator>
+                                    <ScalarOperator>
+                                      <Const ConstValue="NULL"></Const>
+                                    </ScalarOperator>
+                                  </Compare>
+                                </ScalarOperator>
+                              </Condition>
+                              <Then>
+                                <ScalarOperator>
+                                  <Const ConstValue="(0)"></Const>
+                                </ScalarOperator>
+                              </Then>
+                              <Else>
+                                <ScalarOperator>
+                                  <Const ConstValue="(1)"></Const>
+                                </ScalarOperator>
+                              </Else>
+                            </IF>
+                          </ScalarOperator>
+                        </Convert>
+                      </ScalarOperator>
+                    </DefinedValue>
+                  </DefinedValues>
+                  <RelOp NodeId="1" PhysicalOp="Nested Loops" LogicalOp="Left Outer Join" EstimateRows="262.195" EstimateIO="0" EstimateCPU="0.00209" AvgRowSize="2552" EstimatedTotalSubtreeCost="1.06326" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                    <OutputList>
+                      <ColumnReference Table="#IdempotencyFirst" Alias="[candidate]" Column="Ordinal"></ColumnReference>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Id"></ColumnReference>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="OperationName"></ColumnReference>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ScopeKey"></ColumnReference>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="IdempotencyKey"></ColumnReference>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Fingerprint"></ColumnReference>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ResourceId"></ColumnReference>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Result"></ColumnReference>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ResultVersion"></ColumnReference>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="CreatedAtUtc"></ColumnReference>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="CompletedAtUtc"></ColumnReference>
+                      <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ExpiresAtUtc"></ColumnReference>
+                      <ColumnReference Table="@owned" Alias="[owned]" Column="Id"></ColumnReference>
+                    </OutputList>
+                    <RunTimeInformation>
+                      <RunTimeCountersPerThread Thread="0" ActualRows="500" Batches="0" ActualElapsedms="1" ActualCPUms="1" ActualEndOfScans="1" ActualExecutions="1" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                    </RunTimeInformation>
+                    <NestedLoops Optimized="0">
+                      <OuterReferences>
+                        <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Id"></ColumnReference>
+                      </OuterReferences>
+                      <RelOp NodeId="2" PhysicalOp="Nested Loops" LogicalOp="Inner Join" EstimateRows="500" EstimateIO="0" EstimateCPU="0.00209" AvgRowSize="2536" EstimatedTotalSubtreeCost="0.978995" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                        <OutputList>
+                          <ColumnReference Table="#IdempotencyFirst" Alias="[candidate]" Column="Ordinal"></ColumnReference>
+                          <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Id"></ColumnReference>
+                          <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="OperationName"></ColumnReference>
+                          <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ScopeKey"></ColumnReference>
+                          <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="IdempotencyKey"></ColumnReference>
+                          <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Fingerprint"></ColumnReference>
+                          <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ResourceId"></ColumnReference>
+                          <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Result"></ColumnReference>
+                          <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ResultVersion"></ColumnReference>
+                          <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="CreatedAtUtc"></ColumnReference>
+                          <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="CompletedAtUtc"></ColumnReference>
+                          <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ExpiresAtUtc"></ColumnReference>
+                        </OutputList>
+                        <RunTimeInformation>
+                          <RunTimeCountersPerThread Thread="0" ActualRows="500" Batches="0" ActualElapsedms="1" ActualCPUms="1" ActualEndOfScans="1" ActualExecutions="1" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                        </RunTimeInformation>
+                        <NestedLoops Optimized="0" WithUnorderedPrefetch="1">
+                          <OuterReferences>
+                            <ColumnReference Column="Expr1006"></ColumnReference>
+                            <ColumnReference Column="Expr1009"></ColumnReference>
+                          </OuterReferences>
+                          <RelOp NodeId="4" PhysicalOp="Compute Scalar" LogicalOp="Compute Scalar" EstimateRows="500" EstimateIO="0" EstimateCPU="5e-05" AvgRowSize="27" EstimatedTotalSubtreeCost="0.0127709" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                            <OutputList>
+                              <ColumnReference Table="#IdempotencyFirst" Alias="[candidate]" Column="Ordinal"></ColumnReference>
+                              <ColumnReference Column="Expr1006"></ColumnReference>
+                            </OutputList>
+                            <ComputeScalar>
+                              <DefinedValues>
+                                <DefinedValue>
+                                  <ColumnReference Column="Expr1006"></ColumnReference>
+                                  <ScalarOperator ScalarString="CASE WHEN #IdempotencyFirst.[ExistingId] as [candidate].[ExistingId] IS NOT NULL THEN #IdempotencyFirst.[ExistingId] as [candidate].[ExistingId] ELSE #IdempotencyFirst.[Id] as [candidate].[Id] END">
+                                    <IF>
+                                      <Condition>
+                                        <ScalarOperator>
+                                          <Compare CompareOp="IS NOT">
+                                            <ScalarOperator>
+                                              <Identifier>
+                                                <ColumnReference Table="#IdempotencyFirst" Alias="[candidate]" Column="ExistingId"></ColumnReference>
+                                              </Identifier>
+                                            </ScalarOperator>
+                                            <ScalarOperator>
+                                              <Const ConstValue="NULL"></Const>
+                                            </ScalarOperator>
+                                          </Compare>
+                                        </ScalarOperator>
+                                      </Condition>
+                                      <Then>
+                                        <ScalarOperator>
+                                          <Identifier>
+                                            <ColumnReference Table="#IdempotencyFirst" Alias="[candidate]" Column="ExistingId"></ColumnReference>
+                                          </Identifier>
+                                        </ScalarOperator>
+                                      </Then>
+                                      <Else>
+                                        <ScalarOperator>
+                                          <Identifier>
+                                            <ColumnReference Table="#IdempotencyFirst" Alias="[candidate]" Column="Id"></ColumnReference>
+                                          </Identifier>
+                                        </ScalarOperator>
+                                      </Else>
+                                    </IF>
+                                  </ScalarOperator>
+                                </DefinedValue>
+                              </DefinedValues>
+                              <RelOp NodeId="5" PhysicalOp="Table Scan" LogicalOp="Table Scan" EstimateRows="500" EstimatedRowsRead="500" EstimateIO="0.0120139" EstimateCPU="0.000707" AvgRowSize="43" EstimatedTotalSubtreeCost="0.0127209" TableCardinality="500" Parallel="0" EstimateRebinds="0" EstimateRewinds="0" EstimatedExecutionMode="Row">
+                                <OutputList>
+                                  <ColumnReference Table="#IdempotencyFirst" Alias="[candidate]" Column="Ordinal"></ColumnReference>
+                                  <ColumnReference Table="#IdempotencyFirst" Alias="[candidate]" Column="Id"></ColumnReference>
+                                  <ColumnReference Table="#IdempotencyFirst" Alias="[candidate]" Column="ExistingId"></ColumnReference>
+                                </OutputList>
+                                <RunTimeInformation>
+                                  <RunTimeCountersPerThread Thread="0" ActualRows="500" Batches="0" ActualElapsedms="0" ActualCPUms="0" ActualScans="1" ActualLogicalReads="13" ActualPhysicalReads="0" ActualReadAheads="0" ActualLobLogicalReads="0" ActualLobPhysicalReads="0" ActualLobReadAheads="0" ActualRowsRead="500" ActualEndOfScans="1" ActualExecutions="1" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                                </RunTimeInformation>
+                                <TableScan Ordered="0" ForcedIndex="0" ForceScan="0" NoExpandHint="0" Storage="RowStore">
+                                  <DefinedValues>
+                                    <DefinedValue>
+                                      <ColumnReference Table="#IdempotencyFirst" Alias="[candidate]" Column="Ordinal"></ColumnReference>
+                                    </DefinedValue>
+                                    <DefinedValue>
+                                      <ColumnReference Table="#IdempotencyFirst" Alias="[candidate]" Column="Id"></ColumnReference>
+                                    </DefinedValue>
+                                    <DefinedValue>
+                                      <ColumnReference Table="#IdempotencyFirst" Alias="[candidate]" Column="ExistingId"></ColumnReference>
+                                    </DefinedValue>
+                                  </DefinedValues>
+                                  <Object Database="[tempdb]" Schema="[dbo]" Table="[#IdempotencyFirst]" Alias="[candidate]" Storage="RowStore"></Object>
+                                </TableScan>
+                              </RelOp>
+                            </ComputeScalar>
+                          </RelOp>
+                          <RelOp NodeId="6" PhysicalOp="Clustered Index Seek" LogicalOp="Clustered Index Seek" EstimateRows="1" EstimatedRowsRead="1" EstimateIO="0.003125" EstimateCPU="0.0001581" AvgRowSize="2532" EstimatedTotalSubtreeCost="0.964134" TableCardinality="10250" Parallel="0" EstimateRebinds="498.843" EstimateRewinds="0.156949" EstimatedExecutionMode="Row">
+                            <OutputList>
+                              <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Id"></ColumnReference>
+                              <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="OperationName"></ColumnReference>
+                              <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ScopeKey"></ColumnReference>
+                              <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="IdempotencyKey"></ColumnReference>
+                              <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Fingerprint"></ColumnReference>
+                              <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ResourceId"></ColumnReference>
+                              <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Result"></ColumnReference>
+                              <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ResultVersion"></ColumnReference>
+                              <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="CreatedAtUtc"></ColumnReference>
+                              <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="CompletedAtUtc"></ColumnReference>
+                              <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ExpiresAtUtc"></ColumnReference>
+                            </OutputList>
+                            <RunTimeInformation>
+                              <RunTimeCountersPerThread Thread="0" ActualRows="500" Batches="0" ActualElapsedms="0" ActualCPUms="0" ActualScans="0" ActualLogicalReads="1420" ActualPhysicalReads="0" ActualReadAheads="0" ActualLobLogicalReads="0" ActualLobPhysicalReads="0" ActualLobReadAheads="0" ActualRowsRead="500" ActualEndOfScans="0" ActualExecutions="500" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                            </RunTimeInformation>
+                            <IndexScan Ordered="1" ScanDirection="FORWARD" ForcedIndex="0" ForceSeek="1" ForceScan="0" NoExpandHint="0" Storage="RowStore">
+                              <DefinedValues>
+                                <DefinedValue>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Id"></ColumnReference>
+                                </DefinedValue>
+                                <DefinedValue>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="OperationName"></ColumnReference>
+                                </DefinedValue>
+                                <DefinedValue>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ScopeKey"></ColumnReference>
+                                </DefinedValue>
+                                <DefinedValue>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="IdempotencyKey"></ColumnReference>
+                                </DefinedValue>
+                                <DefinedValue>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Fingerprint"></ColumnReference>
+                                </DefinedValue>
+                                <DefinedValue>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ResourceId"></ColumnReference>
+                                </DefinedValue>
+                                <DefinedValue>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Result"></ColumnReference>
+                                </DefinedValue>
+                                <DefinedValue>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ResultVersion"></ColumnReference>
+                                </DefinedValue>
+                                <DefinedValue>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="CreatedAtUtc"></ColumnReference>
+                                </DefinedValue>
+                                <DefinedValue>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="CompletedAtUtc"></ColumnReference>
+                                </DefinedValue>
+                                <DefinedValue>
+                                  <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="ExpiresAtUtc"></ColumnReference>
+                                </DefinedValue>
+                              </DefinedValues>
+                              <Object Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Index="[PK_IdempotencyRecords]" Alias="[receipt]" IndexKind="Clustered" Storage="RowStore"></Object>
+                              <SeekPredicates>
+                                <SeekPredicateNew>
+                                  <SeekKeys>
+                                    <Prefix ScanType="EQ">
+                                      <RangeColumns>
+                                        <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Id"></ColumnReference>
+                                      </RangeColumns>
+                                      <RangeExpressions>
+                                        <ScalarOperator ScalarString="[Expr1006]">
+                                          <Identifier>
+                                            <ColumnReference Column="Expr1006"></ColumnReference>
+                                          </Identifier>
+                                        </ScalarOperator>
+                                      </RangeExpressions>
+                                    </Prefix>
+                                  </SeekKeys>
+                                </SeekPredicateNew>
+                              </SeekPredicates>
+                            </IndexScan>
+                          </RelOp>
+                        </NestedLoops>
+                      </RelOp>
+                      <RelOp NodeId="7" PhysicalOp="Clustered Index Seek" LogicalOp="Clustered Index Seek" EstimateRows="1" EstimatedRowsRead="1" EstimateIO="0.003125" EstimateCPU="0.0001581" AvgRowSize="23" EstimatedTotalSubtreeCost="0.082175" TableCardinality="250" Parallel="0" EstimateRebinds="498.876" EstimateRewinds="0.123685" EstimatedExecutionMode="Row">
+                        <OutputList>
+                          <ColumnReference Table="@owned" Alias="[owned]" Column="Id"></ColumnReference>
+                        </OutputList>
+                        <RunTimeInformation>
+                          <RunTimeCountersPerThread Thread="0" ActualRows="250" Batches="0" ActualElapsedms="0" ActualCPUms="0" ActualScans="0" ActualLogicalReads="1000" ActualPhysicalReads="0" ActualReadAheads="0" ActualLobLogicalReads="0" ActualLobPhysicalReads="0" ActualLobReadAheads="0" ActualRowsRead="250" ActualEndOfScans="250" ActualExecutions="500" ActualExecutionMode="Row"></RunTimeCountersPerThread>
+                        </RunTimeInformation>
+                        <IndexScan Ordered="1" ScanDirection="FORWARD" ForcedIndex="0" ForceSeek="0" ForceScan="0" NoExpandHint="0" Storage="RowStore">
+                          <DefinedValues>
+                            <DefinedValue>
+                              <ColumnReference Table="@owned" Alias="[owned]" Column="Id"></ColumnReference>
+                            </DefinedValue>
+                          </DefinedValues>
+                          <Object Table="[@owned]" Index="[PK__#AF9CD96__3214EC070FBD01FF]" Alias="[owned]" Storage="RowStore"></Object>
+                          <SeekPredicates>
+                            <SeekPredicateNew>
+                              <SeekKeys>
+                                <Prefix ScanType="EQ">
+                                  <RangeColumns>
+                                    <ColumnReference Table="@owned" Alias="[owned]" Column="Id"></ColumnReference>
+                                  </RangeColumns>
+                                  <RangeExpressions>
+                                    <ScalarOperator ScalarString="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5].[customers].[IdempotencyRecords].[Id] as [receipt].[Id]">
+                                      <Identifier>
+                                        <ColumnReference Database="[OrderProCommandTest_2ac62023914f45ce8bb9e159c350f6e5]" Schema="[customers]" Table="[IdempotencyRecords]" Alias="[receipt]" Column="Id"></ColumnReference>
+                                      </Identifier>
+                                    </ScalarOperator>
+                                  </RangeExpressions>
+                                </Prefix>
+                              </SeekKeys>
+                            </SeekPredicateNew>
+                          </SeekPredicates>
+                        </IndexScan>
+                      </RelOp>
+                    </NestedLoops>
+                  </RelOp>
+                </ComputeScalar>
+              </RelOp>
+            </QueryPlan>
+          </StmtSimple>
+        </Statements>
+      </Batch>
+    </BatchSequence>
+  </ShowPlanXML>
+</ActualReservationPlans>

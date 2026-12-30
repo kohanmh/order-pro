@@ -170,6 +170,15 @@ public sealed class IndependentIdempotencyModuleTests
         }
         await using AsyncServiceScope read = provider.CreateAsyncScope();
         ProbeDb<T> db = read.ServiceProvider.GetRequiredService<ProbeDb<T>>();
+        IBusinessIdempotency<T> reader = read.ServiceProvider.GetRequiredService<IBusinessIdempotency<T>>();
+        IdempotencyExecution<T, TResult> operation = definition(db);
+        IReadOnlyList<IdempotencyInspection<TResult>> batch = await reader.InspectBatchAsync([operation, operation], Ct);
+        Assert.Equal(2, batch.Count);
+        Assert.All(batch, item =>
+        {
+            Assert.Equal(IdempotencyInspectionStatus.Replay, item.Status);
+            check(item.Result);
+        });
         Assert.Single(await db.Set<ProbeEffect>().AsNoTracking().Where(row => row.Key == key).ToListAsync(Ct));
         IdempotencyRecord receipt = await db.Set<IdempotencyRecord>().AsNoTracking().SingleAsync(row => row.IdempotencyKey == key, Ct);
         Assert.Equal($"actor:{Actor:N}", receipt.ScopeKey);

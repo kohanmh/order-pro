@@ -59,6 +59,8 @@ public sealed class StoreRegistrationSqlTests
             .AddLogging()
             .AddSingleton<IConfiguration>(configuration)
             .AddSingleton(pricing)
+            .AddSingleton<IPricingCoverageApi>((PricingStub)pricing)
+            .AddSingleton<IPricingVendorDirectoryApi>((PricingStub)pricing)
             .AddSingleton<InsertOutboxMessagesInterceptor>()
             .AddSingleton<IDateTimeProvider, TestClock>()
             .AddApplication([Application.AssemblyReference.Assembly])
@@ -260,7 +262,7 @@ public sealed class StoreRegistrationSqlTests
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1852", Justification = "DispatchProxy generates the derived type at runtime.")]
-    internal class PricingStub : DispatchProxy
+    internal class PricingStub : DispatchProxy, IPricingVendorDirectoryApi, IPricingCoverageApi
     {
         public PricingVendorBranchLookup Branch { get; set; } =
             new(Guid.NewGuid(), "Branch", "B01", Guid.NewGuid(), "Vendor", true);
@@ -272,14 +274,52 @@ public sealed class StoreRegistrationSqlTests
         public Func<CancellationToken, Task>? OnVendorLookup { get; set; }
         public int CoverageCalls => Volatile.Read(ref coverageCalls);
 
+        Task<IReadOnlyList<VendorLookup>> IPricingVendorDirectoryApi.GetVendorsAsync(CancellationToken cancellationToken) =>
+            GetVendorsAsync(cancellationToken);
+
+        Task<IReadOnlyList<PricingVendorBranchLookup>> IPricingVendorDirectoryApi.LookupVendorBranchesAsync(
+            IReadOnlyCollection<Guid> vendorBranchIds, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return vendorBranchIds.Contains(Branch.Id)
+                ? LookupBranches()
+                : Task.FromResult<IReadOnlyList<PricingVendorBranchLookup>>([]);
+        }
+
+        Task<Result<IReadOnlyList<PricingCoverageMatch>>> IPricingCoverageApi.MatchCoverageAsync(
+            decimal longitude, decimal latitude, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(Result.Success(Matches()));
+        }
+
+        Task<Result<IReadOnlyList<PricingVendorBranchName>>> IPricingVendorDirectoryApi.LookupVendorsAsync(
+            IReadOnlyCollection<Guid> vendorIds, CancellationToken cancellationToken) =>
+            LookupDirectoryVendorsAsync(vendorIds, cancellationToken);
+
+        Task<Result<IReadOnlyList<PricingActiveVendor>>> IPricingVendorDirectoryApi.ListActiveVendorsAsync(CancellationToken cancellationToken) =>
+            ListDirectoryVendorsAsync(cancellationToken);
+
+        private Task<Result<IReadOnlyList<PricingVendorBranchName>>> LookupDirectoryVendorsAsync(
+            IReadOnlyCollection<Guid> vendorIds, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(Result.Success<IReadOnlyList<PricingVendorBranchName>>(
+                vendorIds.Contains(Branch.VendorId) ? [new(Branch.VendorId, Branch.VendorName, Branch.Id, Branch.Name)] : []));
+        }
+
+        private Task<Result<IReadOnlyList<PricingActiveVendor>>> ListDirectoryVendorsAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(Result.Success<IReadOnlyList<PricingActiveVendor>>(
+                [new(Branch.VendorId, Branch.VendorName, null), .. Vendors.Where(v => v.IsActive).Select(v => new PricingActiveVendor(v.Id, v.Name, null))]));
+        }
+
         protected override object Invoke(MethodInfo? targetMethod, object?[]? args) =>
             targetMethod?.Name switch
             {
-                nameof(IPricingQueryApi.LookupVendorsAsync) => Task.FromResult(Result.Success<IReadOnlyList<PricingVendorBranchName>>(
-                    ((IReadOnlyCollection<Guid>)args![0]!).Contains(Branch.VendorId)
-                        ? [new(Branch.VendorId, Branch.VendorName, Branch.Id, Branch.Name)] : [])),
-                nameof(IPricingQueryApi.ListActiveVendorsAsync) => Task.FromResult(Result.Success<IReadOnlyList<PricingActiveVendor>>(
-                    [new(Branch.VendorId, Branch.VendorName, null), .. Vendors.Where(v => v.IsActive).Select(v => new PricingActiveVendor(v.Id, v.Name, null))])),
+                nameof(IPricingQueryApi.LookupVendorsAsync) => LookupDirectoryVendorsAsync((IReadOnlyCollection<Guid>)args![0]!),
+                nameof(IPricingQueryApi.ListActiveVendorsAsync) => ListDirectoryVendorsAsync(),
                 nameof(IPricingQueryApi.SearchVendorBranchIdsAsync) => Task.FromResult<IReadOnlyList<Guid>>([Branch.Id]),
                 nameof(IPricingQueryApi.LookupVendorBranchesAsync) => LookupBranches(),
                 nameof(IPricingQueryApi.GetVendorsAsync) => GetVendorsAsync((CancellationToken)args![0]!),
