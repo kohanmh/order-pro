@@ -38,7 +38,7 @@ internal sealed class GetAdminOrderItemDiscountsQueryHandler(
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { Search = term, CreatedFromUtc = request.CreatedFromUtc, CreatedToUtc = request.CreatedToUtc }, cancellationToken: cancellationToken));
+            new { Search = term, request.CreatedFromUtc, request.CreatedToUtc }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -60,7 +60,7 @@ internal sealed class GetAdminOrderItemDiscountsQueryHandler(
 
         List<OrderItemDiscountRow> rows = (await connection.QueryAsync<OrderItemDiscountRow>(new CommandDefinition(
             dataSql,
-            new { Search = term, CreatedFromUtc = request.CreatedFromUtc, CreatedToUtc = request.CreatedToUtc, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
+            new { Search = term, request.CreatedFromUtc, request.CreatedToUtc, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
 
         Guid[] orderItemIds = [.. rows.Select(row => row.OrderItemId).Distinct()];
         IReadOnlyDictionary<Guid, OrderItemSnapshot> orderItems = await ordering.GetOrderItemsAsync(

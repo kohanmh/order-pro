@@ -1,6 +1,7 @@
 using Microsoft.Data.SqlClient;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscounts;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
@@ -124,21 +125,21 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
         await fixture.InsertDiscountAsync(restricted, "Plan B", "BB", "Volume");
         await fixture.InsertDiscountAsync(Guid.NewGuid(), "Other", "CC", "Volume");
         await fixture.RestrictAsync(restricted);
-        var handler = fixture.ListHandler();
+        GetAdminDiscountsQueryHandler handler = fixture.ListHandler();
         var query = new GetAdminDiscountsQuery(2, 1, "Plan", DiscountCategory.Volume,
             PlanStatus: "running", CustomerCode: "123", SortBy: "name", SortDirection: "asc");
-        var token = TestContext.Current.CancellationToken;
-        var page = (await handler.Handle(query, token)).Value;
+        CancellationToken token = TestContext.Current.CancellationToken;
+        PaginatedResult<GetAdminDiscountsResponse> page = (await handler.Handle(query, token)).Value;
         Assert.Equal(2, page.TotalCount);
-        var item = Assert.Single(page.Items);
+        GetAdminDiscountsResponse item = Assert.Single(page.Items);
         Assert.Equal(restricted, item.Id);
         Assert.False(item.IsPublic);
         Assert.Equal(7, item.CustomerCount);
-        var first = (await handler.Handle(query with { Page = 1 }, token)).Value;
+        PaginatedResult<GetAdminDiscountsResponse> first = (await handler.Handle(query with { Page = 1 }, token)).Value;
         Assert.True(Assert.Single(first.Items).IsPublic);
-        var invalid = (await handler.Handle(query with { CustomerCode = "bad" }, token)).Value;
+        PaginatedResult<GetAdminDiscountsResponse> invalid = (await handler.Handle(query with { CustomerCode = "bad" }, token)).Value;
         Assert.Equal(0, invalid.TotalCount);
-        var noMatch = (await handler.Handle(query with { PlanStatus = "ended" }, token)).Value;
+        PaginatedResult<GetAdminDiscountsResponse> noMatch = (await handler.Handle(query with { PlanStatus = "ended" }, token)).Value;
         Assert.Empty(noMatch.Items);
     }
 

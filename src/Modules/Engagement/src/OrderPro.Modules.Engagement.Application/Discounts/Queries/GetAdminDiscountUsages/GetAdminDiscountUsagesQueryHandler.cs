@@ -66,8 +66,8 @@ internal sealed class GetAdminDiscountUsagesQueryHandler(
                 Search = search,
                 HasCustomerMatch = hasCustomerMatch ? 1 : 0,
                 CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty],
-                CreatedFromUtc = request.CreatedFromUtc,
-                CreatedToUtc = request.CreatedToUtc
+                request.CreatedFromUtc,
+                request.CreatedToUtc
             },
             cancellationToken: cancellationToken));
 
@@ -97,8 +97,8 @@ internal sealed class GetAdminDiscountUsagesQueryHandler(
                 Search = search,
                 HasCustomerMatch = hasCustomerMatch ? 1 : 0,
                 CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty],
-                CreatedFromUtc = request.CreatedFromUtc,
-                CreatedToUtc = request.CreatedToUtc,
+                request.CreatedFromUtc,
+                request.CreatedToUtc,
                 Offset = (page - 1) * pageSize,
                 PageSize = pageSize
             },

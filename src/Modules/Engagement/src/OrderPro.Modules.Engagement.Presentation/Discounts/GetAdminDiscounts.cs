@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
@@ -22,7 +23,7 @@ internal sealed class GetAdminDiscounts : IEndpoint
         app.MapGet("engagement/admin/volume-discounts/customers", async (
             Guid? discountId, string? code, string? search, int? page, ISender sender, CancellationToken cancellationToken) =>
         {
-            var result = await sender.Send(new GetVolumeCustomersQuery(discountId, code, search, page ?? 1), cancellationToken);
+            Result<AudienceMember[]> result = await sender.Send(new GetVolumeCustomersQuery(discountId, code, search, page ?? 1), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetDiscounts, ReadCustomers)

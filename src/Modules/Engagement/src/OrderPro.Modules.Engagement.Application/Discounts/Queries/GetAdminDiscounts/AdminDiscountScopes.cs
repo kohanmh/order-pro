@@ -24,7 +24,7 @@ internal static class AdminDiscountScopes
             SELECT d.Id, s.StoreCategoryId, 's' FROM OPENJSON(@Ids) WITH (Id uniqueidentifier '$') d
             JOIN [engagement].DiscountStoreCategories s ON s.DiscountId = d.Id;
             """;
-        var rows = await connection.QueryAsync<ScopeRow>(new CommandDefinition(
+        IEnumerable<ScopeRow> rows = await connection.QueryAsync<ScopeRow>(new CommandDefinition(
             sql, new { Ids = JsonSerializer.Serialize(ids) }, cancellationToken: cancellationToken));
         return rows.GroupBy(x => x.Id).Select(group =>
         {
@@ -34,10 +34,5 @@ internal static class AdminDiscountScopes
         }).ToArray();
     }
 
-    private sealed class ScopeRow
-    {
-        public Guid Id { get; init; }
-        public Guid? Target { get; init; }
-        public string Kind { get; init; } = "";
-    }
+    private sealed record ScopeRow(Guid Id, Guid? Target, string Kind);
 }
