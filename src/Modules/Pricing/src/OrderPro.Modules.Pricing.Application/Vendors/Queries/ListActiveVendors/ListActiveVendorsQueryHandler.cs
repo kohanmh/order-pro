@@ -1,9 +1,10 @@
+using OrderPro.Modules.Pricing.Application.Vendors.Queries;
 using OrderPro.BuildingBlocks.Application.Storage;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.ListActiveVendors;
 
 internal sealed class ListActiveVendorsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IVendorQueryRepository repository,
     IStorageProvider storage)
     : IQueryHandler<ListActiveVendorsQuery, IReadOnlyList<ActiveVendorResponse>>
 {
@@ -11,22 +12,7 @@ internal sealed class ListActiveVendorsQueryHandler(
         ListActiveVendorsQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        const string sql =
-            $"""
-            SELECT
-                v.[Id] AS {nameof(VendorRow.Id)},
-                v.[Name] AS {nameof(VendorRow.Name)},
-                v.[ImagePath] AS {nameof(VendorRow.ImagePath)}
-            FROM [pricing].Vendors AS v
-            WHERE v.[IsActive] = 1
-            ORDER BY v.[Name] ASC, v.[Id] ASC;
-            """;
-
-        List<VendorRow> rows = (await connection.QueryAsync<VendorRow>(
-            new CommandDefinition(sql, cancellationToken: cancellationToken)))
-            .AsList();
+        IReadOnlyList<VendorRow> rows = await repository.ListActiveVendorsAsync(cancellationToken);
 
         ActiveVendorResponse[] items =
         [
@@ -39,5 +25,5 @@ internal sealed class ListActiveVendorsQueryHandler(
         return items;
     }
 
-    private sealed record VendorRow(Guid Id, string Name, string? ImagePath);
+    internal sealed record VendorRow(Guid Id, string Name, string? ImagePath);
 }

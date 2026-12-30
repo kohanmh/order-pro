@@ -1,4 +1,4 @@
-using OrderPro.Modules.Pricing.Domain.PricingMutationReceipts;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -11,41 +11,21 @@ internal static class IdempotencyFingerprint
             Encoding.UTF8.GetBytes(string.Join('|', values.Select(x => x?.ToString()?.Trim() ?? string.Empty)))));
 }
 
-internal sealed record IdempotencyDecision(bool ShouldReplay, Guid ResourceId, Error? Error)
+internal static class PricingIdempotency
 {
-    public static IdempotencyDecision Proceed() => new(false, Guid.Empty, null);
-
-    public static IdempotencyDecision Replay(Guid resourceId) => new(true, resourceId, null);
-
-    public static IdempotencyDecision Fail(Error error) => new(false, Guid.Empty, error);
-}
-
-internal static class IdempotencyGuard
-{
-    public static async Task<IdempotencyDecision> EvaluateAsync(
-        IPricingMutationReceiptRepository receipts,
-        string key,
-        string fingerprint,
-        CancellationToken cancellationToken)
+    internal static Result<BusinessIdempotencyRequest> CreateRequest(string key, string fingerprint)
     {
         string normalized = key.Trim();
         if (normalized.Length is 0 or > 160)
         {
-            return IdempotencyDecision.Fail(PricingErrors.IdempotencyKeyRequired);
+            return Result.Failure<BusinessIdempotencyRequest>(PricingErrors.IdempotencyKeyRequired);
         }
 
-        PricingMutationReceipt? existing = await receipts.GetByKeyAsync(normalized, cancellationToken);
-        if (existing is null)
-        {
-            return IdempotencyDecision.Proceed();
-        }
-
-        return existing.Fingerprint == fingerprint
-            ? IdempotencyDecision.Replay(existing.ResourceId)
-            : IdempotencyDecision.Fail(PricingErrors.IdempotencyConflict);
+        // Preserve the existing module-wide key and historical SHA-256 fingerprint.
+        return Result.Success(new BusinessIdempotencyRequest(
+            new IdempotencyIdentity("pricing-mutation", "global", normalized), fingerprint));
     }
 }
-
 internal static class IdentifierNormalizer
 {
     public static Guid[] Normalize(IReadOnlyList<Guid>? ids) =>

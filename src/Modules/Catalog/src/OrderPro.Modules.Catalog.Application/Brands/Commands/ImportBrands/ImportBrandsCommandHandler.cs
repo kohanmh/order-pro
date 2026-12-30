@@ -7,7 +7,7 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 namespace OrderPro.Modules.Catalog.Application.Brands.Commands.ImportBrands;
 
 internal sealed class ImportBrandsCommandHandler(
-    IBrandRepository brandRepository,
+    IBrandCommandRepository brandRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ImportBrandsCommand, ImportBrandsResult>
 {
@@ -155,7 +155,7 @@ internal sealed class ImportBrandsCommandHandler(
             item.IsFavourite,
             item.OutSourceId);
 
-        brandRepository.Insert(brand);
+        brandRepository.Add(brand);
         brandsBySlug[slug] = brand;
         slugOwners[slug] = brand.Id;
         return true;

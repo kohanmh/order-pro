@@ -8,8 +8,8 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 namespace OrderPro.Modules.Catalog.Application.Wishlist.Commands.ToggleWishlist;
 
 internal sealed class ToggleWishlistCommandHandler(
-    IProductRepository productRepository,
-    IWishlistItemRepository wishlistItemRepository,
+    IProductCommandRepository productRepository,
+    IWishlistItemCommandRepository wishlistItemRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ToggleWishlistCommand, WishlistStateResponse>
 {
@@ -39,7 +39,7 @@ internal sealed class ToggleWishlistCommandHandler(
                 return Result.Failure<WishlistStateResponse>(created.Error);
             }
 
-            wishlistItemRepository.Insert(created.Value);
+            wishlistItemRepository.Add(created.Value);
             isWishlisted = true;
         }
         else

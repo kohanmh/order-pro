@@ -111,6 +111,7 @@
     <Project Path="src/Modules/Inventory/src/OrderPro.Modules.Inventory.Application/OrderPro.Modules.Inventory.Application.csproj" />
     <Project Path="src/Modules/Inventory/src/OrderPro.Modules.Inventory.Domain/OrderPro.Modules.Inventory.Domain.csproj" />
     <Project Path="src/Modules/Inventory/src/OrderPro.Modules.Inventory.Infrastructure/OrderPro.Modules.Inventory.Infrastructure.csproj" />
+    <Project Path="src/Modules/Inventory/src/OrderPro.Modules.Inventory.Bootstrapper/OrderPro.Modules.Inventory.Bootstrapper.csproj" />
     <Project Path="src/Modules/Inventory/src/OrderPro.Modules.Inventory.IntegrationEvents/OrderPro.Modules.Inventory.IntegrationEvents.csproj" />
     <Project Path="src/Modules/Inventory/src/OrderPro.Modules.Inventory.Presentation/OrderPro.Modules.Inventory.Presentation.csproj" />
     <Project Path="src/Modules/Inventory/src/OrderPro.Modules.Inventory.PublicApi/OrderPro.Modules.Inventory.PublicApi.csproj" />
@@ -184,6 +185,7 @@
     <Project Path="src/Modules/Pricing/src/OrderPro.Modules.Pricing.Application/OrderPro.Modules.Pricing.Application.csproj" />
     <Project Path="src/Modules/Pricing/src/OrderPro.Modules.Pricing.Domain/OrderPro.Modules.Pricing.Domain.csproj" />
     <Project Path="src/Modules/Pricing/src/OrderPro.Modules.Pricing.Infrastructure/OrderPro.Modules.Pricing.Infrastructure.csproj" />
+    <Project Path="src/Modules/Pricing/src/OrderPro.Modules.Pricing.Bootstrapper/OrderPro.Modules.Pricing.Bootstrapper.csproj" />
     <Project Path="src/Modules/Pricing/src/OrderPro.Modules.Pricing.IntegrationEvents/OrderPro.Modules.Pricing.IntegrationEvents.csproj" />
     <Project Path="src/Modules/Pricing/src/OrderPro.Modules.Pricing.Presentation/OrderPro.Modules.Pricing.Presentation.csproj" />
     <Project Path="src/Modules/Pricing/src/OrderPro.Modules.Pricing.PublicApi/OrderPro.Modules.Pricing.PublicApi.csproj" />

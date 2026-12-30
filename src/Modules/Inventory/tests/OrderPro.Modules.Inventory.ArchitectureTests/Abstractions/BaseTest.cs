@@ -9,7 +9,7 @@ public abstract class BaseTest
 {
     protected static readonly Assembly ApplicationAssembly = typeof(Inventory.Application.AssemblyReference).Assembly;
     protected static readonly Assembly DomainAssembly = typeof(Warehouse).Assembly;
-    protected static readonly Assembly InfrastructureAssembly = typeof(InventoryModule).Assembly;
+    protected static readonly Assembly InfrastructureAssembly = typeof(InventoryInfrastructure).Assembly;
     protected static readonly Assembly PresentationAssembly = typeof(Inventory.Presentation.AssemblyReference).Assembly;
 }
 #pragma warning restore CA1515

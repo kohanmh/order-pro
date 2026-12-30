@@ -39,10 +39,7 @@ public class DomainTests : BaseTest
     [Fact]
     public void Entities_ShouldHave_PrivateParameterlessConstructor()
     {
-        IEnumerable<Type> entityTypes = Types.InAssembly(DomainAssembly)
-            .That()
-            .Inherit(typeof(Entity))
-            .GetTypes();
+        IEnumerable<Type> entityTypes = GetEntityTypes();
 
         var failingTypes = new List<Type>();
         foreach (Type entityType in entityTypes)
@@ -61,10 +58,7 @@ public class DomainTests : BaseTest
     [Fact]
     public void Entities_ShouldOnlyHave_PrivateConstructors()
     {
-        IEnumerable<Type> entityTypes = Types.InAssembly(DomainAssembly)
-            .That()
-            .Inherit(typeof(Entity))
-            .GetTypes();
+        IEnumerable<Type> entityTypes = GetEntityTypes();
 
         var failingTypes = new List<Type>();
         foreach (Type entityType in entityTypes)
@@ -79,4 +73,17 @@ public class DomainTests : BaseTest
 
         failingTypes.Should().BeEmpty();
     }
+    [Fact]
+    public void Entities_explicitly_use_generic_shared_identity_and_command_ports()
+    {
+        Type[] entities = [.. GetEntityTypes()];
+        Assert.Equal(13, entities.Length);
+        Assert.All(entities, type => Assert.True(type.BaseType == typeof(AggregateRoot<Guid>) || type.BaseType == typeof(Entity<Guid>)));
+        Type[] contracts = [.. DomainAssembly.GetTypes().Where(type => type.IsInterface && type.Name.EndsWith("CommandRepository", StringComparison.Ordinal))];
+        Assert.Equal(10, contracts.Length);
+        Assert.All(contracts, contract => Assert.Contains(contract.GetInterfaces(), type => type.IsGenericType
+            && type.GetGenericTypeDefinition() == typeof(IGenericCommandRepository<,>)));
+    }
+
+    private static IEnumerable<Type> GetEntityTypes() => DomainAssembly.GetTypes().Where(type => !type.IsAbstract && typeof(Entity<Guid>).IsAssignableFrom(type));
 }

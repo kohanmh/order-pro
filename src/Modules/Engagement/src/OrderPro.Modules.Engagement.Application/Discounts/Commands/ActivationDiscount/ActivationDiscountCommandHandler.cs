@@ -12,7 +12,7 @@ internal sealed class ActivationDiscountCommandHandler(
     ICampaignMutationReceiptRepository receiptRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork,
-    ICatalogApi catalogApi) : ICommandHandler<ActivationDiscountCommand>
+    ICatalogProductDirectoryApi catalogApi) : ICommandHandler<ActivationDiscountCommand>
 {
     public async Task<Result> Handle(ActivationDiscountCommand request, CancellationToken cancellationToken)
     {

@@ -1,9 +1,10 @@
+using OrderPro.Modules.Pricing.Application.Vendors.Queries;
 using OrderPro.BuildingBlocks.Application.Storage;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.LookupVendorProfiles;
 
 internal sealed class LookupVendorProfilesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IVendorQueryRepository repository,
     IStorageProvider storage)
     : IQueryHandler<LookupVendorProfilesQuery, IReadOnlyList<VendorProfileResponse>>
 {
@@ -22,19 +23,7 @@ internal sealed class LookupVendorProfilesQueryHandler(
             return Result.Success<IReadOnlyList<VendorProfileResponse>>([]);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            $"""
-            SELECT
-                v.[Id] AS {nameof(VendorRow.Id)},
-                v.[Name] AS {nameof(VendorRow.Name)},
-                v.[ImagePath] AS {nameof(VendorRow.ImagePath)}
-            FROM [pricing].Vendors AS v
-            WHERE v.[Id] IN @Ids;
-            """;
-
-        List<VendorRow> rows = (await connection.QueryAsync<VendorRow>(
-            new CommandDefinition(sql, new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<VendorRow> rows = await repository.LookupVendorProfilesAsync(ids, cancellationToken);
 
         return Result.Success<IReadOnlyList<VendorProfileResponse>>(
         [
@@ -45,5 +34,5 @@ internal sealed class LookupVendorProfilesQueryHandler(
         ]);
     }
 
-    private sealed record VendorRow(Guid Id, string Name, string? ImagePath);
+    internal sealed record VendorRow(Guid Id, string Name, string? ImagePath);
 }

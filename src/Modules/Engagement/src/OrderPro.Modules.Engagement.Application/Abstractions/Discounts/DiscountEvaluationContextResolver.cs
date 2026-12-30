@@ -1,4 +1,4 @@
-﻿using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotions;
@@ -12,7 +12,7 @@ namespace OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 /// </summary>
 internal sealed class DiscountEvaluationContextResolver(
     ICustomerStoreAccessApi customerApi, ICustomerDirectoryApi customerDirectory,
-    ICatalogApi catalogApi)
+    ICatalogPromotionApi catalogApi)
     : IDiscountEvaluationContextResolver
 {
     private const int ProductFactsBatchSize = 100;

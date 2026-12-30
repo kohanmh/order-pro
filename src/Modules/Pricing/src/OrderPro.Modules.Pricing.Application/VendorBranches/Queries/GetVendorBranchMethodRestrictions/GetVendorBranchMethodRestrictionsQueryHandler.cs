@@ -1,8 +1,9 @@
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries;
 
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 namespace OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetVendorBranchMethodRestrictions;
 
-internal sealed class GetVendorBranchMethodRestrictionsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetVendorBranchMethodRestrictionsQueryHandler(IVendorBranchQueryRepository repository)
     : IQueryHandler<GetVendorBranchMethodRestrictionsQuery, VendorBranchMethodRestrictionsResponse>
 {
     public async Task<Result<VendorBranchMethodRestrictionsResponse>> Handle(
@@ -16,23 +17,8 @@ internal sealed class GetVendorBranchMethodRestrictionsQueryHandler(IDbConnectio
                 VendorBranchErrors.NotFound(request.VendorBranchId));
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT b.Id
-            FROM [pricing].VendorBranches AS b
-            WHERE b.Id = @VendorBranchId;
+        (BranchRow? branch, IReadOnlyList<RestrictionRow> restrictions) = await repository.GetVendorBranchMethodRestrictionsAsync(request.VendorBranchId, cancellationToken);
 
-            SELECT Kind, MethodId
-            FROM [pricing].VendorBranchMethodRestrictions
-            WHERE VendorBranchId = @VendorBranchId;
-            """;
-
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(new CommandDefinition(
-            sql,
-            new { request.VendorBranchId }, cancellationToken: cancellationToken));
-        BranchRow? branch = await grid.ReadSingleOrDefaultAsync<BranchRow>();
-        List<RestrictionRow> restrictions = (await grid.ReadAsync<RestrictionRow>()).AsList();
         if (branch is null)
         {
             return Result.Failure<VendorBranchMethodRestrictionsResponse>(
@@ -50,7 +36,7 @@ internal sealed class GetVendorBranchMethodRestrictionsQueryHandler(IDbConnectio
     private static Guid[] Methods(IReadOnlyList<RestrictionRow> restrictions, string kind) =>
         [.. restrictions.Where(x => x.Kind == kind).Select(x => x.MethodId).OrderBy(x => x)];
 
-    private sealed record BranchRow(Guid Id);
+    internal sealed record BranchRow(Guid Id);
 
-    private sealed record RestrictionRow(string Kind, Guid MethodId);
+    internal sealed record RestrictionRow(string Kind, Guid MethodId);
 }

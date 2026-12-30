@@ -1,5 +1,5 @@
+using OrderPro.Modules.Inventory.Application.Warehouses.Queries;
 using System.Data.Common;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -8,7 +8,7 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Inventory.Application.Warehouses.Queries.SearchWarehouses;
 
-internal sealed class SearchWarehousesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class SearchWarehousesQueryHandler(IWarehousesQueryRepository repository)
     : IQueryHandler<SearchWarehousesQuery, SearchWarehousesResponse>
 {
     private const int DefaultLimit = 20;
@@ -28,46 +28,7 @@ internal sealed class SearchWarehousesQueryHandler(IDbConnectionFactory dbConnec
 
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                w.[Id],
-                w.[Name]
-            FROM [inventory].Warehouses AS w
-            WHERE w.[IsActive] = 1
-              AND (
-                    @Search IS NULL
-                    OR LOWER(w.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR LOWER(w.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
-                  )
-              AND (
-                    @CursorName IS NULL
-                    OR w.[Name] > @CursorName
-                    OR (
-                        w.[Name] = @CursorName
-                        AND w.[Id] > @CursorId
-                    )
-                  )
-            ORDER BY
-                w.[Name] ASC,
-                w.[Id] ASC
-            OFFSET 0 ROWS
-            FETCH NEXT @Take ROWS ONLY;
-            """;
-
-        List<WarehouseRow> items = (await connection.QueryAsync<WarehouseRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    Search = search,
-                    CursorName = request.All ? null : cursor?.Name,
-                    CursorId = request.All ? (Guid?)null : cursor?.Id,
-                    Take = request.All ? MaxLimit : limit + 1
-                },
-                cancellationToken: cancellationToken)))
-            .AsList();
+        List<WarehouseRow> items = await repository.SearchWarehousesAsync(search, request.All ? null : cursor?.Name, request.All ? (Guid?)null : cursor?.Id, request.All ? MaxLimit : limit + 1, cancellationToken);
 
         if (request.All)
         {
@@ -90,5 +51,5 @@ internal sealed class SearchWarehousesQueryHandler(IDbConnectionFactory dbConnec
 
     private static SearchWarehouseResponse Map(WarehouseRow row) => new(row.Id, row.Name);
 
-    private sealed record WarehouseRow(Guid Id, string Name);
+    internal sealed record WarehouseRow(Guid Id, string Name);
 }

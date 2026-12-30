@@ -107,9 +107,9 @@ public sealed class CreateVendorBranchAccessRequestTests
         bool vendorMapped = false)
     {
         CancellationToken token = TestContext.Current.CancellationToken;
-        IPricingApi pricing = Stub<IPricingApi>.Create((method, arguments) =>
+        IPricingQueryApi pricing = Stub<IPricingQueryApi>.Create((method, arguments) =>
         {
-            Assert.Equal(nameof(IPricingApi.GetVendorsAsync), method);
+            Assert.Equal(nameof(IPricingQueryApi.GetVendorsAsync), method);
             Assert.Equal(token, Assert.IsType<CancellationToken>(Assert.Single(arguments)));
             return Task.FromResult<IReadOnlyList<VendorLookup>>(
                 vendorExists ? [new VendorLookup(_command.VendorId, "001", "Vendor", true)] : []);

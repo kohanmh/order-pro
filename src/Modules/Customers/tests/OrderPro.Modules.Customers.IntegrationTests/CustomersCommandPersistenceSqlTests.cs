@@ -134,7 +134,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.Empty((await sender.Send(new GetStoreVendorsQuery(page, size), ct)).Value.Items);
             Assert.Empty((await sender.Send(new GetAdminStoreVendorBranchesQuery(page, size), ct)).Value.Items);
         }, services => services.AddSingleton<IPricingClient, EmptyPricingClient>()
-            .AddSingleton(DispatchProxy.Create<IPricingApi, StoreRegistrationSqlTests.PricingStub>()), useReadDatabase: true);
+            .AddSingleton(DispatchProxy.Create<IPricingQueryApi, StoreRegistrationSqlTests.PricingStub>()), useReadDatabase: true);
     }
 
     [Fact]
@@ -226,7 +226,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         var verification = Guid.NewGuid();
         var postalInquiry = new ConcurrentPostalInquiry(new MyStorePostalInquiryRecord(
             verification, customer, user, "1234567890", "Address", 35.5m, 51.5m, null, null, null, DateTime.UtcNow.AddHours(1)));
-        IPricingApi pricing = DispatchProxy.Create<IPricingApi, StoreRegistrationSqlTests.PricingStub>();
+        IPricingQueryApi pricing = DispatchProxy.Create<IPricingQueryApi, StoreRegistrationSqlTests.PricingStub>();
 
         await WithDatabaseAsync(async (provider, ct) =>
         {
@@ -297,7 +297,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     {
         var interruption = new CustomerCommitInterruption();
         var inquiry = new StoreRegistrationSqlTests.TestMyStorePostalInquiryStore();
-        IPricingApi pricing = DispatchProxy.Create<IPricingApi, StoreRegistrationSqlTests.PricingStub>();
+        IPricingQueryApi pricing = DispatchProxy.Create<IPricingQueryApi, StoreRegistrationSqlTests.PricingStub>();
         return WithDatabaseAsync(async (provider, ct) =>
         {
             var customer = Guid.NewGuid();

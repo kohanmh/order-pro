@@ -216,7 +216,7 @@ public sealed class BasePriceFallbackCartAmountTests
             null,
             null);
 
-    private sealed class FactsClient : ICatalogApi
+    private sealed class FactsClient : ICatalogQueryApi, ICatalogImportApi
     {
         public Task<Result<IReadOnlyList<CatalogProductDiscountFacts>>> GetProductDiscountFactsManyAsync(
             IReadOnlyList<Guid> productIds,

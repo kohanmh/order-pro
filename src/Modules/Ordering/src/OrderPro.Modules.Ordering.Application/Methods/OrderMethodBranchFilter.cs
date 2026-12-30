@@ -7,7 +7,7 @@ namespace OrderPro.Modules.Ordering.Application.Methods;
 internal static class OrderMethodBranchFilter
 {
     public static async Task<Result<Guid[]?>> AllowedIdsAsync(
-        IPricingApi pricing,
+        IPricingAvailabilityApi pricing,
         Guid? vendorBranchId,
         bool payment,
         CancellationToken cancellationToken)

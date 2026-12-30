@@ -6,7 +6,7 @@ namespace OrderPro.Modules.Ordering.Application.Routing.Queries.GetDeliveryRoute
 
 internal sealed class GetDeliveryRoutesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IPricingApi pricing,
+    IPricingQueryApi pricing,
     IIdentityApi identity)
     : IQueryHandler<GetDeliveryRoutesQuery, IReadOnlyList<DeliveryRouteResponse>>
 {

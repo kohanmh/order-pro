@@ -9,12 +9,12 @@ using OrderPro.Modules.Ordering.PublicApi;
 namespace OrderPro.Modules.Inventory.Application.RouteReturns.Commands.ApplyRouteReturn;
 
 internal sealed class ApplyRouteReturnCommandHandler(
-    IStockRepository stocks,
-    IInventoryLotRepository lots,
-    IStockReservationRepository reservations,
-    IStockReservationLotAllocationRepository allocations,
-    IStockMovementRepository movements,
-    IRouteReturnReceiptRepository receipts,
+    IStockCommandRepository stocks,
+    IInventoryLotCommandRepository lots,
+    IStockReservationCommandRepository reservations,
+    IStockReservationLotAllocationCommandRepository allocations,
+    IStockMovementCommandRepository movements,
+    IRouteReturnReceiptCommandRepository receipts,
     IOrderingApi orderingApi,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ApplyRouteReturnCommand, RouteReturnReceiptResponse>
@@ -81,7 +81,7 @@ internal sealed class ApplyRouteReturnCommandHandler(
                 return Result.Failure<RouteReturnReceiptResponse>(RouteReturnErrors.NotDelivered);
             }
 
-            StockReservation? reservation = await reservations.GetAsync(request.ReservationId, ct);
+            StockReservation? reservation = await reservations.GetByIdAsync(request.ReservationId, ct);
             if (reservation is null)
             {
                 return Result.Failure<RouteReturnReceiptResponse>(StockErrors.ReservationNotFound(request.ReservationId));
@@ -102,7 +102,7 @@ internal sealed class ApplyRouteReturnCommandHandler(
             var matches = new List<(StockReservationLotAllocation Allocation, InventoryLot Lot)>();
             foreach (StockReservationLotAllocation allocation in allocationRows.Where(x => x.Status == "committed"))
             {
-                InventoryLot? lot = await lots.GetAsync(allocation.LotId, ct);
+                InventoryLot? lot = await lots.GetByIdAsync(allocation.LotId, ct);
                 if (lot is not null && lot.LotNumber == lotNumber)
                 {
                     matches.Add((allocation, lot));
@@ -122,7 +122,7 @@ internal sealed class ApplyRouteReturnCommandHandler(
                 return Result.Failure<RouteReturnReceiptResponse>(RouteReturnErrors.ExceedsAllocation);
             }
 
-            Stock? stock = await stocks.GetAsync(reservation.StockId, ct);
+            Stock? stock = await stocks.GetByIdAsync(reservation.StockId, ct);
             if (stock is null)
             {
                 return Result.Failure<RouteReturnReceiptResponse>(StockErrors.NotFound(reservation.StockId));
@@ -173,7 +173,7 @@ internal sealed class ApplyRouteReturnCommandHandler(
                     }
 
                     damagedLot = created.Value;
-                    lots.Insert(damagedLot);
+                    lots.Add(damagedLot);
                 }
                 else if (damagedLot.Status != InventoryLotStatus.Quarantine)
                 {
@@ -206,7 +206,7 @@ internal sealed class ApplyRouteReturnCommandHandler(
                     return Result.Failure<RouteReturnReceiptResponse>(good.Error);
                 }
 
-                movements.Insert(good.Value);
+                movements.Add(good.Value);
             }
 
             if (request.DamagedQuantity > 0)
@@ -218,7 +218,7 @@ internal sealed class ApplyRouteReturnCommandHandler(
                     return Result.Failure<RouteReturnReceiptResponse>(damaged.Error);
                 }
 
-                movements.Insert(damaged.Value);
+                movements.Add(damaged.Value);
             }
 
             Result<RouteReturnReceipt> receipt = RouteReturnReceipt.Record(
@@ -238,7 +238,7 @@ internal sealed class ApplyRouteReturnCommandHandler(
                 return Result.Failure<RouteReturnReceiptResponse>(receipt.Error);
             }
 
-            receipts.Insert(receipt.Value);
+            receipts.Add(receipt.Value);
             return Map(receipt.Value, false);
         },
         InventoryErrors.ConcurrencyConflict,

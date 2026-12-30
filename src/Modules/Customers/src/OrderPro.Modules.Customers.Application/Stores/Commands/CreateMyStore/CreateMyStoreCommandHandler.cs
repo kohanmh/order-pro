@@ -19,7 +19,7 @@ internal sealed class CreateMyStoreCommandHandler(
     IStoreCommandRepository stores,
     ICityCommandRepository cities,
     IMyStorePostalInquiryStore inquiryStore,
-    IPricingApi pricing,
+    IPricingCoverageApi pricing,
     IBusinessIdempotencyStore<CustomersWriteModule> idempotency,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions,

@@ -8,9 +8,9 @@ public interface IUnitOfWork : ICommandUnitOfWork
     Task<Result> SaveAsync(Error concurrencyError, Error conflictError, CancellationToken cancellationToken = default);
 
 
-    /// <summary>Stages one atomic write and commits it using the module transaction executor.</summary>
-    Task<Result> SaveInTransactionAsync(
-        Action stageChanges,
+    /// <summary>Executes a write callback and commits once through the shared transaction executor.</summary>
+    Task<Result> ExecuteInTransactionAsync(
+        Func<CancellationToken, Task<Result>> stageChanges,
         Error concurrencyError,
         Error conflictError,
         CancellationToken cancellationToken);

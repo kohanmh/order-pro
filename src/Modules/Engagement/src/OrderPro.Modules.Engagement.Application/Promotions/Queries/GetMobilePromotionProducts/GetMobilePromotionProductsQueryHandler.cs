@@ -19,11 +19,11 @@ namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePr
 internal sealed class GetMobilePromotionProductsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
-    ICatalogApi catalogApi,
+    ICatalogPromotionApi catalogApi,
     ICatalogClient catalogClient,
     ICustomerStoreAccessApi customerApi,
     ICustomerDirectoryApi customerDirectory,
-    IPricingApi pricingApi)
+    IPricingAvailabilityApi pricingApi)
     : IQueryHandler<GetMobilePromotionProductsQuery, MobilePromotionProductsResponse>
 {
     public async Task<Result<MobilePromotionProductsResponse>> Handle(

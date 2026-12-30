@@ -18,7 +18,7 @@ internal sealed class CreateDiscountCommandHandler(
     IStorageProvider storage,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork,
-    ICatalogApi catalogApi) : ICommandHandler<CreateDiscountCommand, Guid>
+    ICatalogProductDirectoryApi catalogApi) : ICommandHandler<CreateDiscountCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateDiscountCommand request, CancellationToken cancellationToken)
     {

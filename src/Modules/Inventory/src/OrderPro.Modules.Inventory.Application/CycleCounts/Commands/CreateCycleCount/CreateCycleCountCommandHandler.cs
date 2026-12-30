@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
@@ -5,9 +6,9 @@ using OrderPro.Modules.Inventory.Domain.Warehouses;
 namespace OrderPro.Modules.Inventory.Application.CycleCounts.Commands.CreateCycleCount;
 
 internal sealed class CreateCycleCountCommandHandler(
-    IWarehouseRepository warehouses,
-    ICycleCountRepository counts,
-    IInventoryOperationRepository operations,
+    IWarehouseCommandRepository warehouses,
+    ICycleCountCommandRepository counts,
+    IBusinessIdempotencyStore<InventoryWriteModule> operations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateCycleCountCommand, CycleCountResponse>
 {
@@ -30,56 +31,57 @@ internal sealed class CreateCycleCountCommandHandler(
                     .OrderBy(x => x.LotId)
                     .Select(x => $"{x.LotId:N}:{x.CountedQuantity}:{x.Reason}")));
 
-        IdempotencyDecision replay = await InventoryOperationGuard.EvaluateAsync(
-            operations, "create_count", request.IdempotencyKey, fingerprint, cancellationToken);
-        if (replay.Error is not null)
+        bool replayed = false;
+        Result<CycleCount> result = await unitOfWork.ExecuteSerializableAsync<CycleCount>(async ct =>
         {
-            return Result.Failure<CycleCountResponse>(replay.Error);
-        }
-
-        if (replay.ShouldReplay)
-        {
-            CycleCount? existing = await counts.GetWithLinesAsync(replay.ResourceId, cancellationToken);
-            return existing is null
-                ? Result.Failure<CycleCountResponse>(InventoryDocumentErrors.CycleCountNotFound(replay.ResourceId))
-                : CycleCountMapping.Map(existing, existing.Lines.Count, true);
-        }
-
-        if (!await warehouses.IsActiveAsync(request.WarehouseId, cancellationToken))
-        {
-            return Result.Failure<CycleCountResponse>(WarehouseErrors.NotFound(request.WarehouseId));
-        }
-
-        Result<CycleCount> create = CycleCount.Create(
-            request.CountNumber, request.WarehouseId, request.CountedAtUtc, request.ActorUserId);
-        if (create.IsFailure)
-        {
-            return Result.Failure<CycleCountResponse>(create.Error);
-        }
-
-        foreach (CycleCountLineRequest line in request.Lines)
-        {
-            Result added = create.Value.AddLine(line.LotId, line.CountedQuantity, line.Reason);
-            if (added.IsFailure)
+            IdempotencyDecision replay = await InventoryOperationGuard.ReserveAsync(
+                operations, "create_count", request.IdempotencyKey, fingerprint, ct);
+            if (replay.Error is not null)
             {
-                return Result.Failure<CycleCountResponse>(added.Error);
+                return Result.Failure<CycleCount>(replay.Error);
             }
-        }
 
-        counts.Insert(create.Value);
+            if (replay.ShouldReplay)
+            {
+                replayed = true;
+                CycleCount? existing = await counts.GetWithLinesAsync(replay.ResourceId, ct);
+                return existing is null ? Result.Failure<CycleCount>(InventoryDocumentErrors.CycleCountNotFound(replay.ResourceId)) : Result.Success(existing);
+            }
 
-        Result<InventoryOperation> claim = InventoryOperation.Create(
-            "create_count", request.IdempotencyKey, fingerprint, create.Value.Id, clock.UtcNow);
-        if (claim.IsFailure)
+            if (!await warehouses.IsActiveAsync(request.WarehouseId, ct))
+            {
+                return Result.Failure<CycleCount>(WarehouseErrors.NotFound(request.WarehouseId));
+            }
+
+            Result<CycleCount> create = CycleCount.Create(
+                request.CountNumber, request.WarehouseId, request.CountedAtUtc, request.ActorUserId);
+            if (create.IsFailure)
+            {
+                return Result.Failure<CycleCount>(create.Error);
+            }
+
+            foreach (CycleCountLineRequest line in request.Lines)
+            {
+                Result added = create.Value.AddLine(line.LotId, line.CountedQuantity, line.Reason);
+                if (added.IsFailure)
+                {
+                    return Result.Failure<CycleCount>(added.Error);
+                }
+            }
+
+            counts.Add(create.Value);
+
+            Result claim = InventoryOperationGuard.Complete(operations, replay, create.Value.Id, clock.UtcNow);
+            if (claim.IsFailure)
+            {
+                return Result.Failure<CycleCount>(claim.Error);
+            }
+            return create;
+        }, InventoryErrors.ConcurrencyConflict, InventoryErrors.IdempotencyConflict, cancellationToken);
+        if (result.IsFailure)
         {
-            return Result.Failure<CycleCountResponse>(claim.Error);
+            return Result.Failure<CycleCountResponse>(result.Error);
         }
-
-        operations.Insert(claim.Value);
-        Result save = await unitOfWork.SaveAsync(
-            InventoryErrors.ConcurrencyConflict, InventoryErrors.IdempotencyConflict, cancellationToken);
-        return save.IsFailure
-            ? Result.Failure<CycleCountResponse>(save.Error)
-            : CycleCountMapping.Map(create.Value, request.Lines.Count, false);
+        return CycleCountMapping.Map(result.Value, replayed ? result.Value.Lines.Count : request.Lines.Count, replayed);
     }
 }

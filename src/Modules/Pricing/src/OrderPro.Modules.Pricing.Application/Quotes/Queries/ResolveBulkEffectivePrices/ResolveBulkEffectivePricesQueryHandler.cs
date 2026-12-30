@@ -5,9 +5,9 @@ using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveBulkEffectivePrices;
 
 internal sealed class ResolveBulkEffectivePricesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IQuoteQueryRepository repository,
     ICustomerStoreAccessApi customerApi,
-    ICatalogApi catalogApi,
+    ICatalogProductDirectoryApi catalogApi,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<ResolveBulkEffectivePricesQuery, BulkEffectivePriceResponse>
 {
@@ -42,10 +42,8 @@ internal sealed class ResolveBulkEffectivePricesQueryHandler(
                 return Result.Failure<BulkEffectivePriceResponse>(scope.Error);
             }
         }
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         Guid[] vendorProductIds = [.. request.Items.Select(x => x.VendorProductId).Distinct()];
-        Dictionary<Guid, Guid> productByOffer = await LoadProductIdsAsync(connection, vendorProductIds, cancellationToken);
+        Dictionary<Guid, Guid> productByOffer = await repository.LoadProductIdsAsync(vendorProductIds, cancellationToken);
 
         // Group by identical pricing scope + effective instant and resolve each
         // group with one OPENJSON query instead of one SQL round-trip per row.
@@ -57,8 +55,7 @@ internal sealed class ResolveBulkEffectivePricesQueryHandler(
         foreach (IGrouping<(Guid? CustomerId, Guid? StoreId, DateTime AtUtc), (ResolveEffectivePriceItem Item, DateTime AtUtc)> group in
                  effective.GroupBy(entry => (entry.Item.CustomerId, entry.Item.StoreId, entry.AtUtc)))
         {
-            IReadOnlyList<EffectivePriceMatch> matches = await EffectivePriceSql.ResolveManyAsync(
-                connection,
+            IReadOnlyList<EffectivePriceMatch> matches = await repository.ResolveManyAsync(
                 [.. group.Select(entry => new EffectivePriceRequest(entry.Item.VendorProductId, entry.Item.Quantity))],
                 group.Key.CustomerId,
                 group.Key.StoreId,
@@ -130,25 +127,4 @@ internal sealed class ResolveBulkEffectivePricesQueryHandler(
         return new BulkEffectivePriceResponse(values);
     }
 
-    private static async Task<Dictionary<Guid, Guid>> LoadProductIdsAsync(
-        DbConnection connection,
-        Guid[] vendorProductIds,
-        CancellationToken cancellationToken)
-    {
-        if (vendorProductIds.Length == 0)
-        {
-            return [];
-        }
-        string sql = """
-            SELECT 
-                [Id], 
-                [ProductId]
-            FROM [pricing].VendorProducts
-            WHERE [Id] IN @Ids
-            """;
-        IEnumerable<(Guid Id, Guid ProductId)> rows = await connection.QueryAsync<(Guid Id, Guid ProductId)>(
-            new CommandDefinition(sql, new { Ids = vendorProductIds }, cancellationToken: cancellationToken));
-
-        return rows.ToDictionary(x => x.Id, x => x.ProductId);
-    }
 }

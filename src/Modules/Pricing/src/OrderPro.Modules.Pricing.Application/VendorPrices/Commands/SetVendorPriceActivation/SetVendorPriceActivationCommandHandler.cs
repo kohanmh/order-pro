@@ -1,5 +1,5 @@
 using OrderPro.Modules.Pricing.Domain;
-using OrderPro.Modules.Pricing.Domain.PricingMutationReceipts;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Pricing.Domain.VendorPriceHistories;
 using OrderPro.Modules.Pricing.Domain.VendorPrices;
 using OrderPro.Modules.Pricing.Application.Abstractions.Data;
@@ -8,9 +8,9 @@ using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Commands.SetVendorPriceActivation;
 
 internal sealed class SetVendorPriceActivationCommandHandler(
-    IVendorPriceRepository vendorPriceRepository,
-    IVendorPriceHistoryRepository historyRepository,
-    IPricingMutationReceiptRepository receiptRepository,
+    IVendorPriceCommandRepository vendorPriceRepository,
+    IVendorPriceHistoryCommandRepository historyRepository,
+    IBusinessIdempotencyStore<PricingWriteModule> idempotency,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<SetVendorPriceActivationCommand>
 {
@@ -20,56 +20,54 @@ internal sealed class SetVendorPriceActivationCommandHandler(
             "vendor-prices-activation",
             request.Id,
             request.IsActive);
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-
-        if (replay.Error is not null)
+        Result<BusinessIdempotencyRequest> operation = PricingIdempotency.CreateRequest(request.IdempotencyKey, fingerprint);
+        if (operation.IsFailure)
         {
-            return Result.Failure(replay.Error);
+            return Result.Failure(operation.Error);
         }
 
-        if (replay.ShouldReplay)
+
+        async Task<Result> StageAsync(CancellationToken token)
         {
+            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
+            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
+            {
+                return reservation.Status == BusinessIdempotencyStatus.Replay ? Result.Success() : Result.Failure(PricingErrors.IdempotencyConflict);
+            }
+
+            Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, PricingErrors.InvalidRowVersion);
+            if (rowVersion.IsFailure)
+            {
+                return Result.Failure(rowVersion.Error);
+            }
+
+            VendorPrice? price = await vendorPriceRepository.GetByIdAsync(request.Id, token);
+            if (price is null)
+            {
+                return Result.Failure(VendorPriceErrors.NotFound(request.Id));
+            }
+
+            vendorPriceRepository.SetOriginalRowVersion(price, rowVersion.Value);
+            Result activation = price.SetActive(request.IsActive);
+            if (activation.IsFailure)
+            {
+                return activation;
+            }
+
+            DateTime now = dateTimeProvider.UtcNow;
+            historyRepository.Add(VendorPriceHistory.Capture(
+                price,
+                request.IsActive ? "activated" : "archived",
+                now,
+                request.ActorUserId));
+            idempotency.Complete(reservation, price.Id, now);
             return Result.Success();
         }
 
-        Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, PricingErrors.InvalidRowVersion);
-        if (rowVersion.IsFailure)
-        {
-            return Result.Failure(rowVersion.Error);
-        }
+        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+            VendorPriceErrors.ConcurrencyConflict, VendorPriceErrors.VendorProductRequired, cancellationToken);
 
-        VendorPrice? price = await vendorPriceRepository.GetAsync(request.Id, cancellationToken);
-        if (price is null)
-        {
-            return Result.Failure(VendorPriceErrors.NotFound(request.Id));
-        }
 
-        vendorPriceRepository.SetOriginalRowVersion(price, rowVersion.Value);
-        Result activation = price.SetActive(request.IsActive);
-        if (activation.IsFailure)
-        {
-            return activation;
-        }
-
-        DateTime now = dateTimeProvider.UtcNow;
-        historyRepository.Insert(VendorPriceHistory.Capture(
-            price,
-            request.IsActive ? "activated" : "archived",
-            now,
-            request.ActorUserId));
-        receiptRepository.Insert(PricingMutationReceipt.Create(
-            request.IdempotencyKey.Trim(),
-            fingerprint,
-            price.Id,
-            now));
-
-        return await unitOfWork.SaveAsync(
-            VendorPriceErrors.ConcurrencyConflict,
-            VendorPriceErrors.VendorProductRequired,
-            cancellationToken);
+        return result;
     }
 }

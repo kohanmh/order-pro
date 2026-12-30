@@ -28,19 +28,14 @@ internal sealed class CatalogUnitOfWork : EfUnitOfWork<CatalogDbContext>, IUnitO
             return Result.Success();
         }, concurrencyError, conflictError);
 
-    public Task<Result> SaveInTransactionAsync(
-        Action stageChanges,
+    public Task<Result> ExecuteInTransactionAsync(
+        Func<CancellationToken, Task<Result>> stageChanges,
         Error concurrencyError,
         Error conflictError,
         CancellationToken cancellationToken) =>
         MapWriteErrorsAsync(() => _transactions.ExecuteAsync(
             this,
-            token =>
-            {
-                token.ThrowIfCancellationRequested();
-                stageChanges();
-                return Task.FromResult(Result.Success());
-            },
+            stageChanges,
             TransactionIsolation.ReadCommitted,
             cancellationToken), concurrencyError, conflictError);
 

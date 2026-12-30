@@ -1,0 +1,5 @@
+is_global = true
+orderpro_persistence_module = OrderPro.Modules.Inventory
+orderpro_persistence_configuration_owner = OrderPro.Modules.Inventory.Infrastructure.InventoryInfrastructure
+orderpro_persistence_context_owners = OrderPro.Modules.Inventory.Infrastructure.InventoryInfrastructure|OrderPro.Modules.Inventory.Infrastructure.Database.InventoryDbContext|OrderPro.Modules.Inventory.Infrastructure.Database.Commands.InventoryUnitOfWork
+orderpro_persistence_query_module = OrderPro.Modules.Inventory.Infrastructure.InventoryQueryModule

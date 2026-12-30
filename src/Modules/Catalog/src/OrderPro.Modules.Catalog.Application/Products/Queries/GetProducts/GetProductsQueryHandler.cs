@@ -23,9 +23,9 @@ internal sealed class GetProductsQueryHandler(
     IIdentityApi identityApi,
     ICustomerStoreAccessApi customerApi,
     ICustomerDirectoryApi customerDirectory,
-    IPricingApi pricingApi,
+    IPricingQueryApi pricingApi,
     IStorefrontProductPricing storefrontPricing,
-    IInventoryApi inventoryApi,
+    IInventoryAvailabilityApi inventoryApi,
     IProductStockAlertQueryRepository productStockAlerts,
     IStorageProvider storage,
     ILogger<GetProductsQueryHandler> logger)
@@ -194,7 +194,7 @@ internal sealed class GetProductsQueryHandler(
         var filter = new ProductListingFilter(
             normalized, term.Trim(), categoryIds, selectedBrandIds, selectedVendorIds,
             request.VisitorProductIds, sectionProductIds, sortByPrice, sortPriceDescending,
-            (page - 1) * pageSize, pageSize, storefront.Value);
+            (page - 1) * pageSize, pageSize, storefront.Value, RequiresCurrentScope: allowed is not null);
 
         int? candidateTotalCount = null;
         Guid[]? eligibleProductIds = null;

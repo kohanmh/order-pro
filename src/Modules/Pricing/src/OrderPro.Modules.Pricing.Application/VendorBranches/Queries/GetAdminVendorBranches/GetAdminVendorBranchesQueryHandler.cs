@@ -1,8 +1,9 @@
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries;
 using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetAdminVendorBranches;
 
-internal sealed class GetAdminVendorBranchesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminVendorBranchesQueryHandler(IVendorBranchQueryRepository repository)
     : IQueryHandler<GetAdminVendorBranchesQuery, PaginatedResult<VendorBranchItemResponse>>
 {
     public async Task<Result<PaginatedResult<VendorBranchItemResponse>>> Handle(
@@ -21,80 +22,13 @@ internal sealed class GetAdminVendorBranchesQueryHandler(IDbConnectionFactory db
             Take: pageSize,
             Skip: (page - 1) * pageSize);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        IReadOnlyList<VendorBranchListRow> rows = await GetVendorBranchesAsync(connection, parameters);
-        int totalCount = await CountVendorBranchesAsync(connection, parameters, cancellationToken);
+        (IReadOnlyList<VendorBranchListRow> rows, int totalCount) = await repository.GetAdminVendorBranchesAsync(parameters, cancellationToken);
 
         List<VendorBranchItemResponse> items = [.. rows.Select(row => row.ToItemResponse())];
         return new PaginatedResult<VendorBranchItemResponse>(items, page, pageSize, totalCount);
     }
 
-    private static async Task<IReadOnlyList<VendorBranchListRow>> GetVendorBranchesAsync(
-        DbConnection connection,
-        Parameters parameters)
-    {
-        const string sql =
-            $"""
-            SELECT
-                b.[Id],
-                b.[Name],
-                b.[Code],
-                b.[IsActive],
-                b.[RowVersion],
-                v.[Id] AS VendorId,
-                v.[Name] AS VendorName
-            FROM [pricing].VendorBranches AS b
-            LEFT JOIN [pricing].Vendors AS v ON v.Id = b.VendorId
-            WHERE
-                (@VendorId IS NULL OR b.VendorId = @VendorId)
-                AND (@IsActive IS NULL OR b.IsActive = @IsActive)
-                AND (
-                    @Search IS NULL
-                    OR @Search = ''
-                    OR b.Name LIKE '%' + @Search + '%'
-                    OR b.Code LIKE '%' + @Search + '%'
-                    OR v.Name LIKE '%' + @Search + '%'
-                )
-            ORDER BY b.[Name] ASC
-            OFFSET @Skip ROWS
-            FETCH NEXT @Take ROWS ONLY;
-            """;
-
-        return (await connection.QueryAsync<VendorBranchListRow, VendorJoin, VendorBranchListRow>(
-            sql,
-            (branch, vendor) =>
-            {
-                branch.Vendor = vendor;
-                return branch;
-            },
-            parameters,
-            splitOn: nameof(VendorJoin.VendorId))).AsList();
-    }
-
-    private static async Task<int> CountVendorBranchesAsync(DbConnection connection, Parameters parameters, CancellationToken cancellationToken = default)
-    {
-        const string sql =
-            """
-            SELECT COUNT(*)
-            FROM [pricing].VendorBranches AS b
-            LEFT JOIN [pricing].Vendors AS v ON v.Id = b.VendorId
-            WHERE
-                (@VendorId IS NULL OR b.VendorId = @VendorId)
-                AND (@IsActive IS NULL OR b.IsActive = @IsActive)
-                AND (
-                    @Search IS NULL
-                    OR @Search = ''
-                    OR b.Name LIKE '%' + @Search + '%'
-                    OR b.Code LIKE '%' + @Search + '%'
-                    OR v.Name LIKE '%' + @Search + '%'
-                );
-            """;
-
-        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(sql, parameters, cancellationToken: cancellationToken));
-    }
-
-    private sealed record Parameters(
+    internal sealed record Parameters(
         string Search,
         Guid? VendorId,
         bool? IsActive,

@@ -16,7 +16,7 @@ internal sealed class ListOffersQueryHandler(
     ICustomerDirectoryClient customers,
     ICatalogProductClient catalog,
     ICustomerDirectoryApi customerApi,
-    ICatalogApi catalogApi) : IQueryHandler<ListOffersQuery, PaginatedResult<ListedOffer>>
+    ICatalogProductDirectoryApi catalogApi) : IQueryHandler<ListOffersQuery, PaginatedResult<ListedOffer>>
 {
     public async Task<Result<PaginatedResult<ListedOffer>>> Handle(
         ListOffersQuery request,

@@ -38,6 +38,7 @@ Use the workflow whose trigger matches the request; it supplements the applicabl
 
 | Work | Workflow |
 |---|---|
+| Migrate an explicitly approved module to Customers architecture | [Module migration](docs/ai/workflows/module-migration.md) |
 | Diagnose or fix incorrect behavior | [Bug fix](docs/ai/workflows/bug-fix.md) |
 | Add or change an Application Command | [Command](docs/ai/workflows/command.md) |
 | Add or change an Application Query | [Query](docs/ai/workflows/query.md) |

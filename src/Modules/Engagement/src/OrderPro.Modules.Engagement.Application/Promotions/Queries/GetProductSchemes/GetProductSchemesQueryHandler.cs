@@ -17,7 +17,7 @@ namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetProductS
 internal sealed class GetProductSchemesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
-    ICatalogApi catalogApi,
+    ICatalogPromotionApi catalogApi,
     IOrderingPromotionCartApi orderingCartApi,
     IDiscountEvaluationContextResolver scopeResolver,
     ILogger<GetProductSchemesQueryHandler> logger)

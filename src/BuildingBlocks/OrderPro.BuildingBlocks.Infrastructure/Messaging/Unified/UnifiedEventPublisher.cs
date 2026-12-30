@@ -68,7 +68,7 @@ internal sealed class UnifiedEventPublisher<TModule, TDbContext>(
         EventDeliveryOptions options, string? target) =>
         new()
         {
-            Id = target is null ? integrationEvent.Id : StableDeliveryId(integrationEvent.Id, routes.Module, target, "event"),
+            Id = DeliveryId(integrationEvent.Id, target, options.SeparateBroadcastDeliveryId),
             EventId = integrationEvent.Id,
             EventKind = EventKind.Integration,
             Type = contract,
@@ -86,6 +86,15 @@ internal sealed class UnifiedEventPublisher<TModule, TDbContext>(
             ConfirmationTimeout = settings.ConfirmationTimeoutSeconds,
             Status = OutboxStatus.Pending
         };
+
+    private Guid DeliveryId(Guid id, string? target, bool separateBroadcastDeliveryId)
+    {
+        if (target is not null)
+        {
+            return StableDeliveryId(id, routes.Module, target, "event");
+        }
+        return separateBroadcastDeliveryId ? StableDeliveryId(id, routes.Module, "broadcast", "event") : id;
+    }
 
     internal static Guid StableDeliveryId(Guid id, string source, string target, string kind)
     {

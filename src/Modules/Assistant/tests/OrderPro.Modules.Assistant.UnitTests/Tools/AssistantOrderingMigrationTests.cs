@@ -150,7 +150,7 @@ public sealed class AssistantOrderingMigrationTests
         }
     }
 
-    private sealed class SingleHitCatalog(Guid productId, string name) : ICatalogApi
+    private sealed class SingleHitCatalog(Guid productId, string name) : ICatalogQueryApi, ICatalogImportApi
     {
         public Task<Result<CatalogProductDiscountFacts>> GetProductDiscountFactsAsync(
             Guid productId,

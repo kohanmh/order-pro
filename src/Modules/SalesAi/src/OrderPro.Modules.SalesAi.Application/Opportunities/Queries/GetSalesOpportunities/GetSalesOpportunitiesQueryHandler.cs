@@ -17,7 +17,7 @@ internal sealed class GetSalesOpportunitiesQueryHandler(
     ICustomerDirectoryClient customers,
     ICatalogProductClient catalog,
     ICustomerDirectoryApi customerApi,
-    ICatalogApi catalogApi)
+    ICatalogProductDirectoryApi catalogApi)
     : IQueryHandler<GetSalesOpportunitiesQuery, PaginatedResult<SalesOpportunityItemResponse>>
 {
     public async Task<Result<PaginatedResult<SalesOpportunityItemResponse>>> Handle(

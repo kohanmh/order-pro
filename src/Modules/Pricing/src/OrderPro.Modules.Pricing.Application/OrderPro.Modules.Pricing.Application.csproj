@@ -1,6 +1,7 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.Pricing.Domain\OrderPro.Modules.Pricing.Domain.csproj" />
+    <ProjectReference Include="..\OrderPro.Modules.Pricing.PublicApi\OrderPro.Modules.Pricing.PublicApi.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.Pricing.IntegrationEvents\OrderPro.Modules.Pricing.IntegrationEvents.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Application\OrderPro.BuildingBlocks.Application.csproj" />
     <ProjectReference Include="..\..\..\Catalog\src\OrderPro.Modules.Catalog.PublicApi\OrderPro.Modules.Catalog.PublicApi.csproj" />
@@ -10,6 +11,8 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OrderPro.Modules.Pricing.IntegrationTests" />
+    <InternalsVisibleTo Include="OrderPro.Modules.Pricing.Infrastructure" />
     <InternalsVisibleTo Include="OrderPro.Modules.Pricing.UnitTests" />
+    <InternalsVisibleTo Include="OrderPro.Modules.Pricing.ContractTests" />
   </ItemGroup>
 </Project>

@@ -11,7 +11,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.FilterStorefront
 internal sealed class FilterStorefrontCandidateIdsQueryHandler(
     IStorefrontProductQueryRepository repository,
     IStorefrontProductPricing storefrontPricing,
-    IInventoryApi inventoryApi)
+    IInventoryAvailabilityApi inventoryApi)
     : IQueryHandler<FilterStorefrontCandidateIdsQuery, IReadOnlyList<Guid>>
 {
     public async Task<Result<IReadOnlyList<Guid>>> Handle(

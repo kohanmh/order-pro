@@ -17,6 +17,19 @@ public abstract class GenericCommandRepository<TEntity, TId, TDbContext>(Command
     private readonly TDbContext context = session.Context;
 
     protected bool HasCurrentTransaction => context.Database.CurrentTransaction is not null;
+    /// <summary>Reads command validation facts, including locking reads, in the caller's write transaction.</summary>
+    protected Task<List<TResult>> ReadCommandValidationRowsAsync<TResult>(FormattableString sql, CancellationToken ct)
+    {
+        if (!HasCurrentTransaction)
+        {
+            throw new InvalidOperationException("Command validation requires an active transaction.");
+        }
+
+        object[] parameters = sql.GetArguments().Select((_, index) => (object)$"@p{index}").ToArray();
+        Queries.ReadOnlySqlValidator.Validate(string.Format(System.Globalization.CultureInfo.InvariantCulture, sql.Format, parameters),
+            context.Model.GetDefaultSchema() ?? throw new InvalidOperationException("Missing module schema."));
+        return context.Database.SqlQuery<TResult>(sql).ToListAsync(ct);
+    }
 
     /// <summary>Serializes a check-and-insert on an aggregate whose predicate has no supporting index.</summary>
     protected async Task<bool> TryAcquireAggregateWriteLockAsync(CancellationToken cancellationToken)
@@ -83,6 +96,59 @@ public abstract class GenericCommandRepository<TEntity, TId, TDbContext>(Command
         Expression<Func<TEntity, bool>> predicate, Expression<Func<TEntity, TNavigation>> navigation,
         Expression<Func<TEntity, TOrder>> orderBy, int take, CancellationToken ct) =>
         context.Set<TEntity>().Where(predicate).Include(navigation).OrderBy(orderBy).Take(take).ToListAsync(ct);
+
+    protected Task<TEntity?> LoadFirstWithAsync(
+        Expression<Func<TEntity, bool>> predicate, CancellationToken ct,
+        params Expression<Func<TEntity, object?>>[] navigations) =>
+        WithNavigations(navigations).FirstOrDefaultAsync(predicate, ct);
+
+    protected Task<List<TEntity>> LoadManyWithAsync(
+        Expression<Func<TEntity, bool>> predicate, CancellationToken ct,
+        params Expression<Func<TEntity, object?>>[] navigations) =>
+        WithNavigations(navigations).Where(predicate).ToListAsync(ct);
+
+    protected Task<List<TEntity>> LoadOrderedWithAsync<TOrder>(
+        Expression<Func<TEntity, bool>> predicate, Expression<Func<TEntity, TOrder>> orderBy,
+        CancellationToken ct, params Expression<Func<TEntity, object?>>[] navigations) =>
+        WithNavigations(navigations).Where(predicate).OrderBy(orderBy).ToListAsync(ct);
+
+    protected Task<List<TEntity>> LoadOrderedAsync<TOrder>(
+        Expression<Func<TEntity, TOrder>> orderBy, int take, CancellationToken ct) =>
+        context.Set<TEntity>().OrderBy(orderBy).Take(take).ToListAsync(ct);
+
+    private IQueryable<TEntity> WithNavigations(params Expression<Func<TEntity, object?>>[] navigations)
+    {
+        IQueryable<TEntity> query = context.Set<TEntity>();
+        foreach (Expression<Func<TEntity, object?>> navigation in navigations)
+        {
+            query = query.Include(navigation);
+        }
+
+        return query;
+    }
+
+    protected Task<List<TEntity>> LoadOrderedWhereAsync<TOrder>(Expression<Func<TEntity, bool>> predicate,
+        Expression<Func<TEntity, TOrder>> orderBy, int take, CancellationToken ct) =>
+        context.Set<TEntity>().Where(predicate).OrderBy(orderBy).Take(take).ToListAsync(ct);
+
+    protected Task<TEntity?> FirstOrderedWhereAsync<TOrder>(Expression<Func<TEntity, bool>> predicate,
+        Expression<Func<TEntity, TOrder>> orderBy, CancellationToken ct) =>
+        context.Set<TEntity>().Where(predicate).OrderBy(orderBy).FirstOrDefaultAsync(ct);
+
+    protected Task<TEntity?> FirstOrderedWhereAsync<TOrder, TThen>(Expression<Func<TEntity, bool>> predicate,
+        Expression<Func<TEntity, TOrder>> orderBy, Expression<Func<TEntity, TThen>> thenBy, CancellationToken ct) =>
+        context.Set<TEntity>().Where(predicate).OrderBy(orderBy).ThenBy(thenBy).FirstOrDefaultAsync(ct);
+
+    protected async Task<decimal> SumWhereAsync(Expression<Func<TEntity, bool>> predicate,
+        Expression<Func<TEntity, decimal?>> selector, CancellationToken ct) =>
+        await context.Set<TEntity>().Where(predicate).SumAsync(selector, ct) ?? 0;
+
+    protected Task<bool> ExistsRelatedJoinAsync<TLeft, TRight, TKey>(
+        Expression<Func<TRight, bool>> rightPredicate, Expression<Func<TLeft, TKey>> leftKey,
+        Expression<Func<TRight, TKey>> rightKey, CancellationToken ct)
+        where TLeft : class where TRight : class => context.Set<TLeft>()
+            .Join(context.Set<TRight>().Where(rightPredicate), leftKey, rightKey, (left, right) => left)
+            .AnyAsync(ct);
 
     protected Task<List<TResult>> ProjectAsync<TResult>(
         Expression<Func<TEntity, bool>> predicate, Expression<Func<TEntity, TResult>> projection, CancellationToken ct) =>

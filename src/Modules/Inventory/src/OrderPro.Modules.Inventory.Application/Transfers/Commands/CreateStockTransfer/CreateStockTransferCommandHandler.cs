@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Inventory.Domain.Lots;
@@ -6,10 +7,10 @@ using OrderPro.Modules.Inventory.Domain.Warehouses;
 namespace OrderPro.Modules.Inventory.Application.Transfers.Commands.CreateStockTransfer;
 
 internal sealed class CreateStockTransferCommandHandler(
-    IWarehouseRepository warehouses,
-    IInventoryLotRepository lots,
-    IStockTransferRepository transfers,
-    IInventoryOperationRepository operations,
+    IWarehouseCommandRepository warehouses,
+    IInventoryLotCommandRepository lots,
+    IStockTransferCommandRepository transfers,
+    IBusinessIdempotencyStore<InventoryWriteModule> operations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateStockTransferCommand, StockTransferResponse>
 {
@@ -33,91 +34,92 @@ internal sealed class CreateStockTransferCommandHandler(
                     .ThenBy(x => x.LotId)
                     .Select(x => $"{x.ProductId:N}:{x.LotId:N}:{x.Quantity}")));
 
-        IdempotencyDecision replay = await InventoryOperationGuard.EvaluateAsync(
-            operations, "create_transfer", request.IdempotencyKey, fingerprint, cancellationToken);
-        if (replay.Error is not null)
+        bool replayed = false;
+        Result<StockTransfer> result = await unitOfWork.ExecuteSerializableAsync<StockTransfer>(async ct =>
         {
-            return Result.Failure<StockTransferResponse>(replay.Error);
-        }
-
-        if (replay.ShouldReplay)
-        {
-            StockTransfer? existing = await transfers.GetWithLinesAsync(replay.ResourceId, cancellationToken);
-            return existing is null
-                ? Result.Failure<StockTransferResponse>(InventoryDocumentErrors.TransferNotFound(replay.ResourceId))
-                : StockTransferMapping.Map(existing, existing.Lines.Count, true);
-        }
-
-        if (!await warehouses.IsActiveAsync(request.SourceWarehouseId, cancellationToken)
-            || !await warehouses.IsActiveAsync(request.DestinationWarehouseId, cancellationToken))
-        {
-            return Result.Failure<StockTransferResponse>(WarehouseErrors.NotFound(request.SourceWarehouseId));
-        }
-
-        DateTime now = clock.UtcNow;
-        var today = DateOnly.FromDateTime(now);
-        foreach (StockTransferLineRequest line in request.Lines)
-        {
-            if (!line.LotId.HasValue)
+            IdempotencyDecision replay = await InventoryOperationGuard.ReserveAsync(
+                operations, "create_transfer", request.IdempotencyKey, fingerprint, ct);
+            if (replay.Error is not null)
             {
-                continue;
+                return Result.Failure<StockTransfer>(replay.Error);
             }
 
-            InventoryLot? lot = await lots.GetAsync(line.LotId.Value, cancellationToken);
-            if (lot is null)
+            if (replay.ShouldReplay)
             {
-                return Result.Failure<StockTransferResponse>(InventoryLotErrors.NotFound(line.LotId.Value));
+                replayed = true;
+                StockTransfer? existing = await transfers.GetWithLinesAsync(replay.ResourceId, ct);
+                return existing is null ? Result.Failure<StockTransfer>(InventoryDocumentErrors.TransferNotFound(replay.ResourceId)) : Result.Success(existing);
             }
 
-            if (lot.ProductId != line.ProductId)
+            if (!await warehouses.IsActiveAsync(request.SourceWarehouseId, ct)
+                || !await warehouses.IsActiveAsync(request.DestinationWarehouseId, ct))
             {
-                return Result.Failure<StockTransferResponse>(InventoryDocumentErrors.TransferLotProductMismatch);
+                return Result.Failure<StockTransfer>(WarehouseErrors.NotFound(request.SourceWarehouseId));
             }
 
-            if (lot.WarehouseId != request.SourceWarehouseId || !lot.IsSellable(today))
+            DateTime now = clock.UtcNow;
+            var today = DateOnly.FromDateTime(now);
+            foreach (StockTransferLineRequest line in request.Lines)
             {
-                return Result.Failure<StockTransferResponse>(
-                    lot.WarehouseId != request.SourceWarehouseId
-                        ? InventoryDocumentErrors.TransferLotWrongWarehouse
-                        : InventoryDocumentErrors.TransferLotNotSellable);
+                if (!line.LotId.HasValue)
+                {
+                    continue;
+                }
+
+                InventoryLot? lot = await lots.GetByIdAsync(line.LotId.Value, ct);
+                if (lot is null)
+                {
+                    return Result.Failure<StockTransfer>(InventoryLotErrors.NotFound(line.LotId.Value));
+                }
+
+                if (lot.ProductId != line.ProductId)
+                {
+                    return Result.Failure<StockTransfer>(InventoryDocumentErrors.TransferLotProductMismatch);
+                }
+
+                if (lot.WarehouseId != request.SourceWarehouseId || !lot.IsSellable(today))
+                {
+                    return Result.Failure<StockTransfer>(
+                        lot.WarehouseId != request.SourceWarehouseId
+                            ? InventoryDocumentErrors.TransferLotWrongWarehouse
+                            : InventoryDocumentErrors.TransferLotNotSellable);
+                }
             }
-        }
 
-        Result<StockTransfer> create = StockTransfer.Create(
-            request.TransferNumber,
-            request.SourceWarehouseId,
-            request.DestinationWarehouseId,
-            request.ActorUserId,
-            now);
+            Result<StockTransfer> create = StockTransfer.Create(
+                request.TransferNumber,
+                request.SourceWarehouseId,
+                request.DestinationWarehouseId,
+                request.ActorUserId,
+                now);
 
-        if (create.IsFailure)
+            if (create.IsFailure)
+            {
+                return Result.Failure<StockTransfer>(create.Error);
+            }
+
+            foreach (StockTransferLineRequest line in request.Lines)
+            {
+                Result added = create.Value.AddLine(line.ProductId, line.LotId, line.Quantity);
+                if (added.IsFailure)
+                {
+                    return Result.Failure<StockTransfer>(added.Error);
+                }
+            }
+
+            transfers.Add(create.Value);
+
+            Result claim = InventoryOperationGuard.Complete(operations, replay, create.Value.Id, now);
+            if (claim.IsFailure)
+            {
+                return Result.Failure<StockTransfer>(claim.Error);
+            }
+            return create;
+        }, InventoryErrors.ConcurrencyConflict, InventoryErrors.IdempotencyConflict, cancellationToken);
+        if (result.IsFailure)
         {
-            return Result.Failure<StockTransferResponse>(create.Error);
+            return Result.Failure<StockTransferResponse>(result.Error);
         }
-
-        foreach (StockTransferLineRequest line in request.Lines)
-        {
-            Result added = create.Value.AddLine(line.ProductId, line.LotId, line.Quantity);
-            if (added.IsFailure)
-            {
-                return Result.Failure<StockTransferResponse>(added.Error);
-            }
-        }
-
-        transfers.Insert(create.Value);
-
-        Result<InventoryOperation> claim = InventoryOperation.Create(
-            "create_transfer", request.IdempotencyKey, fingerprint, create.Value.Id, now);
-        if (claim.IsFailure)
-        {
-            return Result.Failure<StockTransferResponse>(claim.Error);
-        }
-
-        operations.Insert(claim.Value);
-        Result save = await unitOfWork.SaveAsync(
-            InventoryErrors.ConcurrencyConflict, InventoryErrors.IdempotencyConflict, cancellationToken);
-        return save.IsFailure
-            ? Result.Failure<StockTransferResponse>(save.Error)
-            : StockTransferMapping.Map(create.Value, request.Lines.Count, false);
+        return StockTransferMapping.Map(result.Value, replayed ? result.Value.Lines.Count : request.Lines.Count, replayed);
     }
 }

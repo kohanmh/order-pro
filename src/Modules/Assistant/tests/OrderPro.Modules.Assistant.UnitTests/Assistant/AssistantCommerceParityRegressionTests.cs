@@ -602,7 +602,7 @@ public sealed class AssistantCommerceParityRegressionTests
         Guid storeId, Guid customerId, Guid vendorId, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
-    private sealed class FactsCatalog : ICatalogApi
+    private sealed class FactsCatalog : ICatalogQueryApi, ICatalogImportApi
     {
         public Task<IReadOnlyList<Guid>> SearchProductIdsAsync(string searchTerm, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>([ProductId]);

@@ -24,7 +24,7 @@ internal sealed class GetHomepageQueryHandler(
     ICustomerStoreAccessApi customerApi,
     ICustomerDirectoryApi customerDirectory,
     IStorefrontProductPricing storefrontPricing,
-    IInventoryApi inventoryApi,
+    IInventoryAvailabilityApi inventoryApi,
     IStorageProvider storage)
     : IQueryHandler<GetHomepageQuery, IReadOnlyList<HomepageSectionResponse>>
 {

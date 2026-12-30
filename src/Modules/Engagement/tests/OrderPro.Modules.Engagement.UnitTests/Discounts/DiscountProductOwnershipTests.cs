@@ -170,7 +170,7 @@ public sealed class DiscountProductOwnershipTests
             VendorId: vendorId,
             IsActive: true);
 
-    private sealed class FakeCatalogApi(IReadOnlyList<CatalogProductLookupItem> items) : ICatalogApi
+    private sealed class FakeCatalogApi(IReadOnlyList<CatalogProductLookupItem> items) : ICatalogQueryApi, ICatalogImportApi
     {
         public Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(
             IReadOnlyCollection<Guid> productIds,

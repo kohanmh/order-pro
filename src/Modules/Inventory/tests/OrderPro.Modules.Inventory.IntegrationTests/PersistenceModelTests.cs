@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Infrastructure.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using OrderPro.Modules.Inventory.Domain.Lots;
@@ -11,7 +13,7 @@ namespace OrderPro.Modules.Inventory.IntegrationTests;
 public sealed class PersistenceModelTests
 {
     [Fact]
-    public void ModelContainsOwnedSchemaWithoutInboxOutbox()
+    public void ModelContainsOwnedSchemaAndUnifiedMessaging()
     {
         using InventoryDbContext context = CreateContext();
 
@@ -40,9 +42,11 @@ public sealed class PersistenceModelTests
             .FindProperty(nameof(StockTransfer.RowVersion))!.IsConcurrencyToken);
         Assert.True(context.Model.FindEntityType(typeof(CycleCount))!
             .FindProperty(nameof(CycleCount.RowVersion))!.IsConcurrencyToken);
-        Assert.DoesNotContain(
-            context.Model.FindEntityType(typeof(InventoryOperation))!.GetIndexes(),
-            x => x.IsUnique);
+        Assert.Contains(context.Model.FindEntityType(typeof(IdempotencyRecord))!.GetIndexes(), x => x.IsUnique);
+        Assert.DoesNotContain(context.Model.GetEntityTypes(), entity => entity.GetTableName() == "InventoryOperations");
+        Assert.Contains(context.Model.GetEntityTypes(), entity => entity.GetTableName() == "InboxMessages");
+        Assert.Contains(context.Model.GetEntityTypes(), entity => entity.GetTableName() == "OutboxMessages");
+        Assert.DoesNotContain(context.Model.GetEntityTypes(), entity => entity.GetTableName() == "InboxMessageConsumers" || entity.GetTableName() == "OutboxMessageConsumers");
         Assert.NotNull(context.Model.FindEntityType(typeof(RouteReturnReceipt)));
         Assert.All(
             new[] { typeof(Stock), typeof(StockReservation), typeof(InventoryLot), typeof(Warehouse) },
@@ -50,7 +54,7 @@ public sealed class PersistenceModelTests
     }
 
     [Fact]
-    public void KardexAndIdempotencyEvidenceRejectMutationBeforeDatabaseIo()
+    public async Task KardexAndIdempotencyEvidenceRejectMutationBeforeDatabaseIo()
     {
         using InventoryDbContext context = CreateContext();
         DateTime now = DateTime.UtcNow;
@@ -58,19 +62,20 @@ public sealed class PersistenceModelTests
         StockMovement movement = StockMovement.Create(stock, 1, "receipt", "receipt:1", Guid.NewGuid(), now).Value;
         context.Attach(movement);
         context.Entry(movement).State = EntityState.Deleted;
-        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
-
-        context.Entry(movement).State = EntityState.Unchanged;
-        InventoryOperation operation = InventoryOperation.Create(
-            "receive",
-            "key",
-            new string('a', 64),
-            Guid.NewGuid(),
-            now).Value;
+        var unit = new TestUnitOfWork(context);
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => unit.SaveChangesAsync(ct));
+        context.ChangeTracker.Clear();
+        var operation = new IdempotencyRecord();
+        context.Entry(operation).Property(row => row.Id).CurrentValue = Guid.NewGuid();
+        context.Entry(operation).Property(row => row.CompletedAtUtc).CurrentValue = now;
         context.Attach(operation);
         context.Entry(operation).State = EntityState.Modified;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => unit.SaveChangesAsync(ct));
         Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
     }
+
+    private sealed class TestUnitOfWork(InventoryDbContext db) : EfUnitOfWork<InventoryDbContext>(db);
 
     internal static InventoryDbContext CreateContext()
     {

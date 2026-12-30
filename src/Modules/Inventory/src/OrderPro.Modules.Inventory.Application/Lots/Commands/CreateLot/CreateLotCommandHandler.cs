@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
@@ -8,10 +9,10 @@ using OrderPro.Modules.Inventory.Domain.Warehouses;
 namespace OrderPro.Modules.Inventory.Application.Lots.Commands.CreateLot;
 
 internal sealed class CreateLotCommandHandler(
-    IWarehouseRepository warehouses,
-    IInventoryLotRepository lots,
-    IInventoryOperationRepository operations,
-    ICatalogApi catalog,
+    IWarehouseCommandRepository warehouses,
+    IInventoryLotCommandRepository lots,
+    IBusinessIdempotencyStore<InventoryWriteModule> operations,
+    ICatalogProductDirectoryApi catalog,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateLotCommand, InventoryLotResponse>
 {
@@ -27,70 +28,59 @@ internal sealed class CreateLotCommandHandler(
             request.UnitCost,
             request.SupplierReference);
 
-        IdempotencyDecision replay = await InventoryOperationGuard.EvaluateAsync(
-            operations,
-            "create_lot",
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-
-        if (replay.Error is not null)
+        Result<InventoryLot> result = await unitOfWork.ExecuteSerializableAsync<InventoryLot>(async ct =>
         {
-            return Result.Failure<InventoryLotResponse>(replay.Error);
-        }
+            IdempotencyDecision replay = await InventoryOperationGuard.ReserveAsync(
+                operations,
+                "create_lot",
+                request.IdempotencyKey,
+                fingerprint,
+                ct);
 
-        if (replay.ShouldReplay)
-        {
-            InventoryLot? existing = await lots.GetAsync(replay.ResourceId, cancellationToken);
-            return existing is null
-                ? Result.Failure<InventoryLotResponse>(InventoryLotErrors.NotFound(replay.ResourceId))
-                : await InventoryLotMapping.MapAsync(existing, warehouses, catalog, cancellationToken);
-        }
+            if (replay.Error is not null)
+            {
+                return Result.Failure<InventoryLot>(replay.Error);
+            }
 
-        Warehouse? warehouse = await warehouses.GetAsync(request.WarehouseId, cancellationToken);
-        if (warehouse is null || !warehouse.IsActive)
-        {
-            return Result.Failure<InventoryLotResponse>(WarehouseErrors.NotFound(request.WarehouseId));
-        }
+            if (replay.ShouldReplay)
+            {
+                InventoryLot? existing = await lots.GetByIdAsync(replay.ResourceId, ct);
+                return existing is null ? Result.Failure<InventoryLot>(InventoryLotErrors.NotFound(replay.ResourceId)) : Result.Success(existing);
+            }
 
-        DateTime now = clock.UtcNow;
-        Result<InventoryLot> create = InventoryLot.Create(
-            request.ProductId,
-            request.WarehouseId,
-            request.LotNumber,
-            request.ManufacturedAt,
-            request.ExpiresAt,
-            request.OpeningQuantity,
-            request.UnitCost,
-            request.SupplierReference,
-            now);
+            Warehouse? warehouse = await warehouses.GetByIdAsync(request.WarehouseId, ct);
+            if (warehouse is null || !warehouse.IsActive)
+            {
+                return Result.Failure<InventoryLot>(WarehouseErrors.NotFound(request.WarehouseId));
+            }
 
-        if (create.IsFailure)
-        {
-            return Result.Failure<InventoryLotResponse>(create.Error);
-        }
+            DateTime now = clock.UtcNow;
+            Result<InventoryLot> create = InventoryLot.Create(
+                request.ProductId,
+                request.WarehouseId,
+                request.LotNumber,
+                request.ManufacturedAt,
+                request.ExpiresAt,
+                request.OpeningQuantity,
+                request.UnitCost,
+                request.SupplierReference,
+                now);
 
-        Result<InventoryOperation> claim = InventoryOperation.Create(
-            "create_lot",
-            request.IdempotencyKey,
-            fingerprint,
-            create.Value.Id,
-            now);
+            if (create.IsFailure)
+            {
+                return Result.Failure<InventoryLot>(create.Error);
+            }
 
-        if (claim.IsFailure)
-        {
-            return Result.Failure<InventoryLotResponse>(claim.Error);
-        }
+            Result claim = InventoryOperationGuard.Complete(operations, replay, create.Value.Id, now);
 
-        lots.Insert(create.Value);
-        operations.Insert(claim.Value);
-        Result save = await unitOfWork.SaveAsync(
-            InventoryErrors.ConcurrencyConflict,
-            InventoryErrors.IdempotencyConflict,
-            cancellationToken);
+            if (claim.IsFailure)
+            {
+                return Result.Failure<InventoryLot>(claim.Error);
+            }
 
-        return save.IsFailure
-            ? Result.Failure<InventoryLotResponse>(save.Error)
-            : await InventoryLotMapping.MapAsync(create.Value, warehouses, catalog, cancellationToken);
+            lots.Add(create.Value);
+            return create;
+        }, InventoryErrors.ConcurrencyConflict, InventoryErrors.IdempotencyConflict, cancellationToken);
+        return result.IsFailure ? Result.Failure<InventoryLotResponse>(result.Error) : await InventoryLotMapping.MapAsync(result.Value, warehouses, catalog, cancellationToken);
     }
 }

@@ -41,8 +41,8 @@ public sealed class AssistantFollowupSafetyTests
 
     private static AssistantToolRegistry CreateRegistry(IAssistantOutbound outbound) =>
         new(
-            Unused<ICatalogApi>(),
-            Unused<IPricingApi>(),
+            Unused<ICatalogQueryApi>(),
+            Unused<IPricingQueryApi>(),
             Unused<IEngagementApi>(),
             Unused<ICustomerStoreAccessApi>(),
             new FakeOrderingCartApi(),

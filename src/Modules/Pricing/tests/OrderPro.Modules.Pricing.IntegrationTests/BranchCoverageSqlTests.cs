@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Commands.SaveBranchCoverage;
@@ -7,6 +9,7 @@ using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.MatchBranchCov
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Pricing.Domain.Vendors;
 using OrderPro.Modules.Pricing.Infrastructure.Database;
+using OrderPro.Modules.Pricing.Infrastructure.Database.Commands;
 using OrderPro.Modules.Pricing.Infrastructure.VendorBranches;
 
 namespace OrderPro.Modules.Pricing.IntegrationTests;
@@ -16,10 +19,10 @@ public sealed class BranchCoverageSqlTests
     [Fact]
     public async Task Concurrent_publications_allow_one_overlap_winner_and_boundary_stays_ambiguous()
     {
-        string? database = Environment.GetEnvironmentVariable("ORDERPRO_COVERAGE_QA_SQL");
-        Assert.SkipWhen(string.IsNullOrEmpty(database), "Requires a migrated SQL Server test database.");
+        await using PricingProviderSqlTests.DatabaseFixture fixture = await PricingProviderSqlTests.DatabaseFixture.CreateAsync();
+        string database = fixture.Connection;
         CancellationToken ct = TestContext.Current.CancellationToken;
-        DbContextOptions<PricingDbContext> options = new DbContextOptionsBuilder<PricingDbContext>().UseSqlServer(database).Options;
+        DbContextOptions<PricingDbContext> options = fixture.PricingOptions;
         var clock = new TestClock();
         var vendor = Vendor.Create("Coverage QA", Guid.NewGuid().ToString("N"), clock.UtcNow);
         var anotherVendor = Vendor.Create("Other Coverage QA", Guid.NewGuid().ToString("N"), clock.UtcNow);
@@ -28,9 +31,10 @@ public sealed class BranchCoverageSqlTests
         VendorBranch independent = VendorBranch.Create(anotherVendor.Id, "Independent", "C").Value;
 
         await using var setup = new PricingDbContext(options);
-        setup.Vendors.AddRange(vendor, anotherVendor);
-        setup.VendorBranches.AddRange(first, second, independent);
-        await setup.SaveChangesAsync(ct);
+        await setup.Database.MigrateAsync(ct);
+        setup.Set<Vendor>().AddRange(vendor, anotherVendor);
+        setup.Set<VendorBranch>().AddRange(first, second, independent);
+        await new PricingUnitOfWork(setup).SaveChangesAsync(ct);
         try
         {
             const string west = "POLYGON ((51 35,52 35,52 36,51 36,51 35))";
@@ -39,13 +43,14 @@ public sealed class BranchCoverageSqlTests
             const string zeroArea = "POLYGON ((51 35,52 35,53 35,51 35))";
             var actor = Guid.NewGuid();
 
+            using ServiceProvider queryServices = PricingQueryTestServices.Create(new DbConnectionFactory(database), database, clock);
             async Task<Result> SaveAsync(Guid id, string shape, bool publish)
             {
-                await using var context = new PricingDbContext(options);
-                return await new BranchCoverageWriter(context, clock).SaveAsync(id, actor, "[]", shape, publish, ct);
+                await using AsyncServiceScope scope = queryServices.CreateAsyncScope();
+                return await scope.ServiceProvider.GetRequiredService<IBranchCoverageWriter>().SaveAsync(id, actor, "[]", shape, publish, ct);
             }
 
-            var match = new MatchBranchCoverageQueryHandler(new DbConnectionFactory(database));
+            var match = new MatchBranchCoverageQueryHandler(queryServices.GetRequiredService<IVendorBranchQueryRepository>());
             async Task<BranchCoverageMatchResponse> FindAsync(decimal longitude, decimal latitude)
             {
                 Result<IReadOnlyList<BranchCoverageMatchResponse>> result =
@@ -55,7 +60,7 @@ public sealed class BranchCoverageSqlTests
 
             Assert.True((await SaveAsync(first.Id, west, publish: false)).IsSuccess);
             Assert.Equal(0, (await FindAsync(51.5m, 35.5m)).CandidateCount);
-            var command = new SaveBranchCoverageCommandHandler(new BranchCoverageWriter(setup, clock));
+            var command = new SaveBranchCoverageCommandHandler(queryServices.GetRequiredService<IBranchCoverageWriter>());
             Result duplicate = await command.Handle(new SaveBranchCoverageCommand(first.Id, actor,
                 [new(51, 35), new(52, 35), new(52, 35), new(51, 36)], true), ct);
             Assert.Equal("Coverage.InvalidPolygon", duplicate.Error.Code);
@@ -80,8 +85,8 @@ public sealed class BranchCoverageSqlTests
         }
         finally
         {
-            await setup.VendorBranches.Where(branch => branch.VendorId == vendor.Id || branch.VendorId == anotherVendor.Id).ExecuteDeleteAsync(ct);
-            await setup.Vendors.Where(row => row.Id == vendor.Id || row.Id == anotherVendor.Id).ExecuteDeleteAsync(ct);
+            await setup.Set<VendorBranch>().Where(branch => branch.VendorId == vendor.Id || branch.VendorId == anotherVendor.Id).ExecuteDeleteAsync(ct);
+            await setup.Set<Vendor>().Where(row => row.Id == vendor.Id || row.Id == anotherVendor.Id).ExecuteDeleteAsync(ct);
         }
     }
 

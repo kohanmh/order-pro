@@ -9,8 +9,8 @@ using CartProductLookup = OrderPro.Modules.Ordering.Application.Abstractions.Cat
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.UpsertCartItem;
 
 internal sealed class UpsertCartItemReadModel(
-    ICatalogApi catalog,
-    IPricingApi pricing,
+    ICatalogQueryApi catalog,
+    IPricingVendorDirectoryApi pricing,
     ICustomerStoreAccessApi customers,
     Guid actorUserId) : ICatalogProductLookupClient, IVendorBranchLookupClient, ICatalogRuleClient, ICustomerRuleClient
 {

@@ -6,9 +6,9 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 namespace OrderPro.Modules.Inventory.Application.Maintenance.Commands.QuarantineExpiredLots;
 
 internal sealed class QuarantineExpiredLotsCommandHandler(
-    IInventoryLotRepository lots,
-    IStockRepository stocks,
-    IStockMovementRepository movements,
+    IInventoryLotCommandRepository lots,
+    IStockCommandRepository stocks,
+    IStockMovementCommandRepository movements,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<QuarantineExpiredLotsCommand, MaintenanceCountResponse>
 {

@@ -46,7 +46,7 @@ public sealed class StoreRegistrationSqlTests
             ["ConnectionStrings:ReadDatabase"] = CustomersSqlFixture.ReadConnectionString(new SqlConnectionStringBuilder(database).InitialCatalog),
             ["ConnectionStrings:WriteDatabase"] = database
         };
-        IPricingApi pricing = DispatchProxy.Create<IPricingApi, PricingStub>();
+        IPricingQueryApi pricing = DispatchProxy.Create<IPricingQueryApi, PricingStub>();
         var readConnections = new RecordingReadConnectionFactory(database);
         ((PricingStub)pricing).OnBranchLookup = () =>
         {
@@ -275,15 +275,15 @@ public sealed class StoreRegistrationSqlTests
         protected override object Invoke(MethodInfo? targetMethod, object?[]? args) =>
             targetMethod?.Name switch
             {
-                nameof(IPricingApi.LookupVendorsAsync) => Task.FromResult(Result.Success<IReadOnlyList<PricingVendorBranchName>>(
+                nameof(IPricingQueryApi.LookupVendorsAsync) => Task.FromResult(Result.Success<IReadOnlyList<PricingVendorBranchName>>(
                     ((IReadOnlyCollection<Guid>)args![0]!).Contains(Branch.VendorId)
                         ? [new(Branch.VendorId, Branch.VendorName, Branch.Id, Branch.Name)] : [])),
-                nameof(IPricingApi.ListActiveVendorsAsync) => Task.FromResult(Result.Success<IReadOnlyList<PricingActiveVendor>>(
+                nameof(IPricingQueryApi.ListActiveVendorsAsync) => Task.FromResult(Result.Success<IReadOnlyList<PricingActiveVendor>>(
                     [new(Branch.VendorId, Branch.VendorName, null), .. Vendors.Where(v => v.IsActive).Select(v => new PricingActiveVendor(v.Id, v.Name, null))])),
-                nameof(IPricingApi.SearchVendorBranchIdsAsync) => Task.FromResult<IReadOnlyList<Guid>>([Branch.Id]),
-                nameof(IPricingApi.LookupVendorBranchesAsync) => LookupBranches(),
-                nameof(IPricingApi.GetVendorsAsync) => GetVendorsAsync((CancellationToken)args![0]!),
-                nameof(IPricingApi.MatchCoverageAsync) => Task.FromResult(Result.Success(Matches())),
+                nameof(IPricingQueryApi.SearchVendorBranchIdsAsync) => Task.FromResult<IReadOnlyList<Guid>>([Branch.Id]),
+                nameof(IPricingQueryApi.LookupVendorBranchesAsync) => LookupBranches(),
+                nameof(IPricingQueryApi.GetVendorsAsync) => GetVendorsAsync((CancellationToken)args![0]!),
+                nameof(IPricingQueryApi.MatchCoverageAsync) => Task.FromResult(Result.Success(Matches())),
                 _ => throw new NotSupportedException(targetMethod?.Name)
             };
 

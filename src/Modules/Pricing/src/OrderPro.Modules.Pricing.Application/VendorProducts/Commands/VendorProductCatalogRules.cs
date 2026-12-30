@@ -6,7 +6,7 @@ namespace OrderPro.Modules.Pricing.Application.VendorProducts.Commands;
 internal static class VendorProductCatalogRules
 {
     public static async Task<Result> EnsureOrderQuantityAsync(
-        ICatalogApi catalogClient,
+        ICatalogProductDirectoryApi catalogClient,
         Guid productId,
         Guid vendorId,
         int? minimumQuantity,

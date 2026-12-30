@@ -5,7 +5,7 @@ using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Identity.Application.Abstractions.Otps;
 using OrderPro.Modules.Identity.Infrastructure;
 using OrderPro.Modules.Notification.Infrastructure;
-using OrderPro.Modules.Pricing.Infrastructure;
+using OrderPro.Modules.Pricing.Bootstrapper;
 
 namespace OrderPro.ArchitectureTests.Http;
 

@@ -229,7 +229,7 @@ public class ModuleTests : BaseTest
             typeof(Vendor).Assembly,
             Modules.Pricing.Application.AssemblyReference.Assembly,
             Modules.Pricing.Presentation.AssemblyReference.Assembly,
-            typeof(PricingModule).Assembly
+            typeof(PricingInfrastructure).Assembly
         ];
 
         Types.InAssemblies(pricingAssemblies)
@@ -270,7 +270,7 @@ public class ModuleTests : BaseTest
             typeof(Warehouse).Assembly,
             Modules.Inventory.Application.AssemblyReference.Assembly,
             Modules.Inventory.Presentation.AssemblyReference.Assembly,
-            typeof(InventoryModule).Assembly
+            typeof(InventoryInfrastructure).Assembly
         ];
 
         Types.InAssemblies(inventoryAssemblies)

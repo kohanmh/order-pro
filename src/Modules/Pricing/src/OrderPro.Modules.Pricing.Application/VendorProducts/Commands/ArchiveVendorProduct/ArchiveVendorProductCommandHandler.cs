@@ -1,5 +1,5 @@
 using OrderPro.Modules.Pricing.Domain;
-using OrderPro.Modules.Pricing.Domain.PricingMutationReceipts;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
 using OrderPro.Modules.Pricing.Application.Abstractions.Data;
@@ -8,59 +8,59 @@ using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ArchiveVendorProduct;
 
 internal sealed class ArchiveVendorProductCommandHandler(
-    IVendorBranchRepository vendorBranchRepository,
-    IVendorProductRepository vendorProductRepository,
-    IPricingMutationReceiptRepository receiptRepository,
+    IVendorBranchCommandRepository vendorBranchRepository,
+    IVendorProductCommandRepository vendorProductRepository,
+    IBusinessIdempotencyStore<PricingWriteModule> idempotency,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ArchiveVendorProductCommand>
 {
     public async Task<Result> Handle(ArchiveVendorProductCommand request, CancellationToken cancellationToken)
     {
         string fingerprint = IdempotencyFingerprint.Compute("vendor-products", request.Id);
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-
-        if (replay.Error is not null)
+        Result<BusinessIdempotencyRequest> operation = PricingIdempotency.CreateRequest(request.IdempotencyKey, fingerprint);
+        if (operation.IsFailure)
         {
-            return Result.Failure(replay.Error);
+            return Result.Failure(operation.Error);
         }
 
-        if (replay.ShouldReplay)
+
+        async Task<Result> StageAsync(CancellationToken token)
         {
+            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
+            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
+            {
+                return reservation.Status == BusinessIdempotencyStatus.Replay ? Result.Success() : Result.Failure(PricingErrors.IdempotencyConflict);
+            }
+
+            Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, PricingErrors.InvalidRowVersion);
+            if (rowVersion.IsFailure)
+            {
+                return Result.Failure(rowVersion.Error);
+            }
+
+            VendorProduct? offer = await vendorProductRepository.GetByIdAsync(request.Id, token);
+            if (offer is null)
+            {
+                return Result.Failure(VendorProductErrors.NotFound(request.Id));
+            }
+
+            VendorBranch? branch = await vendorBranchRepository.GetByIdAsync(offer.VendorBranchId, token);
+            if (branch is null)
+            {
+                return Result.Failure(VendorBranchErrors.NotFound(offer.VendorBranchId));
+            }
+
+            vendorProductRepository.SetOriginalRowVersion(offer, rowVersion.Value);
+
+            offer.Archive(branch.VendorId, dateTimeProvider.UtcNow);
+            idempotency.Complete(reservation, offer.Id, dateTimeProvider.UtcNow);
             return Result.Success();
         }
 
-        Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, PricingErrors.InvalidRowVersion);
-        if (rowVersion.IsFailure)
-        {
-            return Result.Failure(rowVersion.Error);
-        }
+        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+            VendorProductErrors.ConcurrencyConflict, VendorProductErrors.AlreadyExists, cancellationToken);
 
-        VendorProduct? offer = await vendorProductRepository.GetAsync(request.Id, cancellationToken);
-        if (offer is null)
-        {
-            return Result.Failure(VendorProductErrors.NotFound(request.Id));
-        }
 
-        VendorBranch? branch = await vendorBranchRepository.GetAsync(offer.VendorBranchId, cancellationToken);
-        if (branch is null)
-        {
-            return Result.Failure(VendorBranchErrors.NotFound(offer.VendorBranchId));
-        }
-
-        vendorProductRepository.SetOriginalRowVersion(offer, rowVersion.Value);
-
-        offer.Archive(branch.VendorId, dateTimeProvider.UtcNow);
-
-        receiptRepository.Insert(PricingMutationReceipt.Create(
-            request.IdempotencyKey.Trim(),
-            fingerprint,
-            offer.Id,
-            dateTimeProvider.UtcNow));
-
-        return await unitOfWork.SaveAsync(VendorProductErrors.ConcurrencyConflict, VendorProductErrors.AlreadyExists, cancellationToken);
+        return result;
     }
 }

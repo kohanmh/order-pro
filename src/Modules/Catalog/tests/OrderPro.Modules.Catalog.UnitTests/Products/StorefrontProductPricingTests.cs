@@ -314,7 +314,7 @@ public sealed class StorefrontProductPricingTests
             Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
     }
 
-    private sealed class RecordingPricingApi : IPricingApi
+    private sealed class RecordingPricingApi : IPricingQueryApi, IPricingImportApi
     {
         public bool ReturnVendorPrice { get; init; } = true;
         public bool Tiered { get; init; }

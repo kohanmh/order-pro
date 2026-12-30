@@ -81,7 +81,7 @@ public sealed class BasePriceFallbackLookupTests
         Assert.Equal(0, spy.LookupCalls);
     }
 
-    private sealed class SpyCatalogApi(IReadOnlyList<CatalogProductLookupItem> products) : ICatalogApi
+    private sealed class SpyCatalogApi(IReadOnlyList<CatalogProductLookupItem> products) : ICatalogQueryApi, ICatalogImportApi
     {
         public int LookupCalls { get; private set; }
 

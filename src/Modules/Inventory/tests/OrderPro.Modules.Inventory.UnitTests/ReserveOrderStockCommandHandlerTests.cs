@@ -82,9 +82,11 @@ public sealed class ReserveOrderStockCommandHandlerTests
         public DateTime Now => UtcNow;
     }
 
-    private sealed class FakeEventBus : IEventBus
+    private sealed class FakeEventBus : ITransactionalEventPublisher<InventoryWriteModule>
     {
         public List<object> Published { get; } = [];
+        public Task PublishAsync<T>(T integrationEvent, EventDeliveryOptions options, CancellationToken cancellationToken = default)
+            where T : IIntegrationEvent => PublishAsync(integrationEvent, cancellationToken);
 
         public Task PublishAsync<T>(T integrationEvent, CancellationToken cancellationToken = default)
             where T : IIntegrationEvent
@@ -96,8 +98,15 @@ public sealed class ReserveOrderStockCommandHandlerTests
 
     private sealed class FakeUnitOfWork : IUnitOfWork
     {
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(1);
+        public async Task<Result> ExecuteSerializableWithRecoveryAsync(Func<CancellationToken, Task<Result>> action,
+            Func<Error, CancellationToken, Task<Result>> recover, Error concurrencyError, Error conflictError,
+            CancellationToken cancellationToken = default)
+        {
+            Result result = await action(cancellationToken);
+            return result.IsFailure && result.Error.Type is ErrorType.Problem or ErrorType.NotFound
+                ? await recover(result.Error, cancellationToken) : result;
+        }
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
         public Task<Result> SaveAsync(
             Error concurrencyError,
@@ -120,9 +129,12 @@ public sealed class ReserveOrderStockCommandHandlerTests
             await action(cancellationToken);
     }
 
-    private sealed class FakeStockRepository(Stock stock) : IStockRepository
+    private sealed class FakeStockRepository(Stock stock) : IStockCommandRepository
     {
-        public Task<Stock?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<Stock, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public void Delete(Stock entity) => throw new NotSupportedException();
+
+        public Task<Stock?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(id == stock.Id ? stock : null);
 
         public Task<Stock?> GetByProductWarehouseAsync(
@@ -132,16 +144,18 @@ public sealed class ReserveOrderStockCommandHandlerTests
             Task.FromResult(
                 productId == stock.ProductId && warehouseId == stock.WarehouseId ? stock : null);
 
-        public void Insert(Stock stock) => throw new NotSupportedException();
+        public void Add(Stock stock) => throw new NotSupportedException();
 
         public void SetOriginalRowVersion(Stock stock, byte[] rowVersion)
         {
         }
     }
 
-    private sealed class FakeWarehouseRepository(Warehouse warehouse) : IWarehouseRepository
+    private sealed class FakeWarehouseRepository(Warehouse warehouse) : IWarehouseCommandRepository
     {
-        public Task<Warehouse?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<Warehouse, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<Warehouse?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(id == warehouse.Id ? warehouse : null);
 
         public Task<Warehouse?> GetFirstActiveAsync(CancellationToken cancellationToken = default) =>
@@ -164,16 +178,19 @@ public sealed class ReserveOrderStockCommandHandlerTests
         public Task<bool> HasOccupancyAsync(Guid warehouseId, CancellationToken cancellationToken = default) =>
             Task.FromResult(false);
 
-        public void Insert(Warehouse warehouse) => throw new NotSupportedException();
+        public void Add(Warehouse warehouse) => throw new NotSupportedException();
 
         public void Delete(Warehouse warehouse) => throw new NotSupportedException();
     }
 
-    private sealed class FakeReservationRepository : IStockReservationRepository
+    private sealed class FakeReservationRepository : IStockReservationCommandRepository
     {
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<StockReservation, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public void Delete(StockReservation entity) => throw new NotSupportedException();
+
         private readonly List<StockReservation> _rows = [];
 
-        public Task<StockReservation?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<StockReservation?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(_rows.FirstOrDefault(x => x.Id == id));
 
         public Task<StockReservation?> GetByIdempotencyKeyAsync(
@@ -198,17 +215,21 @@ public sealed class ReserveOrderStockCommandHandlerTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<StockReservation>>([]);
 
-        public void Insert(StockReservation reservation) => _rows.Add(reservation);
+        public void Add(StockReservation reservation) => _rows.Add(reservation);
     }
 
-    private sealed class FakeMovementRepository : IStockMovementRepository
+    private sealed class FakeMovementRepository : IStockMovementCommandRepository
     {
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<StockMovement, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public void Delete(StockMovement entity) => throw new NotSupportedException();
+        public Task<StockMovement?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult<StockMovement?>(null);
+
         public Task<StockMovement?> GetByIdempotencyKeyAsync(
             string key,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<StockMovement?>(null);
 
-        public void Insert(StockMovement movement)
+        public void Add(StockMovement movement)
         {
         }
     }

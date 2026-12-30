@@ -10,7 +10,7 @@ namespace OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Comm
 internal sealed class CreateVendorBranchAccessRequestCommandHandler(
     IVendorBranchAccessRequestCommandRepository repository,
     IStoreCommandRepository storeRepository,
-    IPricingApi pricingApi,
+    IPricingVendorDirectoryApi pricingApi,
     ICustomerCommandRepository customerRepository,
     ICustomerAccessCommandRepository accessRepository,
     ICustomerSearchScope authorization,

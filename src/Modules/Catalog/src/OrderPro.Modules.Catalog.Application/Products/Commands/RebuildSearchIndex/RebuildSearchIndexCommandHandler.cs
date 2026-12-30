@@ -8,7 +8,7 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 namespace OrderPro.Modules.Catalog.Application.Products.Commands.RebuildSearchIndex;
 
 internal sealed class RebuildSearchIndexCommandHandler(
-    IProductRepository productRepository,
+    IProductCommandRepository productRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<RebuildSearchIndexCommand, SearchIndexMaintenanceResponse>
 {

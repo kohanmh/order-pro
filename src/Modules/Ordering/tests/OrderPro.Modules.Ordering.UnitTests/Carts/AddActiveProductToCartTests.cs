@@ -305,7 +305,7 @@ public sealed class AddActiveProductToCartTests
         }
     }
 
-    private sealed class MemoryInventory(Result<decimal> stock) : IInventoryApi
+    private sealed class MemoryInventory(Result<decimal> stock) : IInventoryAvailabilityApi
     {
         public Task<IReadOnlyDictionary<Guid, bool>> GetPositiveStockMapAsync(
             Guid storeId,
@@ -321,7 +321,7 @@ public sealed class AddActiveProductToCartTests
             Task.FromResult(stock);
     }
 
-    private sealed class MemoryFacts(int packSize = 1) : ICatalogRuleClient, ICatalogApi
+    private sealed class MemoryFacts(int packSize = 1) : ICatalogRuleClient, ICatalogQueryApi, ICatalogImportApi
     {
         public Task<ImportCatalogProductsResponse> ImportProductsAsync(
             ImportCatalogProductsRequest request,
@@ -392,7 +392,7 @@ public sealed class AddActiveProductToCartTests
             new(ProductId, "QA", "SKU", "piece", 1, 0, packSize, 1, 0m, [], null, null);
     }
 
-    private sealed class MemoryPricing(bool offer) : IPricingApi
+    private sealed class MemoryPricing(bool offer) : IPricingQueryApi, IPricingImportApi
     {
         public bool Tiered { get; init; }
         public List<int> SelectedQuantities { get; } = [];

@@ -1,44 +1,22 @@
+using OrderPro.Modules.Inventory.Application.PurchaseReceipts.Queries;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Application.PurchaseReceipts.Queries.GetPurchaseReceipt;
 
 internal sealed class GetPurchaseReceiptQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
-    ICatalogApi catalog,
-    IPricingApi pricingApi)
+    IPurchaseReceiptsQueryRepository repository,
+    ICatalogProductDirectoryApi catalog,
+    IPricingVendorDirectoryApi pricingApi)
     : IQueryHandler<GetPurchaseReceiptQuery, PurchaseReceiptDetailResponse>
 {
     public async Task<Result<PurchaseReceiptDetailResponse>> Handle(
         GetPurchaseReceiptQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        string headerSql =
-            $"""
-            SELECT
-                r.[Id] AS {nameof(PurchaseReceiptMapping.ReceiptRow.Id)},
-                r.[ReceiptNumber] AS {nameof(PurchaseReceiptMapping.ReceiptRow.ReceiptNumber)},
-                r.[WarehouseId] AS {nameof(PurchaseReceiptMapping.ReceiptRow.WarehouseId)},
-                r.[VendorBranchId] AS {nameof(PurchaseReceiptMapping.ReceiptRow.VendorBranchId)},
-                r.[Status] AS {nameof(PurchaseReceiptMapping.ReceiptRow.Status)},
-                r.[ReceivedAtUtc] AS {nameof(PurchaseReceiptMapping.ReceiptRow.ReceivedAtUtc)},
-                r.[PostedAtUtc] AS {nameof(PurchaseReceiptMapping.ReceiptRow.PostedAtUtc)},
-                (SELECT COUNT(*) FROM [inventory].[PurchaseReceiptLines] AS l WHERE l.[ReceiptId] = r.[Id])
-                    AS {nameof(PurchaseReceiptMapping.ReceiptRow.LineCount)},
-                r.[RowVersion] AS {nameof(PurchaseReceiptMapping.ReceiptRow.RowVersion)},
-                w.[Name] AS {nameof(PurchaseReceiptMapping.ReceiptRow.WarehouseName)}
-            FROM [inventory].[PurchaseReceipts] AS r
-            INNER JOIN [inventory].[Warehouses] AS w ON w.[Id] = r.[WarehouseId]
-            WHERE r.[Id] = @ReceiptId;
-            """;
 
         PurchaseReceiptMapping.ReceiptRow? header =
-            await connection.QuerySingleOrDefaultAsync<PurchaseReceiptMapping.ReceiptRow>(new CommandDefinition(
-                headerSql,
-                new { request.ReceiptId },
-                cancellationToken: cancellationToken));
+            await repository.GetPurchaseReceiptHeaderAsync(request.ReceiptId, cancellationToken);
 
         if (header is null)
         {
@@ -46,24 +24,8 @@ internal sealed class GetPurchaseReceiptQueryHandler(
         }
 
         // SQL `date` maps to DateTime with Dapper; DateOnly on the response DTO throws.
-        string lineSql =
-            $"""
-            SELECT
-                l.[Id] AS {nameof(LineRow.Id)},
-                l.[ProductId] AS {nameof(LineRow.ProductId)},
-                l.[Quantity] AS {nameof(LineRow.Quantity)},
-                l.[LotNumber] AS {nameof(LineRow.LotNumber)},
-                l.[ManufacturedAt] AS {nameof(LineRow.ManufacturedAt)},
-                l.[ExpiresAt] AS {nameof(LineRow.ExpiresAt)},
-                l.[UnitCost] AS {nameof(LineRow.UnitCost)}
-            FROM [inventory].[PurchaseReceiptLines] AS l
-            WHERE l.[ReceiptId] = @ReceiptId;
-            """;
 
-        List<LineRow> lineRows = (await connection.QueryAsync<LineRow>(new CommandDefinition(
-            lineSql,
-            new { request.ReceiptId },
-            cancellationToken: cancellationToken))).AsList();
+        List<LineRow> lineRows = await repository.GetPurchaseReceiptLinesAsync(request.ReceiptId, cancellationToken);
 
         Guid[] productIds = [.. lineRows.Select(row => row.ProductId).Where(id => id != Guid.Empty).Distinct()];
         Dictionary<Guid, CatalogProductLookupItem> products = productIds.Length == 0
@@ -107,7 +69,7 @@ internal sealed class GetPurchaseReceiptQueryHandler(
             lines);
     }
 
-    private sealed record LineRow(
+    internal sealed record LineRow(
         Guid Id,
         Guid ProductId,
         decimal Quantity,

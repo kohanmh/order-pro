@@ -6,7 +6,7 @@ namespace OrderPro.Modules.Ordering.Application.Methods.Queries.SearchPaymentMet
 
 internal sealed class SearchPaymentMethodsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IPricingApi pricing)
+    IPricingQueryApi pricing)
     : IQueryHandler<SearchPaymentMethodsQuery, SearchPaymentMethodsResponse>
 {
     private const int DefaultLimit = 20;

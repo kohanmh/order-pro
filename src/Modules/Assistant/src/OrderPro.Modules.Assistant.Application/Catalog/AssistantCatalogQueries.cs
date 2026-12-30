@@ -6,14 +6,14 @@ using OrderPro.Modules.Catalog.PublicApi;
 namespace OrderPro.Modules.Assistant.Application.Catalog;
 
 /// <summary>
-/// Maps <see cref="ICatalogApi"/> into assistant catalog DTOs used by tools and pricing merge.
+/// Maps <see cref="ICatalogQueryApi"/> into assistant catalog DTOs used by tools and pricing merge.
 /// </summary>
 internal static class AssistantCatalogQueries
 {
     private const int PackagingBatchSize = 100;
 
     internal static async Task<Result<IReadOnlyList<AssistantProductHit>>> SearchAsync(
-        ICatalogApi catalog,
+        ICatalogQueryApi catalog,
         string query,
         int limit,
         CancellationToken cancellationToken)
@@ -54,7 +54,7 @@ internal static class AssistantCatalogQueries
     }
 
     internal static async Task<Result<IReadOnlyDictionary<Guid, AssistantProductPackaging>>> GetPackagingAsync(
-        ICatalogApi catalog,
+        ICatalogQueryApi catalog,
         Guid customerId,
         Guid storeId,
         Guid userId,

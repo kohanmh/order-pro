@@ -1,4 +1,4 @@
-﻿using Dapper;
+using Dapper;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Catalog;
@@ -111,24 +111,8 @@ public static class FieldSalesModule
 
         services.AddScoped<ICustomerStoreDirectory, CustomerStoreDirectoryClient>();
 
-        services.AddHttpClient<ICatalogProductLookupClient, CatalogProductLookupClient>(
-            "FieldSales.Catalog",
-            client =>
-            {
-                string? baseUrl = configuration["FieldSales:Catalog:BaseUrl"];
-                if (Uri.TryCreate(baseUrl, UriKind.Absolute, out Uri? uri))
-                {
-                    string absolute = uri.AbsoluteUri;
-                    if (!absolute.EndsWith('/'))
-                    {
-                        absolute += "/";
-                    }
-
-                    client.BaseAddress = new Uri(absolute);
-                }
-
-                client.Timeout = TimeSpan.FromSeconds(5);
-            });
+        services.AddHttpContextAccessor();
+        services.AddScoped<ICatalogProductLookupClient, CatalogProductLookupClient>();
     }
 }
 // => Migration & Update Database

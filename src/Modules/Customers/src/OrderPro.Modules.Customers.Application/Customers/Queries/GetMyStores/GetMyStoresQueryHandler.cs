@@ -5,7 +5,7 @@ using OrderPro.Modules.Customers.Application.Stores.Queries;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetMyStores;
 
-internal sealed class GetMyStoresQueryHandler(IStoreQueryRepository repository, IPricingApi pricing)
+internal sealed class GetMyStoresQueryHandler(IStoreQueryRepository repository, IPricingVendorDirectoryApi pricing)
     : IQueryHandler<GetMyStoresQuery, IReadOnlyList<MyStoreResponse>>
 {
     public async Task<Result<IReadOnlyList<MyStoreResponse>>> Handle(

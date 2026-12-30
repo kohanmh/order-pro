@@ -28,11 +28,3 @@ public interface IProductPricePreview
         Guid? vendorId,
         CancellationToken cancellationToken);
 }
-
-public sealed class CatalogEngagementOptions
-{
-    public const string SectionName = "Catalog:Engagement";
-
-    public string BaseUrl { get; init; } = string.Empty;
-    public string InternalApiKey { get; init; } = string.Empty;
-}

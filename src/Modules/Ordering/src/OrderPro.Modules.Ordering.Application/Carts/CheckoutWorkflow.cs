@@ -45,7 +45,7 @@ internal static class CheckoutWorkflow
 
     public static async Task<Result> EnsureVendorBranchesActiveAsync(
         IReadOnlyList<CartItem> items,
-        IPricingApi pricing,
+        IPricingQueryApi pricing,
         CancellationToken cancellationToken)
     {
         Guid[] ids =
@@ -113,8 +113,8 @@ internal static class CheckoutWorkflow
         IReadOnlyList<CartItem> items,
         ICustomerStoreAccessApi customers,
         Guid actorUserId,
-        ICatalogApi catalog,
-        IPricingApi pricing,
+        ICatalogPromotionApi catalog,
+        IPricingQueryApi pricing,
         string bearer,
         DateTime now,
         CancellationToken cancellationToken,

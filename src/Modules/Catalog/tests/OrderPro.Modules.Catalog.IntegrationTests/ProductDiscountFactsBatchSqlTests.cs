@@ -55,7 +55,8 @@ public sealed class ProductDiscountFactsBatchSqlTests
                         TestContext.Current.CancellationToken);
                 Assert.True(result.IsSuccess);
                 Assert.Equal(size, result.Value.Count);
-                counts[index++] = factory.Commands;
+                Assert.Equal(factory.Connections * 2, factory.Commands);
+                counts[index++] = factory.Connections;
             }
 
             Assert.Equal(counts[0], counts[1]);
@@ -287,6 +288,7 @@ public sealed class ProductDiscountFactsBatchSqlTests
     private sealed class CountingFactory(string connectionString) : IDbConnectionFactory
     {
         public int Commands { get; private set; }
+        public int Connections { get; private set; }
 
         [SuppressMessage(
             "Reliability",
@@ -298,6 +300,7 @@ public sealed class ProductDiscountFactsBatchSqlTests
             try
             {
                 await connection.OpenAsync(cancellationToken);
+                Connections++;
                 return new CountingConnection(connection, () => Commands++);
             }
             catch

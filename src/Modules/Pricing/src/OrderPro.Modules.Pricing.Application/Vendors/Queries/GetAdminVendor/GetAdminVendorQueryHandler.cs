@@ -1,10 +1,11 @@
+using OrderPro.Modules.Pricing.Application.Vendors.Queries;
 using OrderPro.Modules.Pricing.Domain.Vendors;
 using OrderPro.BuildingBlocks.Application.Storage;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.GetAdminVendor;
 
 internal sealed class GetAdminVendorQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IVendorQueryRepository repository,
     IStorageProvider storage)
     : IQueryHandler<GetAdminVendorQuery, VendorAdminDetailResponse>
 {
@@ -12,26 +13,7 @@ internal sealed class GetAdminVendorQueryHandler(
         GetAdminVendorQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            $"""
-            SELECT
-                v.[Id] AS {nameof(VendorDetailRow.Id)},
-                v.[Name] AS {nameof(VendorDetailRow.Name)},
-                v.[Code] AS {nameof(VendorDetailRow.Code)},
-                v.[Phone] AS {nameof(VendorDetailRow.Phone)},
-                v.[Address] AS {nameof(VendorDetailRow.Address)},
-                v.[EconomicCode] AS {nameof(VendorDetailRow.EconomicCode)},
-                v.[ImagePath] AS {nameof(VendorDetailRow.ImagePath)},
-                v.[IsActive] AS {nameof(VendorDetailRow.IsActive)}, 
-                v.[CreatedAtUtc] AS {nameof(VendorDetailRow.CreatedAtUtc)}, 
-                v.[RowVersion] AS {nameof(VendorDetailRow.RowVersion)}
-            FROM [pricing].Vendors AS v
-            WHERE v.[Id] = @Id;
-            """;
-
-        VendorDetailRow? row = await connection.QuerySingleOrDefaultAsync<VendorDetailRow>(
-            new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+        VendorDetailRow? row = await repository.GetAdminVendorAsync(request.Id, cancellationToken);
 
         if (row is null)
         {
@@ -51,7 +33,7 @@ internal sealed class GetAdminVendorQueryHandler(
             Convert.ToBase64String(row.RowVersion));
     }
 
-    private sealed record VendorDetailRow(
+    internal sealed record VendorDetailRow(
         Guid Id,
         string Name,
         string Code,

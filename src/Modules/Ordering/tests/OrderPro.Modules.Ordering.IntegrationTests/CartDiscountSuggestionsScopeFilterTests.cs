@@ -864,7 +864,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
 
     private sealed class FakeCatalog(
         IReadOnlyCollection<Guid> permitted,
-        IReadOnlyCollection<Guid> factsFor) : ICatalogApi
+        IReadOnlyCollection<Guid> factsFor) : ICatalogQueryApi, ICatalogImportApi
     {
         private readonly HashSet<Guid> _permitted = [.. permitted];
         private readonly HashSet<Guid> _factsFor = [.. factsFor];
@@ -1165,7 +1165,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
         }
     }
 
-    private sealed class FakePricing : IPricingApi
+    private sealed class FakePricing : IPricingQueryApi, IPricingImportApi
     {
         public List<Guid[]> ResolveProductsRequestIds { get; } = [];
         public bool FailProductOffers { get; set; }
@@ -1336,7 +1336,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             null);
     }
 
-    private sealed class FakeInventory : IInventoryApi
+    private sealed class FakeInventory : IInventoryAvailabilityApi
     {
         public List<Guid> RequestedProductIds { get; } = [];
         public Guid? OutOfStockProductId { get; init; }

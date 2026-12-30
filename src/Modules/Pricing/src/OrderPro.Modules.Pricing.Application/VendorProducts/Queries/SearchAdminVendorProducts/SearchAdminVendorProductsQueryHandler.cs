@@ -1,3 +1,4 @@
+using OrderPro.Modules.Pricing.Application.VendorProducts.Queries;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.BuildingBlocks.Application.Pagination;
@@ -5,8 +6,8 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Queries.SearchAdminVendorProducts;
 
 internal sealed class SearchAdminVendorProductsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
-    ICatalogApi catalogApi)
+    IVendorProductQueryRepository repository,
+    ICatalogProductDirectoryApi catalogApi)
     : IQueryHandler<SearchAdminVendorProductsQuery, SearchAdminVendorProductsResponse>
 {
     private const int DefaultLimit = 20;
@@ -38,57 +39,7 @@ internal sealed class SearchAdminVendorProductsQueryHandler(
             ];
         }
 
-        bool hasSearch = search is not null;
-        bool hasProductMatch = matchedProductIds.Length > 0;
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                p.[Id],
-                p.[ProductId],
-                p.[VendorSku],
-                p.[CreatedAtUtc]
-            FROM [pricing].VendorProducts AS p
-            WHERE p.[IsActive] = 1
-              AND (@VendorBranchId IS NULL OR p.[VendorBranchId] = @VendorBranchId)
-              AND (
-                    @HasSearch = 0
-                    OR LOWER(p.[VendorSku]) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR CONVERT(nvarchar(36), p.[ProductId]) LIKE N'%' + @Search + N'%'
-                    OR (@HasProductMatch = 1 AND p.[ProductId] IN @ProductIds)
-                  )
-              AND (
-                    @CreatedAt IS NULL
-                    OR p.[CreatedAtUtc] < @CreatedAt
-                    OR (
-                        p.[CreatedAtUtc] = @CreatedAt
-                        AND p.[Id] < @Id
-                    )
-                  )
-            ORDER BY
-                p.[CreatedAtUtc] DESC,
-                p.[Id] DESC
-            OFFSET 0 ROWS
-            FETCH NEXT @Take ROWS ONLY;
-            """;
-
-        List<VendorProductRow> items = (await connection.QueryAsync<VendorProductRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    Search = search ?? string.Empty,
-                    HasSearch = hasSearch ? 1 : 0,
-                    HasProductMatch = hasProductMatch ? 1 : 0,
-                    ProductIds = hasProductMatch ? matchedProductIds : [Guid.Empty],
-                    VendorBranchId = vendorBranchId,
-                    CreatedAt = request.All ? null : cursor?.CreatedAt,
-                    Id = request.All ? null : cursor?.Id,
-                    Take = request.All ? MaxLimit : limit + 1
-                },
-                cancellationToken: cancellationToken)))
-            .AsList();
+        List<VendorProductRow> items = await repository.SearchAdminVendorProductsAsync(search, matchedProductIds, vendorBranchId, request.All ? null : cursor?.CreatedAt, request.All ? null : cursor?.Id, request.All ? MaxLimit : limit + 1, cancellationToken);
 
         if (request.All)
         {
@@ -141,7 +92,7 @@ internal sealed class SearchAdminVendorProductsQueryHandler(
             .ToList();
     }
 
-    private sealed record VendorProductRow(
+    internal sealed record VendorProductRow(
         Guid Id,
         Guid ProductId,
         string VendorSku,

@@ -72,7 +72,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     public Task All_customer_commands_honor_a_cancelled_request_without_persisting() =>
         WithDatabaseAsync(async (provider, ct) =>
         {
-            Guid vendor = Assert.Single(await provider.GetRequiredService<IPricingApi>().GetVendorsAsync(ct)).Id;
+            Guid vendor = Assert.Single(await provider.GetRequiredService<IPricingQueryApi>().GetVendorsAsync(ct)).Id;
             IBaseCommand[] commands = CreateCancellationRequests(vendor);
             Type[] handlers = [.. typeof(Application.AssemblyReference).Assembly.GetTypes()
                 .SelectMany(type => type.GetInterfaces())
@@ -109,7 +109,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             });
         }, services =>
         {
-            IPricingApi pricing = DispatchProxy.Create<IPricingApi, StoreRegistrationSqlTests.PricingStub>();
+            IPricingQueryApi pricing = DispatchProxy.Create<IPricingQueryApi, StoreRegistrationSqlTests.PricingStub>();
             var fixture = (StoreRegistrationSqlTests.PricingStub)pricing;
             fixture.Vendors = [new(Guid.NewGuid(), "VENDOR", "Vendor", true)];
             fixture.OnVendorLookup = token => token.IsCancellationRequested ? Task.FromCanceled(token) : Task.CompletedTask;

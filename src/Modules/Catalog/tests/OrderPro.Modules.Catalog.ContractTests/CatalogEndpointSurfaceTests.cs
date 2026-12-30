@@ -36,7 +36,7 @@ public sealed class CatalogEndpointSurfaceTests
         builder.Services.AddCatalogModule(builder.Configuration);
         builder.Services.RemoveAll<IHostedService>();
         builder.Services.AddSingleton<ICatalogImageStore, MissingImageStore>();
-        builder.Services.AddSingleton<OrderPro.Modules.Pricing.PublicApi.IPricingApi>(_ => throw new InvalidOperationException());
+        builder.Services.AddSingleton<OrderPro.Modules.Pricing.PublicApi.IPricingQueryApi>(_ => throw new InvalidOperationException());
         builder.Services.AddSingleton<OrderPro.BuildingBlocks.Application.Storage.IStorageProvider>(_ => throw new InvalidOperationException());
         builder.Services.AddSingleton<OrderPro.Modules.FieldSales.PublicApi.IFieldSalesApi>(_ => throw new InvalidOperationException());
 

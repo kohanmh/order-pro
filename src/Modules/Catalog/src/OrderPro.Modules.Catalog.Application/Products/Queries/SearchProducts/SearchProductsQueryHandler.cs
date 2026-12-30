@@ -11,7 +11,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.SearchProducts;
 internal sealed class SearchProductsQueryHandler(
     IProductLookupQueryRepository repository,
     IProductCardQueryRepository productCards,
-    IPricingApi pricingApi,
+    IPricingQueryApi pricingApi,
     IUserProductAccess productAccess,
     IStorageProvider storage)
     : IQueryHandler<SearchProductsQuery, SearchProductsResponse>

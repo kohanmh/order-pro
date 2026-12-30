@@ -2,7 +2,7 @@ using OrderPro.Modules.Pricing.Domain.VendorPrices;
 
 namespace OrderPro.Modules.Pricing.Domain.VendorPriceHistories;
 
-public sealed class VendorPriceHistory : AggregateRoot
+public sealed class VendorPriceHistory : AggregateRoot<Guid>
 {
     private VendorPriceHistory()
     {

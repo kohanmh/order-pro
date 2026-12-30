@@ -22,4 +22,5 @@
     <ProjectReference Include="..\..\src\OrderPro.Modules.Inventory.Application\OrderPro.Modules.Inventory.Application.csproj" />
     <ProjectReference Include="..\..\src\OrderPro.Modules.Inventory.Domain\OrderPro.Modules.Inventory.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup><ProjectReference Include="..\..\src\OrderPro.Modules.Inventory.Infrastructure\OrderPro.Modules.Inventory.Infrastructure.csproj" /></ItemGroup>
 </Project>

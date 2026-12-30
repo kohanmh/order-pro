@@ -1,3 +1,6 @@
+using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
+using OrderPro.Modules.Catalog.Domain;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Products.ProductImages;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -12,10 +15,11 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Catalog.Application.Products.Commands.CreateProduct;
 
 internal sealed class CreateProductCommandHandler(
-    IProductRepository productRepository,
-    ICatalogMutationIdempotency idempotency,
+    IProductCommandRepository productRepository,
+    IBusinessIdempotencyStore<CatalogWriteModule> idempotency,
+    ICatalogMutationActor actor,
     IStorageProvider storage,
-    IPricingApi pricingApi,
+    IPricingVendorDirectoryApi pricingApi,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateProductCommand, Guid>
 {
@@ -26,7 +30,7 @@ internal sealed class CreateProductCommandHandler(
         Guid[] storeCategoryIds = IdentifierNormalizer.Normalize(request.StoreCategoryIds);
         IReadOnlyList<CreateProductImageItem> images = request.Images ?? [];
 
-        string fingerprint = IdempotencyFingerprint.Compute(
+        string fingerprint = CatalogIdempotency.Fingerprint(nameof(CreateProductCommandHandler),
             request.Name,
             request.Slug,
             request.Sku,
@@ -44,155 +48,150 @@ internal sealed class CreateProductCommandHandler(
             request.SortOrder,
             request.OutsourceId,
             request.VendorId,
-            string.Join(',', categoryIds),
-            string.Join(',', customerCategoryIds),
-            string.Join(',', storeCategoryIds),
-            string.Join('|', images.Select(item =>
-                $"{item.ImagePath}:{item.AltText}:{item.IsPrimary}:{item.Priority}")));
+            categoryIds,
+            customerCategoryIds,
+            storeCategoryIds,
+            images);
 
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            idempotency,
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-
-        if (replay.Error is not null)
+        Result<BusinessIdempotencyRequest> operation = CatalogIdempotency.CreateRequest(actor.GetActor(), request.IdempotencyKey, fingerprint);
+        if (operation.IsFailure)
         {
-            return Result.Failure<Guid>(replay.Error);
-        }
-
-        if (replay.ShouldReplay)
-        {
-            return replay.ResourceId;
-        }
-
-        if (request.VendorId is null || request.VendorId == Guid.Empty)
-        {
-            return Result.Failure<Guid>(request.VendorId is null
-                ? ProductErrors.VendorRequired
-                : ProductErrors.InvalidVendorId);
-        }
-
-        IReadOnlyList<Guid> activeVendors = await pricingApi.GetActiveVendorIdsAsync(
-            [request.VendorId.Value], cancellationToken);
-        if (!activeVendors.Contains(request.VendorId.Value))
-        {
-            return Result.Failure<Guid>(ProductErrors.VendorUnavailable);
-        }
-
-        if (!ProductUnitParser.TryParse(request.Unit, out ProductUnit unit))
-        {
-            return Result.Failure<Guid>(ProductErrors.InvalidUnit);
-        }
-
-        Result<Product> createResult = Product.Create(
-            request.Name,
-            request.Slug,
-            request.Sku,
-            unit,
-            request.MinOrderQuantity,
-            request.MaxOrderQuantity,
-            request.PackSize,
-            request.PiecesPerCarton,
-            request.Price,
-            dateTimeProvider.UtcNow,
-            request.VendorId);
-
-        if (createResult.IsFailure)
-        {
-            return Result.Failure<Guid>(createResult.Error);
-        }
-
-        Product product = createResult.Value;
-        product.ReplaceCategoryMemberships(categoryIds);
-        product.ReplaceAudienceRestrictions(customerCategoryIds, storeCategoryIds);
-
-        Result configureResult = product.Configure(
-            request.Name,
-            request.Slug,
-            request.Sku,
-            request.Barcode,
-            NormalizeOptionalId(request.BrandId),
-            NormalizeOptionalId(request.TaxRateId),
-            request.Description,
-            unit,
-            request.MinOrderQuantity,
-            request.MaxOrderQuantity,
-            request.PackSize,
-            request.PiecesPerCarton,
-            request.Price,
-            isActive: true,
-            request.IsFeatured,
-            request.SortOrder,
-            request.OutsourceId,
-            dateTimeProvider.UtcNow);
-
-        if (configureResult.IsFailure)
-        {
-            return Result.Failure<Guid>(configureResult.Error);
-        }
-
-        if (await productRepository.IsSlugTakenAsync(product.Slug, null, cancellationToken))
-        {
-            return Result.Failure<Guid>(ProductErrors.SlugAlreadyExists);
-        }
-
-        if (await productRepository.IsSkuTakenAsync(product.Sku, null, cancellationToken))
-        {
-            return Result.Failure<Guid>(ProductErrors.SkuAlreadyExists);
+            return Result.Failure<Guid>(operation.Error);
         }
 
         List<string> tempSources = [];
-        foreach (CreateProductImageItem item in images)
+
+        async Task<Result> StageAsync(CancellationToken token)
         {
-            Result<CatalogImagePlan> imagePlan = await CatalogImagePlanner.PlanAsync(
-                storage,
-                item.ImagePath,
-                StorageFolderKeys.Product,
-                cancellationToken);
-            if (imagePlan.IsFailure)
+            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
+            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
             {
-                return Result.Failure<Guid>(imagePlan.Error);
+                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: Guid resourceId }
+                    ? Result.Success(resourceId)
+                    : Result.Failure<Guid>(CatalogErrors.IdempotencyConflict);
             }
 
-            if (string.IsNullOrWhiteSpace(imagePlan.Value.LogicalPath))
+            if (request.VendorId is null || request.VendorId == Guid.Empty)
             {
-                return Result.Failure<Guid>(ProductImageErrors.InvalidImagePath);
+                return Result.Failure<Guid>(request.VendorId is null
+                    ? ProductErrors.VendorRequired
+                    : ProductErrors.InvalidVendorId);
             }
 
-            Result addImage = product.AddImage(
-                imagePlan.Value.LogicalPath,
-                item.AltText,
-                item.IsPrimary,
-                item.Priority);
-            if (addImage.IsFailure)
+            IReadOnlyList<Guid> activeVendors = await pricingApi.GetActiveVendorIdsAsync(
+                [request.VendorId.Value], token);
+            if (!activeVendors.Contains(request.VendorId.Value))
             {
-                return Result.Failure<Guid>(addImage.Error);
+                return Result.Failure<Guid>(ProductErrors.VendorUnavailable);
             }
 
-            if (imagePlan.Value.TempSource is not null)
+            if (!ProductUnitParser.TryParse(request.Unit, out ProductUnit unit))
             {
-                tempSources.Add(imagePlan.Value.TempSource);
+                return Result.Failure<Guid>(ProductErrors.InvalidUnit);
             }
+
+            Result<Product> createResult = Product.Create(
+                request.Name,
+                request.Slug,
+                request.Sku,
+                unit,
+                request.MinOrderQuantity,
+                request.MaxOrderQuantity,
+                request.PackSize,
+                request.PiecesPerCarton,
+                request.Price,
+                dateTimeProvider.UtcNow,
+                request.VendorId);
+
+            if (createResult.IsFailure)
+            {
+                return Result.Failure<Guid>(createResult.Error);
+            }
+
+            Product product = createResult.Value;
+            product.ReplaceCategoryMemberships(categoryIds);
+            product.ReplaceAudienceRestrictions(customerCategoryIds, storeCategoryIds);
+
+            Result configureResult = product.Configure(
+                request.Name,
+                request.Slug,
+                request.Sku,
+                request.Barcode,
+                NormalizeOptionalId(request.BrandId),
+                NormalizeOptionalId(request.TaxRateId),
+                request.Description,
+                unit,
+                request.MinOrderQuantity,
+                request.MaxOrderQuantity,
+                request.PackSize,
+                request.PiecesPerCarton,
+                request.Price,
+                isActive: true,
+                request.IsFeatured,
+                request.SortOrder,
+                request.OutsourceId,
+                dateTimeProvider.UtcNow);
+
+            if (configureResult.IsFailure)
+            {
+                return Result.Failure<Guid>(configureResult.Error);
+            }
+
+            if (await productRepository.IsSlugTakenAsync(product.Slug, null, token))
+            {
+                return Result.Failure<Guid>(ProductErrors.SlugAlreadyExists);
+            }
+
+            if (await productRepository.IsSkuTakenAsync(product.Sku, null, token))
+            {
+                return Result.Failure<Guid>(ProductErrors.SkuAlreadyExists);
+            }
+
+            foreach (CreateProductImageItem item in images)
+            {
+                Result<CatalogImagePlan> imagePlan = await CatalogImagePlanner.PlanAsync(
+                    storage,
+                    item.ImagePath,
+                    StorageFolderKeys.Product,
+                    token);
+                if (imagePlan.IsFailure)
+                {
+                    return Result.Failure<Guid>(imagePlan.Error);
+                }
+
+                if (string.IsNullOrWhiteSpace(imagePlan.Value.LogicalPath))
+                {
+                    return Result.Failure<Guid>(ProductImageErrors.InvalidImagePath);
+                }
+
+                Result addImage = product.AddImage(
+                    imagePlan.Value.LogicalPath,
+                    item.AltText,
+                    item.IsPrimary,
+                    item.Priority);
+                if (addImage.IsFailure)
+                {
+                    return Result.Failure<Guid>(addImage.Error);
+                }
+
+                if (imagePlan.Value.TempSource is not null)
+                {
+                    tempSources.Add(imagePlan.Value.TempSource);
+                }
+            }
+
+            productRepository.Add(product);
+            idempotency.Complete(reservation, product.Id, dateTimeProvider.UtcNow);
+
+            return Result.Success(product.Id);
         }
 
-        Result saveResult = await unitOfWork.SaveInTransactionAsync(
-            () =>
-            {
-                productRepository.Insert(product);
-                idempotency.StageCompleted(
-                    request.IdempotencyKey.Trim(),
-                    fingerprint,
-                    product.Id,
-                    dateTimeProvider.UtcNow);
-            },
-            ProductErrors.ConcurrencyConflict,
-            ProductErrors.SlugAlreadyExists,
-            cancellationToken);
+        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+            ProductErrors.ConcurrencyConflict, ProductErrors.SlugAlreadyExists, cancellationToken);
 
-        if (saveResult.IsFailure)
+        if (result.IsFailure)
         {
-            return Result.Failure<Guid>(saveResult.Error);
+            return Result.Failure<Guid>(result.Error);
         }
 
         foreach (string tempSource in tempSources)
@@ -200,7 +199,7 @@ internal sealed class CreateProductCommandHandler(
             await storage.MoveAsync(tempSource, StorageFolderKeys.Product, cancellationToken);
         }
 
-        return product.Id;
+        return (Result<Guid>)result;
     }
 
     private static Guid? NormalizeOptionalId(Guid? id) =>

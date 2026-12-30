@@ -1,11 +1,12 @@
 using OrderPro.BuildingBlocks.Application.EventBus;
+using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Inventory.Domain.Stock.Events;
 using OrderPro.Modules.Inventory.IntegrationEvents;
 
 namespace OrderPro.Modules.Inventory.Application.Reservations.Events;
 
-internal sealed class InventoryReservedDomainEventHandler(IEventBus bus)
+internal sealed class InventoryReservedDomainEventHandler(ITransactionalEventPublisher<InventoryWriteModule> bus)
     : DomainEventHandler<InventoryReservedDomainEvent>
 {
     public override async Task Handle(
@@ -17,6 +18,7 @@ internal sealed class InventoryReservedDomainEventHandler(IEventBus bus)
                 domainEvent.Id,
                 domainEvent.OccurredOnUtc,
                 domainEvent.OrderId),
+            new EventDeliveryOptions { SeparateBroadcastDeliveryId = true },
             cancellationToken);
     }
 }

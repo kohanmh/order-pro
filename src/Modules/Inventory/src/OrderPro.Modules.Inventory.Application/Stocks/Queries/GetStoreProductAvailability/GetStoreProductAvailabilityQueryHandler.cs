@@ -1,10 +1,11 @@
+using OrderPro.Modules.Inventory.Application.Stocks.Queries;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.Domain.Stock;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductAvailability;
 
 internal sealed class GetStoreProductAvailabilityQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IStocksQueryRepository repository,
     ICustomerDirectoryApi customerApi)
     : IQueryHandler<GetStoreProductAvailabilityQuery, StoreProductAvailabilityResponse>
 {
@@ -37,9 +38,8 @@ internal sealed class GetStoreProductAvailabilityQueryHandler(
             return Zero(request);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<Guid> warehouseIds = await StoreAvailabilityScope.LoadWarehouseIdsAsync(
-            connection,
+            repository,
             branches.Value,
             cancellationToken);
         if (warehouseIds.Count == 0)
@@ -47,26 +47,8 @@ internal sealed class GetStoreProductAvailabilityQueryHandler(
             return Zero(request);
         }
 
-        const string stockSql =
-            """
-            SELECT
-                SUM(
-                    CASE
-                        WHEN s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity < 0
-                        THEN CAST(0 AS decimal(12,2))
-                        ELSE s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity
-                    END)
-            FROM [inventory].Stocks AS s
-            WHERE s.IsActive = 1
-              AND s.ProductId = @ProductId
-              AND s.WarehouseId IN @WarehouseIds;
-            """;
 
-        decimal? available = await connection.QuerySingleOrDefaultAsync<decimal?>(
-            new CommandDefinition(
-                stockSql,
-                new { request.ProductId, WarehouseIds = warehouseIds },
-                cancellationToken: cancellationToken));
+        decimal? available = await repository.GetStoreProductAvailabilityAsync(request.ProductId, warehouseIds, cancellationToken);
 
         return new StoreProductAvailabilityResponse(
             request.ProductId,

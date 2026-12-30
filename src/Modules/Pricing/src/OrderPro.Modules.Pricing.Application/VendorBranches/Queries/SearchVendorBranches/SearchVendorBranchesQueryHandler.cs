@@ -1,8 +1,9 @@
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries;
 
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 namespace OrderPro.Modules.Pricing.Application.VendorBranches.Queries.SearchVendorBranches;
 
-internal sealed class SearchVendorBranchesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class SearchVendorBranchesQueryHandler(IVendorBranchQueryRepository repository)
     : IQueryHandler<SearchVendorBranchesQuery, SearchVendorBranchesResponse>
 {
     private const int DefaultLimit = 20;
@@ -25,50 +26,7 @@ internal sealed class SearchVendorBranchesQueryHandler(IDbConnectionFactory dbCo
             ? null
             : request.VendorId;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                b.[Id],
-                b.[VendorId],
-                b.[Name],
-                b.[Code]
-            FROM [pricing].VendorBranches AS b
-            WHERE b.[IsActive] = 1
-              AND (@VendorId IS NULL OR b.[VendorId] = @VendorId)
-              AND (
-                    @Search IS NULL
-                    OR LOWER(b.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR LOWER(b.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
-                  )
-              AND (
-                    @CursorName IS NULL
-                    OR b.[Name] > @CursorName
-                    OR (
-                        b.[Name] = @CursorName
-                        AND b.[Id] > @CursorId
-                    )
-                  )
-            ORDER BY
-                b.[Name] ASC,
-                b.[Id] ASC
-            OFFSET 0 ROWS
-            FETCH NEXT @Take ROWS ONLY;
-            """;
-
-        List<BranchRow> items = (await connection.QueryAsync<BranchRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    VendorId = vendorId,
-                    Search = search,
-                    CursorName = request.All ? null : cursor?.Name,
-                    CursorId = request.All ? null : cursor?.Id,
-                    Take = request.All ? MaxLimit : limit + 1
-                },
-                cancellationToken: cancellationToken)))
-            .AsList();
+        List<BranchRow> items = await repository.SearchVendorBranchesAsync(vendorId, search, request.All ? null : cursor?.Name, request.All ? null : cursor?.Id, request.All ? MaxLimit : limit + 1, cancellationToken);
 
         if (request.All)
         {
@@ -95,5 +53,5 @@ internal sealed class SearchVendorBranchesQueryHandler(IDbConnectionFactory dbCo
     private static SearchVendorBranchResponse Map(BranchRow row) =>
         new(row.Id, row.VendorId, row.Name, row.Code);
 
-    private sealed record BranchRow(Guid Id, Guid VendorId, string Name, string Code);
+    internal sealed record BranchRow(Guid Id, Guid VendorId, string Name, string Code);
 }

@@ -163,7 +163,7 @@ public sealed partial class CatalogProductFlowsSqlTests
         Guid id = (await catalog.SendAsync(catalog.ProductCommand("lookup"))).Value;
         var missing = Guid.NewGuid();
         await using AsyncServiceScope scope = catalog.Services.CreateAsyncScope();
-        ICatalogApi api = scope.ServiceProvider.GetRequiredService<ICatalogApi>();
+        ICatalogQueryApi api = scope.ServiceProvider.GetRequiredService<ICatalogQueryApi>();
 
         Assert.Empty(await api.LookupProductsAsync([], catalog.Token));
         CatalogProductLookupItem item = Assert.Single(await api.LookupProductsAsync([id, missing, id], catalog.Token));
@@ -171,8 +171,22 @@ public sealed partial class CatalogProductFlowsSqlTests
         Assert.Equal(catalog.VendorId, item.VendorId);
         Assert.Equal("sku-lookup", item.Sku);
         Assert.Equal(id, Assert.Single(await api.LookupProductDisplaysAsync([id], catalog.Token)).Id);
+        ICatalogLookupApi lookup = scope.ServiceProvider.GetRequiredService<ICatalogLookupApi>();
+        Assert.Same(api, lookup);
+        CatalogLookupProduct detail = Assert.Single((await lookup.LookupProductDetailsAsync([id, missing, id], catalog.Token)).Value);
+        Assert.Equal(id, detail.Id);
+        Assert.Equal("sku-lookup", detail.Sku);
+        CatalogLookupCategory absent = Assert.Single((await lookup.LookupCategoriesAsync([missing, missing], catalog.Token)).Value);
+        Assert.Equal(missing, absent.Id);
+        Assert.Empty(absent.Name);
+        Assert.Null(absent.Parent);
+        ICatalogIntelligenceApi intelligence = scope.ServiceProvider.GetRequiredService<ICatalogIntelligenceApi>();
+        Assert.Same(api, intelligence);
+        Assert.Equal(id, (await intelligence.GetProductAsync(id, catalog.Token)).Value.Id);
+        Assert.Equal(ErrorType.NotFound, (await intelligence.GetProductAsync(missing, catalog.Token)).Error.Type);
         catalog.VendorProfiles = Result.Failure<IReadOnlyList<PricingVendorProfile>>(Error.Problem("Pricing.Unavailable", "Unavailable."));
         Assert.Empty(await api.LookupProductDisplaysAsync([id], catalog.Token));
+        Assert.True((await lookup.LookupProductDetailsAsync([id], catalog.Token)).IsFailure);
         Assert.Contains(id, await api.SearchProductIdsAsync("Product lookup", catalog.Token));
 
         CatalogProductDiscountFacts facts = (await api.GetProductDiscountFactsAsync(id, catalog.CustomerId,
@@ -206,7 +220,7 @@ public sealed partial class CatalogProductFlowsSqlTests
     {
         await using Scenario catalog = await Scenario.CreateAsync();
         await using AsyncServiceScope scope = catalog.Services.CreateAsyncScope();
-        ICatalogApi api = scope.ServiceProvider.GetRequiredService<ICatalogApi>();
+        ICatalogImportApi api = scope.ServiceProvider.GetRequiredService<ICatalogImportApi>();
         Assert.Empty((await api.ImportBrandsAsync(new([]), catalog.Token)).Results);
 
         var id = Guid.NewGuid();
@@ -272,17 +286,17 @@ public sealed partial class CatalogProductFlowsSqlTests
                 .AddCatalogModule(configuration)
                 .AddKeyedSingleton<IDbConnectionFactory>(typeof(OrderPro.Modules.Catalog.Infrastructure.CatalogQueryModule), new DbConnectionFactory(connection))
                 .ConfigureDbContext<CatalogDbContext>(options => options.AddInterceptors(saveProbe))
-                .AddSingleton(Stub<IPricingApi>((method, args) => method.Name switch
+                .AddSingleton(Stub<IPricingQueryApi>((method, args) => method.Name switch
                 {
-                    nameof(IPricingApi.GetActiveVendorIdsAsync) => Task.FromResult<IReadOnlyList<Guid>>(VendorAvailable ? [VendorId] : []),
-                    nameof(IPricingApi.GetActiveVendorOwnersAsync) => Task.FromResult<IReadOnlyList<PricingProductVendorOwner>>(
+                    nameof(IPricingQueryApi.GetActiveVendorIdsAsync) => Task.FromResult<IReadOnlyList<Guid>>(VendorAvailable ? [VendorId] : []),
+                    nameof(IPricingQueryApi.GetActiveVendorOwnersAsync) => Task.FromResult<IReadOnlyList<PricingProductVendorOwner>>(
                         ((IReadOnlyCollection<Guid>)args[0]!).Select(id => new PricingProductVendorOwner(id, VendorId)).ToArray()),
-                    nameof(IPricingApi.LookupVendorProfilesAsync) => Task.FromResult(VendorProfiles),
-                    nameof(IPricingApi.GetActiveBranchProductsAsync) => Task.FromResult<IReadOnlyList<PricingActiveBranchProduct>>(OfferProductId == Guid.Empty
+                    nameof(IPricingQueryApi.LookupVendorProfilesAsync) => Task.FromResult(VendorProfiles),
+                    nameof(IPricingQueryApi.GetActiveBranchProductsAsync) => Task.FromResult<IReadOnlyList<PricingActiveBranchProduct>>(OfferProductId == Guid.Empty
                         ? [] : [new(VendorId, BranchId, OfferProductId, OfferId, 2)]),
-                    nameof(IPricingApi.GetSelectedVendorListPricesAsync) or nameof(IPricingApi.GetVendorListPricesAsync) =>
+                    nameof(IPricingQueryApi.GetSelectedVendorListPricesAsync) or nameof(IPricingQueryApi.GetVendorListPricesAsync) =>
                         Task.FromResult<IReadOnlyList<PricingVendorListPrice>>([]),
-                    nameof(IPricingApi.GetActiveBranchProductAsync) =>
+                    nameof(IPricingQueryApi.GetActiveBranchProductAsync) =>
                         Task.FromResult<PricingActiveBranchProduct?>(new(VendorId, BranchId, OfferProductId, OfferId, 2)),
                     _ => throw new NotSupportedException(method.Name)
                 }))
@@ -299,10 +313,10 @@ public sealed partial class CatalogProductFlowsSqlTests
                         Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>()),
                     _ => throw new NotSupportedException(method.Name)
                 }))
-                .AddSingleton(Stub<IInventoryApi>((method, _) => method.Name switch
+                .AddSingleton(Stub<IInventoryAvailabilityApi>((method, _) => method.Name switch
                 {
-                    nameof(IInventoryApi.GetAvailableQuantityAsync) => Task.FromResult(Stock),
-                    nameof(IInventoryApi.GetPositiveStockMapAsync) =>
+                    nameof(IInventoryAvailabilityApi.GetAvailableQuantityAsync) => Task.FromResult(Stock),
+                    nameof(IInventoryAvailabilityApi.GetPositiveStockMapAsync) =>
                         Task.FromResult<IReadOnlyDictionary<Guid, bool>>(new Dictionary<Guid, bool>()),
                     _ => throw new NotSupportedException(method.Name)
                 }))
@@ -317,6 +331,10 @@ public sealed partial class CatalogProductFlowsSqlTests
                     nameof(IStorageProvider.MoveAsync) => MoveImageAsync((string)args[0]!),
                     _ => throw new NotSupportedException(method.Name)
                 }));
+            Registrations.AddSingleton<IPricingVendorDirectoryApi>(services => services.GetRequiredService<IPricingQueryApi>())
+                .AddSingleton<IPricingAvailabilityApi>(services => services.GetRequiredService<IPricingQueryApi>())
+                .AddSingleton<IPricingOfferApi>(services => services.GetRequiredService<IPricingQueryApi>())
+                .AddSingleton<IPricingCoverageApi>(services => services.GetRequiredService<IPricingQueryApi>());
             Services = Registrations.BuildServiceProvider();
         }
 
@@ -340,7 +358,7 @@ public sealed partial class CatalogProductFlowsSqlTests
                 await scenario.ReadAsync(db => db.Database.EnsureCreatedAsync(scenario.Token));
                 await using AsyncServiceScope scope = scenario.Services.CreateAsyncScope();
                 Category category = Category.Create(scenario.CategoryId, "Fixture category", "fixture-category", null, DateTime.UnixEpoch).Value;
-                scope.ServiceProvider.GetRequiredService<ICategoryRepository>().Insert(category);
+                scope.ServiceProvider.GetRequiredService<ICategoryCommandRepository>().Add(category);
                 await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync(scenario.Token);
                 return scenario;
             }

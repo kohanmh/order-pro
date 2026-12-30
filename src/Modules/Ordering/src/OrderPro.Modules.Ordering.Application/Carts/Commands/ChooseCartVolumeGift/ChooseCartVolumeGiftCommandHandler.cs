@@ -34,9 +34,9 @@ public sealed record ChooseCartVolumeGiftCommand(
 internal sealed class ChooseCartVolumeGiftCommandHandler(
     ICartRepository carts,
     ICustomerStoreAccessApi customers,
-    ICatalogApi catalog,
-    IPricingApi pricing,
-    IInventoryApi inventory,
+    ICatalogQueryApi catalog,
+    IPricingQueryApi pricing,
+    IInventoryAvailabilityApi inventory,
     IEngagementApi engagement,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<ChooseCartVolumeGiftCommand>

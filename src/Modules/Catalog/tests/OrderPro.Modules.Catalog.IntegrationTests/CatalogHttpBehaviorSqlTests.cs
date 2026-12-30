@@ -1,4 +1,8 @@
 using System.Net;
+using OrderPro.BuildingBlocks.Application.Authentication;
+using Microsoft.AspNetCore.Http;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.PublicApi;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
@@ -623,6 +627,50 @@ public sealed partial class CatalogProductFlowsSqlTests
         });
     }
 
+    [Fact]
+    public async Task Storefront_public_api_requires_same_authenticated_actor_and_permission_and_reads_real_sql()
+    {
+        await using Scenario catalog = await Scenario.CreateAsync();
+        Guid id = (await catalog.SendAsync(catalog.ProductCommand("storefront-api") with { Barcode = "987654321" })).Value;
+        await using WebApplication app = await StartCatalogHttpAsync(catalog);
+        await using AsyncServiceScope serviceScope = app.Services.CreateAsyncScope();
+        ICatalogStorefrontApi api = serviceScope.ServiceProvider.GetRequiredService<ICatalogStorefrontApi>();
+        var scope = new CatalogStorefrontRequest(catalog.UserId, catalog.CustomerId, catalog.StoreId);
+        IHttpContextAccessor accessor = serviceScope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
+        CancellationToken ct = catalog.Token;
+        Assert.Equal(ErrorType.Unauthorized, (await api.GetProductAsync(scope, id, ct)).Error.Type);
+
+        var context = new DefaultHttpContext { RequestServices = serviceScope.ServiceProvider };
+        context.Request.Headers.Authorization = "Bearer synthetic-test-token";
+        accessor.HttpContext = context;
+        try
+        {
+            context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", catalog.UserId.ToString())], "Test"));
+            Assert.Equal(ErrorType.Forbidden, (await api.GetProductAsync(scope, id, ct)).Error.Type);
+            context.User = new ClaimsPrincipal(new ClaimsIdentity([
+                new Claim("sub", catalog.UserId.ToString()), new Claim("permission", "customer-catalog:read")], "Test"));
+            Assert.Equal(ErrorType.Unauthorized, (await api.GetProductAsync(scope with { UserId = Guid.NewGuid() }, id, ct)).Error.Type);
+
+            CatalogStorefrontCard card = (await api.GetProductAsync(scope, id, ct)).Value;
+            Assert.Equal(id, card.Id);
+            Assert.Equal("987654321", card.Barcode);
+            Assert.Equal(id, Assert.Single((await api.GetByIdsAsync(scope, [id], ct)).Value).Id);
+            Assert.Equal(ErrorType.NotFound, (await api.GetProductAsync(scope, Guid.NewGuid(), ct)).Error.Type);
+            Assert.True((await api.SearchBrandsAsync(catalog.UserId, "missing", ct)).IsSuccess);
+            context.User = new ClaimsPrincipal(new ClaimsIdentity([
+                new Claim("sub", catalog.UserId.ToString()), new Claim("permission", "customer-catalog:read"),
+                new Claim(VisitorStoreSessionContract.ActorClaim, Guid.NewGuid().ToString()),
+                new Claim(VisitorStoreSessionContract.VisitClaim, Guid.NewGuid().ToString()),
+                new Claim(VisitorStoreSessionContract.CustomerClaim, Guid.NewGuid().ToString()),
+                new Claim(VisitorStoreSessionContract.StoreClaim, Guid.NewGuid().ToString())], "Test"));
+            Assert.Equal(ErrorType.Forbidden, (await api.GetProductAsync(scope, id, ct)).Error.Type);
+            Assert.Equal(ErrorType.Forbidden, (await api.GetByIdsAsync(scope, [id], ct)).Error.Type);
+        }
+        finally
+        {
+            accessor.HttpContext = null;
+        }
+    }
     private static object ResourceBody(string name, string key, string? rowVersion = null) =>
         new { Name = name, Title = name, Slug = "fixture-admin", Percent = 9, IsActive = true, DisplayType = "Standard",
             MaxProducts = 3, IdempotencyKey = key, RowVersion = rowVersion };

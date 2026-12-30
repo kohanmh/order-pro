@@ -51,7 +51,7 @@ public sealed class StorefrontStockTests
             inventory, Guid.NewGuid(), [card with { ListedVendorBranchId = null }], CancellationToken.None)).InStock);
     }
 
-    private sealed class RecordingInventory : IInventoryApi
+    private sealed class RecordingInventory : IInventoryAvailabilityApi
     {
         public decimal Available { get; set; }
         public IReadOnlyList<InventoryBranchProductScope> SeenScopes { get; private set; } = [];

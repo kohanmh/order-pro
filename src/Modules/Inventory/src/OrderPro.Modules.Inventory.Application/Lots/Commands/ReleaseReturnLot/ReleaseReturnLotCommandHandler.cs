@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Inventory.Domain.Lots;
@@ -6,10 +7,10 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 namespace OrderPro.Modules.Inventory.Application.Lots.Commands.ReleaseReturnLot;
 
 internal sealed class ReleaseReturnLotCommandHandler(
-    IInventoryLotRepository lots,
-    IStockRepository stocks,
-    IStockMovementRepository movements,
-    IInventoryOperationRepository operations,
+    IInventoryLotCommandRepository lots,
+    IStockCommandRepository stocks,
+    IStockMovementCommandRepository movements,
+    IBusinessIdempotencyStore<InventoryWriteModule> operations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ReleaseReturnLotCommand>
 {
@@ -54,7 +55,7 @@ internal sealed class ReleaseReturnLotCommandHandler(
 
         return await unitOfWork.ExecuteSerializableAsync(async ct =>
         {
-            InventoryLot? lot = await lots.GetAsync(request.LotId, ct);
+            InventoryLot? lot = await lots.GetByIdAsync(request.LotId, ct);
             if (lot is null)
             {
                 return Result.Failure(InventoryLotErrors.NotFound(request.LotId));
@@ -88,6 +89,15 @@ internal sealed class ReleaseReturnLotCommandHandler(
                 return Result.Failure(InventoryLotErrors.QuarantineBalanceMismatch);
             }
 
+            IdempotencyDecision claimDecision = await InventoryOperationGuard.ReserveAsync(operations, "release_return_lot", request.IdempotencyKey, fingerprint, ct);
+            if (claimDecision.Error is not null)
+            {
+                return Result.Failure(claimDecision.Error);
+            }
+            if (claimDecision.ShouldReplay)
+            {
+                return Result.Success();
+            }
             lots.SetOriginalRowVersion(lot, version.Value);
             InventoryLotStatus from = lot.Status;
             Result release = lot.SetQualityState(
@@ -115,18 +125,12 @@ internal sealed class ReleaseReturnLotCommandHandler(
                 return sync;
             }
 
-            Result<InventoryOperation> claim = InventoryOperation.Create(
-                "release_return_lot",
-                request.IdempotencyKey,
-                fingerprint,
-                request.LotId,
-                now);
+            Result claim = InventoryOperationGuard.Complete(operations, claimDecision, request.LotId, now);
             if (claim.IsFailure)
             {
                 return Result.Failure(claim.Error);
             }
 
-            operations.Insert(claim.Value);
             return Result.Success();
         },
         InventoryErrors.ConcurrencyConflict,

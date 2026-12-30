@@ -21,9 +21,9 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Commands.AddProductsToCart
 internal sealed class AddProductsToCartCommandHandler(
     ICartRepository carts,
     IRoutingOperationRepository operations,
-    IPricingApi pricing,
-    ICatalogApi catalog,
-    IInventoryApi inventory,
+    IPricingQueryApi pricing,
+    ICatalogQueryApi catalog,
+    IInventoryAvailabilityApi inventory,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
     ICustomerStoreAccessApi? customers = null,

@@ -1,10 +1,11 @@
+using OrderPro.Modules.Pricing.Application.Vendors.Queries;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.GetAdminVendors;
 
 internal sealed class GetAdminVendorsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IVendorQueryRepository repository,
     IStorageProvider storage)
     : IQueryHandler<GetAdminVendorsQuery, PaginatedResult<VendorAdminListItemResponse>>
 {
@@ -17,47 +18,7 @@ internal sealed class GetAdminVendorsQueryHandler(
             request.PageSize,
             request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string baseSql =
-            """
-            FROM [pricing].Vendors AS v
-            WHERE
-                (@IsActive IS NULL OR v.IsActive = @IsActive)
-                AND (
-                    @Search IS NULL
-                    OR @Search = ''
-                    OR v.Name LIKE '%' + @Search + '%'
-                    OR v.Code LIKE '%' + @Search + '%'
-                    OR v.EconomicCode LIKE '%' + @Search + '%'
-                    OR v.Phone LIKE '%' + @Search + '%'
-                )
-            """;
-
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition($"SELECT COUNT(*) {baseSql};",
-            new { Search = term, request.IsActive },
-            cancellationToken: cancellationToken));
-
-        string dataSql =
-            $"""
-            SELECT
-                v.Id AS {nameof(VendorListRow.Id)}, 
-                v.Name AS {nameof(VendorListRow.Name)}, 
-                v.Code AS {nameof(VendorListRow.Code)}, 
-                v.Phone AS {nameof(VendorListRow.Phone)}, 
-                v.EconomicCode AS {nameof(VendorListRow.EconomicCode)},
-                v.ImagePath AS {nameof(VendorListRow.ImagePath)}, 
-                v.IsActive AS {nameof(VendorListRow.IsActive)}, 
-                v.RowVersion AS {nameof(VendorListRow.RowVersion)}
-            {baseSql}
-            ORDER BY v.[Name] ASC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
-        List<VendorListRow> rows = (await connection.QueryAsync<VendorListRow>(
-            new CommandDefinition(dataSql, new { Search = term, request.IsActive, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken)))
-            .AsList();
+        (int totalCount, IReadOnlyList<VendorListRow> rows) = await repository.GetAdminVendorsAsync(term, request.IsActive, page, pageSize, cancellationToken);
 
         List<VendorAdminListItemResponse> items =
         [
@@ -74,7 +35,7 @@ internal sealed class GetAdminVendorsQueryHandler(
         return new PaginatedResult<VendorAdminListItemResponse>(items, page, pageSize, totalCount);
     }
 
-    private sealed record VendorListRow(
+    internal sealed record VendorListRow(
         Guid Id,
         string Name,
         string Code,

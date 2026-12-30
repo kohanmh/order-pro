@@ -21,14 +21,14 @@ namespace OrderPro.Modules.Catalog.IntegrationTests;
 public sealed class CatalogCommandRepositoryTests
 {
     [Theory]
-    [InlineData(typeof(IBrandRepository), typeof(Brand))]
-    [InlineData(typeof(ICategoryRepository), typeof(Category))]
-    [InlineData(typeof(IHomepageSectionRepository), typeof(HomepageSection))]
-    [InlineData(typeof(IProductRepository), typeof(Product))]
-    [InlineData(typeof(IProductImageRepository), typeof(ProductImage))]
-    [InlineData(typeof(IProductStockAlertRepository), typeof(ProductStockAlert))]
-    [InlineData(typeof(ITaxRateRepository), typeof(TaxRate))]
-    [InlineData(typeof(IWishlistItemRepository), typeof(WishlistItem))]
+    [InlineData(typeof(IBrandCommandRepository), typeof(Brand))]
+    [InlineData(typeof(ICategoryCommandRepository), typeof(Category))]
+    [InlineData(typeof(IHomepageSectionCommandRepository), typeof(HomepageSection))]
+    [InlineData(typeof(IProductCommandRepository), typeof(Product))]
+    [InlineData(typeof(IProductImageCommandRepository), typeof(ProductImage))]
+    [InlineData(typeof(IProductStockAlertCommandRepository), typeof(ProductStockAlert))]
+    [InlineData(typeof(ITaxRateCommandRepository), typeof(TaxRate))]
+    [InlineData(typeof(IWishlistItemCommandRepository), typeof(WishlistItem))]
     public void Production_registration_resolves_scoped_generic_repository(Type contract, Type entity)
     {
         using ServiceProvider provider = CreateProvider();
@@ -49,14 +49,14 @@ public sealed class CatalogCommandRepositoryTests
         using IServiceScope scope = provider.CreateScope();
         IServiceProvider services = scope.ServiceProvider;
         CatalogDbContext context = services.GetRequiredService<CatalogDbContext>();
-        IBrandRepository repository = services.GetRequiredService<IBrandRepository>();
+        IBrandCommandRepository repository = services.GetRequiredService<IBrandCommandRepository>();
         CatalogUnitOfWork unitOfWork = Assert.IsType<CatalogUnitOfWork>(services.GetRequiredService<IUnitOfWork>());
         var brand = Brand.Create("Brand", "brand", DateTime.UnixEpoch);
 
-        repository.Insert(brand);
+        repository.Add(brand);
 
         Assert.Equal(EntityState.Added, context.Entry(brand).State);
-        Assert.Same(brand, await repository.GetAsync(brand.Id, TestContext.Current.CancellationToken));
+        Assert.Same(brand, await repository.GetByIdAsync(brand.Id, TestContext.Current.CancellationToken));
 
         unitOfWork.ClearChanges();
 
@@ -69,7 +69,7 @@ public sealed class CatalogCommandRepositoryTests
         using ServiceProvider provider = CreateProvider();
         using IServiceScope scope = provider.CreateScope();
         CatalogDbContext context = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
-        IHomepageSectionRepository repository = scope.ServiceProvider.GetRequiredService<IHomepageSectionRepository>();
+        IHomepageSectionCommandRepository repository = scope.ServiceProvider.GetRequiredService<IHomepageSectionCommandRepository>();
         HomepageSection section = HomepageSection.Create("Featured", HomepageDisplayType.Standard, 1, DateTime.UnixEpoch).Value;
         section.ReplaceProducts([(Guid.NewGuid(), 1)]);
         section.ReplaceAudienceRestrictions([(HomepageAudienceKind.Customer, Guid.NewGuid())]);

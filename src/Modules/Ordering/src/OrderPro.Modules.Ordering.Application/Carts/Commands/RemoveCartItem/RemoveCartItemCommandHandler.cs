@@ -17,10 +17,10 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Commands.RemoveCartItem;
 internal sealed class RemoveCartItemCommandHandler(
     ICartRepository carts,
     IRoutingOperationRepository operations,
-    ICatalogApi catalog,
+    ICatalogQueryApi catalog,
     ICustomerStoreAccessApi customers,
     IEngagementApi engagement,
-    IPricingApi pricing,
+    IPricingQueryApi pricing,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
     ILogger<RemoveCartItemCommandHandler> logger) : ICommandHandler<RemoveCartItemCommand, CartResponse>

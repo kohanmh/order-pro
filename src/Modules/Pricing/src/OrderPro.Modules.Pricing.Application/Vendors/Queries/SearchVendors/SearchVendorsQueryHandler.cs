@@ -1,3 +1,4 @@
+using OrderPro.Modules.Pricing.Application.Vendors.Queries;
 using OrderPro.Modules.Pricing.Domain.Vendors;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Application.Pagination;
@@ -5,7 +6,7 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.SearchVendors;
 
 internal sealed class SearchVendorsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IVendorQueryRepository repository,
     IStorageProvider storage)
     : IQueryHandler<SearchVendorsQuery, SearchVendorsResponse>
 {
@@ -26,49 +27,7 @@ internal sealed class SearchVendorsQueryHandler(
 
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                v.[Id],
-                v.[Name],
-                v.[ImagePath],
-                v.[CreatedAtUtc]
-            FROM [pricing].Vendors AS v
-            WHERE v.[IsActive] = 1
-              AND (
-                    @Search IS NULL
-                    OR LOWER(v.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR LOWER(v.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR LOWER(ISNULL(v.[EconomicCode], N'')) LIKE N'%' + LOWER(@Search) + N'%'
-                  )
-              AND (
-                    @CreatedAt IS NULL
-                    OR v.[CreatedAtUtc] < @CreatedAt
-                    OR (
-                        v.[CreatedAtUtc] = @CreatedAt
-                        AND v.[Id] < @Id
-                    )
-                  )
-            ORDER BY
-                v.[CreatedAtUtc] DESC,
-                v.[Id] DESC
-            OFFSET 0 ROWS
-            FETCH NEXT @Take ROWS ONLY;
-            """;
-
-        List<VendorRow> items = (await connection.QueryAsync<VendorRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    Search = search,
-                    CreatedAt = request.All ? null : cursor?.CreatedAt,
-                    Id = request.All ? null : cursor?.Id,
-                    Take = request.All ? MaxLimit : limit + 1
-                },
-                cancellationToken: cancellationToken)))
-            .AsList();
+        List<VendorRow> items = await repository.SearchVendorsAsync(search, request.All ? null : cursor?.CreatedAt, request.All ? null : cursor?.Id, request.All ? MaxLimit : limit + 1, cancellationToken);
 
         if (request.All)
         {
@@ -93,5 +52,5 @@ internal sealed class SearchVendorsQueryHandler(
             row.Name,
             string.IsNullOrEmpty(row.ImagePath) ? null : storage.ToPublicPath(row.ImagePath));
 
-    private sealed record VendorRow(Guid Id, string Name, string? ImagePath, DateTime CreatedAtUtc);
+    internal sealed record VendorRow(Guid Id, string Name, string? ImagePath, DateTime CreatedAtUtc);
 }

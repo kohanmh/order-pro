@@ -2,7 +2,7 @@
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
 namespace OrderPro.Modules.Pricing.Domain.VendorPrices;
 
-public sealed class VendorPrice : AggregateRoot
+public sealed class VendorPrice : AggregateRoot<Guid>
 {
     public const decimal MaximumMoney = 9_999_999_999_999.99m;
 

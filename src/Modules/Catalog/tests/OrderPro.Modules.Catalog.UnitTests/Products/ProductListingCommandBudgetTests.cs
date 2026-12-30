@@ -133,6 +133,35 @@ public sealed class ProductListingCommandBudgetTests
         Assert.False(UserCategoryScope.Allows(allowed, []));
         Assert.Equal(1, database.Opens);
         Assert.Contains("FROM [catalog].Categories", Assert.Single(database.Commands), StringComparison.Ordinal);
+        Assert.Equal(1, database.PrimaryChecks);
+    }
+
+    [Fact]
+    public async Task Current_category_scope_fails_closed_before_reading_replica_data()
+    {
+        var database = new RecordedReads { PrimaryUpdateability = "READ_ONLY" };
+        using ServiceProvider provider = CreateServices(database);
+        using IServiceScope scope = provider.CreateScope();
+        IProductCardQueryRepository repository = scope.ServiceProvider.GetRequiredService<IProductCardQueryRepository>();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => UserCategoryScope.ExpandAsync(
+            new CatalogCategoryScopeTests.FixedAccess(new ProductCategoryGrant(true, [Guid.NewGuid()])),
+            repository, Guid.NewGuid(), TestContext.Current.CancellationToken));
+        Assert.Equal(1, database.PrimaryChecks);
+        Assert.Empty(database.Commands);
+    }
+
+    [Fact]
+    public async Task Current_listing_scope_validates_primary_before_count()
+    {
+        var database = new RecordedReads();
+        using ServiceProvider provider = CreateServices(database);
+        using IServiceScope scope = provider.CreateScope();
+        IProductListingQueryRepository repository = scope.ServiceProvider.GetRequiredService<IProductListingQueryRepository>();
+        var filter = new ProductListingFilter("", "", null, [], [], null, null, false, false, 0, 10, null,
+            RequiresCurrentScope: true);
+        Assert.Equal(2, await repository.CountAsync(filter, TestContext.Current.CancellationToken));
+        Assert.Equal(1, database.PrimaryChecks);
+        Assert.Single(database.Commands);
     }
 
     [Theory]
@@ -269,7 +298,7 @@ public sealed class ProductListingCommandBudgetTests
         new(services.GetRequiredService<IProductListingQueryRepository>(),
             services.GetRequiredService<IProductCardQueryRepository>(),
             Unused<IIdentityApi>(), Unused<ICustomerStoreAccessApi>(), Unused<ICustomerDirectoryApi>(),
-            Unused<IPricingApi>(), Unused<IStorefrontProductPricing>(), Unused<IInventoryApi>(),
+            Unused<IPricingQueryApi>(), Unused<IStorefrontProductPricing>(), Unused<IInventoryAvailabilityApi>(),
             services.GetRequiredService<IProductStockAlertQueryRepository>(), new SearchProductsImageTests.FakeStorage(),
             NullLogger<GetProductsQueryHandler>.Instance);
 
@@ -300,6 +329,8 @@ public sealed class ProductListingCommandBudgetTests
     {
         public int Opens { get; private set; }
         public List<string> Commands { get; } = [];
+        public int PrimaryChecks { get; private set; }
+        public string PrimaryUpdateability { get; init; } = "READ_WRITE";
         public Queue<DataTable[]> Readers { get; } = new();
         public Action<CancellationToken>? BeforeRead { get; init; }
 
@@ -345,6 +376,12 @@ public sealed class ProductListingCommandBudgetTests
             public override int ExecuteNonQuery() => throw new NotSupportedException();
             public override object ExecuteScalar()
             {
+                if (CommandText.Contains("DATABASEPROPERTYEX", StringComparison.Ordinal))
+                {
+                    owner.PrimaryChecks++;
+                    return owner.PrimaryUpdateability;
+                }
+
                 owner.Commands.Add(CommandText);
                 return 2;
             }

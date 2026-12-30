@@ -15,8 +15,8 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetPromotionCart;
 internal sealed class GetPromotionCartQueryHandler(
     ISender sender,
     IDbConnectionFactory dbConnectionFactory,
-    ICatalogApi catalog,
-    IPricingApi pricing,
+    ICatalogQueryApi catalog,
+    IPricingOfferApi pricing,
     IEngagementApi engagement,
     ICustomerStoreAccessApi customers)
     : IQueryHandler<GetPromotionCartQuery, PromotionCartSnapshot>

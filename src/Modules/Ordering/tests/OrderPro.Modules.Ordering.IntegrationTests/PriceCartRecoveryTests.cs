@@ -281,7 +281,7 @@ public sealed class PriceCartRecoveryTests
         }
     }
 
-    private sealed class NoCatalogCalls : ICatalogApi
+    private sealed class NoCatalogCalls : ICatalogQueryApi, ICatalogImportApi
     {
         public Task<Result<IReadOnlyList<CatalogProductDiscountFacts>>> GetProductDiscountFactsManyAsync(
             IReadOnlyList<Guid> productIds,

@@ -9,8 +9,8 @@ using OrderPro.Modules.Catalog.Application.Products.Commands;
 namespace OrderPro.Modules.Catalog.Application.Products.Commands.ImportProducts;
 
 internal sealed class ImportProductsCommandHandler(
-    IProductRepository productRepository,
-    IPricingApi pricingApi,
+    IProductCommandRepository productRepository,
+    IPricingQueryApi pricingApi,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ImportProductsCommand, ImportProductsResult>
 {
@@ -370,7 +370,7 @@ internal sealed class ImportProductsCommandHandler(
             return Result.Failure<bool>(ProductErrors.SkuAlreadyExists);
         }
 
-        productRepository.Insert(product);
+        productRepository.Add(product);
         productsBySku[sku] = product;
         slugOwners[slug] = product.Id;
         skuOwners[sku] = product.Id;

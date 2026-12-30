@@ -7,7 +7,7 @@ namespace OrderPro.Modules.Inventory.Application.Lots.Queries.GetLots;
 internal static class InventoryLotMapping
 {
     internal static async Task<IReadOnlyDictionary<Guid, string>> LoadProductNamesAsync(
-        ICatalogApi catalog,
+        ICatalogProductDirectoryApi catalog,
         IEnumerable<Guid> productIds,
         CancellationToken cancellationToken)
     {
@@ -26,11 +26,11 @@ internal static class InventoryLotMapping
 
     internal static async Task<InventoryLotResponse> MapAsync(
         InventoryLot lot,
-        IWarehouseRepository warehouses,
-        ICatalogApi catalog,
+        IWarehouseCommandRepository warehouses,
+        ICatalogProductDirectoryApi catalog,
         CancellationToken cancellationToken)
     {
-        Warehouse? warehouse = await warehouses.GetAsync(lot.WarehouseId, cancellationToken);
+        Warehouse? warehouse = await warehouses.GetByIdAsync(lot.WarehouseId, cancellationToken);
         IReadOnlyDictionary<Guid, string> productNames = await LoadProductNamesAsync(
             catalog,
             [lot.ProductId],

@@ -32,11 +32,7 @@ public static class MarketingIntelModule
             configuration,
             "MarketingIntel.Ordering",
             "MarketingIntel:Ordering:BaseUrl");
-        AddNamedClient<IInventoryStockClient, HttpInventoryStockClient>(
-            services,
-            configuration,
-            "MarketingIntel.Inventory",
-            "MarketingIntel:Inventory:BaseUrl");
+        services.AddScoped<IInventoryStockClient, InventoryPublicApiStockClient>();
         AddNamedClient<IRuntimeSettingsClient, HttpRuntimeSettingsClient>(
             services,
             configuration,

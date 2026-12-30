@@ -4,8 +4,8 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 namespace OrderPro.Modules.Inventory.Application.Stocks.Commands.ReceiveStock;
 
 internal sealed class ReceiveStockCommandHandler(
-    IStockRepository stocks,
-    IStockMovementRepository movements,
+    IStockCommandRepository stocks,
+    IStockMovementCommandRepository movements,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<ReceiveStockCommand, InventoryOperationResponse>
 {

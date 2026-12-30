@@ -5,7 +5,7 @@ namespace OrderPro.Modules.Inventory.Application.Reservations.Queries.GetReserva
 internal static class ReservationMapping
 {
     internal static async Task<IReadOnlyDictionary<Guid, CatalogProductLookupItem>> LoadProductsAsync(
-        ICatalogApi catalog,
+        ICatalogProductDirectoryApi catalog,
         IEnumerable<Guid> productIds,
         CancellationToken cancellationToken)
     {

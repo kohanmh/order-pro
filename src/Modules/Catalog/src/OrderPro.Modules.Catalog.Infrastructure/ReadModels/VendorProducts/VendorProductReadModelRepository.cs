@@ -9,8 +9,8 @@ internal sealed class VendorProductReadModelRepository(CatalogDbContext context)
     public async Task<VendorProductReadModel?> GetAsync(
         Guid vendorProductId,
         CancellationToken cancellationToken = default) =>
-        await context.VendorProductReadModels.FindAsync([vendorProductId], cancellationToken);
+        await context.Set<VendorProductReadModel>().FindAsync([vendorProductId], cancellationToken);
 
     public void Insert(VendorProductReadModel vendorProductReadModel) =>
-        context.VendorProductReadModels.Add(vendorProductReadModel);
+        context.Set<VendorProductReadModel>().Add(vendorProductReadModel);
 }

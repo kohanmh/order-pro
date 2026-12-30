@@ -8,7 +8,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 internal static class StorefrontStock
 {
     public static async Task<IReadOnlyList<ProductCardResponse>> ApplyAsync(
-        IInventoryApi inventory,
+        IInventoryAvailabilityApi inventory,
         Guid storeId,
         IReadOnlyList<ProductCardResponse> cards,
         CancellationToken cancellationToken)
@@ -39,8 +39,8 @@ internal static class StorefrontStock
         && card.ListedVendorProductId.GetValueOrDefault() != Guid.Empty;
 
     public static async Task<IReadOnlyList<ProductCardResponse>> ForRankingAsync(
-        IInventoryApi inventory,
-        IPricingApi pricing,
+        IInventoryAvailabilityApi inventory,
+        IPricingQueryApi pricing,
         CatalogStorefrontContext storefront,
         StoreProductScope scope,
         IReadOnlyList<ProductCardResponse> cards,

@@ -15,7 +15,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     public Task HTTP_directory_and_profile_lookups_serialize_SQL_rows_and_bind_query_filters()
     {
         ServiceDescriptor[] registrations = [];
-        IPricingApi pricing = DispatchProxy.Create<IPricingApi, StoreRegistrationSqlTests.PricingStub>();
+        IPricingQueryApi pricing = DispatchProxy.Create<IPricingQueryApi, StoreRegistrationSqlTests.PricingStub>();
         return WithQueryCoverageAsync(async (provider, seed, ct) =>
         {
             var priceFixture = (StoreRegistrationSqlTests.PricingStub)pricing;

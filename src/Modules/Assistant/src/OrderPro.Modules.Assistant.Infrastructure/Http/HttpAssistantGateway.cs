@@ -11,7 +11,7 @@ namespace OrderPro.Modules.Assistant.Infrastructure.Http;
 
 internal sealed class HttpAssistantGateway(
     IHttpClientFactory httpClientFactory,
-    ILogger<HttpAssistantGateway> logger) : IAssistantHttpGateway
+    ILogger<HttpAssistantGateway> logger, CatalogPublicApiGateway? catalog = null, InventoryPublicApiGateway? inventory = null) : IAssistantHttpGateway
 {
     private static readonly TimeSpan RetryBudget = TimeSpan.FromSeconds(4);
 
@@ -23,6 +23,56 @@ internal sealed class HttpAssistantGateway(
         string? jsonBody,
         CancellationToken cancellationToken)
     {
+        if (string.Equals(clientName, "Assistant.Catalog", StringComparison.Ordinal))
+        {
+            try
+            {
+                return catalog is null
+                    ? Result.Failure<string>(AssistantErrors.DependencyUnavailable)
+                    : await catalog.SendAsync(method, path, bearer, jsonBody, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
+                LogFailure(clientName, "timeout", 0, AssistantErrors.ProviderTimeout.Code);
+                return Result.Failure<string>(AssistantErrors.ProviderTimeout);
+            }
+            catch (Exception exception)
+            {
+                if (logger.IsEnabled(LogLevel.Warning))
+                {
+                    logger.LogWarning(exception, "Catalog PublicApi dependency failed.");
+                }
+                return Result.Failure<string>(AssistantErrors.DependencyUnavailable);
+            }
+        }
+        if (string.Equals(clientName, "Assistant.Inventory", StringComparison.Ordinal))
+        {
+            try
+            {
+                return inventory is null ? Result.Failure<string>(AssistantErrors.DependencyUnavailable)
+                    : await inventory.SendAsync(method, path, bearer, jsonBody, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
+                return Result.Failure<string>(AssistantErrors.ProviderTimeout);
+            }
+            catch (Exception exception)
+            {
+                if (logger.IsEnabled(LogLevel.Warning))
+                {
+                    logger.LogWarning(exception, "Inventory PublicApi dependency failed.");
+                }
+                return Result.Failure<string>(AssistantErrors.DependencyUnavailable);
+            }
+        }
         HttpClient client;
         try
         {

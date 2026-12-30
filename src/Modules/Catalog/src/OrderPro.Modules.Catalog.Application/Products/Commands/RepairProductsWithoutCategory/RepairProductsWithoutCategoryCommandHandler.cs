@@ -10,8 +10,8 @@ using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductsWithoutCa
 namespace OrderPro.Modules.Catalog.Application.Products.Commands.RepairProductsWithoutCategory;
 
 internal sealed class RepairProductsWithoutCategoryCommandHandler(
-    IProductRepository productRepository,
-    ICategoryRepository categoryRepository,
+    IProductCommandRepository productRepository,
+    ICategoryCommandRepository categoryRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<RepairProductsWithoutCategoryCommand, ProductCategoryAuditResponse>
 {

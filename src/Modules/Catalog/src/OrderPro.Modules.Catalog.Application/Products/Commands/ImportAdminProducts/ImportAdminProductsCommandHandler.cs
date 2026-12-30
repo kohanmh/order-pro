@@ -1,3 +1,6 @@
+using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
+using OrderPro.Modules.Catalog.Domain;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Catalog.Domain.Brands;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -9,164 +12,164 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Catalog.Application.Products.Commands.ImportAdminProducts;
 
 internal sealed class ImportAdminProductsCommandHandler(
-    IProductRepository productRepository,
-    IBrandRepository brandRepository,
-    ICatalogMutationIdempotency idempotency,
+    IProductCommandRepository productRepository,
+    IBrandCommandRepository brandRepository,
+    IBusinessIdempotencyStore<CatalogWriteModule> idempotency,
+    ICatalogMutationActor actor,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ImportAdminProductsCommand>
 {
     public async Task<Result> Handle(ImportAdminProductsCommand request, CancellationToken cancellationToken)
     {
-        string fingerprint = IdempotencyFingerprint.Compute("product-import", request.Csv);
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            idempotency,
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-
-        if (replay.Error is not null)
+        string fingerprint = CatalogIdempotency.Fingerprint(nameof(ImportAdminProductsCommandHandler), "product-import", request.Csv);
+        Result<BusinessIdempotencyRequest> operation = CatalogIdempotency.CreateRequest(actor.GetActor(), request.IdempotencyKey, fingerprint);
+        if (operation.IsFailure)
         {
-            return Result.Failure(replay.Error);
+            return Result.Failure(operation.Error);
         }
 
-        if (replay.ShouldReplay)
+        async Task<Result> StageAsync(CancellationToken token)
         {
-            return Result.Success();
-        }
-
-        ProductImportRead read = ProductImportSheet.Read(request.Csv);
-        if (read.Issues.Count > 0)
-        {
-            return Result.Failure(ProductErrors.ImportRejected(ProductImportSheet.Format(read.Issues)));
-        }
-
-        if (read.Rows.Count == 0)
-        {
-            return Result.Failure(ProductErrors.ImportRejected("missing_column|name"));
-        }
-
-        var brands = new Dictionary<string, Guid?>(StringComparer.Ordinal);
-        var pending = new List<Product>();
-        var slugsInFile = new HashSet<string>(StringComparer.Ordinal);
-        List<string> issues = [];
-        Guid resourceId = Guid.Empty;
-        DateTime now = dateTimeProvider.UtcNow;
-
-        foreach (ProductImportRow row in read.Rows)
-        {
-            string sku = row.Sku.Trim().ToUpperInvariant();
-            string slug = row.Slug.Trim().ToLowerInvariant();
-            if (!slugsInFile.Add(slug))
+            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
+            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
             {
-                issues.Add($"slug_taken|{row.RowNumber}|slug");
-                continue;
-            }
-            Product? existing = await productRepository.GetBySkuAsync(sku, cancellationToken);
-            bool isActive = row.IsActiveRaw is null
-                ? existing?.IsActive ?? true
-                : IsChecked(row.IsActiveRaw);
-            int categoryCount = existing?.CategoryMemberships.Count ?? 0;
-            Result categoryGuard = ProductCategoryGuard.RequireCategoryWhenActive(isActive, categoryCount);
-            if (categoryGuard.IsFailure)
-            {
-                issues.Add($"active_without_category|{row.RowNumber}|is_active");
-                continue;
+                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: not null }
+                    ? Result.Success()
+                    : Result.Failure(CatalogErrors.IdempotencyConflict);
             }
 
-            Guid? brandId = await ResolveBrandAsync(row.BrandName, brands, cancellationToken);
-            Product product;
-            if (existing is null)
+            ProductImportRead read = ProductImportSheet.Read(request.Csv);
+            if (read.Issues.Count > 0)
             {
-                if (await productRepository.IsSlugTakenAsync(slug, null, cancellationToken))
+                return Result.Failure(ProductErrors.ImportRejected(ProductImportSheet.Format(read.Issues)));
+            }
+
+            if (read.Rows.Count == 0)
+            {
+                return Result.Failure(ProductErrors.ImportRejected("missing_column|name"));
+            }
+
+            var brands = new Dictionary<string, Guid?>(StringComparer.Ordinal);
+            var pending = new List<Product>();
+            var slugsInFile = new HashSet<string>(StringComparer.Ordinal);
+            List<string> issues = [];
+            Guid resourceId = Guid.Empty;
+            DateTime now = dateTimeProvider.UtcNow;
+
+            foreach (ProductImportRow row in read.Rows)
+            {
+                string sku = row.Sku.Trim().ToUpperInvariant();
+                string slug = row.Slug.Trim().ToLowerInvariant();
+                if (!slugsInFile.Add(slug))
                 {
                     issues.Add($"slug_taken|{row.RowNumber}|slug");
                     continue;
                 }
+                Product? existing = await productRepository.GetBySkuAsync(sku, token);
+                bool isActive = row.IsActiveRaw is null
+                    ? existing?.IsActive ?? true
+                    : IsChecked(row.IsActiveRaw);
+                int categoryCount = existing?.CategoryMemberships.Count ?? 0;
+                Result categoryGuard = ProductCategoryGuard.RequireCategoryWhenActive(isActive, categoryCount);
+                if (categoryGuard.IsFailure)
+                {
+                    issues.Add($"active_without_category|{row.RowNumber}|is_active");
+                    continue;
+                }
 
-                Result<Product> created = Product.Create(
+                Guid? brandId = await ResolveBrandAsync(row.BrandName, brands, token);
+                Product product;
+                if (existing is null)
+                {
+                    if (await productRepository.IsSlugTakenAsync(slug, null, token))
+                    {
+                        issues.Add($"slug_taken|{row.RowNumber}|slug");
+                        continue;
+                    }
+
+                    Result<Product> created = Product.Create(
+                        row.Name,
+                        row.Slug,
+                        sku,
+                        row.Unit,
+                        row.MinOrderQuantity,
+                        row.MaxOrderQuantity,
+                        row.PackSize,
+                        row.PiecesPerCarton,
+                        row.Price,
+                        now);
+                    if (created.IsFailure)
+                    {
+                        issues.Add($"invalid_row|{row.RowNumber}|{created.Error.Code}");
+                        continue;
+                    }
+
+                    product = created.Value;
+                    pending.Add(product);
+                    if (resourceId == Guid.Empty)
+                    {
+                        resourceId = product.Id;
+                    }
+                }
+                else
+                {
+                    if (await productRepository.IsSlugTakenAsync(slug, existing.Id, token))
+                    {
+                        issues.Add($"slug_taken|{row.RowNumber}|slug");
+                        continue;
+                    }
+
+                    product = existing;
+                    if (resourceId == Guid.Empty)
+                    {
+                        resourceId = existing.Id;
+                    }
+                }
+
+                Result configured = product.Configure(
                     row.Name,
                     row.Slug,
-                    sku,
+                    row.Sku,
+                    row.Barcode,
+                    brandId,
+                    product.TaxRateId,
+                    row.Description,
                     row.Unit,
                     row.MinOrderQuantity,
                     row.MaxOrderQuantity,
                     row.PackSize,
                     row.PiecesPerCarton,
                     row.Price,
+                    isActive,
+                    row.IsFeatured,
+                    row.SortOrder,
+                    product.OutsourceId,
                     now);
-                if (created.IsFailure)
+                if (configured.IsFailure)
                 {
-                    issues.Add($"invalid_row|{row.RowNumber}|{created.Error.Code}");
-                    continue;
-                }
-
-                product = created.Value;
-                pending.Add(product);
-                if (resourceId == Guid.Empty)
-                {
-                    resourceId = product.Id;
+                    issues.Add($"invalid_row|{row.RowNumber}|{configured.Error.Code}");
                 }
             }
-            else
+
+            if (issues.Count > 0)
             {
-                if (await productRepository.IsSlugTakenAsync(slug, existing.Id, cancellationToken))
-                {
-                    issues.Add($"slug_taken|{row.RowNumber}|slug");
-                    continue;
-                }
-
-                product = existing;
-                if (resourceId == Guid.Empty)
-                {
-                    resourceId = existing.Id;
-                }
+                return Result.Failure(ProductErrors.ImportRejected(ProductImportSheet.Format(issues)));
             }
 
-            Result configured = product.Configure(
-                row.Name,
-                row.Slug,
-                row.Sku,
-                row.Barcode,
-                brandId,
-                product.TaxRateId,
-                row.Description,
-                row.Unit,
-                row.MinOrderQuantity,
-                row.MaxOrderQuantity,
-                row.PackSize,
-                row.PiecesPerCarton,
-                row.Price,
-                isActive,
-                row.IsFeatured,
-                row.SortOrder,
-                product.OutsourceId,
-                now);
-            if (configured.IsFailure)
+            foreach (Product product in pending)
             {
-                issues.Add($"invalid_row|{row.RowNumber}|{configured.Error.Code}");
+                productRepository.Add(product);
             }
+
+            idempotency.Complete(reservation, resourceId, now);
+
+            return Result.Success();
         }
 
-        if (issues.Count > 0)
-        {
-            return Result.Failure(ProductErrors.ImportRejected(ProductImportSheet.Format(issues)));
-        }
+        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+            ProductErrors.ConcurrencyConflict, ProductErrors.SlugAlreadyExists, cancellationToken);
 
-        foreach (Product product in pending)
-        {
-            productRepository.Insert(product);
-        }
-
-        idempotency.StageCompleted(
-            request.IdempotencyKey.Trim(),
-            fingerprint,
-            resourceId,
-            now);
-
-        return await unitOfWork.SaveAsync(
-            ProductErrors.ConcurrencyConflict,
-            ProductErrors.SlugAlreadyExists,
-            cancellationToken);
+        return result;
     }
 
     private async Task<Guid?> ResolveBrandAsync(

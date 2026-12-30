@@ -39,4 +39,4 @@ internal sealed record ProductListingFilter(
     int PageSize,
     CatalogStorefrontContext? Storefront,
     Guid[]? StoreProductIds = null,
-    Guid[]? DiscountedIds = null);
+    Guid[]? DiscountedIds = null, bool RequiresCurrentScope = false);

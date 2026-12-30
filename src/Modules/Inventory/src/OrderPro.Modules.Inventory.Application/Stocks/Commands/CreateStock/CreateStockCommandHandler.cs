@@ -6,9 +6,9 @@ using OrderPro.Modules.Inventory.Domain.Warehouses;
 namespace OrderPro.Modules.Inventory.Application.Stocks.Commands.CreateStock;
 
 internal sealed class CreateStockCommandHandler(
-    IWarehouseRepository warehouseRepository,
-    IStockRepository stockRepository,
-    IStockMovementRepository movementRepository,
+    IWarehouseCommandRepository warehouseRepository,
+    IStockCommandRepository stockRepository,
+    IStockMovementCommandRepository movementRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateStockCommand, StockAdminResponse>
 {
@@ -45,7 +45,7 @@ internal sealed class CreateStockCommandHandler(
         }
 
         Stock stock = create.Value;
-        stockRepository.Insert(stock);
+        stockRepository.Add(stock);
 
         if (request.OpeningQuantity > 0)
         {
@@ -62,7 +62,7 @@ internal sealed class CreateStockCommandHandler(
                 return Result.Failure<StockAdminResponse>(movement.Error);
             }
 
-            movementRepository.Insert(movement.Value);
+            movementRepository.Add(movement.Value);
         }
 
         Result save = await unitOfWork.SaveAsync(

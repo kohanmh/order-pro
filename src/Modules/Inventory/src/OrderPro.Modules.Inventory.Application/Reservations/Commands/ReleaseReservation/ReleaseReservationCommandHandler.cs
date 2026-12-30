@@ -6,11 +6,11 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 namespace OrderPro.Modules.Inventory.Application.Reservations.Commands.ReleaseReservation;
 
 internal sealed class ReleaseReservationCommandHandler(
-    IStockRepository stocks,
-    IInventoryLotRepository lots,
-    IStockReservationRepository reservations,
-    IStockReservationLotAllocationRepository allocations,
-    IStockMovementRepository movements,
+    IStockCommandRepository stocks,
+    IInventoryLotCommandRepository lots,
+    IStockReservationCommandRepository reservations,
+    IStockReservationLotAllocationCommandRepository allocations,
+    IStockMovementCommandRepository movements,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork)
     : ICommandHandler<ReleaseReservationCommand, InventoryOperationResponse>

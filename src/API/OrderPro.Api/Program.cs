@@ -19,9 +19,9 @@ using OrderPro.Modules.Notification.Infrastructure;
 using OrderPro.Modules.FieldSales.Infrastructure;
 using OrderPro.Modules.Finance.Infrastructure;
 using OrderPro.Modules.Identity.Infrastructure;
-using OrderPro.Modules.Inventory.Infrastructure;
+using OrderPro.Modules.Inventory.Bootstrapper;
 using OrderPro.Modules.Ordering.Infrastructure;
-using OrderPro.Modules.Pricing.Infrastructure;
+using OrderPro.Modules.Pricing.Bootstrapper;
 using OrderPro.Modules.DataImport.Infrastructure;
 using Serilog;
 using OrderPro.Api.OpenTelemetry;
@@ -54,7 +54,7 @@ builder.Services.AddApplication([
     CatalogModule.ApplicationAssembly,
     OrderPro.Modules.Ordering.Application.AssemblyReference.Assembly,
     OrderPro.Modules.Pricing.Application.AssemblyReference.Assembly,
-    OrderPro.Modules.Inventory.Application.AssemblyReference.Assembly,
+    InventoryModule.ApplicationAssembly,
     OrderPro.Modules.Finance.Application.AssemblyReference.Assembly,
     OrderPro.Modules.FieldSales.Application.AssemblyReference.Assembly,
     OrderPro.Modules.Engagement.Application.AssemblyReference.Assembly,
@@ -90,7 +90,8 @@ builder.Services.AddInfrastructure(
         OrderingModule.ConfigureConsumers(redisConnectionString),
         CustomersModule.ConfigureConsumers(customersConfiguration),
         CatalogModule.ConfigureConsumers(catalogConfiguration),
-        InventoryModule.ConfigureConsumers,
+        PricingModule.ConfigureConsumers(builder.Configuration.ForModule("pricing")),
+        InventoryModule.ConfigureConsumers(builder.Configuration.ForModule("inventory")),
         FinanceModule.ConfigureConsumers,
         NotificationModule.ConfigureConsumers
     ],

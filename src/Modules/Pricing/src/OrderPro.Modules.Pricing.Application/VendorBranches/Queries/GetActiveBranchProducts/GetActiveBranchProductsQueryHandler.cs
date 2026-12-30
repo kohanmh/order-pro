@@ -1,10 +1,11 @@
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries;
 using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProducts;
 
 internal sealed class GetActiveBranchProductsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
-    ICatalogApi catalogApi)
+    IVendorBranchQueryRepository repository,
+    ICatalogProductDirectoryApi catalogApi)
     : IQueryHandler<GetActiveBranchProductsQuery, IReadOnlyList<ActiveBranchProductResponse>>
 {
     public async Task<Result<IReadOnlyList<ActiveBranchProductResponse>>> Handle(
@@ -35,34 +36,7 @@ internal sealed class GetActiveBranchProductsQueryHandler(
             return Array.Empty<ActiveBranchProductResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        string sql =
-            $"""
-            SELECT DISTINCT
-                v.[Id] AS {nameof(ActiveBranchProductResponse.VendorId)},
-                vp.[VendorBranchId] AS {nameof(ActiveBranchProductResponse.VendorBranchId)},
-                vp.[ProductId] AS {nameof(ActiveBranchProductResponse.ProductId)},
-                vp.[Id] AS {nameof(ActiveBranchProductResponse.VendorProductId)},
-                NULLIF(vp.[MinimumQuantity], 0) AS {nameof(ActiveBranchProductResponse.MinimumQuantity)}
-            FROM [pricing].[VendorProducts] AS vp
-            INNER JOIN [pricing].[VendorBranches] AS vb ON vb.[Id] = vp.[VendorBranchId]
-            INNER JOIN [pricing].[Vendors] AS v ON v.[Id] = vb.[VendorId]
-            WHERE vp.[VendorBranchId] IN @VendorBranchIds
-              AND (@VendorProductId IS NULL OR vp.[Id] = @VendorProductId)
-              AND (@FilterProducts = 0 OR vp.[ProductId] IN @ProductIds)
-              AND vp.[IsActive] = 1
-              AND vb.[IsActive] = 1
-              AND v.[IsActive] = 1;
-            """;
-        var parameters = new
-        {
-            VendorBranchIds = branchIds,
-            request.VendorProductId,
-            FilterProducts = productIds is null ? 0 : 1,
-            ProductIds = productIds ?? [Guid.Empty]
-        };
-        List<ActiveBranchProductResponse> products = (await connection.QueryAsync<ActiveBranchProductResponse>(
-            new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))).AsList();
+        List<ActiveBranchProductResponse> products = await repository.GetActiveBranchProductsAsync(branchIds, request.VendorProductId, productIds, cancellationToken);
 
         if (products.Count == 0)
         {

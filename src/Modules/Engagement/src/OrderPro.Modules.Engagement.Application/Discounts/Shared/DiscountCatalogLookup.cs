@@ -12,7 +12,7 @@ internal static class DiscountCatalogLookup
     internal const int BatchSize = 500;
 
     public static async Task<Result<DiscountCatalogProducts>> LoadAsync(
-        ICatalogApi catalogApi,
+        ICatalogProductDirectoryApi catalogApi,
         IReadOnlyList<Guid> eligibleProductIds,
         IReadOnlyList<Guid>? giftProductIds,
         IReadOnlyList<Guid>? cartonTierProductIds,

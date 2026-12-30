@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Inventory.Domain.Lots;
@@ -7,12 +8,12 @@ using OrderPro.Modules.Inventory.Domain.Warehouses;
 namespace OrderPro.Modules.Inventory.Application.PurchaseReceipts.Commands.PostPurchaseReceipt;
 
 internal sealed class PostPurchaseReceiptCommandHandler(
-    IPurchaseReceiptRepository receipts,
-    IWarehouseRepository warehouses,
-    IInventoryLotRepository lots,
-    IStockRepository stocks,
-    IStockMovementRepository movements,
-    IInventoryOperationRepository operations,
+    IPurchaseReceiptCommandRepository receipts,
+    IWarehouseCommandRepository warehouses,
+    IInventoryLotCommandRepository lots,
+    IStockCommandRepository stocks,
+    IStockMovementCommandRepository movements,
+    IBusinessIdempotencyStore<InventoryWriteModule> operations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<PostPurchaseReceiptCommand, PurchaseReceiptResponse>
 {
@@ -22,7 +23,7 @@ internal sealed class PostPurchaseReceiptCommandHandler(
         unitOfWork.ExecuteSerializableAsync(async ct =>
         {
             string fingerprint = IdempotencyFingerprint.Compute(request.ReceiptId);
-            IdempotencyDecision replay = await InventoryOperationGuard.EvaluateAsync(
+            IdempotencyDecision replay = await InventoryOperationGuard.ReserveAsync(
                 operations, "post_receipt", request.IdempotencyKey, fingerprint, ct);
             if (replay.Error is not null)
             {
@@ -40,7 +41,7 @@ internal sealed class PostPurchaseReceiptCommandHandler(
                 return PurchaseReceiptMapping.Map(receipt, receipt.Lines.Count, true);
             }
 
-            Warehouse? warehouse = await warehouses.GetAsync(receipt.WarehouseId, ct);
+            Warehouse? warehouse = await warehouses.GetByIdAsync(receipt.WarehouseId, ct);
             if (warehouse is null || !warehouse.IsActive)
             {
                 return Result.Failure<PurchaseReceiptResponse>(WarehouseErrors.NotFound(receipt.WarehouseId));
@@ -86,7 +87,7 @@ internal sealed class PostPurchaseReceiptCommandHandler(
                     }
 
                     lot = createdLot.Value;
-                    lots.Insert(lot);
+                    lots.Add(lot);
                 }
 
                 Result receiveLot = lot.Receive(line.Quantity, now);
@@ -105,7 +106,7 @@ internal sealed class PostPurchaseReceiptCommandHandler(
                     }
 
                     stock = createdStock.Value;
-                    stocks.Insert(stock);
+                    stocks.Add(stock);
                 }
 
                 Result change = stock.ChangeOnHand(line.Quantity, now);
@@ -127,7 +128,7 @@ internal sealed class PostPurchaseReceiptCommandHandler(
                     return Result.Failure<PurchaseReceiptResponse>(movement.Error);
                 }
 
-                movements.Insert(movement.Value);
+                movements.Add(movement.Value);
             }
 
             Result post = receipt.Post(now);
@@ -136,19 +137,13 @@ internal sealed class PostPurchaseReceiptCommandHandler(
                 return Result.Failure<PurchaseReceiptResponse>(post.Error);
             }
 
-            Result<InventoryOperation> claim = InventoryOperation.Create(
-                "post_receipt",
-                request.IdempotencyKey,
-                fingerprint,
-                request.ReceiptId,
-                now);
+            Result claim = InventoryOperationGuard.Complete(operations, replay, request.ReceiptId, now);
 
             if (claim.IsFailure)
             {
                 return Result.Failure<PurchaseReceiptResponse>(claim.Error);
             }
 
-            operations.Insert(claim.Value);
             return PurchaseReceiptMapping.Map(receipt, receipt.Lines.Count, false);
         },
         InventoryErrors.ConcurrencyConflict,

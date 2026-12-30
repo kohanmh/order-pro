@@ -18,11 +18,11 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Commands.UpsertCartItem;
 internal sealed class UpsertCartItemCommandHandler(
     ICartRepository carts,
     IRoutingOperationRepository operations,
-    IPricingApi pricing,
-    ICatalogApi catalog,
+    IPricingQueryApi pricing,
+    ICatalogQueryApi catalog,
     ICustomerStoreAccessApi customers,
     IEngagementApi engagement,
-    IInventoryApi inventory,
+    IInventoryAvailabilityApi inventory,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
     ILogger<UpsertCartItemCommandHandler> logger) : ICommandHandler<UpsertCartItemCommand, CartResponse>

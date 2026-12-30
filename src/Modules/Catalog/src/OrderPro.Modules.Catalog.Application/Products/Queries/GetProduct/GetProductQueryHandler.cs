@@ -16,9 +16,9 @@ internal sealed class GetProductQueryHandler(
     IProductCardQueryRepository productCards,
     ICustomerStoreAccessApi customerApi,
     ICustomerDirectoryApi customerDirectory,
-    IPricingApi pricingApi,
+    IPricingVendorDirectoryApi pricingApi,
     IStorefrontProductPricing storefrontPricing,
-    IInventoryApi inventoryApi,
+    IInventoryAvailabilityApi inventoryApi,
     IProductStockAlertQueryRepository productStockAlerts,
     IStorageProvider storage,
     ILogger<GetProductQueryHandler> logger)

@@ -18,8 +18,8 @@ internal sealed class GetAdminCartQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IIdentityApi identity,
     ICustomerDirectoryApi customers,
-    IPricingApi pricing,
-    ICatalogApi catalog)
+    IPricingQueryApi pricing,
+    ICatalogQueryApi catalog)
     : IQueryHandler<GetAdminCartQuery, AdminCartDetailResponse>
 {
     public async Task<Result<AdminCartDetailResponse>> Handle(

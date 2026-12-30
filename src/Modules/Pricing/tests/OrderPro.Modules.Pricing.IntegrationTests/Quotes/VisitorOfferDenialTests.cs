@@ -1,4 +1,6 @@
 using System.Data;
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 using System.Data.Common;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
@@ -27,7 +29,7 @@ public sealed class VisitorOfferDenialTests
         SelectedVendorListPriceOffer offer = Offer(DeniedProduct, VisitorBranch);
         FakeFieldSales visitorSales = RestrictedScope();
         using ProbeConnectionFactory visitorDb = new();
-        Result<IReadOnlyList<VendorListPriceResponse>> visitor = await Handler(visitorDb, visitorSales).Handle(
+        Result<IReadOnlyList<VendorListPriceResponse>> visitor = await HandleAsync(visitorDb, visitorSales,
             Query(isVisitorSession: true, SubjectId, offer),
             TestContext.Current.CancellationToken);
 
@@ -39,7 +41,7 @@ public sealed class VisitorOfferDenialTests
         FakeFieldSales systemSales = RestrictedScope();
         using ProbeConnectionFactory systemDb = new();
         InvalidOperationException system = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Handler(systemDb, systemSales).Handle(
+            HandleAsync(systemDb, systemSales,
                 Query(isVisitorSession: false, Guid.Empty, offer),
                 TestContext.Current.CancellationToken));
 
@@ -55,20 +57,20 @@ public sealed class VisitorOfferDenialTests
         SelectedVendorListPriceOffer offer = Offer(AllowedProduct, OtherBranch);
         FakeFieldSales visitorSales = RestrictedScope();
         using ProbeConnectionFactory visitorDb = new();
-        Result<IReadOnlyList<VendorListPriceResponse>> visitor = await Handler(visitorDb, visitorSales).Handle(
+        Result<IReadOnlyList<VendorListPriceResponse>> visitor = await HandleAsync(visitorDb, visitorSales,
             Query(isVisitorSession: true, SubjectId, offer),
             TestContext.Current.CancellationToken);
 
         Assert.True(visitor.IsSuccess);
         Assert.Empty(visitor.Value);
         Assert.Equal(1, visitorSales.Calls);
-        Assert.Equal(1, visitorDb.Opens);
+        Assert.Equal(0, visitorDb.Opens);
         Assert.Equal(0, visitorDb.Commands);
 
         FakeFieldSales systemSales = RestrictedScope();
         using ProbeConnectionFactory systemDb = new();
         InvalidOperationException system = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Handler(systemDb, systemSales).Handle(
+            HandleAsync(systemDb, systemSales,
                 Query(isVisitorSession: false, Guid.Empty, offer),
                 TestContext.Current.CancellationToken));
 
@@ -77,10 +79,14 @@ public sealed class VisitorOfferDenialTests
         Assert.Equal(1, systemDb.Commands);
     }
 
-    private static GetVendorListPricesQueryHandler Handler(
-        ProbeConnectionFactory connections,
-        FakeFieldSales fieldSales) =>
-        new(connections, new FixedClock(), new UnusedCustomerApi(), fieldSales);
+    private static async Task<Result<IReadOnlyList<VendorListPriceResponse>>> HandleAsync(
+        ProbeConnectionFactory connections, FakeFieldSales fieldSales, GetVendorListPricesQuery query, CancellationToken cancellationToken)
+    {
+        using ServiceProvider provider = PricingQueryTestServices.Create(connections);
+        var handler = new GetVendorListPricesQueryHandler(provider.GetRequiredService<IQuoteQueryRepository>(),
+            new FixedClock(), new UnusedCustomerApi(), fieldSales);
+        return await handler.Handle(query, cancellationToken);
+    }
 
     private static GetVendorListPricesQuery Query(
         bool isVisitorSession,

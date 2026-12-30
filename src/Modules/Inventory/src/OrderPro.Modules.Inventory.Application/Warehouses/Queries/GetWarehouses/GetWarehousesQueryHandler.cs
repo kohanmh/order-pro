@@ -1,11 +1,12 @@
+using OrderPro.Modules.Inventory.Application.Warehouses.Queries;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Application.Warehouses.Queries.GetWarehouses;
 
 internal sealed class GetWarehousesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
-    IPricingApi pricingApi)
+    IWarehousesQueryRepository repository,
+    IPricingVendorDirectoryApi pricingApi)
     : IQueryHandler<GetWarehousesQuery, PaginatedResult<WarehouseResponse>>
 {
     public async Task<Result<PaginatedResult<WarehouseResponse>>> Handle(
@@ -31,19 +32,6 @@ internal sealed class GetWarehousesQueryHandler(
 
         bool hasBranchMatch = matchedBranchIds.Length > 0;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string baseSql =
-            """
-            FROM [inventory].Warehouses AS w
-            WHERE (
-                @Search IS NULL
-                OR LOWER(w.Name) LIKE N'%' + LOWER(@Search) + N'%'
-                OR LOWER(w.Code) LIKE N'%' + LOWER(@Search) + N'%'
-                OR CONVERT(nvarchar(36), w.Id) LIKE N'%' + @Search + N'%'
-                OR (@HasBranchMatch = 1 AND w.VendorBranchId IN @BranchIds)
-            )
-            """;
-
         var filter = new
         {
             Search = search,
@@ -51,44 +39,10 @@ internal sealed class GetWarehousesQueryHandler(
             BranchIds = hasBranchMatch ? matchedBranchIds : [Guid.Empty]
         };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition(
-                $"SELECT COUNT(*) {baseSql};",
-                filter,
-                cancellationToken: cancellationToken));
+        int totalCount = await repository.GetWarehousesCountAsync(filter.Search, filter.HasBranchMatch, filter.BranchIds, cancellationToken);
 
-        string dataSql =
-            $"""
-            SELECT
-                w.[Id] AS {nameof(WarehouseListRow.Id)},
-                w.[Name] AS {nameof(WarehouseListRow.Name)},
-                w.[Code] AS {nameof(WarehouseListRow.Code)},
-                w.[IsActive] AS {nameof(WarehouseListRow.IsActive)},
-                CASE
-                    WHEN w.[VendorBranchId] IS NULL
-                        OR w.[VendorBranchId] = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
-                    THEN NULL
-                    ELSE w.[VendorBranchId]
-                END AS {nameof(WarehouseListRow.VendorBranchId)}
-            {baseSql}
-            ORDER BY w.[Code] ASC, w.[Id] ASC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
 
-        List<WarehouseListRow> rows = (await connection.QueryAsync<WarehouseListRow>(
-            new CommandDefinition(
-                dataSql,
-                new
-                {
-                    filter.Search,
-                    filter.HasBranchMatch,
-                    filter.BranchIds,
-                    Offset = (page - 1) * pageSize,
-                    PageSize = pageSize
-                },
-                cancellationToken: cancellationToken)))
-            .AsList();
+        List<WarehouseListRow> rows = await repository.GetWarehousesRowsAsync(filter.Search, filter.HasBranchMatch, filter.BranchIds, (page - 1) * pageSize, pageSize, cancellationToken);
 
         Dictionary<Guid, PricingVendorBranchLookup> branches = await LoadBranchesAsync(rows, cancellationToken);
         List<WarehouseResponse> items = [.. rows.Select(row => Map(row, branches))];
@@ -140,7 +94,7 @@ internal sealed class GetWarehousesQueryHandler(
         return new WarehouseResponse(row.Id, row.Name, row.Code, row.IsActive, vendorBranch, vendor);
     }
 
-    private sealed record WarehouseListRow(
+    internal sealed record WarehouseListRow(
         Guid Id,
         string Name,
         string Code,

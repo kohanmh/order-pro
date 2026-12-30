@@ -6,11 +6,11 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 namespace OrderPro.Modules.Inventory.Application.Reservations.Commands.ExpireReservation;
 
 internal sealed class ExpireReservationCommandHandler(
-    IStockRepository stocks,
-    IInventoryLotRepository lots,
-    IStockReservationRepository reservations,
-    IStockReservationLotAllocationRepository allocations,
-    IStockMovementRepository movements,
+    IStockCommandRepository stocks,
+    IInventoryLotCommandRepository lots,
+    IStockReservationCommandRepository reservations,
+    IStockReservationLotAllocationCommandRepository allocations,
+    IStockMovementCommandRepository movements,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork)
     : ICommandHandler<ExpireReservationCommand, InventoryOperationResponse>

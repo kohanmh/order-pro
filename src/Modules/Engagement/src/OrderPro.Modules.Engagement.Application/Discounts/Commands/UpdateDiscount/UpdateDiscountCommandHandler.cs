@@ -19,7 +19,7 @@ internal sealed class UpdateDiscountCommandHandler(
     IStorageProvider storage,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork,
-    ICatalogApi catalogApi) : ICommandHandler<UpdateDiscountCommand>
+    ICatalogProductDirectoryApi catalogApi) : ICommandHandler<UpdateDiscountCommand>
 {
     public async Task<Result> Handle(UpdateDiscountCommand request, CancellationToken cancellationToken)
     {

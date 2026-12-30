@@ -152,17 +152,6 @@ public static class OrderingModule
 
     private static void AddHttpClients(IServiceCollection services, IConfiguration configuration)
     {
-        AddClient<IVendorBranchLookupClient, VendorBranchLookupClient>(
-            services,
-            configuration,
-            "Ordering:Pricing:BaseUrl",
-            "Ordering.Pricing.VendorBranches");
-        AddClient<ICatalogRuleClient, CatalogRuleClient>(services, configuration, "Ordering:Catalog:BaseUrl");
-        AddClient<ICatalogProductLookupClient, CatalogProductLookupClient>(
-            services,
-            configuration,
-            "Ordering:Catalog:BaseUrl",
-            "Ordering.Catalog.Products");
 
         AddClient<IEngagementDiscountClient, EngagementDiscountClient>(
             services,

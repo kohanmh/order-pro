@@ -1,3 +1,6 @@
+using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
+using OrderPro.Modules.Catalog.Domain;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Catalog.Domain.Brands;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -9,15 +12,16 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Catalog.Application.Brands.Commands.CreateBrand;
 
 internal sealed class CreateBrandCommandHandler(
-    IBrandRepository brandRepository,
-    ICatalogMutationIdempotency idempotency,
+    IBrandCommandRepository brandRepository,
+    IBusinessIdempotencyStore<CatalogWriteModule> idempotency,
+    ICatalogMutationActor actor,
     IStorageProvider storage,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateBrandCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateBrandCommand request, CancellationToken cancellationToken)
     {
-        string fingerprint = IdempotencyFingerprint.Compute(
+        string fingerprint = CatalogIdempotency.Fingerprint(nameof(CreateBrandCommandHandler),
             request.Name,
             request.Slug,
             request.LatinName,
@@ -26,76 +30,76 @@ internal sealed class CreateBrandCommandHandler(
             request.IsActive,
             request.IsFavourite);
 
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            idempotency,
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-
-        if (replay.Error is not null)
+        Result<BusinessIdempotencyRequest> operation = CatalogIdempotency.CreateRequest(actor.GetActor(), request.IdempotencyKey, fingerprint);
+        if (operation.IsFailure)
         {
-            return Result.Failure<Guid>(replay.Error);
+            return Result.Failure<Guid>(operation.Error);
         }
 
-        if (replay.ShouldReplay)
+        string? tempSource = null;
+
+        async Task<Result> StageAsync(CancellationToken token)
         {
-            return replay.ResourceId;
+            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
+            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
+            {
+                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: Guid resourceId }
+                    ? Result.Success(resourceId)
+                    : Result.Failure<Guid>(CatalogErrors.IdempotencyConflict);
+            }
+
+            Result<BrandImagePlan> imagePlan = await BrandImagePlanner.PlanAsync(
+                storage,
+                request.ImagePath,
+                token);
+            if (imagePlan.IsFailure)
+            {
+                return Result.Failure<Guid>(imagePlan.Error);
+            }
+
+            var brand = Brand.Create(
+                request.Name,
+                request.Slug,
+                dateTimeProvider.UtcNow,
+                request.LatinName,
+                imagePlan.Value.LogicalPath,
+                request.Priority,
+                request.IsFavourite);
+
+            brand.Update(
+                request.Name,
+                request.Slug,
+                request.LatinName,
+                imagePlan.Value.LogicalPath,
+                request.Priority,
+                request.IsActive,
+                request.IsFavourite);
+
+            if (await brandRepository.IsSlugTakenAsync(brand.Slug, null, token))
+            {
+                return Result.Failure<Guid>(BrandErrors.SlugAlreadyExists);
+            }
+
+            brandRepository.Add(brand);
+            tempSource = imagePlan.Value.TempSource;
+            idempotency.Complete(reservation, brand.Id, dateTimeProvider.UtcNow);
+
+            return Result.Success(brand.Id);
         }
 
-        Result<BrandImagePlan> imagePlan = await BrandImagePlanner.PlanAsync(
-            storage,
-            request.ImagePath,
-            cancellationToken);
-        if (imagePlan.IsFailure)
+        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+            BrandErrors.ConcurrencyConflict, BrandErrors.SlugAlreadyExists, cancellationToken);
+
+        if (result.IsFailure)
         {
-            return Result.Failure<Guid>(imagePlan.Error);
+            return Result.Failure<Guid>(result.Error);
         }
 
-        var brand = Brand.Create(
-            request.Name,
-            request.Slug,
-            dateTimeProvider.UtcNow,
-            request.LatinName,
-            imagePlan.Value.LogicalPath,
-            request.Priority,
-            request.IsFavourite);
-
-        brand.Update(
-            request.Name,
-            request.Slug,
-            request.LatinName,
-            imagePlan.Value.LogicalPath,
-            request.Priority,
-            request.IsActive,
-            request.IsFavourite);
-
-        if (await brandRepository.IsSlugTakenAsync(brand.Slug, null, cancellationToken))
+        if (tempSource is not null)
         {
-            return Result.Failure<Guid>(BrandErrors.SlugAlreadyExists);
+            await storage.MoveAsync(tempSource, StorageFolderKeys.Brand, cancellationToken);
         }
 
-        brandRepository.Insert(brand);
-        idempotency.StageCompleted(
-            request.IdempotencyKey.Trim(),
-            fingerprint,
-            brand.Id,
-            dateTimeProvider.UtcNow);
-
-        Result saveResult = await unitOfWork.SaveAsync(
-            BrandErrors.ConcurrencyConflict,
-            BrandErrors.SlugAlreadyExists,
-            cancellationToken);
-
-        if (saveResult.IsFailure)
-        {
-            return Result.Failure<Guid>(saveResult.Error);
-        }
-
-        if (imagePlan.Value.TempSource is not null)
-        {
-            await storage.MoveAsync(imagePlan.Value.TempSource, StorageFolderKeys.Brand, cancellationToken);
-        }
-
-        return brand.Id;
+        return (Result<Guid>)result;
     }
 }

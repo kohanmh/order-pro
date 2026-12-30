@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Inventory.Domain.Lots;
@@ -6,11 +7,11 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 namespace OrderPro.Modules.Inventory.Application.CycleCounts.Commands.PostCycleCount;
 
 internal sealed class PostCycleCountCommandHandler(
-    ICycleCountRepository counts,
-    IInventoryLotRepository lots,
-    IStockRepository stocks,
-    IStockMovementRepository movements,
-    IInventoryOperationRepository operations,
+    ICycleCountCommandRepository counts,
+    IInventoryLotCommandRepository lots,
+    IStockCommandRepository stocks,
+    IStockMovementCommandRepository movements,
+    IBusinessIdempotencyStore<InventoryWriteModule> operations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<PostCycleCountCommand, CycleCountResponse>
 {
@@ -20,7 +21,7 @@ internal sealed class PostCycleCountCommandHandler(
         unitOfWork.ExecuteSerializableAsync(async ct =>
         {
             string fingerprint = IdempotencyFingerprint.Compute(request.CycleCountId);
-            IdempotencyDecision replay = await InventoryOperationGuard.EvaluateAsync(
+            IdempotencyDecision replay = await InventoryOperationGuard.ReserveAsync(
                 operations, "post_count", request.IdempotencyKey, fingerprint, ct);
             if (replay.Error is not null)
             {
@@ -48,7 +49,7 @@ internal sealed class PostCycleCountCommandHandler(
             DateTime now = clock.UtcNow;
             foreach (CycleCountLine line in doc.Lines)
             {
-                InventoryLot? lot = await lots.GetAsync(line.LotId, ct);
+                InventoryLot? lot = await lots.GetByIdAsync(line.LotId, ct);
                 if (lot is null)
                 {
                     return Result.Failure<CycleCountResponse>(InventoryLotErrors.NotFound(line.LotId));
@@ -108,7 +109,7 @@ internal sealed class PostCycleCountCommandHandler(
                         return Result.Failure<CycleCountResponse>(movement.Error);
                     }
 
-                    movements.Insert(movement.Value);
+                    movements.Add(movement.Value);
                 }
             }
 
@@ -118,14 +119,12 @@ internal sealed class PostCycleCountCommandHandler(
                 return Result.Failure<CycleCountResponse>(post.Error);
             }
 
-            Result<InventoryOperation> claim = InventoryOperation.Create(
-                "post_count", request.IdempotencyKey, fingerprint, request.CycleCountId, now);
+            Result claim = InventoryOperationGuard.Complete(operations, replay, request.CycleCountId, now);
             if (claim.IsFailure)
             {
                 return Result.Failure<CycleCountResponse>(claim.Error);
             }
 
-            operations.Insert(claim.Value);
             return CycleCountMapping.Map(doc, doc.Lines.Count, false);
         },
         InventoryErrors.ConcurrencyConflict,

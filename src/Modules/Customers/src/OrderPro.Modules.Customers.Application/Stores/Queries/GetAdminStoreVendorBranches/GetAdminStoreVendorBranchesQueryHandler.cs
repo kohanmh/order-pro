@@ -8,7 +8,7 @@ namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetAdminStoreVen
 internal sealed class GetAdminStoreVendorBranchesQueryHandler(
     IStoreVendorQueryRepository repository,
     IPricingClient pricingClient,
-    IPricingApi pricingApi)
+    IPricingVendorDirectoryApi pricingApi)
     : IQueryHandler<GetAdminStoreVendorBranchesQuery, PaginatedResult<AdminStoreVendorBranchResponse>>
 {
     public async Task<Result<PaginatedResult<AdminStoreVendorBranchResponse>>> Handle(

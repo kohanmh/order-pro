@@ -122,7 +122,7 @@ public sealed class AssistantConfirmedPricingTests
         Assert.Equal(0m, result.Hits[0].FinalAmount);
     }
 
-    private sealed class FactsCatalog(decimal taxPercent, int piecesPerCarton) : ICatalogApi
+    private sealed class FactsCatalog(decimal taxPercent, int piecesPerCarton) : ICatalogQueryApi, ICatalogImportApi
     {
         public Task<IReadOnlyList<Guid>> SearchProductIdsAsync(
             string searchTerm,

@@ -102,7 +102,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     [Fact]
     public Task Vendor_query_handlers_join_sql_links_with_the_catalog_and_keep_store_scope()
     {
-        IPricingApi pricing = DispatchProxy.Create<IPricingApi, StoreRegistrationSqlTests.PricingStub>();
+        IPricingQueryApi pricing = DispatchProxy.Create<IPricingQueryApi, StoreRegistrationSqlTests.PricingStub>();
         var context = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity("fixture")) };
         return WithQueryCoverageAsync(async (provider, seed, ct) =>
         {

@@ -1,6 +1,6 @@
 namespace OrderPro.Modules.Inventory.Domain.Warehouses;
 
-public sealed class Warehouse : AggregateRoot
+public sealed class Warehouse : AggregateRoot<Guid>
 {
     private Warehouse()
     {

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\OrderPro.Modules.Inventory.Application\OrderPro.Modules.Inventory.Application.csproj" />
+    <ProjectReference Include="..\OrderPro.Modules.Inventory.Infrastructure\OrderPro.Modules.Inventory.Infrastructure.csproj" />
+    <ProjectReference Include="..\OrderPro.Modules.Inventory.Presentation\OrderPro.Modules.Inventory.Presentation.csproj" />
+  </ItemGroup>
+</Project>

@@ -44,6 +44,7 @@ Use only the Skill matching the requested work. A Skill's HTTP, PublicApi, or ev
 
 | Workflow | Use when |
 |---|---|
+| [Module migration](workflows/module-migration.md) | Migrate one explicitly authorized module to the Customers reference architecture. |
 | [Bug fix](workflows/bug-fix.md) | Diagnose or fix incorrect backend behavior or a regression. |
 | [Command](workflows/command.md) | Add or change an Application Command. |
 | [Database migration](workflows/database-migration.md) | Change an EF model, database schema, or migration. |

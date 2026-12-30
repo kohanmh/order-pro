@@ -139,6 +139,21 @@ public static class ReadOnlySqlValidator
 
         public override void ExplicitVisit(FunctionCall node)
         {
+            // Permit only these SQL Server geometry built-ins, rooted in a built-in constructor.
+            // Visit constructor arguments and instance operands so object ownership still applies.
+            if (allowedSchema is not null && IsGeometryCall(node))
+            {
+                if (node.CallTarget is ExpressionCallTarget expression)
+                {
+                    expression.Expression.Accept(this);
+                }
+                foreach (ScalarExpression parameter in node.Parameters)
+                {
+                    parameter.Accept(this);
+                }
+                return;
+            }
+
             // SQL Server scalar UDFs must be schema-qualified. Unqualified calls are built-ins.
             if (allowedSchema is not null && node.CallTarget is not null
                 && (node.CallTarget is not MultiPartIdentifierCallTarget target
@@ -150,6 +165,16 @@ public static class ReadOnlySqlValidator
 
             base.ExplicitVisit(node);
         }
+
+        private static bool IsGeometryCall(FunctionCall node) => node.CallTarget switch
+        {
+            UserDefinedTypeCallTarget target => target.SchemaObjectName.Identifiers.Count == 1
+                && target.SchemaObjectName.BaseIdentifier.Value.Equals("geometry", StringComparison.OrdinalIgnoreCase)
+                && node.FunctionName.Value is "STGeomFromText" or "Point",
+            ExpressionCallTarget { Expression: FunctionCall constructor } =>
+                IsGeometryCall(constructor) && node.FunctionName.Value is "STIsValid" or "STArea" or "STIntersection" or "STIntersects",
+            _ => false
+        };
 
         public override void ExplicitVisit(SchemaObjectFunctionTableReference node)
         {

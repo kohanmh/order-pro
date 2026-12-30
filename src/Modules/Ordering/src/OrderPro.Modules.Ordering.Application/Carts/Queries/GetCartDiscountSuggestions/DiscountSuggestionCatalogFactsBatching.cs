@@ -37,7 +37,7 @@ internal static class DiscountSuggestionCatalogFactsBatching
     ];
 
     public static async Task<Result<LoadOutcome>> LoadAsync(
-        ICatalogApi catalog,
+        ICatalogPromotionApi catalog,
         IReadOnlyList<Guid> productIds,
         Guid customerId,
         Guid storeId,

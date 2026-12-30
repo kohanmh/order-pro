@@ -21,9 +21,9 @@ internal sealed class ReorderOrderCommandHandler(
     ICartRepository carts,
     IRoutingOperationRepository operations,
     ICustomerCheckoutApi customers,
-    IPricingApi pricing,
-    ICatalogApi catalog,
-    IInventoryApi inventory,
+    IPricingOfferApi pricing,
+    ICatalogQueryApi catalog,
+    IInventoryAvailabilityApi inventory,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<ReorderOrderCommand, ReorderResultResponse>
 {

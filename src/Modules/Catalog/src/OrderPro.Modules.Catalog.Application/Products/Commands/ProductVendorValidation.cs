@@ -8,7 +8,7 @@ internal static class ProductVendorValidation
 {
     public static async Task<Result> EnsureActiveOwnerAsync(
         Product product,
-        IPricingApi pricingApi,
+        IPricingQueryApi pricingApi,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<PricingProductVendorOwner> owners =

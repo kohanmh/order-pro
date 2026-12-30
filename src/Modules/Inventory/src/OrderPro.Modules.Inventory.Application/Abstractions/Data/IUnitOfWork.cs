@@ -1,11 +1,10 @@
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Application.Data;
 
 namespace OrderPro.Modules.Inventory.Application.Abstractions.Data;
 
-public interface IUnitOfWork
+public interface IUnitOfWork : ICommandUnitOfWork
 {
-    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
-
     Task<Result> SaveAsync(
         Error concurrencyError,
         Error conflictError,
@@ -21,5 +20,8 @@ public interface IUnitOfWork
         Func<CancellationToken, Task<Result>> action,
         Error concurrencyError,
         Error conflictError,
+        CancellationToken cancellationToken = default);
+    Task<Result> ExecuteSerializableWithRecoveryAsync(Func<CancellationToken, Task<Result>> action,
+        Func<Error, CancellationToken, Task<Result>> recover, Error concurrencyError, Error conflictError,
         CancellationToken cancellationToken = default);
 }

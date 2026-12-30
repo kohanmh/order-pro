@@ -128,6 +128,34 @@ public sealed class CatalogMessagingSqlTests
             ModuleMessageEnvelope receipt = await confirmation.Task.WaitAsync(token);
             Assert.Equal("orderpro:inbox-persisted:v1", receipt.Contract);
             Assert.Equal(routed.Id, receipt.EventId);
+            await WaitForStatusAsync(sql, routed.Id, 3, token);
+            Assert.Equal(1, await CountProjectionAsync(sql, routed.VendorProductId, token));
+            // Every registered Pricing contract is transported by the broker and observed in the real Catalog projection.
+            var updated = new VendorProductUpdatedIntegrationEvent(Guid.NewGuid(), DateTime.UnixEpoch.AddSeconds(1),
+                routed.VendorProductId, routed.VendorId, routed.VendorBranchId, routed.ProductId, "updated-sku", 2, true,
+                2, DateTime.UnixEpoch.AddSeconds(1));
+            await bus.Publish(updated, context => context.MessageId = Guid.NewGuid(), token);
+            await WaitForStatusAsync(sql, updated.Id, 3, token);
+            Assert.Equal(1, await sql.ExecuteScalarAsync<int>(new CommandDefinition("""
+                SELECT COUNT(*) FROM catalog.VendorProductReadModels
+                WHERE VendorProductId=@Id AND VendorSku=N'updated-sku' AND MinimumQuantity=2 AND IsActive=1 AND SourceVersion=2;
+                """, new { Id = routed.VendorProductId }, cancellationToken: token)));
+
+            var archived = new VendorProductArchivedIntegrationEvent(Guid.NewGuid(), DateTime.UnixEpoch.AddSeconds(2),
+                routed.VendorProductId, routed.VendorId, routed.VendorBranchId, routed.ProductId, "updated-sku", 2, false,
+                3, DateTime.UnixEpoch.AddSeconds(2));
+            await bus.Publish(archived, context => context.MessageId = Guid.NewGuid(), token);
+            await WaitForStatusAsync(sql, archived.Id, 3, token);
+            var stale = new VendorProductUpdatedIntegrationEvent(Guid.NewGuid(), DateTime.UnixEpoch.AddSeconds(1),
+                routed.VendorProductId, routed.VendorId, routed.VendorBranchId, routed.ProductId, "stale-sku", 1, true,
+                2, DateTime.UnixEpoch.AddSeconds(1));
+            await bus.Publish(stale, context => context.MessageId = Guid.NewGuid(), token);
+            await WaitForStatusAsync(sql, stale.Id, 3, token);
+            await bus.Publish(archived, context => context.MessageId = Guid.NewGuid(), token);
+            Assert.Equal(1, await sql.ExecuteScalarAsync<int>(new CommandDefinition("""
+                SELECT COUNT(*) FROM catalog.VendorProductReadModels
+                WHERE VendorProductId=@Id AND VendorSku=N'updated-sku' AND MinimumQuantity=2 AND IsActive=0 AND SourceVersion=3;
+                """, new { Id = routed.VendorProductId }, cancellationToken: token)));
             Assert.Equal(1, await sql.ExecuteScalarAsync<int>(new CommandDefinition("""
                 SELECT COUNT(*) FROM catalog.InboxMessages inbox
                 JOIN catalog.OutboxMessages outbox ON outbox.CausationId=inbox.MessageId

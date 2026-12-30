@@ -14,12 +14,12 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Catalog.Application.ProductStockAlerts.Commands.CreateProductStockAlert;
 
 internal sealed class CreateProductStockAlertCommandHandler(
-    IProductStockAlertRepository alerts,
-    IProductRepository products,
+    IProductStockAlertCommandRepository alerts,
+    IProductCommandRepository products,
     ICustomerStoreAccessApi customerApi,
     ICustomerDirectoryApi customerDirectory,
-    IPricingApi pricingApi,
-    IInventoryApi inventoryApi,
+    IPricingAvailabilityApi pricingApi,
+    IInventoryAvailabilityApi inventoryApi,
     ISender sender,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateProductStockAlertCommand, Guid>
@@ -95,7 +95,7 @@ internal sealed class CreateProductStockAlertCommandHandler(
             return Result.Failure<Guid>(ProductStockAlertErrors.AlreadyAvailable);
         }
 
-        alerts.Insert(creation.Value);
+        alerts.Add(creation.Value);
         Result saved = await unitOfWork.SaveAsync(
             ProductStockAlertErrors.SaveConflict, ProductStockAlertErrors.SaveConflict, cancellationToken);
         if (saved.IsSuccess)

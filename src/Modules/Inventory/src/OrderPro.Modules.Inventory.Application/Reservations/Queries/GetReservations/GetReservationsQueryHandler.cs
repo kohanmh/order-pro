@@ -1,11 +1,12 @@
+using OrderPro.Modules.Inventory.Application.Reservations.Queries;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Application.Reservations.Queries.GetReservations;
 
 internal sealed class GetReservationsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
-    ICatalogApi catalog)
+    IReservationsQueryRepository repository,
+    ICatalogProductDirectoryApi catalog)
     : IQueryHandler<GetReservationsQuery, PaginatedResult<ReservationAdminResponse>>
 {
     public async Task<Result<PaginatedResult<ReservationAdminResponse>>> Handle(
@@ -40,26 +41,9 @@ internal sealed class GetReservationsQueryHandler(
             ProductIds = hasProductMatch ? matchedProductIds : [Guid.Empty]
         };
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        int totalCount = await repository.GetReservationsCountAsync(filter.Status, filter.Search, filter.HasSearch, filter.HasProductMatch, filter.ProductIds, cancellationToken);
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            GetReservationsSql.Count,
-            filter,
-            cancellationToken: cancellationToken));
-
-        List<ReservationRow> rows = (await connection.QueryAsync<ReservationRow>(new CommandDefinition(
-            GetReservationsSql.List,
-            new
-            {
-                request.Status,
-                filter.Search,
-                filter.HasSearch,
-                filter.HasProductMatch,
-                filter.ProductIds,
-                Offset = (page - 1) * pageSize,
-                PageSize = pageSize
-            },
-            cancellationToken: cancellationToken))).AsList();
+        List<ReservationRow> rows = await repository.GetReservationsRowsAsync(request.Status, filter.Search, filter.HasSearch, filter.HasProductMatch, filter.ProductIds, (page - 1) * pageSize, pageSize, cancellationToken);
 
         IReadOnlyDictionary<Guid, CatalogProductLookupItem> products =
             await ReservationMapping.LoadProductsAsync(

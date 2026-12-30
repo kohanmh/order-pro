@@ -27,7 +27,7 @@ public sealed class ProductVendorEnrichmentTests
             [Product(inactive), Product(inactive), Product(missing), Product(branchless), Product(nextPageOnly)];
         var repository = new ProductsRepository(products);
         CancellationToken token = TestContext.Current.CancellationToken;
-        IPricingApi api = DispatchProxy.Create<IPricingApi, PricingLookup>();
+        IPricingQueryApi api = DispatchProxy.Create<IPricingQueryApi, PricingLookup>();
         var pricing = (PricingLookup)api;
         pricing.Respond = (ids, cancellationToken) =>
         {
@@ -68,7 +68,7 @@ public sealed class ProductVendorEnrichmentTests
     public async Task Empty_results_and_products_without_vendor_ids_skip_pricing(bool search, bool empty)
     {
         var repository = new ProductsRepository(empty ? [] : [Product(null)]);
-        IPricingApi api = DispatchProxy.Create<IPricingApi, PricingLookup>();
+        IPricingQueryApi api = DispatchProxy.Create<IPricingQueryApi, PricingLookup>();
         CancellationToken token = TestContext.Current.CancellationToken;
 
         if (search)
@@ -95,7 +95,7 @@ public sealed class ProductVendorEnrichmentTests
     public async Task Propagates_the_original_pricing_failure(bool search)
     {
         var repository = new ProductsRepository([Product(Guid.NewGuid())]);
-        IPricingApi api = DispatchProxy.Create<IPricingApi, PricingLookup>();
+        IPricingQueryApi api = DispatchProxy.Create<IPricingQueryApi, PricingLookup>();
         var error = Error.Problem("Pricing.Unavailable", "Vendor profiles unavailable.");
         ((PricingLookup)api).Respond = (_, _) => Result.Failure<IReadOnlyList<PricingVendorProfile>>(error);
         CancellationToken token = TestContext.Current.CancellationToken;
@@ -113,7 +113,7 @@ public sealed class ProductVendorEnrichmentTests
     public async Task Propagates_cancellation_from_pricing(bool search)
     {
         var repository = new ProductsRepository([Product(Guid.NewGuid())]);
-        IPricingApi api = DispatchProxy.Create<IPricingApi, PricingLookup>();
+        IPricingQueryApi api = DispatchProxy.Create<IPricingQueryApi, PricingLookup>();
         using var cancellation = new CancellationTokenSource();
         ((PricingLookup)api).Respond = (_, token) =>
         {
@@ -132,13 +132,13 @@ public sealed class ProductVendorEnrichmentTests
         new(Guid.NewGuid(), "Product", null, null, vendor, null, null, 0, DateTime.UnixEpoch, null);
 
     private static Task<Result<SearchProductsResponse>> Search(
-        ProductsRepository repository, IPricingApi api, int limit, CancellationToken token) =>
+        ProductsRepository repository, IPricingQueryApi api, int limit, CancellationToken token) =>
         new SearchProductsQueryHandler(repository, new ThrowingProductCards(), api,
             new UnusedAccess(), new SearchProductsImageTests.FakeStorage())
             .Handle(new SearchProductsQuery(null, false, limit, null, Guid.Empty), token);
 
     private static Task<Result<IReadOnlyList<ProductLookupResponse>>> Lookup(
-        ProductsRepository repository, IPricingApi api, CancellationToken token) =>
+        ProductsRepository repository, IPricingQueryApi api, CancellationToken token) =>
         new LookupProductsQueryHandler(repository, api, new SearchProductsImageTests.FakeStorage())
             .Handle(new LookupProductsQuery([Guid.NewGuid()]), token);
 
@@ -185,7 +185,7 @@ public sealed class ProductVendorEnrichmentTests
 
         protected override object Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            Assert.Equal(nameof(IPricingApi.LookupVendorProfilesAsync), targetMethod?.Name);
+            Assert.Equal(nameof(IPricingQueryApi.LookupVendorProfilesAsync), targetMethod?.Name);
             Assert.NotNull(args);
             Calls++;
             return Task.FromResult(Respond((IReadOnlyCollection<Guid>)args[0]!, (CancellationToken)args[1]!));

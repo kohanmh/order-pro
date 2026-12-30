@@ -504,7 +504,7 @@ public sealed class CartQuoteApplierEfRegressionTests
             null,
             null);
 
-    private sealed class FactsClient(bool useCartons = false) : ICatalogApi, ICatalogRuleClient
+    private sealed class FactsClient(bool useCartons = false) : ICatalogQueryApi, ICatalogImportApi, ICatalogRuleClient
     {
         public int BulkCalls { get; private set; }
         public int SingleCalls { get; private set; }
@@ -613,7 +613,7 @@ public sealed class CartQuoteApplierEfRegressionTests
         }
     }
 
-    private sealed class CheckoutPricingClient : IPricingApi
+    private sealed class CheckoutPricingClient : IPricingQueryApi, IPricingImportApi
     {
         public int BatchCalls { get; private set; }
         public int LastBatchSize { get; private set; }
@@ -1077,7 +1077,7 @@ public sealed class CartQuoteApplierEfRegressionTests
         }
     }
 
-    private sealed class GiftStock : IInventoryApi
+    private sealed class GiftStock : IInventoryAvailabilityApi
     {
         public Guid? UnknownProductId { get; set; }
         public Guid? UnavailableProductId { get; set; }

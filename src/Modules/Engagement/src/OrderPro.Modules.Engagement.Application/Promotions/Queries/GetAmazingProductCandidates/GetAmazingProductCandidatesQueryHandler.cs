@@ -16,8 +16,8 @@ namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetAmazingP
 internal sealed class GetAmazingProductCandidatesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
-    IPricingApi pricingApi,
-    ICatalogApi catalogApi,
+    IPricingQueryApi pricingApi,
+    ICatalogProductAccessApi catalogApi,
     IDiscountEvaluationContextResolver scopeResolver,
     ILogger<GetAmazingProductCandidatesQueryHandler> logger)
     : IQueryHandler<GetAmazingProductCandidatesQuery, AmazingProductCandidatesResponse>

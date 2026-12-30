@@ -3,7 +3,7 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 
 namespace OrderPro.Modules.Inventory.Domain.RouteReturns;
 
-public sealed class RouteReturnReceipt : AggregateRoot
+public sealed class RouteReturnReceipt : AggregateRoot<Guid>
 {
     private RouteReturnReceipt()
     {

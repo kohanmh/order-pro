@@ -6,7 +6,7 @@ using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrices;
 
 internal sealed class GetVendorListPricesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IQuoteQueryRepository repository,
     IDateTimeProvider dateTimeProvider,
     ICustomerStoreAccessApi customerApi,
     IFieldSalesApi fieldSalesApi)
@@ -115,7 +115,6 @@ internal sealed class GetVendorListPricesQueryHandler(
         }
 
         DateTime atUtc = dateTimeProvider.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         List<OfferRow> offers = [];
         if (selectedScope)
         {
@@ -128,42 +127,7 @@ internal sealed class GetVendorListPricesQueryHandler(
         }
         else
         {
-            // EffectiveQuantity is only set for preselected offers. The SQL branch
-            // returns NULL so Dapper can bind the same OfferRow constructor.
-            string sql =
-                $"""
-                    SELECT
-                        vp.[Id]              AS {nameof(OfferRow.Id)},
-                        vp.[ProductId]       AS {nameof(OfferRow.ProductId)},
-                        vp.[MinimumQuantity] AS {nameof(OfferRow.MinimumQuantity)},
-                        vp.[VendorBranchId]  AS {nameof(OfferRow.VendorBranchId)},
-                        v.[Id]               AS {nameof(OfferRow.VendorId)},
-                        CAST(NULL AS int)    AS {nameof(OfferRow.EffectiveQuantity)}
-                    FROM [pricing].VendorProducts AS vp
-                    INNER JOIN [pricing].VendorBranches AS vb ON vb.Id = vp.VendorBranchId
-                    INNER JOIN [pricing].Vendors AS v ON v.Id = vb.VendorId
-                    WHERE vp.[IsActive] = 1
-                    AND vb.[IsActive] = 1
-                    AND v.[IsActive] = 1
-                    AND vp.[ProductId] IN @ProductIds
-                    AND (@HasVendor = 0 OR v.[Id] = @VendorId)
-                    AND (@HasVisitorBranch = 0 OR vp.[VendorBranchId] = @VisitorVendorBranchId)
-                    AND (@HasAllowedBranches = 0 OR vp.[VendorBranchId] IN @AllowedVendorBranchIds)
-                """;
-
-            var parameters = new
-            {
-                ProductIds = productIds,
-                HasVendor = request.VendorId is { } vendorId && vendorId != Guid.Empty ? 1 : 0,
-                VendorId = request.VendorId ?? Guid.Empty,
-                HasVisitorBranch = visitorVendorBranchId.HasValue ? 1 : 0,
-                VisitorVendorBranchId = visitorVendorBranchId ?? Guid.Empty,
-                HasAllowedBranches = allowedBranchScope is null ? 0 : 1,
-                AllowedVendorBranchIds = allowedVendorBranchIds.Length == 0 ? [Guid.Empty] : allowedVendorBranchIds
-            };
-
-            List<OfferRow> newOffers = (await connection.QueryAsync<OfferRow>(
-                new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))).AsList();
+            IReadOnlyList<OfferRow> newOffers = await repository.GetListOffersAsync(productIds, request.VendorId, visitorVendorBranchId, allowedBranchScope is not null, allowedVendorBranchIds, cancellationToken);
 
             offers.AddRange(newOffers);
         }
@@ -187,8 +151,7 @@ internal sealed class GetVendorListPricesQueryHandler(
             }
         }
 
-        IReadOnlyList<EffectivePriceMatch> resolved = await EffectivePriceSql.ResolveManyAsync(
-            connection,
+        IReadOnlyList<EffectivePriceMatch> resolved = await repository.ResolveManyAsync(
             lookups,
             effectiveCustomerId,
             effectiveStoreId,
@@ -262,7 +225,7 @@ internal sealed class GetVendorListPricesQueryHandler(
         return prices.Values.ToArray();
     }
 
-    private sealed record OfferRow(
+    internal sealed record OfferRow(
         Guid Id,
         Guid ProductId,
         int? MinimumQuantity,

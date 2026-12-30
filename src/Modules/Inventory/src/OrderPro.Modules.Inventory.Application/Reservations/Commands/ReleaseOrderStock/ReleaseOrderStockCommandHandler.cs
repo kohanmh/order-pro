@@ -5,10 +5,10 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 namespace OrderPro.Modules.Inventory.Application.Reservations.Commands.ReleaseOrderStock;
 
 internal sealed class ReleaseOrderStockCommandHandler(
-    IStockRepository stocks,
-    IInventoryLotRepository lots,
-    IStockReservationRepository reservations,
-    IStockReservationLotAllocationRepository allocations,
+    IStockCommandRepository stocks,
+    IInventoryLotCommandRepository lots,
+    IStockReservationCommandRepository reservations,
+    IStockReservationLotAllocationCommandRepository allocations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ReleaseOrderStockCommand>
 {
@@ -23,7 +23,7 @@ internal sealed class ReleaseOrderStockCommandHandler(
                 IReadOnlyList<StockReservation> rows = await reservations.GetActiveByOrderItemAsync(orderItemId, ct);
                 foreach (StockReservation reservation in rows)
                 {
-                    Stock? stock = await stocks.GetAsync(reservation.StockId, ct);
+                    Stock? stock = await stocks.GetByIdAsync(reservation.StockId, ct);
                     if (stock is null)
                     {
                         return Result.Failure(StockErrors.NotFound(reservation.StockId));
@@ -51,7 +51,7 @@ internal sealed class ReleaseOrderStockCommandHandler(
 
                     foreach (StockReservationLotAllocation allocation in allocationRows)
                     {
-                        InventoryLot? lot = await lots.GetAsync(allocation.LotId, ct);
+                        InventoryLot? lot = await lots.GetByIdAsync(allocation.LotId, ct);
                         if (lot is null)
                         {
                             return Result.Failure(InventoryLotErrors.NotFound(allocation.LotId));
@@ -80,7 +80,7 @@ internal sealed class ReleaseOrderStockCommandHandler(
                 StockReservation? existing = await reservations.GetByIdempotencyKeyAsync(key, ct);
                 if (existing is not null)
                 {
-                    outcomeStock = await stocks.GetAsync(existing.StockId, ct);
+                    outcomeStock = await stocks.GetByIdAsync(existing.StockId, ct);
                 }
             }
 

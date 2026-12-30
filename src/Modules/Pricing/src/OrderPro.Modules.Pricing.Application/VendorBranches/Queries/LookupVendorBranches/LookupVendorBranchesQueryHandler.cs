@@ -1,6 +1,7 @@
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries;
 namespace OrderPro.Modules.Pricing.Application.VendorBranches.Queries.LookupVendorBranches;
 
-internal sealed class LookupVendorBranchesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class LookupVendorBranchesQueryHandler(IVendorBranchQueryRepository repository)
     : IQueryHandler<LookupVendorBranchesQuery, IReadOnlyList<VendorBranchLookupResponse>>
 {
     public async Task<Result<IReadOnlyList<VendorBranchLookupResponse>>> Handle(
@@ -14,28 +15,7 @@ internal sealed class LookupVendorBranchesQueryHandler(IDbConnectionFactory dbCo
 
         Guid[] distinctIds = [.. request.Ids.Distinct()];
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        const string sql =
-            $"""
-            SELECT
-                b.[Id] AS {nameof(VendorBranchLookupResponse.Id)},
-                b.[Name] AS {nameof(VendorBranchLookupResponse.Name)},
-                b.[Code] AS {nameof(VendorBranchLookupResponse.Code)},
-                v.[Id]   AS {nameof(VendorBranchLookupResponse.VendorId)},
-                v.[Name] AS {nameof(VendorBranchLookupResponse.VendorName)},
-                b.[IsActive] AS {nameof(VendorBranchLookupResponse.IsActive)}
-            FROM [pricing].[VendorBranches] AS b
-            INNER JOIN [pricing].[Vendors] AS v ON v.[Id] = b.[VendorId]
-            WHERE b.[Id] IN @Ids;
-            """;
-
-        List<VendorBranchLookupResponse> items = (await connection.QueryAsync<VendorBranchLookupResponse>(
-            new CommandDefinition(
-                sql,
-                new { Ids = distinctIds },
-                cancellationToken: cancellationToken)))
-            .AsList();
+        IReadOnlyList<VendorBranchLookupResponse> items = await repository.LookupVendorBranchesAsync(distinctIds, cancellationToken);
 
         return Result.Success<IReadOnlyList<VendorBranchLookupResponse>>(items);
     }

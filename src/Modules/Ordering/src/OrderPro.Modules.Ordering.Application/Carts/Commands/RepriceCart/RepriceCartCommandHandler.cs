@@ -14,8 +14,8 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Commands.RepriceCart;
 internal sealed class RepriceCartCommandHandler(
     ICartRepository carts,
     IRoutingOperationRepository operations,
-    IPricingApi pricing,
-    ICatalogApi catalog,
+    IPricingOfferApi pricing,
+    ICatalogQueryApi catalog,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<RepriceCartCommand, CartResponse>
 {

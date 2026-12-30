@@ -5,7 +5,7 @@ using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Integrations.Pricing;
 
-internal sealed class PricingClient(IPricingApi pricing, IHttpContextAccessor context) : IPricingClient
+internal sealed class PricingClient(IPricingVendorDirectoryApi pricing, IHttpContextAccessor context) : IPricingClient
 {
     public async Task<IReadOnlyList<VendorResponse>> GetVendorsAsync(
         IReadOnlyCollection<Guid> vendorIds, CancellationToken cancellationToken = default)

@@ -212,7 +212,7 @@ public sealed class ReorderPreparationTests
         public void Insert(RoutingOperation operation) => stored = operation;
     }
 
-    private sealed class FakePricing(FakeUnitOfWork work, Guid? branchId = null) : IPricingApi
+    private sealed class FakePricing(FakeUnitOfWork work, Guid? branchId = null) : IPricingQueryApi, IPricingImportApi
     {
         public int BatchCalls { get; private set; }
         public bool CallInsideTransaction { get; private set; }
@@ -340,7 +340,7 @@ public sealed class ReorderPreparationTests
             null);
     }
 
-    private sealed class FakeCatalog(FakeUnitOfWork work) : ICatalogApi
+    private sealed class FakeCatalog(FakeUnitOfWork work) : ICatalogQueryApi, ICatalogImportApi
     {
         public int BatchCalls { get; private set; }
         public bool CallInsideTransaction { get; private set; }
@@ -394,7 +394,7 @@ public sealed class ReorderPreparationTests
             new(ProductId, "Product", "SKU", "piece", 1, 100, 1, 1, 0m, [], null, null);
     }
 
-    private sealed class FakeInventory(FakeUnitOfWork work, decimal available = 100m) : IInventoryApi
+    private sealed class FakeInventory(FakeUnitOfWork work, decimal available = 100m) : IInventoryAvailabilityApi
     {
         public int BatchCalls { get; private set; }
         public bool CallInsideTransaction { get; private set; }

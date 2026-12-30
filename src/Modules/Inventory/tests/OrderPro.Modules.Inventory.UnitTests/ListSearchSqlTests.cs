@@ -101,7 +101,9 @@ public sealed class ListSearchSqlTests
                 [dir.FullName, "src", "Modules", "Inventory", "src", "OrderPro.Modules.Inventory.Application", .. relativeParts]);
             if (File.Exists(candidate))
             {
-                return File.ReadAllText(candidate);
+                string repository = Path.Combine(dir.FullName, "src", "Modules", "Inventory", "src", "OrderPro.Modules.Inventory.Infrastructure",
+                    relativeParts[0], "Queries", relativeParts[0] + "QueryRepository.cs");
+                return File.ReadAllText(candidate) + (File.Exists(repository) ? File.ReadAllText(repository) : string.Empty);
             }
 
             dir = dir.Parent;

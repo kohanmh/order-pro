@@ -1,3 +1,4 @@
+using OrderPro.Modules.Inventory.Application.Stocks.Queries;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -5,38 +6,17 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStocks;
 
 internal sealed class GetStocksQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
-    ICatalogApi catalog,
-    IPricingApi pricingApi)
+    IStocksQueryRepository repository,
+    ICatalogProductDirectoryApi catalog,
+    IPricingVendorDirectoryApi pricingApi)
     : IQueryHandler<GetStocksQuery, PaginatedResult<StockAdminResponse>>
 {
-    internal const string SelectSql =
-        """
-        SELECT
-            s.Id,
-            s.ProductId,
-            s.WarehouseId,
-            w.Name AS WarehouseName,
-            s.OnHandQuantity AS OnHand,
-            s.ReservedQuantity AS Reserved,
-            s.QuarantinedQuantity AS Quarantined,
-            CASE WHEN s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity < 0
-                THEN CAST(0 AS decimal(12,2))
-                ELSE s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity
-            END AS Available,
-            s.IsActive,
-            s.RowVersion
-        FROM [inventory].Stocks AS s
-        INNER JOIN [inventory].Warehouses AS w ON w.Id = s.WarehouseId
-        """;
 
     public async Task<Result<PaginatedResult<StockAdminResponse>>> Handle(
         GetStocksQuery request,
         CancellationToken cancellationToken)
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         Guid[] matchedProductIds = [];
         Guid[] matchedWarehouseIds = [];
@@ -46,7 +26,7 @@ internal sealed class GetStocksQueryHandler(
                 .Where(id => id != Guid.Empty)
                 .Distinct()];
             matchedWarehouseIds = await MatchWarehouseIdsAsync(
-                connection,
+                repository,
                 pricingApi,
                 term,
                 cancellationToken);
@@ -56,16 +36,6 @@ internal sealed class GetStocksQueryHandler(
         bool hasProductMatch = matchedProductIds.Length > 0;
         bool hasWarehouseMatch = matchedWarehouseIds.Length > 0;
 
-        const string filterSql =
-            """
-            WHERE (@WarehouseId IS NULL OR s.WarehouseId = @WarehouseId)
-              AND (@ProductId IS NULL OR s.ProductId = @ProductId)
-              AND (
-                    @HasSearch = 0
-                    OR (@HasProductMatch = 1 AND s.ProductId IN @ProductIds)
-                    OR (@HasWarehouseMatch = 1 AND s.WarehouseId IN @WarehouseIds)
-                  )
-            """;
 
         var filter = new
         {
@@ -78,17 +48,8 @@ internal sealed class GetStocksQueryHandler(
             WarehouseIds = hasWarehouseMatch ? matchedWarehouseIds : [Guid.Empty]
         };
 
-        string countSql = $"SELECT COUNT(*) FROM [inventory].Stocks AS s {filterSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, filter, cancellationToken: cancellationToken));
+        int totalCount = await repository.GetStocksCountAsync(filter.WarehouseId, filter.ProductId, filter.HasSearch, filter.HasProductMatch, filter.HasWarehouseMatch, filter.ProductIds, filter.WarehouseIds, cancellationToken);
 
-        string dataSql =
-            $"""
-            {SelectSql}
-            {filterSql}
-            ORDER BY w.Name, s.ProductId, s.Id
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
 
         var parameters = new
         {
@@ -103,7 +64,7 @@ internal sealed class GetStocksQueryHandler(
             PageSize = pageSize
         };
 
-        List<StockRow> rows = (await connection.QueryAsync<StockRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+        List<StockRow> rows = await repository.GetStocksRowsAsync(parameters.WarehouseId, parameters.ProductId, parameters.HasSearch, parameters.HasProductMatch, parameters.HasWarehouseMatch, parameters.ProductIds, parameters.WarehouseIds, parameters.Offset, parameters.PageSize, cancellationToken);
         IReadOnlyDictionary<Guid, CatalogProductLookupItem> products = await LoadProductsAsync(
             catalog,
             rows.Select(row => row.ProductId),
@@ -135,7 +96,7 @@ internal sealed class GetStocksQueryHandler(
             new StockNamedRef(row.WarehouseId, row.WarehouseName ?? string.Empty));
 
     internal static async Task<IReadOnlyDictionary<Guid, CatalogProductLookupItem>> LoadProductsAsync(
-        ICatalogApi catalog,
+        ICatalogProductDirectoryApi catalog,
         IEnumerable<Guid> productIds,
         CancellationToken cancellationToken)
     {
@@ -153,18 +114,13 @@ internal sealed class GetStocksQueryHandler(
     }
 
     private static async Task<Guid[]> MatchWarehouseIdsAsync(
-        DbConnection connection,
-        IPricingApi pricingApi,
+        IStocksQueryRepository repository,
+        IPricingVendorDirectoryApi pricingApi,
         string term,
         CancellationToken cancellationToken)
     {
-        const string sql =
-            """
-            SELECT w.Id, w.Name, w.Code, w.VendorBranchId
-            FROM [inventory].Warehouses AS w
-            """;
 
-        List<WarehouseMatchRow> warehouses = (await connection.QueryAsync<WarehouseMatchRow>(new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
+        List<WarehouseMatchRow> warehouses = await repository.GetStocksWarehouseMatchesAsync(cancellationToken);
 
         Guid[] branchIds =
         [
@@ -229,5 +185,5 @@ internal sealed class GetStocksQueryHandler(
         bool IsActive,
         byte[] RowVersion);
 
-    private sealed record WarehouseMatchRow(Guid Id, string Name, string Code, Guid? VendorBranchId);
+    internal sealed record WarehouseMatchRow(Guid Id, string Name, string Code, Guid? VendorBranchId);
 }

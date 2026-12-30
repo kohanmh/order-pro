@@ -2,7 +2,7 @@ using OrderPro.Modules.Inventory.Domain.Warehouses;
 
 namespace OrderPro.Modules.Inventory.Domain.Lots;
 
-public sealed class InventoryLot : AggregateRoot
+public sealed class InventoryLot : AggregateRoot<Guid>
 {
     private InventoryLot()
     {

@@ -1,3 +1,4 @@
+using OrderPro.Modules.Inventory.Application.Warehouses.Queries;
 using OrderPro.Modules.Inventory.Application.Warehouses.Queries.GetWarehouses;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -5,34 +6,16 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Inventory.Application.Warehouses.Queries.GetWarehouse;
 
 internal sealed class GetWarehouseQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
-    IPricingApi pricingApi)
+    IWarehousesQueryRepository repository,
+    IPricingVendorDirectoryApi pricingApi)
     : IQueryHandler<GetWarehouseQuery, WarehouseResponse>
 {
     public async Task<Result<WarehouseResponse>> Handle(
         GetWarehouseQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        string sql =
-            $"""
-            SELECT
-                w.Id AS {nameof(WarehouseDetailRow.Id)},
-                w.Name AS {nameof(WarehouseDetailRow.Name)},
-                w.Code AS {nameof(WarehouseDetailRow.Code)},
-                w.IsActive AS {nameof(WarehouseDetailRow.IsActive)},
-                CASE
-                    WHEN w.VendorBranchId IS NULL
-                        OR w.VendorBranchId = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
-                    THEN NULL
-                    ELSE w.VendorBranchId
-                END AS {nameof(WarehouseDetailRow.VendorBranchId)}
-            FROM [inventory].Warehouses AS w
-            WHERE w.Id = @WarehouseId;
-            """;
 
-        WarehouseDetailRow? row = await connection.QuerySingleOrDefaultAsync<WarehouseDetailRow>(
-            new CommandDefinition(sql, new { request.WarehouseId }, cancellationToken: cancellationToken));
+        WarehouseDetailRow? row = await repository.GetWarehouseAsync(request.WarehouseId, cancellationToken);
 
         if (row is null)
         {
@@ -64,7 +47,7 @@ internal sealed class GetWarehouseQueryHandler(
         return new WarehouseResponse(row.Id, row.Name, row.Code, row.IsActive, vendorBranch, vendor);
     }
 
-    private sealed record WarehouseDetailRow(
+    internal sealed record WarehouseDetailRow(
         Guid Id,
         string Name,
         string Code,

@@ -15,9 +15,9 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Commands.AddCartItem;
 internal sealed class AddCartItemCommandHandler(
     ICartRepository carts,
     IRoutingOperationRepository operations,
-    IPricingApi pricing,
-    ICatalogApi catalog,
-    IInventoryApi inventory,
+    IPricingOfferApi pricing,
+    ICatalogQueryApi catalog,
+    IInventoryAvailabilityApi inventory,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<AddCartItemCommand, CartResponse>
 {

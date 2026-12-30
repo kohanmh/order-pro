@@ -20,7 +20,7 @@ public class ApplicationTests : BaseTest
             .ShouldNot()
             .HaveDependencyOnAny(
                 "Microsoft.EntityFrameworkCore",
-                "OrderPro.Modules.Catalog.Domain.ProductStockAlerts.IProductStockAlertRepository")
+                "OrderPro.Modules.Catalog.Domain.ProductStockAlerts.IProductStockAlertCommandRepository")
             .GetResult()
             .ShouldBeSuccessful();
     }

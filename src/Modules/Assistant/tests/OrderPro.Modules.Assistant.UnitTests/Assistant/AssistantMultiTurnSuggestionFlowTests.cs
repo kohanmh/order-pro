@@ -123,7 +123,7 @@ public sealed class AssistantMultiTurnSuggestionFlowTests
         Assert.True(http.AvailabilityPosts <= 3);
     }
 
-    private sealed class FakeCatalog : ICatalogApi
+    private sealed class FakeCatalog : ICatalogQueryApi, ICatalogImportApi
     {
         private static readonly (Guid Id, string Name)[] Products =
         [

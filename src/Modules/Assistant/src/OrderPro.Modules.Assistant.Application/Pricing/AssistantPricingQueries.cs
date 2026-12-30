@@ -7,12 +7,12 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Assistant.Application.Pricing;
 
 /// <summary>
-/// Maps <see cref="IPricingApi"/> resolve results into assistant pricing DTOs.
+/// Maps <see cref="IPricingOfferApi"/> resolve results into assistant pricing DTOs.
 /// </summary>
 internal static class AssistantPricingQueries
 {
     internal static Task<IReadOnlyList<AssistantProductHit>> ApplyOffersAsync(
-        IPricingApi pricing,
+        IPricingOfferApi pricing,
         string accessToken,
         Guid customerId,
         Guid storeId,
@@ -33,7 +33,7 @@ internal static class AssistantPricingQueries
     /// Resolves offers for the requested base quantities. Missing map entries default to 1.
     /// </summary>
     internal static async Task<IReadOnlyList<AssistantProductHit>> ApplyOffersAsync(
-        IPricingApi pricing,
+        IPricingOfferApi pricing,
         string accessToken,
         Guid customerId,
         Guid storeId,
@@ -77,7 +77,7 @@ internal static class AssistantPricingQueries
     }
 
     internal static async Task<IReadOnlyList<AssistantResolvedOffer>> ResolveOffersAsync(
-        IPricingApi pricing,
+        IPricingOfferApi pricing,
         string accessToken,
         Guid customerId,
         Guid storeId,
@@ -184,7 +184,7 @@ internal static class AssistantPricingQueries
     private const int OfferBatchSize = 100;
 
     private static async Task<Result<IReadOnlyList<PricingResolvedProductOffer>>> ResolveAsync(
-        IPricingApi pricing,
+        IPricingOfferApi pricing,
         string accessToken,
         Guid customerId,
         Guid storeId,

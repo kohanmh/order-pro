@@ -32,7 +32,7 @@ public sealed class ResolveProductOffersScopeSqlTests
     [Fact]
     public void Scoped_offer_query_matches_product_branch_vendor_triples()
     {
-        string source = HandlerSource();
+        string source = PricingRepositorySource.Read("Quotes", "QuoteQueryRepository.cs", "GetScopedOffersAsync");
 
         Assert.Contains("OPENJSON(@Pairs)", source);
         Assert.Contains("vp.ProductId = pair.ProductId", source);
@@ -55,7 +55,7 @@ public sealed class ResolveProductOffersScopeSqlTests
         string source = HandlerSource();
 
         int owners = source.IndexOf("LookupProductsAsync(productIds", StringComparison.Ordinal);
-        int offers = source.IndexOf("OPENJSON(@Pairs)", StringComparison.Ordinal);
+        int offers = source.IndexOf("repository.GetScopedOffersAsync", StringComparison.Ordinal);
         Assert.True(owners >= 0 && offers > owners);
     }
 }

@@ -6,7 +6,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 internal static class ProductCardVendorPrices
 {
     public static async Task<IReadOnlyList<ProductCardResponse>> ApplyScopedAsync(
-        IPricingApi pricingApi,
+        IPricingOfferApi pricingApi,
         IReadOnlyList<ProductCardResponse> cards,
         StoreProductScope scope,
         Guid customerId,
@@ -62,7 +62,7 @@ internal static class ProductCardVendorPrices
     }
 
     public static async Task<IReadOnlyList<ProductCardResponse>> ApplyAsync(
-        IPricingApi pricingApi,
+        IPricingOfferApi pricingApi,
         IReadOnlyList<ProductCardResponse> cards,
         Guid? vendorId,
         Guid customerId,
@@ -87,7 +87,7 @@ internal static class ProductCardVendorPrices
     }
 
     public static async Task<IReadOnlyList<ProductCardResponse>> ApplyAsync(
-        IPricingApi pricingApi,
+        IPricingOfferApi pricingApi,
         IReadOnlyList<ProductCardResponse> cards,
         Guid? vendorId,
         Guid customerId,

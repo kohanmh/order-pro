@@ -12,7 +12,7 @@ internal static class BasePriceFallback
     public static readonly DateTime StableValidFromUtc = DateTime.MinValue;
 
     public static async Task<decimal?> TryGetBasePriceAsync(
-        ICatalogApi catalog,
+        ICatalogProductDirectoryApi catalog,
         Guid productId,
         CancellationToken cancellationToken)
     {

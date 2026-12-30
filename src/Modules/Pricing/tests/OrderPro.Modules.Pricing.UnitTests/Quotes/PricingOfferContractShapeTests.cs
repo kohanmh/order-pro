@@ -84,10 +84,10 @@ public sealed class PricingOfferContractShapeTests
         string source = PricingApplication(
             "Quotes", "Queries", "ResolveBulkEffectivePrices", "ResolveBulkEffectivePricesQueryHandler.cs");
 
-        Assert.Contains("EffectivePriceSql.ResolveManyAsync", source);
+        Assert.Contains("repository.ResolveManyAsync", source);
         Assert.Contains("catalogApi.LookupProductsAsync", source);
         Assert.DoesNotContain("TryGetBasePriceAsync", source);
-        Assert.DoesNotContain("EffectivePriceSql.ResolveAsync", source);
+        Assert.DoesNotContain("repository.ResolveAsync", source);
     }
 
     [Fact]

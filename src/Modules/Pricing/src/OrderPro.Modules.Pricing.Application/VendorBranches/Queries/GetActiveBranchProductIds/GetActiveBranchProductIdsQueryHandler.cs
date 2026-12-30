@@ -1,10 +1,11 @@
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries;
 using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProductIds;
 
 internal sealed class GetActiveBranchProductIdsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
-    ICatalogApi catalogApi)
+    IVendorBranchQueryRepository repository,
+    ICatalogProductDirectoryApi catalogApi)
     : IQueryHandler<GetActiveBranchProductIdsQuery, IReadOnlyList<Guid>>
 {
     public async Task<Result<IReadOnlyList<Guid>>> Handle(
@@ -20,31 +21,8 @@ internal sealed class GetActiveBranchProductIdsQueryHandler(
             return Array.Empty<Guid>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT DISTINCT vp.[ProductId], vb.[VendorId]
-            FROM [pricing].[VendorProducts] AS vp
-            INNER JOIN [pricing].[VendorBranches] AS vb ON vb.[Id] = vp.[VendorBranchId]
-            INNER JOIN [pricing].[Vendors] AS v ON v.[Id] = vb.[VendorId]
-            WHERE vp.[VendorBranchId] IN @BranchIds
-              AND (@HasVendor = 0 OR vb.[VendorId] = @VendorId)
-              AND (@HasProducts = 0 OR vp.[ProductId] IN @ProductIds)
-              AND vp.[IsActive] = 1
-              AND vb.[IsActive] = 1
-              AND v.[IsActive] = 1;
-            """;
-        List<OfferProductRow> rows = (await connection.QueryAsync<OfferProductRow>(new CommandDefinition(
-            sql,
-            new
-            {
-                BranchIds = branchIds,
-                HasVendor = request.VendorId.HasValue ? 1 : 0,
-                VendorId = request.VendorId ?? Guid.Empty,
-                HasProducts = productIds is null ? 0 : 1,
-                ProductIds = productIds ?? [Guid.Empty]
-            },
-            cancellationToken: cancellationToken))).AsList();
+        List<OfferProductRow> rows = await repository.GetActiveBranchProductIdsAsync(branchIds, request.VendorId, productIds, cancellationToken);
+
         if (rows.Count == 0)
         {
             return Array.Empty<Guid>();
@@ -73,5 +51,5 @@ internal sealed class GetActiveBranchProductIdsQueryHandler(
         return eligible;
     }
 
-    private sealed record OfferProductRow(Guid ProductId, Guid VendorId);
+    internal sealed record OfferProductRow(Guid ProductId, Guid VendorId);
 }

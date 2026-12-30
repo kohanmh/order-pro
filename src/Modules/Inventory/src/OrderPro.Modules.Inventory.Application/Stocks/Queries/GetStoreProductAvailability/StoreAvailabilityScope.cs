@@ -1,3 +1,4 @@
+using OrderPro.Modules.Inventory.Application.Stocks.Queries;
 using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductAvailability;
@@ -24,7 +25,7 @@ internal static class StoreAvailabilityScope
     }
 
     public static async Task<IReadOnlyList<Guid>> LoadWarehouseIdsAsync(
-        DbConnection connection,
+        IStocksQueryRepository repository,
         IReadOnlyList<Guid> vendorBranchIds,
         CancellationToken cancellationToken)
     {
@@ -34,20 +35,7 @@ internal static class StoreAvailabilityScope
             return [];
         }
 
-        const string sql =
-            """
-            SELECT 
-                w.Id
-            FROM [inventory].Warehouses AS w
-            WHERE w.IsActive = 1
-              AND w.VendorBranchId IN @VendorBranchIds
-            ORDER BY w.Code, w.Id;
-            """;
 
-        return (await connection.QueryAsync<Guid>(
-            new CommandDefinition(
-                sql,
-                new { VendorBranchIds = ids },
-                cancellationToken: cancellationToken))).AsList();
+        return await repository.LoadWarehouseIdsAsync(ids, cancellationToken);
     }
 }

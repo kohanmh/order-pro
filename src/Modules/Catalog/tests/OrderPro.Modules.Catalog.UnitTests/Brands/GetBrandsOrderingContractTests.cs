@@ -29,6 +29,6 @@ public sealed class GetBrandsOrderingContractTests
             "..", "..", "..", "..", "..",
             "src",
             "OrderPro.Modules.Catalog.Infrastructure"));
-        return Path.Combine(root, "Brands", "BrandQueryRepository.cs");
+        return Path.Combine(root, "Brands", "Queries", "BrandQueryRepository.cs");
     }
 }

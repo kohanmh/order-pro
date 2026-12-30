@@ -6,7 +6,7 @@ namespace OrderPro.Modules.Ordering.Application.Methods.Queries.SearchDeliveryMe
 
 internal sealed class SearchDeliveryMethodsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IPricingApi pricing)
+    IPricingQueryApi pricing)
     : IQueryHandler<SearchDeliveryMethodsQuery, SearchDeliveryMethodsResponse>
 {
     private const int DefaultLimit = 20;

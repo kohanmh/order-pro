@@ -9,7 +9,7 @@ namespace OrderPro.Modules.Ordering.Application.VendorOrders.Queries.GetVendorOr
 
 internal sealed class GetVendorOrderQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IPricingApi pricing,
+    IPricingVendorDirectoryApi pricing,
     IIdentityApi identity)
     : IQueryHandler<GetVendorOrderQuery, VendorOrderDetailResponse>
 {

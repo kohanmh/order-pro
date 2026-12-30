@@ -21,8 +21,8 @@ internal sealed class PromotionStatusEvaluator(
     IDateTimeProvider dateTimeProvider,
     ICatalogClient catalogClient,
     ICustomerDirectoryApi customerApi,
-    IPricingApi pricingApi,
-    ICatalogApi catalogApi,
+    IPricingAvailabilityApi pricingApi,
+    ICatalogPromotionApi catalogApi,
     ILogger<PromotionStatusEvaluator>? logger = null)
     : IPromotionStatusEvaluator
 {

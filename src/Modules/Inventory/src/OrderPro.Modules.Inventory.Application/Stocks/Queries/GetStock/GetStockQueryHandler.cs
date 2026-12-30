@@ -1,3 +1,4 @@
+using OrderPro.Modules.Inventory.Application.Stocks.Queries;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStocks;
 using OrderPro.Modules.Inventory.Domain.Stock;
@@ -5,25 +6,16 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStock;
 
 internal sealed class GetStockQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
-    ICatalogApi catalog)
+    IStocksQueryRepository repository,
+    ICatalogProductDirectoryApi catalog)
     : IQueryHandler<GetStockQuery, StockAdminResponse>
 {
     public async Task<Result<StockAdminResponse>> Handle(
         GetStockQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        string sql =
-            $"""
-            {GetStocksQueryHandler.SelectSql}
-            WHERE s.Id = @StockId;
-            """;
 
-        GetStocksQueryHandler.StockRow? row = await connection.QuerySingleOrDefaultAsync<GetStocksQueryHandler.StockRow>(new CommandDefinition(
-            sql,
-            new { request.StockId },
-            cancellationToken: cancellationToken));
+        GetStocksQueryHandler.StockRow? row = await repository.GetStockAsync(request.StockId, cancellationToken);
 
         if (row is null)
         {

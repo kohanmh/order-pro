@@ -7,7 +7,7 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 namespace OrderPro.Modules.Catalog.Application.Categories.Commands.ImportCategories;
 
 internal sealed class ImportCategoriesCommandHandler(
-    ICategoryRepository categoryRepository,
+    ICategoryCommandRepository categoryRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ImportCategoriesCommand, ImportCategoriesResult>
 {
@@ -199,7 +199,7 @@ internal sealed class ImportCategoriesCommandHandler(
             return Result.Failure<bool>(configured.Error);
         }
 
-        categoryRepository.Insert(category);
+        categoryRepository.Add(category);
         categoriesById[category.Id] = category;
         categoriesBySlug[slug] = category;
         slugOwners[slug] = category.Id;

@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
+using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.Stock;
@@ -52,12 +54,7 @@ public sealed class LegacyInventoryRegressionTests
     [InlineData(65)]
     public void WorkflowReceiptRequiresExactSha256Fingerprint(int length)
     {
-        Result<InventoryOperation> result = InventoryOperation.Create(
-            "receive",
-            "key",
-            new string('a', length),
-            Guid.NewGuid(),
-            DateTime.UtcNow);
+        Result<BusinessIdempotencyRequest> result = InventoryOperationGuard.CreateRequest("receive", "key", new string('a', length));
 
         Assert.True(result.IsFailure);
         Assert.Equal(InventoryDocumentErrors.InvalidFingerprint, result.Error);

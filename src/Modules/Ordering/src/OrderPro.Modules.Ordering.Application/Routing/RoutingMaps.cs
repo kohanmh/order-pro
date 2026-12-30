@@ -109,7 +109,7 @@ internal static class RoutingMaps
 
     public static async Task<IReadOnlyList<DeliveryRouteResponse>> WithPartyNamesAsync(
         IReadOnlyList<DeliveryRouteResponse> routes,
-        IPricingApi pricing,
+        IPricingVendorDirectoryApi pricing,
         IIdentityApi identity,
         CancellationToken cancellationToken)
     {
@@ -145,7 +145,7 @@ internal static class RoutingMaps
 
     public static async Task<DeliveryRouteResponse> WithPartyNamesAsync(
         DeliveryRouteResponse route,
-        IPricingApi pricing,
+        IPricingVendorDirectoryApi pricing,
         IIdentityApi identity,
         CancellationToken cancellationToken)
     {

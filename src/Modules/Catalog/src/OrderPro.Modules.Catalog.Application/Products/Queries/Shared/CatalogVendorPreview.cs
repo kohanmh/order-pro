@@ -12,7 +12,7 @@ internal static class CatalogVendorPreview
     public static async Task<IReadOnlyDictionary<Guid, ProductAccessRequestState>> AccessStatesAsync(
         ICustomerStoreAccessApi customerApi,
         ICustomerDirectoryApi customerDirectory,
-        IPricingApi pricingApi,
+        IPricingVendorDirectoryApi pricingApi,
         CatalogStorefrontContext storefront,
         IEnumerable<Guid> vendorIds,
         CancellationToken cancellationToken)

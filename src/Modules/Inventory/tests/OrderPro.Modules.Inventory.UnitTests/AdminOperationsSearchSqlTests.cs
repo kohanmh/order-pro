@@ -39,12 +39,12 @@ public sealed class AdminOperationsSearchSqlTests
     {
         string source = Source("Movements", "Queries", "GetInventoryOperations", "GetInventoryOperationsQueryHandler.cs");
         Assert.Contains("PagingNormalizer.Normalize", source, StringComparison.Ordinal);
-        Assert.Contains("o.[Operation] LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("o.[OperationName] LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("o.[IdempotencyKey] LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("CONVERT(nvarchar(36), o.[Id]) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("CONVERT(nvarchar(36), o.[ResourceId]) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("SELECT COUNT(*) {baseSql}", source, StringComparison.Ordinal);
-        Assert.Contains("ORDER BY o.[CreatedAtUtc] DESC", source, StringComparison.Ordinal);
+        Assert.Contains("ORDER BY o.[CompletedAtUtc] DESC", source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -99,7 +99,9 @@ public sealed class AdminOperationsSearchSqlTests
                 [dir.FullName, "src", "Modules", "Inventory", "src", "OrderPro.Modules.Inventory.Application", .. relativeParts]);
             if (File.Exists(candidate))
             {
-                return File.ReadAllText(candidate);
+                string repository = Path.Combine(dir.FullName, "src", "Modules", "Inventory", "src", "OrderPro.Modules.Inventory.Infrastructure",
+                    relativeParts[0], "Queries", relativeParts[0] + "QueryRepository.cs");
+                return File.ReadAllText(candidate) + (File.Exists(repository) ? File.ReadAllText(repository) : string.Empty);
             }
 
             dir = dir.Parent;

@@ -41,7 +41,7 @@ internal static class StoreBranchProductResolver
 {
     public static async Task<Guid[]> EligibleProductIdsAsync(
         ICustomerDirectoryApi customerApi,
-        IPricingApi pricingApi,
+        IPricingAvailabilityApi pricingApi,
         Guid storeId,
         Guid? vendorId,
         Guid? allowedVendorBranchId,
@@ -80,7 +80,7 @@ internal static class StoreBranchProductResolver
 
     public static async Task<StoreProductScope> ResolveAsync(
         ICustomerDirectoryApi customerApi,
-        IPricingApi pricingApi,
+        IPricingAvailabilityApi pricingApi,
         Guid storeId,
         Guid? vendorId,
         CancellationToken cancellationToken)
@@ -96,7 +96,7 @@ internal static class StoreBranchProductResolver
 
     public static async Task<StoreProductScope> ResolveAsync(
         ICustomerDirectoryApi customerApi,
-        IPricingApi pricingApi,
+        IPricingAvailabilityApi pricingApi,
         Guid storeId,
         Guid? vendorId,
         Guid? allowedVendorBranchId,
@@ -114,7 +114,7 @@ internal static class StoreBranchProductResolver
 
     public static async Task<StoreProductScope> ResolveAsync(
         ICustomerDirectoryApi customerApi,
-        IPricingApi pricingApi,
+        IPricingAvailabilityApi pricingApi,
         Guid storeId,
         Guid? vendorId,
         Guid? allowedVendorBranchId,

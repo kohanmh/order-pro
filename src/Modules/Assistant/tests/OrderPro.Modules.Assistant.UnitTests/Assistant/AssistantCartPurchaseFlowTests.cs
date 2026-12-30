@@ -542,7 +542,7 @@ public sealed class AssistantCartPurchaseFlowTests
         }
         """;
 
-    private sealed class FakeCatalog : ICatalogApi
+    private sealed class FakeCatalog : ICatalogQueryApi, ICatalogImportApi
     {
         private static readonly Dictionary<Guid, (string Name, int PiecesPerCarton)> Packaging = new()
         {

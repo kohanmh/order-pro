@@ -7,10 +7,10 @@ namespace OrderPro.Modules.Inventory.Application.Reservations;
 internal static class OrderItemReservationWorkflow
 {
     public static Task<Result<int>> TransitionAsync(
-        IStockRepository stocks,
-        IInventoryLotRepository lots,
-        IStockReservationRepository reservations,
-        IStockReservationLotAllocationRepository allocations,
+        IStockCommandRepository stocks,
+        IInventoryLotCommandRepository lots,
+        IStockReservationCommandRepository reservations,
+        IStockReservationLotAllocationCommandRepository allocations,
         IDateTimeProvider clock,
         IUnitOfWork unitOfWork,
         Guid orderItemId,
@@ -22,7 +22,7 @@ internal static class OrderItemReservationWorkflow
             IReadOnlyList<StockReservation> rows = await reservations.GetActiveByOrderItemAsync(orderItemId, ct);
             foreach (StockReservation reservation in rows)
             {
-                Stock? stock = await stocks.GetAsync(reservation.StockId, ct);
+                Stock? stock = await stocks.GetByIdAsync(reservation.StockId, ct);
                 if (stock is null)
                 {
                     return Result.Failure<int>(StockErrors.NotFound(reservation.StockId));
@@ -56,11 +56,11 @@ internal static class OrderItemReservationWorkflow
         cancellationToken);
 
     public static Task<Result> ReverseAsync(
-        IStockRepository stocks,
-        IInventoryLotRepository lots,
-        IStockReservationRepository reservations,
-        IStockReservationLotAllocationRepository allocations,
-        IStockMovementRepository movements,
+        IStockCommandRepository stocks,
+        IInventoryLotCommandRepository lots,
+        IStockReservationCommandRepository reservations,
+        IStockReservationLotAllocationCommandRepository allocations,
+        IStockMovementCommandRepository movements,
         IDateTimeProvider clock,
         IUnitOfWork unitOfWork,
         Guid orderItemId,
@@ -71,7 +71,7 @@ internal static class OrderItemReservationWorkflow
             IReadOnlyList<StockReservation> rows = await reservations.GetCommittedByOrderItemAsync(orderItemId, ct);
             foreach (StockReservation reservation in rows)
             {
-                Stock? stock = await stocks.GetAsync(reservation.StockId, ct);
+                Stock? stock = await stocks.GetByIdAsync(reservation.StockId, ct);
                 if (stock is null)
                 {
                     return Result.Failure(StockErrors.NotFound(reservation.StockId));
@@ -99,7 +99,7 @@ internal static class OrderItemReservationWorkflow
 
                 foreach (StockReservationLotAllocation allocation in allocationRows)
                 {
-                    InventoryLot? lot = await lots.GetAsync(allocation.LotId, ct);
+                    InventoryLot? lot = await lots.GetByIdAsync(allocation.LotId, ct);
                     if (lot is null)
                     {
                         return Result.Failure(InventoryLotErrors.NotFound(allocation.LotId));
@@ -131,7 +131,7 @@ internal static class OrderItemReservationWorkflow
                     return Result.Failure(movement.Error);
                 }
 
-                movements.Insert(movement.Value);
+                movements.Add(movement.Value);
             }
 
             return Result.Success();
@@ -141,8 +141,8 @@ internal static class OrderItemReservationWorkflow
         cancellationToken);
 
     private static async Task<Result> TransitionLotsAsync(
-        IInventoryLotRepository lots,
-        IStockReservationLotAllocationRepository allocations,
+        IInventoryLotCommandRepository lots,
+        IStockReservationLotAllocationCommandRepository allocations,
         StockReservation reservation,
         bool expired,
         bool commit,
@@ -163,7 +163,7 @@ internal static class OrderItemReservationWorkflow
 
         foreach (StockReservationLotAllocation allocation in allocationRows)
         {
-            InventoryLot? lot = await lots.GetAsync(allocation.LotId, cancellationToken);
+            InventoryLot? lot = await lots.GetByIdAsync(allocation.LotId, cancellationToken);
             if (lot is null)
             {
                 return Result.Failure(InventoryLotErrors.NotFound(allocation.LotId));

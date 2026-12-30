@@ -13,7 +13,7 @@ internal sealed class GetWishlistQueryHandler(
     IProductCardQueryRepository productCards,
     ICustomerStoreAccessApi customerApi,
     IStorefrontProductPricing storefrontPricing,
-    IInventoryApi inventoryApi,
+    IInventoryAvailabilityApi inventoryApi,
     IProductStockAlertQueryRepository productStockAlerts,
     IStorageProvider storage)
     : IQueryHandler<GetWishlistQuery, IReadOnlyList<ProductCardResponse>>

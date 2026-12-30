@@ -68,26 +68,8 @@ public static class IdentityModule
         services.PostConfigure<OtpOptions>(options => options.EnvironmentName = configuration["ASPNETCORE_ENVIRONMENT"] ?? "Production");
         services.Configure<CustomerRegistrationOptions>(
             configuration.GetSection(CustomerRegistrationOptions.SectionName));
-        services.Configure<IdentityCatalogOptions>(configuration.GetSection(IdentityCatalogOptions.SectionName));
-        services.AddHttpClient<ICatalogCategoryLookup, HttpCatalogCategoryLookup>(
-            "Identity.Catalog",
-            (serviceProvider, httpClient) =>
-            {
-                IdentityCatalogOptions options = serviceProvider.GetRequiredService<IOptions<IdentityCatalogOptions>>().Value;
-                if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
-                {
-                    throw new InvalidOperationException("Identity:Catalog:BaseUrl is required.");
-                }
-
-                string absolute = baseAddress.AbsoluteUri;
-                if (!absolute.EndsWith('/'))
-                {
-                    absolute += "/";
-                }
-
-                httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
-                httpClient.Timeout = TimeSpan.FromSeconds(10);
-            });
+        services.AddHttpContextAccessor();
+        services.AddScoped<ICatalogCategoryLookup, CatalogCategoryLookup>();
 
         services.AddTransient<IIdentityProviderService, IdentityProviderService>();
         services.AddMemoryCache();

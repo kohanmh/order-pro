@@ -6,9 +6,9 @@ using OrderPro.Modules.Catalog.PublicApi;
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ImportVendorProducts;
 
 internal sealed class ImportVendorProductsCommandHandler(
-    IVendorProductRepository vendorProductRepository,
-    IVendorBranchRepository vendorBranchRepository,
-    ICatalogApi catalogApi,
+    IVendorProductCommandRepository vendorProductRepository,
+    IVendorBranchCommandRepository vendorBranchRepository,
+    ICatalogProductDirectoryApi catalogApi,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ImportVendorProductsCommand, ImportVendorProductsResult>
 {
@@ -224,7 +224,7 @@ internal sealed class ImportVendorProductsCommandHandler(
         }
 
         VendorProduct offer = createResult.Value;
-        vendorProductRepository.Insert(offer);
+        vendorProductRepository.Add(offer);
         byId[offer.Id] = offer;
         byPair[pair] = offer;
         pairOwners[pair] = offer.Id;

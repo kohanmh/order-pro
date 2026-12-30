@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.Vendors.Queries.LookupVendorProfiles;
-using OrderPro.Modules.Pricing.Infrastructure.PublicApi;
+using OrderPro.Modules.Pricing.Application.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Pricing.ContractTests;

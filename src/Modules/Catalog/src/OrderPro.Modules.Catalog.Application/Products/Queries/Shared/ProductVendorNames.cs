@@ -5,7 +5,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 internal static class ProductVendorNames
 {
     internal static async Task<Result<IReadOnlyDictionary<Guid, string>>> LoadAsync(
-        IPricingApi pricingApi, IEnumerable<Guid?> vendorIds, CancellationToken cancellationToken)
+        IPricingVendorDirectoryApi pricingApi, IEnumerable<Guid?> vendorIds, CancellationToken cancellationToken)
     {
         Guid[] ids = [.. vendorIds.OfType<Guid>().Where(id => id != Guid.Empty).Distinct()];
         if (ids.Length == 0)

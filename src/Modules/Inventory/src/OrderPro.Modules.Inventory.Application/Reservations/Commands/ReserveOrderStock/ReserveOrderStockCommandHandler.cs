@@ -7,17 +7,17 @@ using OrderPro.Modules.Inventory.Domain.Warehouses;
 namespace OrderPro.Modules.Inventory.Application.Reservations.Commands.ReserveOrderStock;
 
 internal sealed class ReserveOrderStockCommandHandler(
-    IStockRepository stocks,
-    IWarehouseRepository warehouses,
-    IStockReservationRepository reservations,
-    IStockMovementRepository movements,
+    IStockCommandRepository stocks,
+    IWarehouseCommandRepository warehouses,
+    IStockReservationCommandRepository reservations,
+    IStockMovementCommandRepository movements,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork,
-    IEventBus bus) : ICommandHandler<ReserveOrderStockCommand>
+    ITransactionalEventPublisher<InventoryWriteModule> bus) : ICommandHandler<ReserveOrderStockCommand>
 {
     public async Task<Result> Handle(ReserveOrderStockCommand request, CancellationToken cancellationToken)
     {
-        Result reserved = await unitOfWork.ExecuteSerializableAsync(async ct =>
+        return await unitOfWork.ExecuteSerializableWithRecoveryAsync(async ct =>
         {
             DateTime now = clock.UtcNow;
             DateTime expiresAt = now.AddHours(24);
@@ -29,7 +29,7 @@ internal sealed class ReserveOrderStockCommandHandler(
                 StockReservation? existing = await reservations.GetByIdempotencyKeyAsync(key, ct);
                 if (existing is not null)
                 {
-                    outcomeStock ??= await stocks.GetAsync(existing.StockId, ct);
+                    outcomeStock ??= await stocks.GetByIdAsync(existing.StockId, ct);
                     continue;
                 }
 
@@ -58,25 +58,7 @@ internal sealed class ReserveOrderStockCommandHandler(
 
             outcomeStock?.RecordReserved(request.OrderId);
             return Result.Success();
-        },
-        InventoryErrors.ConcurrencyConflict,
-        InventoryErrors.IdempotencyConflict,
-        cancellationToken);
-
-        // Success publishes only via Outbox → InventoryReservedDomainEventHandler.
-        // A direct bus publish here races PlaceOrderSaga creation and can drop InventoryReserved
-        // (no invoice) when reservation finishes before OrderSubmitted persists the saga instance.
-        if (reserved.IsSuccess)
-        {
-            return reserved;
-        }
-
-        if (reserved.Error.Type is not ErrorType.Problem and not ErrorType.NotFound)
-        {
-            return reserved;
-        }
-
-        return await unitOfWork.ExecuteSerializableAsync(async ct =>
+        }, async (error, ct) =>
         {
             Stock? stock = await FindOutcomeStockAsync(request, ct);
             if (stock is null)
@@ -86,12 +68,12 @@ internal sealed class ReserveOrderStockCommandHandler(
                         Guid.NewGuid(),
                         clock.UtcNow,
                         request.OrderId,
-                        reserved.Error.Description),
+                        error.Description),
                     ct);
                 return Result.Success();
             }
 
-            stock.RecordReservationFailed(request.OrderId, reserved.Error.Description);
+            stock.RecordReservationFailed(request.OrderId, error.Description);
             return Result.Success();
         },
         InventoryErrors.ConcurrencyConflict,
@@ -181,8 +163,8 @@ internal sealed class ReserveOrderStockCommandHandler(
             return Result.Failure(movement.Error);
         }
 
-        reservations.Insert(reservation.Value);
-        movements.Insert(movement.Value);
+        reservations.Add(reservation.Value);
+        movements.Add(movement.Value);
         return Result.Success();
     }
 }

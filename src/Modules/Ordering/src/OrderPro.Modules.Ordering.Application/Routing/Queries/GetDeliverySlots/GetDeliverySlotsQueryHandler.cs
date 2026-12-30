@@ -5,7 +5,7 @@ namespace OrderPro.Modules.Ordering.Application.Routing.Queries.GetDeliverySlots
 
 internal sealed class GetDeliverySlotsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IPricingApi pricing,
+    IPricingVendorDirectoryApi pricing,
     IDateTimeZoneConverter zones,
     IDateTimeProvider clock)
     : IQueryHandler<GetDeliverySlotsQuery, IReadOnlyList<DeliverySlotResponse>>

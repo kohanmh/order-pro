@@ -573,7 +573,7 @@ public sealed class StorefrontGlobalOrderingSqlTests
         public Task<IReadOnlyDictionary<Guid, string>> GetStoreCategoryNamesAsync(IReadOnlyList<Guid> storeCategoryIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
-    private sealed class FakePricing : IPricingApi
+    private sealed class FakePricing : IPricingQueryApi, IPricingImportApi
     {
         public Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
             IReadOnlyList<PricingVendorListPriceItem> items,
@@ -679,7 +679,7 @@ public sealed class StorefrontGlobalOrderingSqlTests
                 products.Where(product => scope.ProductIds.Contains(product.Id)).ToArray(), scope));
     }
 
-    private sealed class FakeInventory : IInventoryApi
+    private sealed class FakeInventory : IInventoryAvailabilityApi
     {
         public Task<IReadOnlyDictionary<Guid, bool>> GetPositiveStockMapAsync(
             Guid storeId,

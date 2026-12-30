@@ -4,7 +4,7 @@ using OrderPro.Modules.Inventory.Domain.Warehouses;
 namespace OrderPro.Modules.Inventory.Application.Warehouses.Commands.CreateWarehouse;
 
 internal sealed class CreateWarehouseCommandHandler(
-    IWarehouseRepository warehouseRepository,
+    IWarehouseCommandRepository warehouseRepository,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateWarehouseCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateWarehouseCommand request, CancellationToken cancellationToken)
@@ -22,7 +22,7 @@ internal sealed class CreateWarehouseCommandHandler(
             return Result.Failure<Guid>(WarehouseErrors.CodeAlreadyExists);
         }
 
-        warehouseRepository.Insert(warehouse);
+        warehouseRepository.Add(warehouse);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 

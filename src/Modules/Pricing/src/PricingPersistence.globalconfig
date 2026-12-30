@@ -1,0 +1,5 @@
+is_global = true
+orderpro_persistence_module = OrderPro.Modules.Pricing
+orderpro_persistence_configuration_owner = OrderPro.Modules.Pricing.Infrastructure.PricingInfrastructure
+orderpro_persistence_context_owners = OrderPro.Modules.Pricing.Infrastructure.PricingInfrastructure|OrderPro.Modules.Pricing.Infrastructure.Database.PricingDbContext|OrderPro.Modules.Pricing.Infrastructure.Database.Commands.PricingUnitOfWork
+orderpro_persistence_query_module = OrderPro.Modules.Pricing.Infrastructure.PricingQueryModule

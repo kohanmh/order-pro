@@ -1,4 +1,7 @@
+using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.BuildingBlocks.Domain;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
@@ -8,7 +11,7 @@ using OrderPro.Modules.MarketingIntel.Application.HostReads.Queries.ListHosts.Re
 
 namespace OrderPro.Modules.MarketingIntel.Infrastructure.Http;
 
-internal sealed class HttpHostDirectory(ICustomerDirectoryApi directory, HttpClient http, IHttpContextAccessor httpContextAccessor) : IHostDirectory
+internal sealed class HttpHostDirectory(ICustomerDirectoryApi directory, ICatalogIntelligenceApi catalog, IInventoryIntelligenceApi inventory, HttpClient http, IHttpContextAccessor httpContextAccessor) : IHostDirectory
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -94,35 +97,47 @@ internal sealed class HttpHostDirectory(ICustomerDirectoryApi directory, HttpCli
         CancellationToken cancellationToken = default)
     {
         (int safePage, int safeSize) = Clamp(page, pageSize);
-        string term = Uri.EscapeDataString(searchTerm ?? string.Empty);
-        PageDto<ProductWire>? pageDto = await GetAsync<PageDto<ProductWire>>(
-            $"v1/catalog/intelligence/products?page={safePage}&pageSize={safeSize}&searchTerm={term}",
-            cancellationToken);
-        List<HostProductResponse> items = [.. (pageDto?.Items ?? []).Select(Map)];
-        return new PaginatedResult<HostProductResponse>(items, pageDto?.Page ?? safePage, pageDto?.PageSize ?? safeSize, pageDto?.TotalCount ?? 0);
+        if (!AuthorizedCatalog)
+        {
+            return new PaginatedResult<HostProductResponse>([], safePage, safeSize, 0);
+        }
+
+        Result<CatalogIntelligencePage> result = await catalog.ListProductsAsync(safePage, safeSize, searchTerm ?? string.Empty, cancellationToken);
+        return result.IsFailure
+            ? new PaginatedResult<HostProductResponse>([], safePage, safeSize, 0)
+            : new PaginatedResult<HostProductResponse>([.. result.Value.Items.Select(Map)], result.Value.Page, result.Value.PageSize, result.Value.TotalCount);
     }
 
     public async Task<HostProductResponse?> GetProductAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        ProductWire? item = await GetAsync<ProductWire>($"v1/catalog/intelligence/products/{id:D}", cancellationToken);
-        return item is null ? null : Map(item);
+        if (!AuthorizedCatalog)
+        {
+            return null;
+        }
+
+        Result<CatalogIntelligenceProduct> result = await catalog.GetProductAsync(id, cancellationToken);
+        return result.IsFailure ? null : Map(result.Value);
     }
 
     public async Task<IReadOnlyList<HostStockResponse>> ListStockAsync(
         Guid? productId,
         CancellationToken cancellationToken = default)
     {
-        string product = productId is Guid value ? $"?productId={value:D}" : string.Empty;
-        StockWire[] items =
-            await GetAsync<StockWire[]>($"v1/inventory/intelligence/stocks{product}", cancellationToken) ?? [];
-        return [.. items.Select(item => new HostStockResponse(
-            item.Id,
-            item.Product?.Id ?? Guid.Empty,
-            item.Warehouse?.Id ?? Guid.Empty,
-            item.Available,
-            null))];
+        try
+        {
+            Result<IReadOnlyList<InventoryIntelligenceStock>> result = await inventory.ListStocksAsync(productId, cancellationToken);
+            return result.IsFailure ? [] : [.. result.Value.Select(item => new HostStockResponse(
+                item.Id, item.ProductId, item.WarehouseId, item.Available, null))];
+        }
+        catch (Exception exception) when (exception is HttpRequestException or System.Data.Common.DbException or TimeoutException)
+        {
+            return [];
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return [];
+        }
     }
-
     public async Task<IReadOnlyList<HostCartResponse>> ListCartsAsync(
         Guid? customerId,
         CancellationToken cancellationToken = default)
@@ -209,10 +224,12 @@ internal sealed class HttpHostDirectory(ICustomerDirectoryApi directory, HttpCli
             item.Currency ?? "IRR",
             item.CreatedAtUtc);
 
-    private static HostProductResponse Map(ProductWire item) =>
+    private bool AuthorizedCatalog => httpContextAccessor.HttpContext is { User.Identity.IsAuthenticated: true } request
+        && !string.IsNullOrWhiteSpace(request.Request.Headers.Authorization.ToString());
+
+    private static HostProductResponse Map(CatalogIntelligenceProduct item) =>
         new(item.Id, item.Name ?? string.Empty, item.Slug ?? string.Empty, item.Sku ?? string.Empty, item.BasePrice, item.IsActive, item.CreatedAtUtc);
 
-    private sealed record PageDto<T>(List<T>? Items, int Page, int PageSize, int TotalCount);
 
     private sealed record NamedWire(Guid Id, string? Name);
 
@@ -236,16 +253,7 @@ internal sealed class HttpHostDirectory(ICustomerDirectoryApi directory, HttpCli
         long NetMinorUnits,
         string? Currency);
 
-    private sealed record ProductWire(
-        Guid Id,
-        string? Name,
-        string? Slug,
-        string? Sku,
-        decimal BasePrice,
-        bool IsActive,
-        DateTime CreatedAtUtc);
 
-    private sealed record StockWire(Guid Id, decimal Available, NamedWire? Product, NamedWire? Warehouse);
 
     private sealed record CartWire(Guid Id, Guid UserId, Guid CustomerId, Guid? StoreId, int ItemCount, DateTime UpdatedAtUtc);
 

@@ -21,7 +21,7 @@ public sealed class SearchProductByBarcodeAuthorizationTests
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.Services.AddApiVersioningConfiguration();
         builder.Services.AddSingleton<IFieldSalesApi>(_ => null!);
-        builder.Services.AddSingleton<IPricingApi>(_ => null!);
+        builder.Services.AddSingleton<IPricingQueryApi>(_ => null!);
         builder.Services.AddSingleton<ISender>(_ => null!);
         WebApplication app = builder.Build();
         ApiVersionSet versionSet = app.NewApiVersionSet().HasApiVersion(new ApiVersion(1, 0)).Build();

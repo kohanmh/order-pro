@@ -15,9 +15,6 @@
     "Finance": {
       "BaseUrl": "http://localhost:5000/"
     },
-    "Inventory": {
-      "BaseUrl": "http://localhost:5000/"
-    },
     "SalesAi": {
       "BaseUrl": "http://localhost:5000/"
     },

@@ -10,7 +10,7 @@ namespace OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Quer
 
 internal sealed class GetVendorBranchAccessRequestsQueryHandler(
     IVendorBranchAccessRequestsQueryRepository repository,
-    IPricingApi pricingApi)
+    IPricingVendorDirectoryApi pricingApi)
     : IQueryHandler<GetVendorBranchAccessRequestsQuery, PaginatedResult<VendorBranchAccessRequestItem>>
 {
     private static readonly Dictionary<VendorBranchAccessRequestStatus, string> StatusDescriptions =

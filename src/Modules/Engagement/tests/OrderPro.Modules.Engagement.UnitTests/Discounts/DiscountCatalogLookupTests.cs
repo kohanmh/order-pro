@@ -195,7 +195,7 @@ public sealed class DiscountCatalogLookupTests
             IsActive: true,
             PiecesPerCarton: piecesPerCarton);
 
-    private sealed class CountingCatalogApi(IReadOnlyList<CatalogProductLookupItem> items) : ICatalogApi
+    private sealed class CountingCatalogApi(IReadOnlyList<CatalogProductLookupItem> items) : ICatalogQueryApi, ICatalogImportApi
     {
         public List<IReadOnlyCollection<Guid>> LookupCalls { get; } = [];
 

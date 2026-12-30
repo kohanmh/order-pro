@@ -13,7 +13,7 @@ internal sealed class GetProductSubstitutesQueryHandler(
     IProductCardQueryRepository productCards,
     ICustomerStoreAccessApi customerApi,
     IStorefrontProductPricing storefrontPricing,
-    IInventoryApi inventoryApi,
+    IInventoryAvailabilityApi inventoryApi,
     IStorageProvider storage)
     : IQueryHandler<GetProductSubstitutesQuery, IReadOnlyList<ProductCardResponse>>
 {

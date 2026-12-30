@@ -8,11 +8,11 @@ namespace OrderPro.Modules.Inventory.Application.Reservations;
 internal static class ReservationTransition
 {
     public static Task<Result<InventoryOperationResponse>> ExecuteAsync(
-        IStockRepository stocks,
-        IInventoryLotRepository lots,
-        IStockReservationRepository reservations,
-        IStockReservationLotAllocationRepository allocations,
-        IStockMovementRepository movements,
+        IStockCommandRepository stocks,
+        IInventoryLotCommandRepository lots,
+        IStockReservationCommandRepository reservations,
+        IStockReservationLotAllocationCommandRepository allocations,
+        IStockMovementCommandRepository movements,
         IDateTimeProvider clock,
         IUnitOfWork unitOfWork,
         Guid reservationId,
@@ -24,7 +24,7 @@ internal static class ReservationTransition
         unitOfWork.ExecuteSerializableAsync(async ct =>
         {
             string key = type + ":" + idempotencyKey.Trim();
-            StockReservation? reservation = await reservations.GetAsync(reservationId, ct);
+            StockReservation? reservation = await reservations.GetByIdAsync(reservationId, ct);
             if (reservation is null)
             {
                 return Result.Failure<InventoryOperationResponse>(StockErrors.ReservationNotFound(reservationId));
@@ -43,7 +43,7 @@ internal static class ReservationTransition
                 return new InventoryOperationResponse(reservationId, type, true);
             }
 
-            Stock? stock = await stocks.GetAsync(reservation.StockId, ct);
+            Stock? stock = await stocks.GetByIdAsync(reservation.StockId, ct);
             if (stock is null)
             {
                 return Result.Failure<InventoryOperationResponse>(StockErrors.NotFound(reservation.StockId));
@@ -72,7 +72,7 @@ internal static class ReservationTransition
 
             foreach (StockReservationLotAllocation allocation in allocationRows)
             {
-                InventoryLot? lot = await lots.GetAsync(allocation.LotId, ct);
+                InventoryLot? lot = await lots.GetByIdAsync(allocation.LotId, ct);
                 if (lot is null)
                 {
                     return Result.Failure<InventoryOperationResponse>(InventoryLotErrors.NotFound(allocation.LotId));
@@ -106,7 +106,7 @@ internal static class ReservationTransition
                 return Result.Failure<InventoryOperationResponse>(movement.Error);
             }
 
-            movements.Insert(movement.Value);
+            movements.Add(movement.Value);
             return new InventoryOperationResponse(reservationId, type, false);
         },
         InventoryErrors.ConcurrencyConflict,

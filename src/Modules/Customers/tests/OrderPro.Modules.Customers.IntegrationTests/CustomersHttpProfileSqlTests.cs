@@ -27,7 +27,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         var postal = new CommandPostalProvider { Healthy = true };
         var cache = new StoreRegistrationSqlTests.TestMyStorePostalInquiryStore();
         var address = new QueryAddressLookup();
-        IPricingApi pricing = DispatchProxy.Create<IPricingApi, StoreRegistrationSqlTests.PricingStub>();
+        IPricingQueryApi pricing = DispatchProxy.Create<IPricingQueryApi, StoreRegistrationSqlTests.PricingStub>();
         return WithDatabaseAsync(async (provider, ct) =>
         {
             QuerySeed seed = await SeedQueryCoverageAsync(provider, ct);
@@ -93,7 +93,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     public Task HTTP_vendor_request_returns_created_conflict_and_a_workbook_containing_the_committed_request()
     {
         ServiceDescriptor[] registrations = [];
-        IPricingApi pricing = DispatchProxy.Create<IPricingApi, StoreRegistrationSqlTests.PricingStub>();
+        IPricingQueryApi pricing = DispatchProxy.Create<IPricingQueryApi, StoreRegistrationSqlTests.PricingStub>();
         return WithDatabaseAsync(async (provider, ct) =>
         {
             QuerySeed seed = await SeedQueryCoverageAsync(provider, ct);

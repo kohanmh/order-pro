@@ -1,3 +1,4 @@
+using OrderPro.Modules.Inventory.Application.Stocks.Queries;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Inventory.Domain.Stock;
@@ -6,8 +7,8 @@ using OrderPro.Modules.Inventory.Domain.Warehouses;
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.SearchWarehouseProducts;
 
 internal sealed class SearchWarehouseProductsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
-    ICatalogApi catalog)
+    IStocksQueryRepository repository,
+    ICatalogProductDirectoryApi catalog)
     : IQueryHandler<SearchWarehouseProductsQuery, SearchWarehouseProductsResponse>
 {
     private const int DefaultLimit = 20;
@@ -32,17 +33,7 @@ internal sealed class SearchWarehouseProductsQueryHandler(
 
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        bool warehouseExists = await connection.QuerySingleOrDefaultAsync<bool>(
-            new CommandDefinition(
-                """
-                SELECT CAST(1 AS bit)
-                FROM [inventory].Warehouses AS w
-                WHERE w.[Id] = @WarehouseId
-                  AND w.[IsActive] = 1;
-                """,
-                new { request.WarehouseId },
-                cancellationToken: cancellationToken));
+        bool warehouseExists = await repository.SearchWarehouseProductsWarehouseExistsAsync(request.WarehouseId, cancellationToken);
         if (!warehouseExists)
         {
             return Result.Failure<SearchWarehouseProductsResponse>(WarehouseErrors.NotFound(request.WarehouseId));
@@ -63,37 +54,8 @@ internal sealed class SearchWarehouseProductsQueryHandler(
             }
         }
 
-        const string sql =
-            """
-            SELECT
-                s.[ProductId]
-            FROM [inventory].Stocks AS s
-            WHERE s.[WarehouseId] = @WarehouseId
-              AND s.[IsActive] = 1
-              AND (@HasProductFilter = 0 OR s.[ProductId] IN @ProductIds)
-              AND (
-                    @CursorId IS NULL
-                    OR s.[ProductId] > @CursorId
-                  )
-            ORDER BY
-                s.[ProductId] ASC
-            OFFSET 0 ROWS
-            FETCH NEXT @Take ROWS ONLY;
-            """;
 
-        List<ProductRow> items = (await connection.QueryAsync<ProductRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    request.WarehouseId,
-                    HasProductFilter = productIds.Length > 0 ? 1 : 0,
-                    ProductIds = productIds.Length > 0 ? productIds : [Guid.Empty],
-                    CursorId = request.All ? (Guid?)null : cursor?.Id,
-                    Take = request.All ? MaxLimit : limit + 1
-                },
-                cancellationToken: cancellationToken)))
-            .AsList();
+        List<ProductRow> items = await repository.SearchWarehouseProductsRowsAsync(request.WarehouseId, productIds.Length > 0 ? 1 : 0, productIds.Length > 0 ? productIds : [Guid.Empty], request.All ? (Guid?)null : cursor?.Id, request.All ? MaxLimit : limit + 1, cancellationToken);
 
         if (request.All)
         {
@@ -138,5 +100,5 @@ internal sealed class SearchWarehouseProductsQueryHandler(
         ];
     }
 
-    private sealed record ProductRow(Guid ProductId);
+    internal sealed record ProductRow(Guid ProductId);
 }

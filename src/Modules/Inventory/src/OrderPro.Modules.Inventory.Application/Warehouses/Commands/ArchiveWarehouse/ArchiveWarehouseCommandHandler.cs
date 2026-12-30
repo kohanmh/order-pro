@@ -4,12 +4,12 @@ using OrderPro.Modules.Inventory.Domain.Warehouses;
 namespace OrderPro.Modules.Inventory.Application.Warehouses.Commands.ArchiveWarehouse;
 
 internal sealed class ArchiveWarehouseCommandHandler(
-    IWarehouseRepository warehouseRepository,
+    IWarehouseCommandRepository warehouseRepository,
     IUnitOfWork unitOfWork) : ICommandHandler<ArchiveWarehouseCommand>
 {
     public async Task<Result> Handle(ArchiveWarehouseCommand request, CancellationToken cancellationToken)
     {
-        Warehouse? warehouse = await warehouseRepository.GetAsync(request.WarehouseId, cancellationToken);
+        Warehouse? warehouse = await warehouseRepository.GetByIdAsync(request.WarehouseId, cancellationToken);
 
         if (warehouse is null)
         {

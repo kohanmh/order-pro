@@ -5,8 +5,8 @@ using OrderPro.Modules.Pricing.Application.Abstractions.Data;
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ImportVendorPrices;
 
 internal sealed class ImportVendorPricesCommandHandler(
-    IVendorPriceRepository vendorPriceRepository,
-    IVendorProductRepository vendorProductRepository,
+    IVendorPriceCommandRepository vendorPriceRepository,
+    IVendorProductCommandRepository vendorProductRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ImportVendorPricesCommand, ImportVendorPricesResult>
 {
@@ -172,7 +172,7 @@ internal sealed class ImportVendorPricesCommandHandler(
             return Result.Failure<bool>(configured.Error);
         }
 
-        vendorPriceRepository.Insert(price);
+        vendorPriceRepository.Add(price);
         byId[price.Id] = price;
         return true;
     }

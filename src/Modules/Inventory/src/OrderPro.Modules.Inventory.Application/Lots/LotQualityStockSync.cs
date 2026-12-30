@@ -10,7 +10,7 @@ internal static class LotQualityStockSync
         InventoryLotStatus from,
         InventoryLotStatus to,
         Stock stock,
-        IStockMovementRepository movements,
+        IStockMovementCommandRepository movements,
         string movementType,
         string idempotencyKey,
         Guid correlationId,
@@ -41,7 +41,7 @@ internal static class LotQualityStockSync
             return Result.Failure(movement.Error);
         }
 
-        movements.Insert(movement.Value);
+        movements.Add(movement.Value);
         return Result.Success();
     }
 }

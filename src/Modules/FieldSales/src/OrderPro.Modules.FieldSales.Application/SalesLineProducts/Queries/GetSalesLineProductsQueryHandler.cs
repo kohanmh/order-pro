@@ -1,4 +1,4 @@
-﻿using System.Data.Common;
+using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -12,7 +12,7 @@ namespace OrderPro.Modules.FieldSales.Application.SalesLineProducts.Queries;
 internal sealed class GetSalesLineProductsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICatalogProductLookupClient catalog,
-    IPricingApi pricing)
+    IPricingAvailabilityApi pricing)
     : IQueryHandler<GetSalesLineProductsQuery, IReadOnlyList<SalesLineProductResponse>>
 {
     public async Task<Result<IReadOnlyList<SalesLineProductResponse>>> Handle(

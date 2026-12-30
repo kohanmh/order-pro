@@ -72,6 +72,8 @@ public static class AssistantModule
         services.AddScoped<IAssistantRateLimiter, CacheAssistantRateLimiter>();
         services.AddScoped<AssistantPurchaseHistoryCache>();
         services.AddScoped<IAssistantToolRegistry, AssistantToolRegistry>();
+        services.AddScoped<CatalogPublicApiGateway>();
+        services.AddScoped<InventoryPublicApiGateway>();
         services.AddScoped<IAssistantHttpGateway, HttpAssistantGateway>();
         services.AddScoped<IAssistantTurnRunner, AssistantTurnRunner>();
         services.AddScoped<IAssistantAnalytics, HttpAssistantAnalytics>();
@@ -80,8 +82,6 @@ public static class AssistantModule
         services.AddHttpContextAccessor();
         services.AddTransient<AuthTokenHandler>();
         services.ConfigureOptions<ConfigureAssistantRetentionJob>();
-        RegisterPeerClient(services, configuration, "Assistant.Catalog", "Assistant:Catalog");
-        RegisterPeerClient(services, configuration, "Assistant.Inventory", "Assistant:Inventory");
         RegisterPeerClient(services, configuration, "Assistant.SalesAi", "Assistant:SalesAi");
         RegisterPeerClient(services, configuration, "Assistant.Engagement", "Assistant:Engagement");
         RegisterPeerClient(services, configuration, "Assistant.FieldSales", "Assistant:FieldSales");

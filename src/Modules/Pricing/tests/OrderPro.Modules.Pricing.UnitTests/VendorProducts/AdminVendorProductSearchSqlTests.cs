@@ -10,11 +10,12 @@ public sealed class AdminVendorProductSearchSqlTests
             "Queries",
             "GetAdminVendorProducts",
             "GetAdminVendorProductsQueryHandler.cs");
+        string sql = PricingRepositorySource.Read("VendorProducts", "VendorProductQueryRepository.cs", "GetAdminVendorProductsAsync");
 
         Assert.Contains("SearchProductIdsAsync(term", source, StringComparison.Ordinal);
-        Assert.Contains("@HasProductMatch = 1 AND p.ProductId IN @ProductIds", source, StringComparison.Ordinal);
-        Assert.Contains("p.VendorSku LIKE '%' + @Search + '%'", source, StringComparison.Ordinal);
-        Assert.Contains("@HasSearch = 0", source, StringComparison.Ordinal);
+        Assert.Contains("@HasProductMatch = 1 AND p.ProductId IN @ProductIds", sql, StringComparison.Ordinal);
+        Assert.Contains("p.VendorSku LIKE '%' + @Search + '%'", sql, StringComparison.Ordinal);
+        Assert.Contains("@HasSearch = 0", sql, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -25,10 +26,11 @@ public sealed class AdminVendorProductSearchSqlTests
             "Queries",
             "SearchAdminVendorProducts",
             "SearchAdminVendorProductsQueryHandler.cs");
+        string sql = PricingRepositorySource.Read("VendorProducts", "VendorProductQueryRepository.cs", "SearchAdminVendorProductsAsync");
 
         Assert.Contains("SearchProductIdsAsync(search", source, StringComparison.Ordinal);
-        Assert.Contains("@HasProductMatch = 1 AND p.[ProductId] IN @ProductIds", source, StringComparison.Ordinal);
-        Assert.Contains("@HasSearch = 0", source, StringComparison.Ordinal);
+        Assert.Contains("@HasProductMatch = 1 AND p.[ProductId] IN @ProductIds", sql, StringComparison.Ordinal);
+        Assert.Contains("@HasSearch = 0", sql, StringComparison.Ordinal);
     }
 
     private static string HandlerSource(params string[] relativeParts)

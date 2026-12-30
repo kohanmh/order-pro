@@ -10,7 +10,7 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Shared;
 internal static class DiscountProductOwnership
 {
     public static async Task<Result> ValidateAsync(
-        ICatalogApi catalogApi,
+        ICatalogProductDirectoryApi catalogApi,
         DiscountCategory category,
         IReadOnlyList<Guid> productIds,
         IReadOnlyList<Guid>? vendorIds,

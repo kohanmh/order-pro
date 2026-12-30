@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Catalog.Bootstrapper;
 using System.Data.Common;
 using System.Reflection;
@@ -59,11 +60,31 @@ public sealed class CatalogPersistenceTests : BaseTest
                 continue;
             }
 
+            Assert.Equal(typeof(CommandRepositoryContext<CatalogDbContext>),
+                Assert.Single(Assert.Single(implementation.GetConstructors()).GetParameters()).ParameterType);
             Type? baseType = implementation.BaseType;
             Assert.NotNull(baseType);
             Assert.Equal(typeof(GenericCommandRepository<,,>), baseType.GetGenericTypeDefinition());
             Assert.Equal(typeof(CatalogDbContext), baseType.GenericTypeArguments[2]);
+            Assert.EndsWith("CommandRepository", contract.Name, StringComparison.Ordinal);
+            Assert.Contains(contract.GetInterfaces(), inherited => inherited.IsGenericType
+                && inherited.GetGenericTypeDefinition() == typeof(OrderPro.BuildingBlocks.Domain.IGenericCommandRepository<,>)
+                && inherited.GetGenericArguments()[0] == baseType.GenericTypeArguments[0]);
         }
+    }
+
+    [Fact]
+    public void Catalog_context_has_no_explicit_DbSets_and_no_model_drift()
+    {
+        Assert.DoesNotContain(typeof(CatalogDbContext).GetProperties(
+            BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic),
+            property => property.PropertyType.IsGenericType
+                && property.PropertyType.GetGenericTypeDefinition() == typeof(DbSet<>));
+
+        using ServiceProvider provider = CreateProvider(new ReadProbe());
+        using IServiceScope scope = provider.CreateScope();
+        CatalogDbContext context = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+        Assert.False(context.Database.HasPendingModelChanges());
     }
 
     [Fact]
@@ -111,8 +132,9 @@ public sealed class CatalogPersistenceTests : BaseTest
         Assert.Contains(provider.GetServices<IHostedService>(), worker =>
             worker.GetType().Assembly == typeof(ModuleMessagingRegistration).Assembly
             && worker.GetType().GenericTypeArguments.Contains(typeof(CatalogDbContext)));
-        Type marker = InfrastructureAssembly.GetType("OrderPro.Modules.Catalog.Infrastructure.Database.CatalogWriteModule", throwOnError: true)!;
-        Assert.NotNull(scope.ServiceProvider.GetRequiredService(typeof(ITransactionalEventPublisher<>).MakeGenericType(marker)));
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<ITransactionalEventPublisher<CatalogWriteModule>>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IBusinessIdempotencyStore<CatalogWriteModule>>());
+        Assert.IsType<DbConnectionFactory>(scope.ServiceProvider.GetRequiredKeyedService<IDbConnectionFactory>(typeof(CatalogWriteModule)));
 
         Assert.Equal("catalog", db.Model.FindEntityType(typeof(InboxMessage))!.GetSchema());
         Assert.Equal("catalog", db.Model.FindEntityType(typeof(OutboxMessage))!.GetSchema());
@@ -123,9 +145,57 @@ public sealed class CatalogPersistenceTests : BaseTest
     }
 
     [Fact]
+    public void Idempotent_command_handlers_use_the_shared_business_store()
+    {
+        Type[] handlers = ApplicationAssembly.GetTypes().Where(type => type.GetInterfaces().Any(contract =>
+            contract.IsGenericType && (contract.GetGenericTypeDefinition() == typeof(ICommandHandler<>)
+                || contract.GetGenericTypeDefinition() == typeof(ICommandHandler<,>)))).ToArray();
+        Type[] idempotentHandlers = handlers.Where(handler => handler.GetInterfaces()
+            .Where(contract => contract.IsGenericType && (contract.GetGenericTypeDefinition() == typeof(ICommandHandler<>)
+                || contract.GetGenericTypeDefinition() == typeof(ICommandHandler<,>)))
+            .Any(contract => contract.GenericTypeArguments[0].GetProperty("IdempotencyKey") is not null)).ToArray();
+
+        Assert.NotEmpty(idempotentHandlers);
+        Assert.All(idempotentHandlers, handler => Assert.Contains(typeof(IBusinessIdempotencyStore<CatalogWriteModule>),
+            Assert.Single(handler.GetConstructors()).GetParameters().Select(parameter => parameter.ParameterType)));
+        Assert.DoesNotContain(ApplicationAssembly.GetTypes(), type => type.Name == "ICatalogMutationIdempotency");
+        Assert.DoesNotContain(InfrastructureAssembly.GetTypes(), type => type.Name == "CatalogMutationIdempotency");
+    }
+
+    [Fact]
+    public void PublicApi_facade_is_owned_by_application_and_internal_http_is_absent()
+    {
+        Type facade = Assert.Single(ApplicationAssembly.GetTypes(), type =>
+            !type.IsAbstract && type.IsAssignableTo(typeof(ICatalogQueryApi)));
+        Assert.DoesNotContain(InfrastructureAssembly.GetTypes(), type =>
+            !type.IsAbstract && type.IsAssignableTo(typeof(ICatalogQueryApi)));
+        using var configuration = new ConfigurationManager
+        {
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=CatalogArchitecture;User ID=fixture_read;Password=unused",
+            ["ConnectionStrings:WriteDatabase"] = "Server=localhost;Database=CatalogArchitecture;Integrated Security=True"
+        };
+        IServiceCollection services = new ServiceCollection().AddCatalogModule(configuration);
+        Assert.Equal(facade, Assert.Single(services, descriptor => descriptor.ServiceType == facade).ImplementationType);
+        foreach (Type contract in new[] { typeof(ICatalogQueryApi), typeof(ICatalogProductDirectoryApi),
+                     typeof(ICatalogProductAccessApi), typeof(ICatalogPromotionApi), typeof(ICatalogImportApi), typeof(ICatalogLookupApi), typeof(ICatalogIntelligenceApi) })
+        {
+            Assert.True(contract.IsAssignableFrom(facade));
+            Assert.NotNull(Assert.Single(services, descriptor => descriptor.ServiceType == contract).ImplementationFactory);
+        }
+        Type storefront = Assert.Single(ApplicationAssembly.GetTypes(), type =>
+            !type.IsAbstract && type.IsAssignableTo(typeof(ICatalogStorefrontApi)));
+        Assert.Equal(storefront, Assert.Single(services, descriptor =>
+            descriptor.ServiceType == typeof(ICatalogStorefrontApi)).ImplementationType);
+        Assert.DoesNotContain(InfrastructureAssembly.GetTypes(), type =>
+            !type.IsAbstract && type.IsAssignableTo(typeof(ICatalogStorefrontApi)));
+        Types.InAssembly(InfrastructureAssembly).ShouldNot().HaveDependencyOn(typeof(HttpClient).FullName!)
+            .GetResult().ShouldBeSuccessful();
+    }
+
+    [Fact]
     public void Catalog_assemblies_reference_foreign_modules_only_through_contracts()
     {
-        Assembly[] assemblies = [DomainAssembly, ApplicationAssembly, InfrastructureAssembly, PresentationAssembly, typeof(ICatalogApi).Assembly];
+        Assembly[] assemblies = [DomainAssembly, ApplicationAssembly, InfrastructureAssembly, PresentationAssembly, typeof(ICatalogQueryApi).Assembly];
         string[] foreignImplementations = assemblies.SelectMany(assembly => assembly.GetReferencedAssemblies())
             .Select(reference => reference.Name!)
             .Where(name => name.StartsWith("OrderPro.Modules.", StringComparison.Ordinal)

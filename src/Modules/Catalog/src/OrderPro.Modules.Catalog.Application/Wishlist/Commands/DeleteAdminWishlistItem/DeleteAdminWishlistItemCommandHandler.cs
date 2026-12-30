@@ -6,7 +6,7 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 namespace OrderPro.Modules.Catalog.Application.Wishlist.Commands.DeleteAdminWishlistItem;
 
 internal sealed class DeleteAdminWishlistItemCommandHandler(
-    IWishlistItemRepository wishlistItemRepository,
+    IWishlistItemCommandRepository wishlistItemRepository,
     IUnitOfWork unitOfWork) : ICommandHandler<DeleteAdminWishlistItemCommand>
 {
     public async Task<Result> Handle(DeleteAdminWishlistItemCommand request, CancellationToken cancellationToken)

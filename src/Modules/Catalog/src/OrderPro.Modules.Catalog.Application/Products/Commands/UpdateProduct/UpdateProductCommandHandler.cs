@@ -1,3 +1,6 @@
+using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
+using OrderPro.Modules.Catalog.Domain;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Products.ProductImages;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -13,10 +16,11 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Catalog.Application.Products.Commands.UpdateProduct;
 
 internal sealed class UpdateProductCommandHandler(
-    IProductRepository productRepository,
-    ICatalogMutationIdempotency idempotency,
+    IProductCommandRepository productRepository,
+    IBusinessIdempotencyStore<CatalogWriteModule> idempotency,
+    ICatalogMutationActor actor,
     IStorageProvider storage,
-    IPricingApi pricingApi,
+    IPricingQueryApi pricingApi,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateProductCommand>
 {
@@ -27,7 +31,7 @@ internal sealed class UpdateProductCommandHandler(
         Guid[] storeCategoryIds = IdentifierNormalizer.Normalize(request.StoreCategoryIds);
         IReadOnlyList<UpdateProductImageItem>? images = request.Images;
 
-        string fingerprint = IdempotencyFingerprint.Compute(
+        string fingerprint = CatalogIdempotency.Fingerprint(nameof(UpdateProductCommandHandler),
             request.Id,
             request.Name,
             request.Slug,
@@ -44,161 +48,158 @@ internal sealed class UpdateProductCommandHandler(
             request.IsFeatured,
             request.SortOrder,
             request.OutsourceId,
-            string.Join(',', categoryIds),
-            string.Join(',', customerCategoryIds),
-            string.Join(',', storeCategoryIds),
+            categoryIds,
+            customerCategoryIds,
+            storeCategoryIds,
             request.RowVersion,
             images is null
                 ? string.Empty
-                : string.Join('|', images.Select(item =>
-                    $"{item.Id}:{item.ImagePath}:{item.AltText}:{item.IsPrimary}:{item.Priority}")));
+                : images);
 
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            idempotency,
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-
-        if (replay.Error is not null)
+        Result<BusinessIdempotencyRequest> operation = CatalogIdempotency.CreateRequest(actor.GetActor(), request.IdempotencyKey, fingerprint);
+        if (operation.IsFailure)
         {
-            return Result.Failure(replay.Error);
-        }
-
-        if (replay.ShouldReplay)
-        {
-            return Result.Success();
-        }
-
-        if (!ProductUnitParser.TryParse(request.Unit, out ProductUnit unit))
-        {
-            return Result.Failure(ProductErrors.InvalidUnit);
-        }
-
-        Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, ProductErrors.InvalidRowVersion);
-        if (rowVersion.IsFailure)
-        {
-            return Result.Failure(rowVersion.Error);
-        }
-
-        Product? product = await productRepository.GetForUpdateAsync(request.Id, cancellationToken);
-        if (product is null)
-        {
-            return Result.Failure(ProductErrors.NotFound(request.Id));
-        }
-
-        bool keepActive = product.IsActive;
-        if (keepActive)
-        {
-            Result owner = await ProductVendorValidation.EnsureActiveOwnerAsync(
-                product, pricingApi, cancellationToken);
-            if (owner.IsFailure)
-            {
-                return owner;
-            }
-        }
-        Result categoryRule = ProductCategoryGuard.RequireCategoryWhenActive(
-            keepActive,
-            categoryIds.Length);
-        if (categoryRule.IsFailure)
-        {
-            return categoryRule;
-        }
-
-        productRepository.SetOriginalRowVersion(
-            product,
-            RowVersionParser.AlignWithLoaded(product.RowVersion, rowVersion.Value));
-
-        productRepository.ReplaceCategoryMemberships(product, categoryIds);
-        productRepository.ReplaceAudienceRestrictions(
-            product,
-            customerCategoryIds,
-            storeCategoryIds);
-
-        Result configureResult = product.Configure(
-            request.Name,
-            request.Slug,
-            request.Sku,
-            request.Barcode,
-            NormalizeOptionalId(request.BrandId),
-            NormalizeOptionalId(request.TaxRateId),
-            request.Description,
-            unit,
-            request.MinOrderQuantity,
-            request.MaxOrderQuantity,
-            request.PackSize,
-            request.PiecesPerCarton,
-            request.Price,
-            keepActive,
-            request.IsFeatured,
-            request.SortOrder,
-            request.OutsourceId,
-            dateTimeProvider.UtcNow);
-
-        if (configureResult.IsFailure)
-        {
-            return configureResult;
-        }
-
-        if (await productRepository.IsSlugTakenAsync(product.Slug, product.Id, cancellationToken))
-        {
-            return Result.Failure(ProductErrors.SlugAlreadyExists);
+            return Result.Failure(operation.Error);
         }
 
         List<string> tempSources = [];
-        if (images is not null)
+
+        async Task<Result> StageAsync(CancellationToken token)
         {
-            List<ProductImageSync> planned = [];
-            foreach (UpdateProductImageItem item in images)
+            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
+            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
             {
-                Result<CatalogImagePlan> imagePlan = await CatalogImagePlanner.PlanAsync(
-                    storage,
-                    storage.ToRelativePath(item.ImagePath),
-                    StorageFolderKeys.Product,
-                    cancellationToken);
-                if (imagePlan.IsFailure)
+                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: not null }
+                    ? Result.Success()
+                    : Result.Failure(CatalogErrors.IdempotencyConflict);
+            }
+
+            if (!ProductUnitParser.TryParse(request.Unit, out ProductUnit unit))
+            {
+                return Result.Failure(ProductErrors.InvalidUnit);
+            }
+
+            Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, ProductErrors.InvalidRowVersion);
+            if (rowVersion.IsFailure)
+            {
+                return Result.Failure(rowVersion.Error);
+            }
+
+            Product? product = await productRepository.GetForUpdateAsync(request.Id, token);
+            if (product is null)
+            {
+                return Result.Failure(ProductErrors.NotFound(request.Id));
+            }
+
+            bool keepActive = product.IsActive;
+            if (keepActive)
+            {
+                Result owner = await ProductVendorValidation.EnsureActiveOwnerAsync(
+                    product, pricingApi, token);
+                if (owner.IsFailure)
                 {
-                    return Result.Failure(imagePlan.Error);
+                    return owner;
+                }
+            }
+            Result categoryRule = ProductCategoryGuard.RequireCategoryWhenActive(
+                keepActive,
+                categoryIds.Length);
+            if (categoryRule.IsFailure)
+            {
+                return categoryRule;
+            }
+
+            productRepository.SetOriginalRowVersion(
+                product,
+                RowVersionParser.AlignWithLoaded(product.RowVersion, rowVersion.Value));
+
+            productRepository.ReplaceCategoryMemberships(product, categoryIds);
+            productRepository.ReplaceAudienceRestrictions(
+                product,
+                customerCategoryIds,
+                storeCategoryIds);
+
+            Result configureResult = product.Configure(
+                request.Name,
+                request.Slug,
+                request.Sku,
+                request.Barcode,
+                NormalizeOptionalId(request.BrandId),
+                NormalizeOptionalId(request.TaxRateId),
+                request.Description,
+                unit,
+                request.MinOrderQuantity,
+                request.MaxOrderQuantity,
+                request.PackSize,
+                request.PiecesPerCarton,
+                request.Price,
+                keepActive,
+                request.IsFeatured,
+                request.SortOrder,
+                request.OutsourceId,
+                dateTimeProvider.UtcNow);
+
+            if (configureResult.IsFailure)
+            {
+                return configureResult;
+            }
+
+            if (await productRepository.IsSlugTakenAsync(product.Slug, product.Id, token))
+            {
+                return Result.Failure(ProductErrors.SlugAlreadyExists);
+            }
+
+            if (images is not null)
+            {
+                List<ProductImageSync> planned = [];
+                foreach (UpdateProductImageItem item in images)
+                {
+                    Result<CatalogImagePlan> imagePlan = await CatalogImagePlanner.PlanAsync(
+                        storage,
+                        storage.ToRelativePath(item.ImagePath),
+                        StorageFolderKeys.Product,
+                        token);
+                    if (imagePlan.IsFailure)
+                    {
+                        return Result.Failure(imagePlan.Error);
+                    }
+
+                    if (string.IsNullOrWhiteSpace(imagePlan.Value.LogicalPath))
+                    {
+                        return Result.Failure(ProductImageErrors.InvalidImagePath);
+                    }
+
+                    planned.Add(new ProductImageSync(
+                        item.Id,
+                        imagePlan.Value.LogicalPath,
+                        item.AltText,
+                        item.IsPrimary,
+                        item.Priority));
+
+                    if (imagePlan.Value.TempSource is not null)
+                    {
+                        tempSources.Add(imagePlan.Value.TempSource);
+                    }
                 }
 
-                if (string.IsNullOrWhiteSpace(imagePlan.Value.LogicalPath))
+                Result syncResult = product.SyncImages(planned);
+                if (syncResult.IsFailure)
                 {
-                    return Result.Failure(ProductImageErrors.InvalidImagePath);
-                }
-
-                planned.Add(new ProductImageSync(
-                    item.Id,
-                    imagePlan.Value.LogicalPath,
-                    item.AltText,
-                    item.IsPrimary,
-                    item.Priority));
-
-                if (imagePlan.Value.TempSource is not null)
-                {
-                    tempSources.Add(imagePlan.Value.TempSource);
+                    return syncResult;
                 }
             }
 
-            Result syncResult = product.SyncImages(planned);
-            if (syncResult.IsFailure)
-            {
-                return syncResult;
-            }
+            idempotency.Complete(reservation, product.Id, dateTimeProvider.UtcNow);
+
+            return Result.Success();
         }
 
-        idempotency.StageCompleted(
-            request.IdempotencyKey.Trim(),
-            fingerprint,
-            product.Id,
-            dateTimeProvider.UtcNow);
+        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+            ProductErrors.ConcurrencyConflict, ProductErrors.SlugAlreadyExists, cancellationToken);
 
-        Result saveResult = await unitOfWork.SaveAsync(
-            ProductErrors.ConcurrencyConflict,
-            ProductErrors.SlugAlreadyExists,
-            cancellationToken);
-
-        if (saveResult.IsFailure)
+        if (result.IsFailure)
         {
-            return saveResult;
+            return Result.Failure(result.Error);
         }
 
         foreach (string tempSource in tempSources)
@@ -206,7 +207,8 @@ internal sealed class UpdateProductCommandHandler(
             await storage.MoveAsync(tempSource, StorageFolderKeys.Product, cancellationToken);
         }
 
-        return Result.Success();
+
+        return result;
     }
 
     private static Guid? NormalizeOptionalId(Guid? id) =>

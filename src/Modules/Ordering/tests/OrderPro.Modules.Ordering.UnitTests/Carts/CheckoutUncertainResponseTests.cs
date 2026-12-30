@@ -629,7 +629,7 @@ public sealed class CheckoutUncertainResponseTests
             throw new NotSupportedException();
     }
 
-    private sealed class MemoryCatalog : ICatalogApi
+    private sealed class MemoryCatalog : ICatalogQueryApi, ICatalogImportApi
     {
         public Task<Result<CatalogProductDiscountFacts>> GetProductDiscountFactsAsync(
             Guid productId, Guid customerId, Guid storeId, Guid userId, CancellationToken cancellationToken = default) =>
@@ -665,7 +665,7 @@ public sealed class CheckoutUncertainResponseTests
             new(productId, "Product", "SKU", "piece", 1, 0, 1, 1, 0m, [], null, null);
     }
 
-    private sealed class MemoryPricing : IPricingApi
+    private sealed class MemoryPricing : IPricingQueryApi, IPricingImportApi
     {
         public Task<Result<IReadOnlyList<PricingVerifiedOffer>>> ResolveVerifiedOffersAsync(
             Guid customerId,
@@ -754,7 +754,7 @@ public sealed class CheckoutUncertainResponseTests
                 null);
     }
 
-    private sealed class MemoryInventory : IInventoryApi
+    private sealed class MemoryInventory : IInventoryAvailabilityApi
     {
         public Task<IReadOnlyDictionary<Guid, bool>> GetPositiveStockMapAsync(
             Guid storeId, IReadOnlyList<InventoryBranchProductScope> branchProducts,

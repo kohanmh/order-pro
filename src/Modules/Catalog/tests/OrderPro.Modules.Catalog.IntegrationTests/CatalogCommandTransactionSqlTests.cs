@@ -1,3 +1,8 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Catalog.Bootstrapper;
 using Dapper;
 using MediatR;
@@ -25,18 +30,27 @@ namespace OrderPro.Modules.Catalog.IntegrationTests;
 public sealed class CatalogCommandTransactionSqlTests
 {
     [Fact]
+    public void Structured_fingerprint_preserves_field_boundaries_and_command_identity()
+    {
+        string first = CatalogIdempotency.Fingerprint("create", "a|b", "c");
+        string second = CatalogIdempotency.Fingerprint("create", "a", "b|c");
+
+        Assert.NotEqual(first, second);
+        Assert.NotEqual(first, CatalogIdempotency.Fingerprint("update", "a|b", "c"));
+    }
+
+    [Fact]
     public async Task Homepage_create_commits_and_replays_and_rolls_back_after_database_write()
     {
-        if (Environment.GetEnvironmentVariable("ORDERPRO_CATALOG_COMMAND_TEST_LOCALDB") != "1")
+        string? isolatedSql = Environment.GetEnvironmentVariable("ORDERPRO_CATALOG_COMMAND_TEST_SQL");
+        if (isolatedSql is null && Environment.GetEnvironmentVariable("ORDERPRO_CATALOG_COMMAND_TEST_LOCALDB") != "1")
         {
-            Assert.Skip("Enable the disposable LocalDB command transaction test.");
+            Assert.Skip("Configure isolated SQL Server or enable the disposable LocalDB command transaction test.");
         }
 
-        string connectionString = new SqlConnectionStringBuilder
+        string connectionString = new SqlConnectionStringBuilder(isolatedSql ?? @"Server=(localdb)\MSSQLLocalDB;Integrated Security=true")
         {
-            DataSource = @"(localdb)\MSSQLLocalDB",
             InitialCatalog = $"OrderProCatalogCommand_{Guid.NewGuid():N}",
-            IntegratedSecurity = true,
             TrustServerCertificate = true
         }.ConnectionString;
         using var configuration = new ConfigurationManager
@@ -45,6 +59,8 @@ public sealed class CatalogCommandTransactionSqlTests
             ["ConnectionStrings:ReadDatabase"] = CatalogQueryTestServices.ReadPlaceholder(connectionString)
         };
         var interceptor = new AfterWriteInterceptor();
+        var actor = Guid.NewGuid();
+        var otherActor = Guid.NewGuid();
         await using ServiceProvider provider = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IDateTimeProvider, TestClock>()
@@ -64,9 +80,10 @@ public sealed class CatalogCommandTransactionSqlTests
             var legacyId = Guid.NewGuid();
             var legacyResource = Guid.NewGuid();
             var duplicateId = Guid.NewGuid();
-            string legacyFingerprint = IdempotencyFingerprint.Compute(legacy.Title, legacy.DisplayType,
-                legacy.MaxProducts, legacy.CategoryId, legacy.SortOrder, legacy.IsActive, legacy.StartsAtUtc,
-                legacy.EndsAtUtc, "", "", "", "");
+            object?[] legacyFields = [legacy.Title, legacy.DisplayType, legacy.MaxProducts, legacy.CategoryId,
+                legacy.SortOrder, legacy.IsActive, legacy.StartsAtUtc, legacy.EndsAtUtc, "", "", "", ""];
+            string legacyFingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
+                string.Join('|', legacyFields.Select(field => field?.ToString()?.Trim() ?? string.Empty)))));
             await using var oldDatabase = new SqlConnection(connectionString);
             await oldDatabase.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO catalog.MutationReceipts (Id, [Key], Fingerprint, ResourceId, CreatedAtUtc)
@@ -84,7 +101,8 @@ public sealed class CatalogCommandTransactionSqlTests
                 "DELETE FROM catalog.MutationReceipts WHERE Id = @duplicateId;", new { duplicateId }, cancellationToken: token));
             await migrator.MigrateAsync(cancellationToken: token);
 
-            Assert.Equal(legacyResource, (await SendAsync(legacy)).Value);
+            Assert.Equal(CatalogErrors.IdempotencyConflict, (await SendAsync(legacy)).Error);
+            Assert.Equal(CatalogErrors.IdempotencyConflict, (await SendAsync(legacy, otherActor)).Error);
             Assert.Equal(CatalogErrors.IdempotencyConflict, (await SendAsync(legacy with { Title = "Different" })).Error);
             Assert.Equal(CatalogErrors.IdempotencyConflict,
                 (await SendAsync(new CreateTaxRateCommand("VAT", 9, false, true, legacy.IdempotencyKey))).Error);
@@ -97,6 +115,9 @@ public sealed class CatalogCommandTransactionSqlTests
             Assert.True(created.IsSuccess, created.IsFailure ? created.Error.ToString() : null);
             Result<Guid> replay = await SendAsync(original);
             Assert.Equal(created.Value, replay.Value);
+            Assert.Equal(CatalogErrors.IdempotencyConflict, (await SendAsync(original, otherActor)).Error);
+            Assert.Equal(CatalogErrors.IdempotencyConflict, (await SendAsync(original, Guid.Empty)).Error);
+            Assert.Equal(CatalogErrors.IdempotencyConflict, (await SendAsync(original with { Title = "Different" })).Error);
 
             var rejected = new CreateHomepageSectionCommand("Rollback", "Standard", 1, "rollback");
             interceptor.FailAfterWrite = true;
@@ -114,6 +135,8 @@ public sealed class CatalogCommandTransactionSqlTests
             IdempotencyRecord historical = Assert.Single(receipts, row => row.Id == legacyId);
             Assert.Equal(created.Value, section.Id);
             Assert.Equal(section.Id, receipt.ResourceId);
+            Assert.StartsWith("v2:", receipt.Fingerprint);
+            Assert.Empty(await reader.Set<OutboxMessage>().AsNoTracking().ToListAsync(token));
             Assert.Equal(legacyResource, historical.ResourceId);
             Assert.Equal(legacyFingerprint, historical.Fingerprint);
             Assert.Equal(DateTime.UnixEpoch, historical.CreatedAtUtc);
@@ -124,6 +147,8 @@ public sealed class CatalogCommandTransactionSqlTests
             Result<Guid> retried = await SendAsync(rejected);
             Assert.True(retried.IsSuccess);
             Assert.Equal(retried.Value, (await SendAsync(rejected)).Value);
+            OutboxMessage message = Assert.Single(await reader.Set<OutboxMessage>().AsNoTracking().ToListAsync(token));
+            Assert.Equal(retried.Value, message.Id);
 
             var tax = new CreateTaxRateCommand("VAT", 9, false, true, "tax");
             Result<Guid> taxCreated = await SendAsync(tax);
@@ -132,13 +157,13 @@ public sealed class CatalogCommandTransactionSqlTests
 
             CreateHomepageSectionCommand first = original with { Title = "First", IdempotencyKey = "race" };
             CreateHomepageSectionCommand second = first with { Title = "Second" };
-            Result<Guid>[] raced = await Task.WhenAll(SendAsync(first), SendAsync(second));
+            Result<Guid>[] raced = await Task.WhenAll(SendAsync(first), SendAsync(second, otherActor));
             Result<Guid> winner = Assert.Single(raced, result => result.IsSuccess);
             Assert.Single(raced, result => result.IsFailure);
             CreateHomepageSectionCommand winningCommand = raced[0].IsSuccess ? first : second;
             CreateHomepageSectionCommand losingCommand = raced[0].IsSuccess ? second : first;
-            Assert.Equal(winner.Value, (await SendAsync(winningCommand)).Value);
-            Assert.Equal(CatalogErrors.IdempotencyConflict, (await SendAsync(losingCommand)).Error);
+            Assert.Equal(winner.Value, (await SendAsync(winningCommand, raced[0].IsSuccess ? actor : otherActor)).Value);
+            Assert.Equal(CatalogErrors.IdempotencyConflict, (await SendAsync(losingCommand, raced[0].IsSuccess ? otherActor : actor)).Error);
 
             IdempotencyRecord racedReceipt = await reader.Set<IdempotencyRecord>()
                 .AsNoTracking().SingleAsync(row => row.IdempotencyKey == "race", token);
@@ -146,6 +171,29 @@ public sealed class CatalogCommandTransactionSqlTests
             HomepageSection racedSection = await reader.Set<HomepageSection>()
                 .AsNoTracking().SingleAsync(row => row.Title == "First" || row.Title == "Second", token);
             Assert.Equal(winner.Value, racedSection.Id);
+
+            CreateHomepageSectionCommand same = original with { Title = "Same actor", IdempotencyKey = "same-race" };
+            Task<Result<Guid>> firstDuplicate = SendAsync(same);
+            Task<Result<Guid>> secondDuplicate;
+            try
+            {
+                await interceptor.OwnerReserved.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+                secondDuplicate = SendAsync(same);
+                await Task.Delay(100, token);
+                Assert.False(secondDuplicate.IsCompleted);
+            }
+            finally
+            {
+                interceptor.ReleaseOwner.TrySetResult();
+            }
+
+            Result<Guid>[] duplicates = await Task.WhenAll(firstDuplicate, secondDuplicate);
+            Assert.All(duplicates, result => Assert.True(result.IsSuccess));
+            Assert.Equal(duplicates[0].Value, duplicates[1].Value);
+            Assert.Equal(1, await reader.Set<HomepageSection>().AsNoTracking()
+                .CountAsync(row => row.Title == "Same actor", token));
+            Assert.Equal(1, await reader.Set<IdempotencyRecord>().AsNoTracking()
+                .CountAsync(row => row.IdempotencyKey == "same-race", token));
         }
         finally
         {
@@ -154,10 +202,23 @@ public sealed class CatalogCommandTransactionSqlTests
 
         Assert.False(await database.Database.CanConnectAsync(token));
 
-        async Task<Result<Guid>> SendAsync(IRequest<Result<Guid>> command)
+        async Task<Result<Guid>> SendAsync(IRequest<Result<Guid>> command, Guid? actorOverride = null)
         {
             await using AsyncServiceScope scope = provider.CreateAsyncScope();
-            return await scope.ServiceProvider.GetRequiredService<ISender>().Send(command, token);
+            IHttpContextAccessor accessor = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
+            accessor.HttpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity(
+                    [new Claim("sub", (actorOverride ?? actor).ToString("D"))], "test"))
+            };
+            try
+            {
+                return await scope.ServiceProvider.GetRequiredService<ISender>().Send(command, token);
+            }
+            finally
+            {
+                accessor.HttpContext = null;
+            }
         }
     }
 
@@ -169,21 +230,33 @@ public sealed class CatalogCommandTransactionSqlTests
 
     private sealed class AfterWriteInterceptor : SaveChangesInterceptor
     {
-        private readonly TaskCompletionSource _raceReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int _raceParticipants;
+        public TaskCompletionSource OwnerReserved { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ReleaseOwner { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
             DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (eventData.Context!.ChangeTracker.Entries<IdempotencyRecord>()
-                .Any(entry => entry.State == EntityState.Added && entry.Entity.IdempotencyKey == "race"))
+            var db = (CatalogDbContext)eventData.Context!;
+            IdempotencyRecord? rollbackReceipt = db.ChangeTracker.Entries<IdempotencyRecord>()
+                .Where(entry => entry.State == EntityState.Modified && entry.Entity.IdempotencyKey == "rollback")
+                .Select(entry => entry.Entity).SingleOrDefault();
+            if (rollbackReceipt?.ResourceId is Guid resourceId)
             {
-                if (Interlocked.Increment(ref _raceParticipants) == 2)
+                // This command has no production event. Stage a test message in the same EF save.
+                db.Set<OutboxMessage>().Add(new OutboxMessage
                 {
-                    _raceReady.TrySetResult();
-                }
+                    Id = resourceId,
+                    Type = "test.catalog.atomicity",
+                    Content = "{}",
+                    OccurredOnUtc = DateTime.UnixEpoch
+                });
+            }
 
-                await _raceReady.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            if (db.ChangeTracker.Entries<IdempotencyRecord>().Any(entry =>
+                entry.State == EntityState.Modified && entry.Entity.IdempotencyKey == "same-race"))
+            {
+                OwnerReserved.TrySetResult();
+                await ReleaseOwner.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
             }
 
             return result;

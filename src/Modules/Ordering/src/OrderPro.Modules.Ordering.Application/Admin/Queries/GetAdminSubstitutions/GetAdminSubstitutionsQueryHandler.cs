@@ -6,7 +6,7 @@ namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminSubstituti
 
 internal sealed class GetAdminSubstitutionsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICatalogApi catalog)
+    ICatalogProductDirectoryApi catalog)
     : IQueryHandler<GetAdminSubstitutionsQuery, PaginatedResult<ProductSubstitutionResponse>>
 {
     public async Task<Result<PaginatedResult<ProductSubstitutionResponse>>> Handle(

@@ -406,7 +406,7 @@ public sealed class StoreMembershipConcurrencySqlTests
                 ["ConnectionStrings:WriteDatabase"] = database,
                 ["ConnectionStrings:ReadDatabase"] = CustomersSqlFixture.ReadConnectionString(new SqlConnectionStringBuilder(database).InitialCatalog)
             };
-            IPricingApi pricing = DispatchProxy.Create<IPricingApi, PricingStub>();
+            IPricingQueryApi pricing = DispatchProxy.Create<IPricingQueryApi, PricingStub>();
             var inquiryStore = new ConcurrentInquiryStore();
             ServiceProvider services = new ServiceCollection()
                 .AddLogging()
@@ -612,8 +612,8 @@ public sealed class StoreMembershipConcurrencySqlTests
         protected override object Invoke(MethodInfo? targetMethod, object?[]? args) =>
             targetMethod?.Name switch
             {
-                nameof(IPricingApi.LookupVendorBranchesAsync) => Task.FromResult<IReadOnlyList<PricingVendorBranchLookup>>([_branch]),
-                nameof(IPricingApi.MatchCoverageAsync) => Task.FromResult(Result.Success(Matches())),
+                nameof(IPricingQueryApi.LookupVendorBranchesAsync) => Task.FromResult<IReadOnlyList<PricingVendorBranchLookup>>([_branch]),
+                nameof(IPricingQueryApi.MatchCoverageAsync) => Task.FromResult(Result.Success(Matches())),
                 _ => throw new NotSupportedException(targetMethod?.Name)
             };
 

@@ -13,8 +13,8 @@ internal sealed class GetRelatedProductIdsQueryHandler(
     IStorefrontProductQueryRepository repository,
     ICustomerStoreAccessApi customerApi,
     IStorefrontProductPricing storefrontPricing,
-    IPricingApi pricingApi,
-    IInventoryApi inventoryApi)
+    IPricingQueryApi pricingApi,
+    IInventoryAvailabilityApi inventoryApi)
     : IQueryHandler<GetRelatedProductIdsQuery, IReadOnlyList<Guid>>
 {
     public async Task<Result<IReadOnlyList<Guid>>> Handle(

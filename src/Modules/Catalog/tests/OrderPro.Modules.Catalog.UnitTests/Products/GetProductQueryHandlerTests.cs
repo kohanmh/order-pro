@@ -357,7 +357,7 @@ public sealed class GetProductQueryHandlerTests
             Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
     }
 
-    private sealed class RecordingPricingApi : IPricingApi
+    private sealed class RecordingPricingApi : IPricingQueryApi, IPricingImportApi
     {
         public int Calls { get; private set; }
 
@@ -445,7 +445,7 @@ public sealed class GetProductQueryHandlerTests
                 [new PricingActiveBranchProduct(VendorId, VendorBranchId, ProductId)]);
     }
 
-    private sealed class FakeInventoryApi : IInventoryApi
+    private sealed class FakeInventoryApi : IInventoryAvailabilityApi
     {
         public Task<IReadOnlyDictionary<Guid, bool>> GetPositiveStockMapAsync(
             Guid storeId,

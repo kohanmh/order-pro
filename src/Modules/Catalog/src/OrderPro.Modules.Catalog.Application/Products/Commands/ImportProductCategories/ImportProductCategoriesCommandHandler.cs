@@ -8,8 +8,8 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 namespace OrderPro.Modules.Catalog.Application.Products.Commands.ImportProductCategories;
 
 internal sealed class ImportProductCategoriesCommandHandler(
-    IProductRepository productRepository,
-    ICategoryRepository categoryRepository,
+    IProductCommandRepository productRepository,
+    ICategoryCommandRepository categoryRepository,
     IUnitOfWork unitOfWork) : ICommandHandler<ImportProductCategoriesCommand, ImportProductCategoriesResult>
 {
     public async Task<Result<ImportProductCategoriesResult>> Handle(

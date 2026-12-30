@@ -1,4 +1,3 @@
-using System.Text.Json;
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
@@ -10,10 +9,10 @@ using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveProductOffers;
 
 internal sealed class ResolveProductOffersQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IQuoteQueryRepository repository,
     ICustomerStoreAccessApi customerApi,
     ICustomerDirectoryApi customerDirectory,
-    ICatalogApi catalogApi,
+    ICatalogProductDirectoryApi catalogApi,
     IFieldSalesApi fieldSalesApi,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<ResolveProductOffersQuery, ResolvedProductOffersResponse>
@@ -125,59 +124,17 @@ internal sealed class ResolveProductOffersQueryHandler(
         }
 
         DateTime atUtc = dateTimeProvider.UtcNow;
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         List<OfferRow> offers = [];
         OfferScopePair[] pairs = [.. scopeByProduct.Values.OrderBy(pair => pair.ProductId)];
         if (pairs.Length > 0)
         {
-            offers = (await connection.QueryAsync<OfferRow>(new CommandDefinition(
-                """
-                SELECT
-                    vp.Id,
-                    vp.ProductId,
-                    vp.VendorBranchId,
-                    NULLIF(vp.MinimumQuantity, 0) AS MinimumQuantity,
-                    vb.VendorId,
-                    vb.Name AS VendorBranchName,
-                    v.Name AS VendorName
-                FROM OPENJSON(@Pairs)
-                WITH (
-                    ProductId uniqueidentifier '$.ProductId',
-                    VendorBranchId uniqueidentifier '$.VendorBranchId',
-                    VendorId uniqueidentifier '$.VendorId'
-                ) AS pair
-                INNER JOIN [pricing].VendorProducts AS vp
-                    ON vp.ProductId = pair.ProductId
-                    AND vp.VendorBranchId = pair.VendorBranchId
-                INNER JOIN [pricing].VendorBranches AS vb
-                    ON vb.Id = vp.VendorBranchId
-                    AND vb.VendorId = pair.VendorId
-                INNER JOIN [pricing].Vendors AS v ON v.Id = vb.VendorId
-                WHERE vp.IsActive = 1
-                  AND vb.IsActive = 1
-                  AND v.IsActive = 1
-                """,
-                new { Pairs = JsonSerializer.Serialize(pairs) }, cancellationToken: cancellationToken))).AsList();
+            offers = await repository.GetScopedOffersAsync(pairs, cancellationToken);
         }
 
         List<RestrictionRow> restrictions = [];
         if (offers.Count > 0)
         {
-            string sql =
-                """
-                SELECT 
-                    [VendorBranchId],
-                    [Kind], 
-                    [MethodId]
-                FROM [pricing].VendorBranchMethodRestrictions
-                WHERE [VendorBranchId] IN @Ids
-                """;
-
-            var parameters = new { Ids = offers.Select(x => x.VendorBranchId).Distinct().ToArray() };
-
-            restrictions = (await connection.QueryAsync<RestrictionRow>(
-                new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))).AsList();
+            restrictions = await repository.GetScopedRestrictionsAsync(offers.Select(x => x.VendorBranchId).Distinct().ToArray(), cancellationToken);
         }
 
         EffectivePriceRequest[] priceRequests = [.. request.Lines
@@ -191,8 +148,7 @@ internal sealed class ResolveProductOffersQueryHandler(
                         ?? catalogById.GetValueOrDefault(offer.ProductId)?.MinOrderQuantity
                         ?? 1))))
             .Distinct()];
-        IReadOnlyList<EffectivePriceMatch> matchedPrices = await EffectivePriceSql.ResolveManyAsync(
-            connection,
+        IReadOnlyList<EffectivePriceMatch> matchedPrices = await repository.ResolveManyAsync(
             priceRequests,
             request.CustomerId,
             request.StoreId,
@@ -343,22 +299,8 @@ internal sealed class ResolveProductOffersQueryHandler(
                 return Array.Empty<CustomerOrderableBranch>();
             }
 
-            await using DbConnection connection =
-                await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-            const string sql =
-                $"""
-                SELECT
-                    vb.[Id] AS {nameof(CustomerOrderableBranch.VendorBranchId)},
-                    vb.[VendorId] AS {nameof(CustomerOrderableBranch.VendorId)}
-                FROM [pricing].VendorBranches AS vb
-                INNER JOIN [pricing].Vendors AS v ON v.[Id] = vb.[VendorId]
-                WHERE vb.[Id] IN @BranchIds
-                  AND vb.[IsActive] = 1
-                  AND v.[IsActive] = 1
-                """;
-            List<CustomerOrderableBranch> mapped = (await connection.QueryAsync<CustomerOrderableBranch>(
-                new CommandDefinition(sql, new { BranchIds = storeBranchIds }, cancellationToken: cancellationToken)))
-                .AsList();
+            IReadOnlyList<CustomerOrderableBranch> mapped = await repository.LoadOrderableBranchesAsync(storeBranchIds, cancellationToken);
+
             return mapped
                 .Where(branch => branch.VendorBranchId != Guid.Empty && branch.VendorId != Guid.Empty)
                 .ToArray();
@@ -394,9 +336,9 @@ internal sealed class ResolveProductOffersQueryHandler(
     private static Guid[] Methods(IReadOnlyList<RestrictionRow> restrictions, Guid branchId, string kind) =>
         [.. restrictions.Where(x => x.VendorBranchId == branchId && x.Kind == kind).Select(x => x.MethodId).OrderBy(x => x)];
 
-    private sealed record OfferScopePair(Guid ProductId, Guid VendorBranchId, Guid VendorId);
+    internal sealed record OfferScopePair(Guid ProductId, Guid VendorBranchId, Guid VendorId);
 
-    private sealed record OfferRow(
+    internal sealed record OfferRow(
         Guid Id,
         Guid ProductId,
         Guid VendorBranchId,
@@ -405,5 +347,5 @@ internal sealed class ResolveProductOffersQueryHandler(
         string VendorBranchName,
         string VendorName);
 
-    private sealed record RestrictionRow(Guid VendorBranchId, string Kind, Guid MethodId);
+    internal sealed record RestrictionRow(Guid VendorBranchId, string Kind, Guid MethodId);
 }

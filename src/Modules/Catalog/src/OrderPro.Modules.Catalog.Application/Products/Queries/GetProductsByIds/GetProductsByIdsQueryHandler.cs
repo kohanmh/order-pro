@@ -17,9 +17,9 @@ internal sealed class GetProductsByIdsQueryHandler(
     IProductCardQueryRepository productCards,
     ICustomerStoreAccessApi customerApi,
     ICustomerDirectoryApi customerDirectory,
-    IPricingApi pricingApi,
+    IPricingQueryApi pricingApi,
     IStorefrontProductPricing storefrontPricing,
-    IInventoryApi inventoryApi,
+    IInventoryAvailabilityApi inventoryApi,
     IProductStockAlertQueryRepository productStockAlerts,
     IStorageProvider storage)
     : IQueryHandler<GetProductsByIdsQuery, IReadOnlyList<GetProductsByIdsResponse>>

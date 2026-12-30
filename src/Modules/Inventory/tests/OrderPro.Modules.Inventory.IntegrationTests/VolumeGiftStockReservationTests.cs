@@ -10,7 +10,8 @@ using OrderPro.Modules.Inventory.Application.Reservations.Commands.ReleaseOrderS
 using OrderPro.Modules.Inventory.Application.Reservations.Commands.ReserveOrderStock;
 using OrderPro.Modules.Inventory.Domain.Stock;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
-using OrderPro.Modules.Inventory.Infrastructure;
+using OrderPro.Modules.Inventory.Bootstrapper;
+using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Infrastructure.Database;
 
 namespace OrderPro.Modules.Inventory.IntegrationTests;
@@ -30,7 +31,8 @@ public sealed class VolumeGiftStockReservationTests
         var db = new SqlConnectionStringBuilder(server) { InitialCatalog = $"OrderPro_Inventory_Gift_{Guid.NewGuid():N}" };
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["ConnectionStrings:WriteDatabase"] = db.ConnectionString
+            ["ConnectionStrings:WriteDatabase"] = db.ConnectionString,
+            ["ConnectionStrings:ReadDatabase"] = new SqlConnectionStringBuilder(db.ConnectionString) { UserID = "fixture_read", Password = "unused" }.ConnectionString
         }).Build();
         await using ServiceProvider provider = new ServiceCollection()
             .AddLogging()
@@ -52,7 +54,7 @@ public sealed class VolumeGiftStockReservationTests
             Warehouse warehouse = Warehouse.Create("Branch warehouse", "BRANCH", branchId).Value;
             Stock stock = Stock.Create(productId, warehouse.Id, 5m, 0m, DateTime.UtcNow).Value;
             context.AddRange(warehouse, stock);
-            await context.SaveChangesAsync(ct);
+            await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync(ct);
             context.ChangeTracker.Clear();
 
             var shortOrder = new ReserveOrderStockCommand(Guid.NewGuid(),

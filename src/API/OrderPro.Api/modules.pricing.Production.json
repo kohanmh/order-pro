@@ -1,9 +1,6 @@
 {
   "Pricing": {
-    "Outbox": {
-      "IntervalInSeconds": 5,
-      "BatchSize": 50
-    },
+    "Messaging": { "Unified": { "Delivery": { "BatchSize": 50, "PollMilliseconds": 5000 } } },
     "Customers": {
       "BaseUrl": "http://127.0.0.1:8080/"
     },

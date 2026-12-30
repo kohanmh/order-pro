@@ -4,8 +4,8 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 namespace OrderPro.Modules.Inventory.Application.Stocks.Commands.TransferStock;
 
 internal sealed class TransferStockCommandHandler(
-    IStockRepository stocks,
-    IStockMovementRepository movements,
+    IStockCommandRepository stocks,
+    IStockMovementCommandRepository movements,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<TransferStockCommand, InventoryOperationResponse>
 {
@@ -78,8 +78,8 @@ internal sealed class TransferStockCommandHandler(
                 return Result.Failure<InventoryOperationResponse>(inbound.Error);
             }
 
-            movements.Insert(outbound.Value);
-            movements.Insert(inbound.Value);
+            movements.Add(outbound.Value);
+            movements.Add(inbound.Value);
             return new InventoryOperationResponse(request.CorrelationId, "transfer", false);
         },
         InventoryErrors.ConcurrencyConflict,

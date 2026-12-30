@@ -1,11 +1,12 @@
+using OrderPro.Modules.Inventory.Application.Lots.Queries;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Application.Lots.Queries.GetLots;
 
 internal sealed class GetLotsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
-    ICatalogApi catalog)
+    ILotsQueryRepository repository,
+    ICatalogProductDirectoryApi catalog)
     : IQueryHandler<GetLotsQuery, PaginatedResult<InventoryLotResponse>>
 {
     public async Task<Result<PaginatedResult<InventoryLotResponse>>> Handle(
@@ -31,26 +32,6 @@ internal sealed class GetLotsQueryHandler(
 
         bool hasProductMatch = matchedProductIds.Length > 0;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string baseSql =
-            """
-            FROM [inventory].InventoryLots AS l
-            LEFT JOIN [inventory].Warehouses AS w ON w.Id = l.WarehouseId
-            WHERE (@WarehouseId IS NULL OR l.WarehouseId = @WarehouseId)
-              AND (@ProductId IS NULL OR l.ProductId = @ProductId)
-              AND (@Status IS NULL OR l.Status = @Status)
-              AND (
-                    @Search IS NULL
-                    OR l.LotNumber LIKE N'%' + @Search + N'%'
-                    OR l.Status LIKE N'%' + @Search + N'%'
-                    OR ISNULL(w.Name, N'') LIKE N'%' + @Search + N'%'
-                    OR ISNULL(l.SupplierReference, N'') LIKE N'%' + @Search + N'%'
-                    OR ISNULL(l.QuarantineReason, N'') LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), l.Id) LIKE N'%' + @Search + N'%'
-                    OR (@HasProductMatch = 1 AND l.ProductId IN @ProductIds)
-                  )
-            """;
-
         var filter = new
         {
             request.WarehouseId,
@@ -61,50 +42,10 @@ internal sealed class GetLotsQueryHandler(
             ProductIds = hasProductMatch ? matchedProductIds : [Guid.Empty]
         };
 
-        string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            countSql,
-            filter,
-            cancellationToken: cancellationToken));
+        int totalCount = await repository.GetLotsCountAsync(filter.WarehouseId, filter.ProductId, filter.Status, filter.Search, filter.HasProductMatch, filter.ProductIds, cancellationToken);
 
-        string dataSql =
-            $"""
-            SELECT
-                l.[Id] AS {nameof(InventoryLotMapping.LotRow.Id)}, 
-                l.[ProductId] AS {nameof(InventoryLotMapping.LotRow.ProductId)}, 
-                l.[WarehouseId] AS {nameof(InventoryLotMapping.LotRow.WarehouseId)}, 
-                l.[LotNumber] AS {nameof(InventoryLotMapping.LotRow.LotNumber)}, 
-                l.[ManufacturedAt] AS {nameof(InventoryLotMapping.LotRow.ManufacturedAt)}, 
-                l.[ExpiresAt] AS {nameof(InventoryLotMapping.LotRow.ExpiresAt)},
-                l.[Quantity] AS {nameof(InventoryLotMapping.LotRow.Quantity)}, 
-                l.[ReservedQuantity] AS {nameof(InventoryLotMapping.LotRow.ReservedQuantity)},
-                CASE 
-                    WHEN l.[Quantity] - l.[ReservedQuantity] < 0 THEN CAST(0 AS decimal(12,2))
-                    ELSE l.[Quantity] - l.[ReservedQuantity] 
-                END AS {nameof(InventoryLotMapping.LotRow.AvailableQuantity)},
-                l.[UnitCost] AS {nameof(InventoryLotMapping.LotRow.UnitCost)}, 
-                l.[Status] AS {nameof(InventoryLotMapping.LotRow.Status)}, 
-                l.[SupplierReference] AS {nameof(InventoryLotMapping.LotRow.SupplierReference)}, 
-                l.[QuarantineReason] AS {nameof(InventoryLotMapping.LotRow.QuarantineReason)}, 
-                l.[RowVersion] AS {nameof(InventoryLotMapping.LotRow.RowVersion)},
-                w.[Name] AS {nameof(InventoryLotMapping.LotRow.WarehouseName)}
-            {baseSql}
-            ORDER BY l.[ExpiresAt], l.[ReceivedAtUtc], l.[Id]
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
 
-        List<InventoryLotMapping.LotRow> rows = (await connection.QueryAsync<InventoryLotMapping.LotRow>(new CommandDefinition(dataSql, new
-        {
-            filter.WarehouseId,
-            filter.ProductId,
-            filter.Status,
-            filter.Search,
-            filter.HasProductMatch,
-            filter.ProductIds,
-            Offset = (page - 1) * pageSize,
-            PageSize = pageSize
-        }, cancellationToken: cancellationToken))).AsList();
+        List<InventoryLotMapping.LotRow> rows = await repository.GetLotsRowsAsync(filter.WarehouseId, filter.ProductId, filter.Status, filter.Search, filter.HasProductMatch, filter.ProductIds, (page - 1) * pageSize, pageSize, cancellationToken);
 
         IReadOnlyDictionary<Guid, string> productNames = await InventoryLotMapping.LoadProductNamesAsync(
             catalog,

@@ -11,10 +11,10 @@ using OrderPro.Modules.Pricing.Domain.VendorProducts;
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuotes;
 
 internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IQuoteQueryRepository repository,
     ICustomerStoreAccessApi customerApi,
     ICustomerDirectoryApi customerDirectory,
-    ICatalogApi catalogApi,
+    ICatalogProductDirectoryApi catalogApi,
     IFieldSalesApi fieldSalesApi,
     IDateTimeProvider clock)
     : IQueryHandler<ResolveVerifiedOfferQuotesQuery, VerifiedOfferQuotesResponse>
@@ -88,28 +88,7 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
         }
 
         Guid[] offerIds = [.. items.Select(item => item.VendorProductId).Distinct()];
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string offerSql =
-            $"""
-            SELECT
-                vp.[Id] AS {nameof(OfferRow.Id)},
-                vp.[ProductId] AS {nameof(OfferRow.ProductId)},
-                vp.[VendorBranchId] AS {nameof(OfferRow.VendorBranchId)},
-                NULLIF(vp.[MinimumQuantity], 0) AS {nameof(OfferRow.MinimumQuantity)},
-                vb.[VendorId] AS {nameof(OfferRow.VendorId)},
-                vb.[Name] AS {nameof(OfferRow.VendorBranchName)},
-                v.[Name] AS {nameof(OfferRow.VendorName)}
-            FROM [pricing].VendorProducts AS vp
-            INNER JOIN [pricing].VendorBranches AS vb ON vb.[Id] = vp.[VendorBranchId]
-            INNER JOIN [pricing].Vendors AS v ON v.[Id] = vb.[VendorId]
-            WHERE vp.[Id] IN @OfferIds
-              AND vp.[IsActive] = 1
-              AND vb.[IsActive] = 1
-              AND v.[IsActive] = 1;
-            """;
-        var offers = (await connection.QueryAsync<OfferRow>(new CommandDefinition(
-            offerSql, new { OfferIds = offerIds }, cancellationToken: cancellationToken)))
-            .ToDictionary(offer => offer.Id);
+        Dictionary<Guid, OfferRow> offers = await repository.GetVerifiedOffersAsync(offerIds, cancellationToken);
 
         foreach (Guid offerId in offerIds)
         {
@@ -155,8 +134,7 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
         }
 
         DateTime atUtc = request.AtUtc ?? clock.UtcNow;
-        IReadOnlyList<EffectivePriceMatch> prices = await EffectivePriceSql.ResolveManyAsync(
-            connection,
+        IReadOnlyList<EffectivePriceMatch> prices = await repository.ResolveManyAsync(
             [.. items.Select(item => new EffectivePriceRequest(item.VendorProductId, item.Quantity))],
             request.CustomerId,
             request.StoreId,
@@ -166,19 +144,7 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
             price => new VerifiedOfferRequest(price.VendorProductId, price.Quantity));
 
         Guid[] branchIds = [.. offers.Values.Select(offer => offer.VendorBranchId).Distinct()];
-        const string restrictionSql =
-            $"""
-            SELECT
-                [VendorBranchId] AS {nameof(RestrictionRow.VendorBranchId)},
-                [Kind] AS {nameof(RestrictionRow.Kind)},
-                [MethodId] AS {nameof(RestrictionRow.MethodId)}
-            FROM [pricing].VendorBranchMethodRestrictions
-            WHERE [VendorBranchId] IN @BranchIds
-            """;
-        List<RestrictionRow> restrictions = (await connection.QueryAsync<RestrictionRow>(new CommandDefinition(
-            restrictionSql,
-            new { BranchIds = branchIds },
-            cancellationToken: cancellationToken))).AsList();
+        List<RestrictionRow> restrictions = await repository.GetVerifiedRestrictionsManyAsync(branchIds, cancellationToken);
 
         // The owner lookup above already carries BasePrice (same lightweight
         // products/lookup semantics), so missing-price fallback reuses it
@@ -233,7 +199,7 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
     private static Error MapCustomerError(Error source, Error fallback) =>
         source.Code.Contains("InvalidPricingScope", StringComparison.Ordinal) ? PricingErrors.InvalidPricingScope : fallback;
 
-    private sealed record OfferRow(
+    internal sealed record OfferRow(
         Guid Id,
         Guid ProductId,
         Guid VendorBranchId,
@@ -242,5 +208,5 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
         string VendorBranchName,
         string VendorName);
 
-    private sealed record RestrictionRow(Guid VendorBranchId, string Kind, Guid MethodId);
+    internal sealed record RestrictionRow(Guid VendorBranchId, string Kind, Guid MethodId);
 }

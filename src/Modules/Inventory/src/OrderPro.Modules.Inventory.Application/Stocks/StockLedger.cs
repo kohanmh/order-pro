@@ -7,8 +7,8 @@ namespace OrderPro.Modules.Inventory.Application.Stocks;
 internal static class StockLedger
 {
     public static Task<Result<InventoryOperationResponse>> ChangeAsync(
-        IStockRepository stocks,
-        IStockMovementRepository movements,
+        IStockCommandRepository stocks,
+        IStockMovementCommandRepository movements,
         IUnitOfWork unitOfWork,
         IDateTimeProvider clock,
         Guid productId,
@@ -74,7 +74,7 @@ internal static class StockLedger
                 return Result.Failure<InventoryOperationResponse>(movement.Error);
             }
 
-            movements.Insert(movement.Value);
+            movements.Add(movement.Value);
             return new InventoryOperationResponse(stock.Id, type, false);
         },
         InventoryErrors.ConcurrencyConflict,

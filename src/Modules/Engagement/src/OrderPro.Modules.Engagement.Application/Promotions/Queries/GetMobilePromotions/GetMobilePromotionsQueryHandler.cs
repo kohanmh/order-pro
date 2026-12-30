@@ -20,7 +20,7 @@ internal sealed class GetMobilePromotionsQueryHandler(
     IDateTimeProvider dateTimeProvider,
     IStorageProvider storage,
     ICatalogClient catalogClient,
-    IPricingApi pricingApi,
+    IPricingAvailabilityApi pricingApi,
     IDiscountEvaluationContextResolver scopeResolver)
     : IQueryHandler<GetMobilePromotionsQuery, PaginatedResult<MobilePromotionResponse>>
 {

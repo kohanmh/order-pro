@@ -2,7 +2,7 @@ using OrderPro.Modules.Pricing.Domain.VendorBranches;
 
 namespace OrderPro.Modules.Pricing.Domain.VendorBranches.VendorBranchMethodRestrictions;
 
-public sealed class VendorBranchMethodRestriction : Entity
+public sealed class VendorBranchMethodRestriction : Entity<Guid>
 {
     private VendorBranchMethodRestriction()
     {

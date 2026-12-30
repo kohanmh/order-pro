@@ -84,7 +84,7 @@ public sealed class RemoveCartItemPricedResponseTests
             reloaded.VendorBranches[0].Items[0].UnitPriceMinorUnits);
     }
 
-    private sealed class FactsClient : ICatalogApi
+    private sealed class FactsClient : ICatalogQueryApi, ICatalogImportApi
     {
         public Task<Result<IReadOnlyList<CatalogProductDiscountFacts>>> GetProductDiscountFactsManyAsync(
             IReadOnlyList<Guid> productIds,

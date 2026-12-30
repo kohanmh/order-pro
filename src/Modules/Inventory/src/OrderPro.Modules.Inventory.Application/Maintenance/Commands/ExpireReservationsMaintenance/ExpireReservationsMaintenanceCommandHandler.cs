@@ -5,11 +5,11 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 namespace OrderPro.Modules.Inventory.Application.Maintenance.Commands.ExpireReservationsMaintenance;
 
 internal sealed class ExpireReservationsMaintenanceCommandHandler(
-    IStockRepository stocks,
-    IInventoryLotRepository lots,
-    IStockReservationRepository reservations,
-    IStockReservationLotAllocationRepository allocations,
-    IStockMovementRepository movements,
+    IStockCommandRepository stocks,
+    IInventoryLotCommandRepository lots,
+    IStockReservationCommandRepository reservations,
+    IStockReservationLotAllocationCommandRepository allocations,
+    IStockMovementCommandRepository movements,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ExpireReservationsMaintenanceCommand, MaintenanceCountResponse>
 {
@@ -31,7 +31,7 @@ internal sealed class ExpireReservationsMaintenanceCommandHandler(
                 await reservations.GetExpiredActiveAsync(now, limit, ct);
             foreach (StockReservation reservation in toExpire)
             {
-                Stock? stock = await stocks.GetAsync(reservation.StockId, ct);
+                Stock? stock = await stocks.GetByIdAsync(reservation.StockId, ct);
                 if (stock is null)
                 {
                     return Result.Failure<MaintenanceCountResponse>(StockErrors.NotFound(reservation.StockId));
@@ -59,7 +59,7 @@ internal sealed class ExpireReservationsMaintenanceCommandHandler(
 
                 foreach (StockReservationLotAllocation allocation in allocationRows)
                 {
-                    InventoryLot? lot = await lots.GetAsync(allocation.LotId, ct);
+                    InventoryLot? lot = await lots.GetByIdAsync(allocation.LotId, ct);
                     if (lot is null)
                     {
                         return Result.Failure<MaintenanceCountResponse>(InventoryLotErrors.NotFound(allocation.LotId));
@@ -91,7 +91,7 @@ internal sealed class ExpireReservationsMaintenanceCommandHandler(
                     return Result.Failure<MaintenanceCountResponse>(movement.Error);
                 }
 
-                movements.Insert(movement.Value);
+                movements.Add(movement.Value);
             }
 
             return new MaintenanceCountResponse(toExpire.Count, true);

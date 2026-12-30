@@ -4,14 +4,14 @@ using OrderPro.Modules.Inventory.Domain.Warehouses;
 namespace OrderPro.Modules.Inventory.Application.Warehouses.Commands.UpdateWarehouse;
 
 internal sealed class UpdateWarehouseCommandHandler(
-    IWarehouseRepository warehouseRepository,
+    IWarehouseCommandRepository warehouseRepository,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateWarehouseCommand>
 {
     public async Task<Result> Handle(
         UpdateWarehouseCommand request,
         CancellationToken cancellationToken)
     {
-        Warehouse? warehouse = await warehouseRepository.GetAsync(request.WarehouseId, cancellationToken);
+        Warehouse? warehouse = await warehouseRepository.GetByIdAsync(request.WarehouseId, cancellationToken);
         if (warehouse is null)
         {
             return Result.Failure(WarehouseErrors.NotFound(request.WarehouseId));

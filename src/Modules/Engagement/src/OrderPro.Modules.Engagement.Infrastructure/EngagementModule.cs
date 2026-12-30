@@ -64,47 +64,9 @@ public static class EngagementModule
         services.AddHttpContextAccessor();
         services.AddTransient<AuthTokenHandler>();
 
-        services.Configure<CatalogClientOptions>(configuration.GetSection(CatalogClientOptions.SectionName));
-        services
-            .AddHttpClient<ICatalogClient, CatalogHttpClient>("Engagement.Catalog", (serviceProvider, httpClient) =>
-            {
-                CatalogClientOptions options = serviceProvider
-                    .GetRequiredService<IOptions<CatalogClientOptions>>().Value;
-                if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
-                {
-                    throw new InvalidOperationException("Engagement:Catalog:BaseUrl is required.");
-                }
+        services.AddScoped<ICatalogClient, CatalogPublicApiClient>();
 
-                string absolute = baseAddress.AbsoluteUri;
-                if (!absolute.EndsWith('/'))
-                {
-                    absolute += "/";
-                }
-
-                httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
-                httpClient.Timeout = TimeSpan.FromSeconds(5);
-            }).AddHttpMessageHandler<AuthTokenHandler>();
-
-        services.Configure<PricingClientOptions>(configuration.GetSection(PricingClientOptions.SectionName));
-        services
-            .AddHttpClient<IPricingClient, PricingHttpClient>("Engagement.Pricing", (serviceProvider, httpClient) =>
-            {
-                PricingClientOptions options = serviceProvider
-                    .GetRequiredService<IOptions<PricingClientOptions>>().Value;
-                if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? pricingBase))
-                {
-                    throw new InvalidOperationException("Engagement:Pricing:BaseUrl is required.");
-                }
-
-                string absolute = pricingBase.AbsoluteUri;
-                if (!absolute.EndsWith('/'))
-                {
-                    absolute += "/";
-                }
-
-                httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
-                httpClient.Timeout = TimeSpan.FromSeconds(5);
-            }).AddHttpMessageHandler<AuthTokenHandler>();
+        services.AddScoped<IPricingClient, PricingPublicApiClient>();
 
         services.Configure<EngagementInternalOptions>(configuration.GetSection(EngagementInternalOptions.SectionName));
         services.AddScoped<ICustomersClient, CustomersDirectoryClient>();

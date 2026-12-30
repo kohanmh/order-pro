@@ -1,3 +1,4 @@
+using OrderPro.Modules.Catalog.Application;
 using System.Reflection;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
@@ -18,6 +19,7 @@ public static class CatalogModule
         Assembly presentation = Presentation.AssemblyReference.Assembly;
         services.AddEndpoints(presentation);
         services.AddApiVersioningConfiguration();
+        services.AddCatalogApplication();
         services.AddCatalogInfrastructure(configuration, presentation);
         return services;
     }

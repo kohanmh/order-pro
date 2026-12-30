@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.Vendors.Queries.GetVendorDirectory;
-using OrderPro.Modules.Pricing.Infrastructure.PublicApi;
+using OrderPro.Modules.Pricing.Application.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Pricing.IntegrationTests;
@@ -67,7 +67,7 @@ public sealed class PricingApiVendorTests
             .AddSingleton<IRequestHandler<ListActiveVendorsQuery, Result<IReadOnlyList<ActiveVendorResponse>>>>(catalog)
             .BuildServiceProvider();
         var context = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
-        var api = new PricingApi(new Mediator(services), NullLogger<PricingApi>.Instance, context);
+        var api = new PricingApi(new Mediator(services), NullLogger<PricingApi>.Instance, new OrderPro.Modules.Pricing.Infrastructure.Identity.PricingCaller(context));
         Assert.True((await api.LookupVendorsAsync([catalog.Vendor], ct)).IsFailure);
         var identity = new ClaimsIdentity("fixture");
         context.HttpContext.User = new ClaimsPrincipal(identity);

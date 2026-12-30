@@ -10,10 +10,10 @@ using OrderPro.Modules.Pricing.Domain.VendorProducts;
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
 
 internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IQuoteQueryRepository repository,
     ICustomerStoreAccessApi customerApi,
     ICustomerDirectoryApi customerDirectory,
-    ICatalogApi catalogApi,
+    ICatalogProductDirectoryApi catalogApi,
     IFieldSalesApi fieldSalesApi,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<ResolveVerifiedOfferQuoteQuery, VerifiedOfferQuoteResponse>
@@ -111,28 +111,7 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
             }
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string offerSql =
-            $"""
-            SELECT
-                vp.[Id] AS {nameof(OfferRow.Id)},
-                vp.[ProductId] AS {nameof(OfferRow.ProductId)},
-                vp.[VendorBranchId] AS {nameof(OfferRow.VendorBranchId)},
-                NULLIF(vp.[MinimumQuantity], 0) AS {nameof(OfferRow.MinimumQuantity)},
-                vb.[VendorId] AS {nameof(OfferRow.VendorId)},
-                vb.[Name] AS {nameof(OfferRow.VendorBranchName)},
-                v.[Name] AS {nameof(OfferRow.VendorName)}
-            FROM [pricing].VendorProducts AS vp
-            INNER JOIN [pricing].VendorBranches AS vb ON vb.[Id] = vp.[VendorBranchId]
-            INNER JOIN [pricing].Vendors AS v ON v.[Id] = vb.[VendorId]
-            WHERE vp.[Id] = @VendorProductId
-              AND vp.[IsActive] = 1
-              AND vb.[IsActive] = 1
-              AND v.[IsActive] = 1;
-            """;
-
-        OfferRow? offer = await connection.QuerySingleOrDefaultAsync<OfferRow>(
-            new CommandDefinition(offerSql, new { request.VendorProductId }, cancellationToken: cancellationToken));
+        OfferRow? offer = await repository.GetVerifiedOfferAsync(request.VendorProductId, cancellationToken);
 
         if (offer is null)
         {
@@ -168,8 +147,7 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
         }
 
         DateTime atUtc = request.AtUtc ?? dateTimeProvider.UtcNow;
-        EffectivePriceRow? price = await EffectivePriceSql.ResolveAsync(
-            connection,
+        EffectivePriceRow? price = await repository.ResolveAsync(
             request.VendorProductId,
             request.Quantity,
             request.CustomerId,
@@ -214,16 +192,7 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
             validFromUtc = BasePriceFallback.StableValidFromUtc;
             validUntilUtc = null;
         }
-        string restrictionSql =
-            $"""
-                SELECT 
-                    [Kind] AS {nameof(RestrictionRow.Kind)},
-                    [MethodId] AS {nameof(RestrictionRow.MethodId)}
-                FROM [pricing].VendorBranchMethodRestrictions
-                WHERE [VendorBranchId] = @VendorBranchId
-            """;
-        List<RestrictionRow> restrictions = (await connection.QueryAsync<RestrictionRow>(
-            new CommandDefinition(restrictionSql, new { offer.VendorBranchId }, cancellationToken: cancellationToken))).AsList();
+        List<RestrictionRow> restrictions = await repository.GetVerifiedRestrictionsAsync(offer.VendorBranchId, cancellationToken);
 
         Guid[] payments = Methods(restrictions, nameof(BranchMethodKind.Payment));
         Guid[] deliveries = Methods(restrictions, nameof(BranchMethodKind.Delivery));
@@ -259,7 +228,7 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
     private static Error MapCustomerError(Error source, Error fallback) =>
         source.Code.Contains("InvalidPricingScope", StringComparison.Ordinal) ? PricingErrors.InvalidPricingScope : fallback;
 
-    private sealed record OfferRow(
+    internal sealed record OfferRow(
         Guid Id,
         Guid ProductId,
         Guid VendorBranchId,
@@ -268,5 +237,5 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
         string VendorBranchName,
         string VendorName);
 
-    private sealed record RestrictionRow(string Kind, Guid MethodId);
+    internal sealed record RestrictionRow(string Kind, Guid MethodId);
 }

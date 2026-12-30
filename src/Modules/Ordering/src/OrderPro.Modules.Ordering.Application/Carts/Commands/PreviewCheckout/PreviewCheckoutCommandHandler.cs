@@ -21,11 +21,11 @@ internal sealed class PreviewCheckoutCommandHandler(
     IPaymentMethodRepository payments,
     IDeliveryMethodRepository deliveries,
     ICustomerStoreAccessApi customers,
-    ICatalogApi catalog,
-    IPricingApi pricing,
+    ICatalogQueryApi catalog,
+    IPricingQueryApi pricing,
     IEngagementApi engagement,
     IDateTimeProvider dateTimeProvider,
-    IInventoryApi? inventory = null) : ICommandHandler<PreviewCheckoutCommand, CheckoutPreviewResponse>
+    IInventoryAvailabilityApi? inventory = null) : ICommandHandler<PreviewCheckoutCommand, CheckoutPreviewResponse>
 {
     public async Task<Result<CheckoutPreviewResponse>> Handle(
         PreviewCheckoutCommand request,

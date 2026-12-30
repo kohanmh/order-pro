@@ -328,7 +328,7 @@ public sealed class AssistantPhase6AcceptanceTests
                 : Task.FromResult(Result.Success(new FinanceCreditSnapshot(Guid.NewGuid(), customerId, 900, 100, 0, 800)));
     }
 
-    private sealed class AcceptanceCatalog(bool fail) : ICatalogApi
+    private sealed class AcceptanceCatalog(bool fail) : ICatalogQueryApi, ICatalogImportApi
     {
         public Task<IReadOnlyList<Guid>> SearchProductIdsAsync(string searchTerm, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>([ProductId]);

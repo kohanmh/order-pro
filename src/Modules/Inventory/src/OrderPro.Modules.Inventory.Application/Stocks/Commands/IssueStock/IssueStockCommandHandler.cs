@@ -4,8 +4,8 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 namespace OrderPro.Modules.Inventory.Application.Stocks.Commands.IssueStock;
 
 internal sealed class IssueStockCommandHandler(
-    IStockRepository stocks,
-    IStockMovementRepository movements,
+    IStockCommandRepository stocks,
+    IStockMovementCommandRepository movements,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<IssueStockCommand, InventoryOperationResponse>
 {

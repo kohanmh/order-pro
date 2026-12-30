@@ -25,7 +25,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         WithDatabaseAsync(async (provider, ct) =>
         {
             (Guid customer, _, Guid otherStore) = await SeedCustomerAndStoresAsync(provider, ct, includeOtherCustomer: true);
-            IPricingApi pricing = provider.GetRequiredService<IPricingApi>();
+            IPricingQueryApi pricing = provider.GetRequiredService<IPricingQueryApi>();
             Guid vendor = Assert.Single(await pricing.GetVendorsAsync(ct)).Id;
             var user = Guid.NewGuid();
             Assert.True((await SendCommandAsync(provider, new GrantCustomerMembershipCommand(user, customer), ct)).IsSuccess);
@@ -40,7 +40,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             });
         }, services =>
         {
-            IPricingApi pricing = DispatchProxy.Create<IPricingApi, StoreRegistrationSqlTests.PricingStub>();
+            IPricingQueryApi pricing = DispatchProxy.Create<IPricingQueryApi, StoreRegistrationSqlTests.PricingStub>();
             ((StoreRegistrationSqlTests.PricingStub)pricing).Vendors = [new(Guid.NewGuid(), "VENDOR", "Vendor", true)];
             services.AddSingleton(pricing);
         });
@@ -170,7 +170,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     public Task Repeating_a_pending_vendor_access_request_leaves_one_committed_request()
     {
         var vendor = Guid.NewGuid();
-        IPricingApi pricing = DispatchProxy.Create<IPricingApi, StoreRegistrationSqlTests.PricingStub>();
+        IPricingQueryApi pricing = DispatchProxy.Create<IPricingQueryApi, StoreRegistrationSqlTests.PricingStub>();
         ((StoreRegistrationSqlTests.PricingStub)pricing).Vendors = [new(vendor, "VENDOR", "Vendor", true)];
         return WithDatabaseAsync(async (provider, ct) =>
         {
@@ -202,7 +202,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     public Task Concurrent_vendor_access_requests_have_one_winner_and_pending_duplicates(int callers)
     {
         var vendor = Guid.NewGuid();
-        IPricingApi pricing = DispatchProxy.Create<IPricingApi, StoreRegistrationSqlTests.PricingStub>();
+        IPricingQueryApi pricing = DispatchProxy.Create<IPricingQueryApi, StoreRegistrationSqlTests.PricingStub>();
         var pricingFixture = (StoreRegistrationSqlTests.PricingStub)pricing;
         pricingFixture.Vendors = [new(vendor, "VENDOR", "Vendor", true)];
         return WithDatabaseAsync(async (provider, ct) =>

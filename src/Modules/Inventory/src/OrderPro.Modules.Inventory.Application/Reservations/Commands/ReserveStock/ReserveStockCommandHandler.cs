@@ -7,9 +7,9 @@ using OrderPro.Modules.Ordering.PublicApi;
 namespace OrderPro.Modules.Inventory.Application.Reservations.Commands.ReserveStock;
 
 internal sealed class ReserveStockCommandHandler(
-    IStockRepository stocks,
-    IStockReservationRepository reservations,
-    IStockMovementRepository movements,
+    IStockCommandRepository stocks,
+    IStockReservationCommandRepository reservations,
+    IStockMovementCommandRepository movements,
     IOrderingApi orderingApi,
     IIdentityApi identityApi,
     IDateTimeProvider clock,
@@ -33,7 +33,7 @@ internal sealed class ReserveStockCommandHandler(
 
             if (existing is not null)
             {
-                Stock? existingStock = await stocks.GetAsync(existing.StockId, ct);
+                Stock? existingStock = await stocks.GetByIdAsync(existing.StockId, ct);
                 if (existing.OrderItemId != request.OrderItemId
                     || existing.Quantity != request.Quantity
                     || existing.ExpiresAtUtc != request.ExpiresAtUtc
@@ -109,8 +109,8 @@ internal sealed class ReserveStockCommandHandler(
                 return Result.Failure<StockReservationResponse>(movement.Error);
             }
 
-            reservations.Insert(reservation.Value);
-            movements.Insert(movement.Value);
+            reservations.Add(reservation.Value);
+            movements.Add(movement.Value);
             return new StockReservationResponse(
                 reservation.Value.Id,
                 reservation.Value.Quantity,

@@ -1,0 +1,55 @@
+using OrderPro.Modules.Catalog.Domain.Products.ProductCategoryMemberships;
+namespace OrderPro.Modules.Catalog.Domain.Products;
+
+public interface IProductCommandRepository : IGenericCommandRepository<Product, Guid>
+{
+    Task<Product?> GetBySkuAsync(string sku, CancellationToken cancellationToken = default);
+    Task<Product?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Product>> GetByIdsForUpdateAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Product>> GetBySkusForUpdateAsync(
+        IReadOnlyCollection<string> skus,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<string, Guid>> GetSlugOwnersAsync(
+        IReadOnlyCollection<string> slugs,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<string, Guid>> GetSkuOwnersAsync(
+        IReadOnlyCollection<string> skus,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<bool> IsActiveAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<bool> AreAllActiveAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
+    Task<bool> IsSlugTakenAsync(string slug, Guid? excludeId, CancellationToken cancellationToken = default);
+    Task<bool> IsSkuTakenAsync(string sku, Guid? excludeId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Product>> GetActiveWithoutCategoryAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Product>> GetForSearchRebuildAsync(int limit, CancellationToken cancellationToken = default);
+    void SetOriginalRowVersion(Product product, byte[] rowVersion);
+
+    Task<IReadOnlyList<ProductCategoryMembership>> GetCategoryMembershipsByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ProductCategoryMembership>> GetCategoryMembershipsByPairsAsync(
+        IReadOnlyCollection<(Guid ProductId, Guid CategoryId)> pairs,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlySet<Guid>> GetExistingIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default);
+
+    void InsertCategoryMembership(ProductCategoryMembership membership);
+    void RemoveCategoryMembership(ProductCategoryMembership membership);
+
+    void ReplaceCategoryMemberships(Product product, IReadOnlyList<Guid> categoryIds);
+
+    void ReplaceAudienceRestrictions(
+        Product product,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds);
+}

@@ -91,7 +91,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     {
         ServiceDescriptor[] registrations = [];
         var vendor = Guid.NewGuid();
-        IPricingApi pricing = DispatchProxy.Create<IPricingApi, StoreRegistrationSqlTests.PricingStub>();
+        IPricingQueryApi pricing = DispatchProxy.Create<IPricingQueryApi, StoreRegistrationSqlTests.PricingStub>();
         ((StoreRegistrationSqlTests.PricingStub)pricing).Vendors = [new(vendor, "VENDOR", "Vendor", true)];
         return WithQueryCoverageAsync(async (_, seed, ct) =>
         {

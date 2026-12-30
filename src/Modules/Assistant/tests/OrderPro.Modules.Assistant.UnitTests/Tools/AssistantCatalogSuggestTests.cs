@@ -233,7 +233,7 @@ public sealed class AssistantCatalogSuggestTests
     private static CatalogProductDiscountFacts Facts(Guid id, string name) =>
         new(id, name, id.ToString("N")[..8], "عدد", 1, 999, 1, 12, 0m, [], null, null);
 
-    private sealed class FakeCatalog(Dictionary<string, AssistantProductHit[]> byQuery) : ICatalogApi
+    private sealed class FakeCatalog(Dictionary<string, AssistantProductHit[]> byQuery) : ICatalogQueryApi, ICatalogImportApi
     {
         public int FactsCalls { get; private set; }
 
@@ -307,7 +307,7 @@ public sealed class AssistantCatalogSuggestTests
     }
 
     /// <summary>First search page is only solid oil; page-2 list supplies liquid oil.</summary>
-    private sealed class ExpandingCatalog : ICatalogApi
+    private sealed class ExpandingCatalog : ICatalogQueryApi, ICatalogImportApi
     {
         public Task<IReadOnlyList<Guid>> SearchProductIdsAsync(
             string searchTerm,

@@ -3,7 +3,7 @@ using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Assistant.UnitTests.Fakes;
 
-internal sealed class FakePricingApi(Func<Guid, Guid>? branchForProduct = null, Guid? defaultBranchId = null) : IPricingApi
+internal sealed class FakePricingApi(Func<Guid, Guid>? branchForProduct = null, Guid? defaultBranchId = null) : IPricingQueryApi, IPricingImportApi
 {
     private readonly Guid _defaultBranch = defaultBranchId ?? Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
 

@@ -10,8 +10,8 @@ internal static class CartLookups
     public static async Task<(
         IReadOnlyDictionary<Guid, CatalogProductLookupItem> Products,
         IReadOnlyDictionary<Guid, VendorBranchLookupItem> Branches)> LoadAsync(
-        ICatalogApi catalog,
-        IPricingApi pricing,
+        ICatalogProductDirectoryApi catalog,
+        IPricingVendorDirectoryApi pricing,
         IEnumerable<Guid> productIds,
         IEnumerable<Guid> vendorBranchIds,
         CancellationToken cancellationToken)

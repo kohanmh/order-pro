@@ -57,8 +57,8 @@ internal static class AssistantCartPurchase
     /// Batch offer + branch stock check. Returns orderability only (never raw stock quantities).
     /// </summary>
     internal static async Task<IReadOnlyDictionary<Guid, (bool? Orderable, string Status)>> EvaluateOrderabilityAsync(
-        ICatalogApi catalog,
-        IPricingApi pricing,
+        ICatalogQueryApi catalog,
+        IPricingQueryApi pricing,
         IOrderingCartApi ordering,
         IAssistantHttpGateway http,
         AssistantToolScope scope,
@@ -83,8 +83,8 @@ internal static class AssistantCartPurchase
     }
 
     internal static async Task<OrderabilityEvaluation> EvaluateOrderabilityDetailedAsync(
-        ICatalogApi catalog,
-        IPricingApi pricing,
+        ICatalogQueryApi catalog,
+        IPricingQueryApi pricing,
         IOrderingCartApi ordering,
         IAssistantHttpGateway http,
         AssistantToolScope scope,
@@ -152,8 +152,8 @@ internal static class AssistantCartPurchase
     }
 
     internal static async Task<Result<string>> CheckAvailabilityAsync(
-        ICatalogApi catalog,
-        IPricingApi pricing,
+        ICatalogQueryApi catalog,
+        IPricingQueryApi pricing,
         IOrderingCartApi ordering,
         IAssistantHttpGateway http,
         JsonElement root,
@@ -315,8 +315,8 @@ internal static class AssistantCartPurchase
     }
 
     internal static Task<Result<object[]>> SuggestSubstitutesAsync(
-        ICatalogApi catalog,
-        IPricingApi pricing,
+        ICatalogQueryApi catalog,
+        IPricingQueryApi pricing,
         IOrderingCartApi ordering,
         IAssistantHttpGateway http,
         AssistantToolScope scope,
@@ -342,8 +342,8 @@ internal static class AssistantCartPurchase
             limit);
 
     private static async Task<Result<object[]>> LoadPurchasableSubstitutesAsync(
-        ICatalogApi catalog,
-        IPricingApi pricing,
+        ICatalogQueryApi catalog,
+        IPricingQueryApi pricing,
         IOrderingCartApi ordering,
         IAssistantHttpGateway http,
         AssistantToolScope scope,
@@ -474,7 +474,7 @@ internal static class AssistantCartPurchase
     }
 
     private static async Task<AssistantSubstituteSource> LoadSubstituteSourceAsync(
-        ICatalogApi catalog,
+        ICatalogQueryApi catalog,
         IAssistantHttpGateway http,
         AssistantToolScope scope,
         Guid productId,
@@ -573,8 +573,8 @@ internal static class AssistantCartPurchase
         };
 
     internal static async Task<Result<string>> AddPreparedAsync(
-        ICatalogApi catalog,
-        IPricingApi pricing,
+        ICatalogQueryApi catalog,
+        IPricingQueryApi pricing,
         IOrderingCartApi ordering,
         IAssistantHttpGateway http,
         IReadOnlyList<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)> requests,
@@ -1015,8 +1015,8 @@ internal static class AssistantCartPurchase
     }
 
     private static async Task<Result<IReadOnlyList<PreparedLine>>> PrepareLinesAsync(
-        ICatalogApi catalog,
-        IPricingApi pricing,
+        ICatalogQueryApi catalog,
+        IPricingQueryApi pricing,
         AssistantToolScope scope,
         IReadOnlyList<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)> requests,
         bool enforceShownList,
@@ -1035,8 +1035,8 @@ internal static class AssistantCartPurchase
     }
 
     private static async Task<Result<(IReadOnlyList<PreparedLine> Lines, int PricingCalls)>> PrepareLinesDetailedAsync(
-        ICatalogApi catalog,
-        IPricingApi pricing,
+        ICatalogQueryApi catalog,
+        IPricingQueryApi pricing,
         AssistantToolScope scope,
         IReadOnlyList<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)> requests,
         bool enforceShownList,

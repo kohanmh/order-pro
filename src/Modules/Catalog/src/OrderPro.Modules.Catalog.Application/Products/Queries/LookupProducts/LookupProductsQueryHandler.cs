@@ -7,7 +7,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.LookupProducts;
 
 internal sealed class LookupProductsQueryHandler(
     IProductLookupQueryRepository repository,
-    IPricingApi pricingApi,
+    IPricingQueryApi pricingApi,
     IStorageProvider storage)
     : IQueryHandler<LookupProductsQuery, IReadOnlyList<ProductLookupResponse>>
 {

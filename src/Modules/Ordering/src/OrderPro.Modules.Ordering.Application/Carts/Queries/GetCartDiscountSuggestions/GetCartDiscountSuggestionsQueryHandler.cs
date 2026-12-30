@@ -19,12 +19,12 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSug
 
 internal sealed class GetCartDiscountSuggestionsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICatalogApi catalog,
+    ICatalogQueryApi catalog,
     ICustomerStoreAccessApi customers,
     ICustomerDirectoryApi customerDirectory,
-    IPricingApi pricing,
+    IPricingOfferApi pricing,
     IEngagementApi engagement,
-    IInventoryApi inventory,
+    IInventoryAvailabilityApi inventory,
     ILogger<GetCartDiscountSuggestionsQueryHandler> logger)
     : IQueryHandler<GetCartDiscountSuggestionsQuery, CartDiscountSuggestionsPageResponse>
 {

@@ -8,7 +8,7 @@ namespace OrderPro.Modules.Ordering.Application.VendorOrders.Queries.GetVendorOr
 
 internal sealed class GetVendorOrdersQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IPricingApi pricing)
+    IPricingVendorDirectoryApi pricing)
     : IQueryHandler<GetVendorOrdersQuery, PaginatedResult<VendorOrderListItemResponse>>
 {
     public async Task<Result<PaginatedResult<VendorOrderListItemResponse>>> Handle(

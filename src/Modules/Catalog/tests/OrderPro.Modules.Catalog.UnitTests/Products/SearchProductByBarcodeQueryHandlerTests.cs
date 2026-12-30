@@ -198,7 +198,7 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
             throw new InvalidOperationException("access");
     }
 
-    private sealed class UnusedInventory : IInventoryApi
+    private sealed class UnusedInventory : IInventoryAvailabilityApi
     {
         public Task<IReadOnlyDictionary<Guid, bool>> GetPositiveStockMapAsync(
             Guid storeId,
@@ -387,7 +387,7 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
             Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
     }
 
-    private sealed class FakePricingApi : IPricingApi
+    private sealed class FakePricingApi : IPricingQueryApi, IPricingImportApi
     {
         public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
             ImportPricingVendorProductsRequest request,

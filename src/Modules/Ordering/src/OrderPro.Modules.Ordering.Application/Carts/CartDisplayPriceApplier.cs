@@ -12,7 +12,7 @@ internal static class CartDisplayPriceApplier
 {
     public static async Task<IReadOnlyList<CartResponse>> ApplyAsync(
         IReadOnlyList<CartResponse> carts,
-        ICatalogApi catalog,
+        ICatalogPromotionApi catalog,
         ICustomerStoreAccessApi customers,
         IEngagementApi engagement,
         Guid actorUserId,
@@ -42,7 +42,7 @@ internal static class CartDisplayPriceApplier
 
     public static async Task<CartResponse> ApplyCartAsync(
         CartResponse cart,
-        ICatalogApi catalog,
+        ICatalogPromotionApi catalog,
         ICustomerStoreAccessApi customers,
         IEngagementApi engagement,
         Guid actorUserId,

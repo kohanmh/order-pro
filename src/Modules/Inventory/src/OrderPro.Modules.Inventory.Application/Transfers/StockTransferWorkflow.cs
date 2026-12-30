@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Inventory.Domain.Lots;
@@ -6,11 +7,11 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 namespace OrderPro.Modules.Inventory.Application.Transfers;
 
 public sealed class StockTransferWorkflow(
-    IStockTransferRepository transfers,
-    IInventoryLotRepository lots,
-    IStockRepository stocks,
-    IStockMovementRepository movements,
-    IInventoryOperationRepository operations,
+    IStockTransferCommandRepository transfers,
+    IInventoryLotCommandRepository lots,
+    IStockCommandRepository stocks,
+    IStockMovementCommandRepository movements,
+    IBusinessIdempotencyStore<InventoryWriteModule> operations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork)
 {
@@ -24,7 +25,7 @@ public sealed class StockTransferWorkflow(
         {
             string operation = dispatch ? "dispatch_transfer" : "receive_transfer";
             string fingerprint = IdempotencyFingerprint.Compute(id);
-            IdempotencyDecision replay = await InventoryOperationGuard.EvaluateAsync(
+            IdempotencyDecision replay = await InventoryOperationGuard.ReserveAsync(
                 operations, operation, idempotencyKey, fingerprint, ct);
             if (replay.Error is not null)
             {
@@ -69,7 +70,7 @@ public sealed class StockTransferWorkflow(
                     }
 
                     stock = created.Value;
-                    stocks.Insert(stock);
+                    stocks.Add(stock);
                 }
 
                 Result change = stock.ChangeOnHand(delta, now);
@@ -91,11 +92,11 @@ public sealed class StockTransferWorkflow(
                     return Result.Failure<StockTransferResponse>(movement.Error);
                 }
 
-                movements.Insert(movement.Value);
+                movements.Add(movement.Value);
 
                 if (line.LotId.HasValue)
                 {
-                    InventoryLot? sourceLot = await lots.GetAsync(line.LotId.Value, ct);
+                    InventoryLot? sourceLot = await lots.GetByIdAsync(line.LotId.Value, ct);
                     if (sourceLot is null)
                     {
                         return Result.Failure<StockTransferResponse>(InventoryLotErrors.NotFound(line.LotId.Value));
@@ -147,7 +148,7 @@ public sealed class StockTransferWorkflow(
                             }
 
                             destinationLot = createdLot.Value;
-                            lots.Insert(destinationLot);
+                            lots.Add(destinationLot);
                         }
 
                         Result received = destinationLot.Receive(line.Quantity, now);
@@ -165,14 +166,12 @@ public sealed class StockTransferWorkflow(
                 return Result.Failure<StockTransferResponse>(state.Error);
             }
 
-            Result<InventoryOperation> claim = InventoryOperation.Create(
-                operation, idempotencyKey, fingerprint, id, now);
+            Result claim = InventoryOperationGuard.Complete(operations, replay, id, now);
             if (claim.IsFailure)
             {
                 return Result.Failure<StockTransferResponse>(claim.Error);
             }
 
-            operations.Insert(claim.Value);
             return StockTransferMapping.Map(doc, doc.Lines.Count, false);
         },
         InventoryErrors.ConcurrencyConflict,

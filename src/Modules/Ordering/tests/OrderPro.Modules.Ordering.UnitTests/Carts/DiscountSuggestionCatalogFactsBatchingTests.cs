@@ -69,6 +69,7 @@ public sealed class DiscountSuggestionCatalogFactsBatchingTests
     [InlineData(199, 2)]
     [InlineData(200, 2)]
     [InlineData(201, 3)]
+    [InlineData(205, 3)]
     [InlineData(500, 5)]
     [InlineData(1000, 10)]
     public async Task Distinct_id_count_maps_to_expected_catalog_call_count(int distinctCount, int expectedCalls)
@@ -249,7 +250,7 @@ public sealed class DiscountSuggestionCatalogFactsBatchingTests
         Assert.Empty(catalog.Calls);
     }
 
-    private static GetCartDiscountSuggestionsQueryHandler CreateHandler(ICatalogApi catalog) =>
+    private static GetCartDiscountSuggestionsQueryHandler CreateHandler(ICatalogQueryApi catalog) =>
         new(
             new UnusedDbConnectionFactory(),
             catalog,
@@ -266,7 +267,7 @@ public sealed class DiscountSuggestionCatalogFactsBatchingTests
             .Select(index => Guid.Parse($"20000000-0000-0000-0000-{(offset + index):D12}"))
     ];
 
-    private sealed class LimitEnforcingCatalog : ICatalogApi
+    private sealed class LimitEnforcingCatalog : ICatalogQueryApi, ICatalogImportApi
     {
         public List<Guid[]> Calls { get; } = [];
         public int? FailOnCall { get; init; }
@@ -499,7 +500,7 @@ public sealed class DiscountSuggestionCatalogFactsBatchingTests
         Guid storeId, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
-    private sealed class UnusedPricingApi : IPricingApi
+    private sealed class UnusedPricingApi : IPricingQueryApi, IPricingImportApi
     {
         public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
             ImportPricingVendorProductsRequest request, CancellationToken cancellationToken = default) =>
@@ -605,7 +606,7 @@ public sealed class DiscountSuggestionCatalogFactsBatchingTests
             throw new NotSupportedException();
     }
 
-    private sealed class UnusedInventoryApi : IInventoryApi
+    private sealed class UnusedInventoryApi : IInventoryAvailabilityApi
     {
         public Task<IReadOnlyDictionary<Guid, bool>> GetPositiveStockMapAsync(
             Guid storeId,

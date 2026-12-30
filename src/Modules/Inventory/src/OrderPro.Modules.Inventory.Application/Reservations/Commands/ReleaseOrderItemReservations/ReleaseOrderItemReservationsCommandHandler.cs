@@ -5,10 +5,10 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 namespace OrderPro.Modules.Inventory.Application.Reservations.Commands.ReleaseOrderItemReservations;
 
 internal sealed class ReleaseOrderItemReservationsCommandHandler(
-    IStockRepository stocks,
-    IInventoryLotRepository lots,
-    IStockReservationRepository reservations,
-    IStockReservationLotAllocationRepository allocations,
+    IStockCommandRepository stocks,
+    IInventoryLotCommandRepository lots,
+    IStockReservationCommandRepository reservations,
+    IStockReservationLotAllocationCommandRepository allocations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork)
     : ICommandHandler<ReleaseOrderItemReservationsCommand, int>

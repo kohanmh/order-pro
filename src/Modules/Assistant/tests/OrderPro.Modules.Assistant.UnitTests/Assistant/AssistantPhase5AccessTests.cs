@@ -357,8 +357,8 @@ public sealed class AssistantPhase5AccessTests
 
     private static AssistantToolRegistry CreateRegistry(IAssistantHttpGateway http, IAssistantRepository store, IAssistantOutbound? outbound = null) =>
         new(
-            Unused<ICatalogApi>(),
-            Unused<IPricingApi>(),
+            Unused<ICatalogQueryApi>(),
+            Unused<IPricingQueryApi>(),
             Unused<IEngagementApi>(),
             Unused<ICustomerStoreAccessApi>(),
             new FakeOrderingCartApi(),

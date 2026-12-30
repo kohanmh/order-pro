@@ -6,12 +6,13 @@ public sealed class SearchVendorBranchIdsSqlTests
     public void Vendor_branch_id_search_matches_displayed_name_and_id()
     {
         string source = HandlerSource();
+        string sql = PricingRepositorySource.Read("VendorBranches", "VendorBranchQueryRepository.cs", "SearchVendorBranchIdsAsync");
         Assert.Contains("PagingNormalizer.Normalize", source, StringComparison.Ordinal);
-        Assert.Contains("LOWER(b.[Name]) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
-        Assert.Contains("LOWER(b.[Code]) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
-        Assert.Contains("CONVERT(nvarchar(36), b.[Id]) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
-        Assert.Contains("LOWER(ISNULL(v.[Name], N'')) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
-        Assert.Contains("SELECT TOP (200)", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(b.[Name]) LIKE N'%' + LOWER(@Search) + N'%'", sql, StringComparison.Ordinal);
+        Assert.Contains("LOWER(b.[Code]) LIKE N'%' + LOWER(@Search) + N'%'", sql, StringComparison.Ordinal);
+        Assert.Contains("CONVERT(nvarchar(36), b.[Id]) LIKE N'%' + @Search + N'%'", sql, StringComparison.Ordinal);
+        Assert.Contains("LOWER(ISNULL(v.[Name], N'')) LIKE N'%' + LOWER(@Search) + N'%'", sql, StringComparison.Ordinal);
+        Assert.Contains("SELECT TOP (200)", sql, StringComparison.Ordinal);
     }
 
     private static string HandlerSource()

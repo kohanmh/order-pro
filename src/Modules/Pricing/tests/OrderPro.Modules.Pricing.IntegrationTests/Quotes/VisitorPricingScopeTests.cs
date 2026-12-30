@@ -1,4 +1,5 @@
 using System.Data;
+using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 using System.Data.Common;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,7 +11,7 @@ using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.FieldSales.PublicApi;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveProductOffers;
-using OrderPro.Modules.Pricing.Infrastructure.PublicApi;
+using OrderPro.Modules.Pricing.Application.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Pricing.IntegrationTests.Quotes;
@@ -29,10 +30,11 @@ public sealed class VisitorPricingScopeTests
         RecordingFieldSales fieldSales = new(subjectId, allowedProductId);
         RecordingCustomers customers = new();
         using QuietConnectionFactory connections = new();
+        using ServiceProvider queryServices = PricingQueryTestServices.Create(connections);
         using ServiceProvider services = new ServiceCollection()
             .AddSingleton<IRequestHandler<ResolveProductOffersQuery, Result<ResolvedProductOffersResponse>>>(
                 new ResolveProductOffersQueryHandler(
-                    connections,
+                    queryServices.GetRequiredService<IQuoteQueryRepository>(),
                     customers,
                     customers,
                     new EmptyCatalog(),
@@ -293,7 +295,7 @@ public sealed class VisitorPricingScopeTests
             throw new NotSupportedException();
     }
 
-    private sealed class EmptyCatalog : ICatalogApi
+    private sealed class EmptyCatalog : ICatalogQueryApi, ICatalogImportApi
     {
         public Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(
             IReadOnlyCollection<Guid> productIds,
