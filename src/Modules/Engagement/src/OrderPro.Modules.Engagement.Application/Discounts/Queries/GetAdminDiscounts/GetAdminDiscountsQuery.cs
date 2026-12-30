@@ -13,5 +13,9 @@ public sealed record GetAdminDiscountsQuery(
     Guid? VendorId = null,
     bool? IsActive = null,
     DateTime? ActiveFromUtc = null,
-    DateTime? ActiveToUtc = null) : IQuery<PaginatedResult<GetAdminDiscountsResponse>>;
+    DateTime? ActiveToUtc = null,
+    string? PlanStatus = null,
+    string? CustomerCode = null,
+    string? SortBy = null,
+    string? SortDirection = null) : IQuery<PaginatedResult<GetAdminDiscountsResponse>>;
 

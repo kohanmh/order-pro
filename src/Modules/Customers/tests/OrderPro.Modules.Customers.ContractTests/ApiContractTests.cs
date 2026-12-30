@@ -11,6 +11,8 @@ using OrderPro.Modules.Customers.Application.Customers.Queries.GetStoreAccessGra
 using OrderPro.Modules.Customers.Application.Customers.Commands.SetCustomerCreditLimit;
 using OrderPro.Modules.Customers.Application.Customers.Commands.UpdateCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomer;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomers;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerStores;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetMyStores;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetOrderableBranches;
@@ -142,6 +144,28 @@ public sealed class ApiContractTests
             Assert.DoesNotContain("TenantId", p);
             Assert.DoesNotContain("UserId", p);
         }
+    }
+
+    [Fact]
+    public void CustomerListProjectionContainsNationalCodeAndCategories()
+    {
+        var properties = typeof(CustomerItemResponse).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("NationalCode", properties);
+        Assert.Contains("Categories", properties);
+        Assert.DoesNotContain("TenantId", properties);
+        Assert.DoesNotContain("UserId", properties);
+
+        var category = typeof(CustomerListCategoryResponse).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("Id", category);
+        Assert.Contains("Name", category);
+        Assert.Contains("Color", category);
+    }
+
+    [Fact]
+    public void CustomerStoreListProjectionContainsBranchCount()
+    {
+        var properties = typeof(CustomerStoreResponse).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("BranchCount", properties);
     }
 
     [Fact]

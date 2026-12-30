@@ -1,5 +1,10 @@
 using System.Data.Common;
 using Dapper;
+using System.Text.Json;
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Engagement.Application.Abstractions.Pricing;
+using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
@@ -8,7 +13,10 @@ using OrderPro.BuildingBlocks.Domain;
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscounts;
 
 internal sealed class GetAdminDiscountsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory)
+    IDbConnectionFactory dbConnectionFactory,
+    IDateTimeProvider clock,
+    IDiscountAudienceDirectory directory,
+    IPricingClient pricing)
     : IQueryHandler<GetAdminDiscountsQuery, PaginatedResult<GetAdminDiscountsResponse>>
 {
     public async Task<Result<PaginatedResult<GetAdminDiscountsResponse>>> Handle(
@@ -21,11 +29,18 @@ internal sealed class GetAdminDiscountsQueryHandler(
             request.SearchTerm);
 
         // A scheme with no vendor row applies to every vendor, so a vendor filter keeps it.
-        const string filterSql =
-            """
+        const string statusSql = """
+            CASE WHEN d.IsActive = 0 THEN 'inactive'
+                 WHEN d.EndsAtUtc < @Now THEN 'ended'
+                 WHEN d.StartsAtUtc > @Now THEN 'scheduled'
+                 ELSE 'running' END
+            """;
+        string filterSql =
+            $"""
             FROM [engagement].Discounts AS d
-            WHERE
-                (@Search IS NULL OR @Search = ''
+            CROSS APPLY (SELECT {statusSql} AS PlanStatus) st
+            WHERE (@PlanStatus IS NULL OR st.PlanStatus = @PlanStatus)
+                AND (@Search IS NULL OR @Search = ''
                     OR d.Name LIKE '%' + @Search + '%'
                     OR d.Code LIKE '%' + @Search + '%')
                 AND (@Category IS NULL OR d.Category = @Category)
@@ -43,17 +58,42 @@ internal sealed class GetAdminDiscountsQueryHandler(
                         WHERE v.DiscountId = d.Id AND v.VendorId = @VendorId))
             """;
 
-        var filter = new
+        var filter = new DynamicParameters(new
         {
             Search = term,
             Category = request.Category?.ToString(),
             request.IsActive,
             request.ActiveFromUtc,
             request.ActiveToUtc,
-            request.VendorId
-        };
+            request.VendorId,
+            Now = clock.UtcNow,
+            PlanStatus = string.IsNullOrWhiteSpace(request.PlanStatus) ? null : request.PlanStatus.Trim(),
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        });
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        bool volume = request.Category == DiscountCategory.Volume;
+        if (volume && request.CustomerCode is not null)
+        {
+            if (string.IsNullOrWhiteSpace(request.CustomerCode))
+                return new PaginatedResult<GetAdminDiscountsResponse>([], page, pageSize, 0);
+            var ids = await connection.QueryAsync<Guid>(new CommandDefinition(
+                $"SELECT d.Id {filterSql}", filter, cancellationToken: cancellationToken));
+            var candidates = await AdminDiscountScopes.LoadAsync(connection, ids, cancellationToken);
+            var matches = await directory.CountAsync(candidates, request.CustomerCode.Trim(), cancellationToken);
+            filter.Add("Matches", JsonSerializer.Serialize(matches.Keys));
+            filterSql += " AND d.Id IN (SELECT Id FROM OPENJSON(@Matches) WITH (Id uniqueidentifier '$'))";
+        }
+
+        string order = request.SortBy switch
+        {
+            "name" => "d.Name",
+            "startsAtUtc" => "d.StartsAtUtc",
+            "endsAtUtc" => "d.EndsAtUtc",
+            _ => "d.CreatedAtUtc"
+        };
+        string direction = request.SortDirection == "asc" ? "ASC" : "DESC";
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {filterSql};",
             filter,
@@ -61,7 +101,7 @@ internal sealed class GetAdminDiscountsQueryHandler(
 
         const string dataSql =
             """
-            SELECT 
+            SELECT
                 d.Id,
                 d.Name,
                 d.Code,
@@ -72,34 +112,42 @@ internal sealed class GetAdminDiscountsQueryHandler(
                 d.IsExclusive,
                 d.StartsAtUtc,
                 d.EndsAtUtc,
-                d.RowVersion
+                d.RowVersion, st.PlanStatus
             """;
 
         List<GetAdminDiscountsDataRow> rows = (await connection.QueryAsync<GetAdminDiscountsDataRow>(new CommandDefinition(
             $"""
             {dataSql}
             {filterSql}
-            ORDER BY d.CreatedAtUtc DESC
+            ORDER BY {order} {direction}, d.Id
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """,
-            new
-            {
-                filter.Search,
-                filter.Category,
-                filter.IsActive,
-                filter.ActiveFromUtc,
-                filter.ActiveToUtc,
-                filter.VendorId,
-                Offset = (page - 1) * pageSize,
-                PageSize = pageSize
-            },
+            filter,
             cancellationToken: cancellationToken))).AsList();
 
-        var items = rows
-            .Select(DiscountAdminMapping.ToResponse)
-            .ToList();
+        var items = rows.Select(DiscountAdminMapping.ToResponse).ToList();
+        if (volume && rows.Count > 0)
+        {
+            var scopes = await AdminDiscountScopes.LoadAsync(connection, rows.Select(x => x.Id), cancellationToken);
+            var byId = scopes.ToDictionary(x => x.Id);
+            var vendors = await pricing.GetVendorsAsync(scopes.SelectMany(x => x.Vendors).Distinct().ToArray(), cancellationToken);
+            var names = vendors.ToDictionary(x => x.Id, x => x.Name);
+            // Never reuse the exact-code match count as the audience size.
+            var counts = await directory.CountAsync(scopes.Where(x => !x.IsPublic).ToArray(), null, cancellationToken);
+            items = items.Select((item, index) =>
+            {
+                var scope = byId[item.Id];
+                return item with
+                {
+                    VendorName = scope.Vendors.Length == 0 ? null :
+                        string.Join("، ", scope.Vendors.Select(id => names.GetValueOrDefault(id) ?? "—")),
+                    IsPublic = scope.IsPublic,
+                    CustomerCount = scope.IsPublic ? null : counts.GetValueOrDefault(item.Id),
+                    PlanStatus = rows[index].PlanStatus
+                };
+            }).ToList();
+        }
         return new PaginatedResult<GetAdminDiscountsResponse>(items, page, pageSize, totalCount);
     }
 }
-

@@ -1,4 +1,7 @@
 using Microsoft.Data.SqlClient;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscounts;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
@@ -112,6 +115,51 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
         Assert.Equal("Discounts.NotFound", wrongCategory.Error.Code);
     }
 
+    [Fact]
+    public async Task Volume_filters_before_paging_and_preserves_full_counts()
+    {
+        await using SqlFixture fixture = await SqlFixture.CreateAsync();
+        var restricted = Guid.NewGuid();
+        await fixture.InsertDiscountAsync(Guid.NewGuid(), "Plan A", "AA", "Volume");
+        await fixture.InsertDiscountAsync(restricted, "Plan B", "BB", "Volume");
+        await fixture.InsertDiscountAsync(Guid.NewGuid(), "Other", "CC", "Volume");
+        await fixture.RestrictAsync(restricted);
+        var handler = fixture.ListHandler();
+        var query = new GetAdminDiscountsQuery(2, 1, "Plan", DiscountCategory.Volume,
+            PlanStatus: "running", CustomerCode: "123", SortBy: "name", SortDirection: "asc");
+        var token = TestContext.Current.CancellationToken;
+        var page = (await handler.Handle(query, token)).Value;
+        Assert.Equal(2, page.TotalCount);
+        var item = Assert.Single(page.Items);
+        Assert.Equal(restricted, item.Id);
+        Assert.False(item.IsPublic);
+        Assert.Equal(7, item.CustomerCount);
+        var first = (await handler.Handle(query with { Page = 1 }, token)).Value;
+        Assert.True(Assert.Single(first.Items).IsPublic);
+        var invalid = (await handler.Handle(query with { CustomerCode = "bad" }, token)).Value;
+        Assert.Equal(0, invalid.TotalCount);
+        var noMatch = (await handler.Handle(query with { PlanStatus = "ended" }, token)).Value;
+        Assert.Empty(noMatch.Items);
+    }
+
+    private sealed class Clock : IDateTimeProvider
+    {
+        public DateTime UtcNow => new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        public DateTime Now => UtcNow;
+    }
+
+    private sealed class Audience : IDiscountAudienceDirectory
+    {
+        public Task<IReadOnlyDictionary<Guid, int>> CountAsync(
+            IReadOnlyCollection<DiscountScope> scopes, string? exactCode, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, int>>(scopes.Where(_ => exactCode != "bad")
+                .ToDictionary(s => s.Id, _ => exactCode is null ? 7 : 1));
+
+        public Task<IReadOnlyList<AudienceMember>> SearchAsync(
+            DiscountScope scope, string? exactCode, string search, int offset, int limit, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+    }
+
     private sealed class SqlFixture : IAsyncDisposable
     {
         private readonly string _database;
@@ -174,6 +222,12 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
                 new StubCustomersClient());
             return await handler.Handle(query, TestContext.Current.CancellationToken);
         }
+
+        public GetAdminDiscountsQueryHandler ListHandler() => new(
+            new DbConnectionFactory(_dbBuilder.ConnectionString), new Clock(), new Audience(), new StubPricingClient());
+
+        public Task RestrictAsync(Guid id) => WithConnectionAsync(connection => ExecuteAsync(
+            connection, $"INSERT INTO [engagement].DiscountCustomers VALUES (NEWID(), '{id}', NEWID());"));
 
         public Task InsertDiscountAsync(Guid id, string name, string code, string category) =>
             WithConnectionAsync(connection => ExecuteAsync(

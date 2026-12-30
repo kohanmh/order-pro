@@ -1,5 +1,4 @@
 using OrderPro.Modules.Catalog.Domain.Products;
-using OrderPro.Modules.Catalog.Domain.Search;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
@@ -9,24 +8,24 @@ using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProducts;
 
 internal sealed class GetAdminProductsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IStorageProvider storage)
+    IStorageProvider storage,
+    IPricingApi pricingApi)
     : IQueryHandler<GetAdminProductsQuery, PaginatedResult<ProductAdminResponse>>
 {
     public async Task<Result<PaginatedResult<ProductAdminResponse>>> Handle(
         GetAdminProductsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(
             request.Page,
             request.PageSize,
             request.SearchTerm);
-
-        string normalized = PersianSearchNormalizer.NormalizeCollapsed(term);
 
         string? unit = null;
         if (!string.IsNullOrWhiteSpace(request.Unit))
@@ -59,28 +58,29 @@ internal sealed class GetAdminProductsQueryHandler(
             sortDescending = descending.Value;
         }
 
-        Guid? categoryId = request.CategoryId is { } category && category != Guid.Empty ? category : null;
-        Guid? brandId = request.BrandId is { } brand && brand != Guid.Empty ? brand : null;
-        Guid? taxRateId = request.TaxRateId is { } taxRate && taxRate != Guid.Empty ? taxRate : null;
+        IReadOnlyList<Guid> vendorProductIds =
+            await AdminProductListSql.VendorProductIdsAsync(pricingApi, request.VendorId, cancellationToken);
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        Guid[] categoryIds = await AdminProductListSql.WithDescendantsAsync(
+        DynamicParameters parameters = await AdminProductListSql.BindAsync(
             connection,
-            AdminProductListSql.ParseCategoryIds(request.CategoryIds),
+            new AdminProductListFilter(
+                request.SearchTerm,
+                request.HasImage,
+                request.CategoryId,
+                request.CategoryIds,
+                request.BrandId,
+                request.TaxRateId,
+                request.IsActive,
+                request.Sku,
+                request.Barcode,
+                request.VendorId),
+            unit,
+            vendorProductIds,
             cancellationToken);
         const string whereSql = AdminProductListSql.Where;
 
         string countSql = $"SELECT COUNT(*) FROM [catalog].Products AS p {whereSql};";
-        DynamicParameters countParameters = AdminProductListSql.Parameters(
-            term,
-            normalized,
-            request.HasImage,
-            categoryId,
-            categoryIds,
-            brandId,
-            taxRateId,
-            request.IsActive,
-            unit);
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, countParameters, cancellationToken: cancellationToken));
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, parameters, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -101,7 +101,8 @@ internal sealed class GetAdminProductsQueryHandler(
                 p.[IsActive],
                 p.[IsFeatured],
                 p.[RowVersion],
-                img.[ImagePath]
+                img.[ImagePath],
+                p.[VendorID] AS {nameof(ProductAdminRow.VendorId)}
             FROM [catalog].Products AS p
             LEFT JOIN [catalog].Brands AS b ON b.Id = p.BrandId
             LEFT JOIN [catalog].TaxRates AS t ON t.Id = p.TaxRateId
@@ -136,23 +137,13 @@ internal sealed class GetAdminProductsQueryHandler(
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        DynamicParameters parameters = AdminProductListSql.Parameters(
-            term,
-            normalized,
-            request.HasImage,
-            categoryId,
-            categoryIds,
-            brandId,
-            taxRateId,
-            request.IsActive,
-            unit);
         parameters.Add("SortKey", sortKey);
         parameters.Add("SortDesc", sortDescending);
         parameters.Add("Offset", (page - 1) * pageSize);
         parameters.Add("PageSize", pageSize);
 
         List<ProductAdminRow> rows = (await connection.QueryAsync<ProductAdminRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
-        List<ProductAdminResponse> items = await ProductAdminComposer.ComposeAsync(rows, storage);
+        List<ProductAdminResponse> items = await ProductAdminComposer.ComposeAsync(rows, storage, pricingApi, cancellationToken);
 
         return new PaginatedResult<ProductAdminResponse>(items, page, pageSize, totalCount);
     }

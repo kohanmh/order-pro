@@ -27,7 +27,10 @@ internal sealed class QueryAdminProducts : IEndpoint
                     request.Unit,
                     request.CategoryIdsText,
                     request.SortBy,
-                    request.SortDirection),
+                    request.SortDirection,
+                    request.Sku,
+                    request.Barcode,
+                    request.VendorId),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

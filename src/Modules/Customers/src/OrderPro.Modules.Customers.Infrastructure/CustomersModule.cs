@@ -95,6 +95,7 @@ public static class CustomersModule
         services.AddScoped<ICustomerMutationReceiptRepository, CustomerMutationReceiptRepository>();
         services.AddScoped<ICustomerAccessRepository, CustomerAccessRepository>();
         services.AddScoped<ICustomerApi, CustomerApi>();
+        services.AddScoped<IDiscountAudienceDirectory, DiscountAudienceDirectory>();
         services.AddScoped<IVendorBranchAccessRequestRepository, VendorBranchAccessRequestRepository>();
         services.AddSingleton<IMyStorePostalInquiryStore, CachedMyStorePostalInquiryStore>();
         services.Configure<MyStorePostalInquiryOptions>(configuration.GetSection(MyStorePostalInquiryOptions.SectionName));

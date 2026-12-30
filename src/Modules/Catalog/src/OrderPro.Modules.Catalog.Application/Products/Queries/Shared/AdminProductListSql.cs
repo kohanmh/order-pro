@@ -1,5 +1,9 @@
 using System.Data.Common;
+using System.Text.Json;
 using Dapper;
+using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.Modules.Catalog.Domain.Search;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
@@ -57,13 +61,22 @@ internal static class AdminProductListSql
                     )
                 )
             )
+            AND (@Sku = '' OR CHARINDEX(@Sku, p.Sku) > 0)
+            AND (@Barcode = '' OR CHARINDEX(@Barcode, p.Barcode) > 0)
             AND (
-                @CategoryId IS NULL
+                @VendorId IS NULL
+                OR p.VendorID = @VendorId
+                OR p.Id IN (
+                    SELECT offered.Id FROM OPENJSON(@VendorProductIds) WITH (Id uniqueidentifier '$') AS offered
+                )
+            )
+            AND (
+                @HasCategoryId = 0
                 OR EXISTS (
                     SELECT 1
                     FROM [catalog].ProductCategories AS pc
                     WHERE pc.ProductId = p.Id
-                      AND pc.CategoryId = @CategoryId
+                      AND pc.CategoryId IN @CategoryTreeIds
                 )
             )
             AND (
@@ -160,28 +173,56 @@ internal static class AdminProductListSql
 
     private sealed record CategoryNode(Guid Id, Guid? ParentId);
 
-    internal static DynamicParameters Parameters(
-        string term,
-        string normalized,
-        bool? hasImage,
-        Guid? categoryId,
-        IReadOnlyCollection<Guid> categoryIds,
-        Guid? brandId,
-        Guid? taxRateId,
-        bool? isActive,
-        string? unit)
+    /// <summary>
+    /// Products the vendor actively offers in Pricing. The SQL adds the products
+    /// it owns (<c>Products.VendorID</c>), which need no cross-module call.
+    /// </summary>
+    internal static async Task<IReadOnlyList<Guid>> VendorProductIdsAsync(
+        IPricingApi pricingApi,
+        Guid? vendorId,
+        CancellationToken cancellationToken) =>
+        NullIfEmpty(vendorId) is Guid vendor
+            ? await pricingApi.GetActiveProductIdsForVendorAsync(vendor, cancellationToken)
+            : [];
+
+    /// <summary>Binds every parameter of <see cref="Where"/>.</summary>
+    internal static async Task<DynamicParameters> BindAsync(
+        DbConnection connection,
+        AdminProductListFilter filter,
+        string? unit,
+        IReadOnlyList<Guid> vendorProductIds,
+        CancellationToken cancellationToken)
     {
+        string term = Term(filter.SearchTerm);
+        Guid[] categoryTreeIds = await WithDescendantsAsync(
+            connection,
+            NullIfEmpty(filter.CategoryId) is Guid category ? [category] : [],
+            cancellationToken);
+        Guid[] categoryIds = await WithDescendantsAsync(
+            connection,
+            ParseCategoryIds(filter.CategoryIds),
+            cancellationToken);
+
         var parameters = new DynamicParameters();
         parameters.Add("Search", term);
-        parameters.Add("Normalized", normalized);
-        parameters.Add("HasImage", hasImage);
-        parameters.Add("CategoryId", categoryId);
-        parameters.Add("HasCategoryIds", categoryIds.Count > 0 ? 1 : 0);
-        parameters.Add("CategoryIds", categoryIds.Count > 0 ? categoryIds : [Guid.Empty]);
-        parameters.Add("BrandId", brandId);
-        parameters.Add("TaxRateId", taxRateId);
-        parameters.Add("IsActive", isActive);
+        parameters.Add("Normalized", PersianSearchNormalizer.NormalizeCollapsed(term));
+        parameters.Add("Sku", Term(filter.Sku));
+        parameters.Add("Barcode", Term(filter.Barcode));
+        parameters.Add("VendorId", NullIfEmpty(filter.VendorId));
+        parameters.Add("VendorProductIds", JsonSerializer.Serialize(vendorProductIds));
+        parameters.Add("HasImage", filter.HasImage);
+        parameters.Add("HasCategoryId", categoryTreeIds.Length > 0 ? 1 : 0);
+        parameters.Add("CategoryTreeIds", categoryTreeIds.Length > 0 ? categoryTreeIds : [Guid.Empty]);
+        parameters.Add("HasCategoryIds", categoryIds.Length > 0 ? 1 : 0);
+        parameters.Add("CategoryIds", categoryIds.Length > 0 ? categoryIds : [Guid.Empty]);
+        parameters.Add("BrandId", NullIfEmpty(filter.BrandId));
+        parameters.Add("TaxRateId", NullIfEmpty(filter.TaxRateId));
+        parameters.Add("IsActive", filter.IsActive);
         parameters.Add("Unit", unit);
         return parameters;
     }
+
+    private static string Term(string? raw) => PagingNormalizer.Normalize(1, 1, raw).Term;
+
+    private static Guid? NullIfEmpty(Guid? id) => id is { } value && value != Guid.Empty ? value : null;
 }

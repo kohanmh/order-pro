@@ -3,15 +3,17 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Application.Products.Queries.ExportAdminProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProductSelection;
 
-internal sealed class GetAdminProductSelectionQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminProductSelectionQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IPricingApi pricingApi)
     : IQueryHandler<GetAdminProductSelectionQuery, IReadOnlyList<ProductSelectionResponse>>
 {
     public async Task<Result<IReadOnlyList<ProductSelectionResponse>>> Handle(
@@ -23,21 +25,24 @@ internal sealed class GetAdminProductSelectionQueryHandler(IDbConnectionFactory 
             return Result.Failure<IReadOnlyList<ProductSelectionResponse>>(ProductErrors.InvalidUnit);
         }
 
-        var export = new ExportAdminProductsQuery(
-            request.SearchTerm,
-            request.HasImage,
-            request.CategoryId,
-            request.BrandId,
-            request.TaxRateId,
-            request.IsActive,
-            request.Unit,
-            request.CategoryIds);
-        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
-
+        IReadOnlyList<Guid> vendorProductIds =
+            await AdminProductListSql.VendorProductIdsAsync(pricingApi, request.VendorId, cancellationToken);
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        Guid[] categoryIds = await AdminProductListSql.WithDescendantsAsync(
+        DynamicParameters parameters = await AdminProductListSql.BindAsync(
             connection,
-            AdminProductListSql.ParseCategoryIds(request.CategoryIds),
+            new AdminProductListFilter(
+                request.SearchTerm,
+                request.HasImage,
+                request.CategoryId,
+                request.CategoryIds,
+                request.BrandId,
+                request.TaxRateId,
+                request.IsActive,
+                request.Sku,
+                request.Barcode,
+                request.VendorId),
+            unit,
+            vendorProductIds,
             cancellationToken);
         const string whereSql = AdminProductListSql.Where;
         string sql =
@@ -51,7 +56,7 @@ internal sealed class GetAdminProductSelectionQueryHandler(IDbConnectionFactory 
         List<SelectionRow> rows = (await connection.QueryAsync<SelectionRow>(
             new CommandDefinition(
                 sql,
-                ExportAdminProductsQueryHandler.Bind(export, term, unit, categoryIds),
+                parameters,
                 cancellationToken: cancellationToken))).AsList();
 
         return rows

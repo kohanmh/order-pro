@@ -38,6 +38,7 @@ internal static class DiscountAdminMapping
 
 internal sealed class GetAdminDiscountsDataRow
 {
+    public string PlanStatus { get; init; } = "";
     public Guid Id { get; init; }
     public string Name { get; init; } = string.Empty;
     public string Code { get; init; } = string.Empty;

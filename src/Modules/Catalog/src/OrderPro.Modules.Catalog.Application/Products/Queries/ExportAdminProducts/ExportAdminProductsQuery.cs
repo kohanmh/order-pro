@@ -27,4 +27,7 @@ public sealed record ExportAdminProductsQuery(
     Guid? TaxRateId = null,
     bool? IsActive = null,
     string? Unit = null,
-    string? CategoryIds = null) : IQuery<IReadOnlyList<ProductExportResponse>>;
+    string? CategoryIds = null,
+    string? Sku = null,
+    string? Barcode = null,
+    Guid? VendorId = null) : IQuery<IReadOnlyList<ProductExportResponse>>;

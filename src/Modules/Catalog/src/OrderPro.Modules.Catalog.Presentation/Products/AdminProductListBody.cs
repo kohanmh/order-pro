@@ -26,6 +26,12 @@ internal sealed class AdminProductListBody
 
     public IReadOnlyList<Guid>? CategoryIds { get; init; }
 
+    public string? Sku { get; init; }
+
+    public string? Barcode { get; init; }
+
+    public Guid? VendorId { get; init; }
+
     public string? SortBy { get; init; }
 
     public string? SortDirection { get; init; }

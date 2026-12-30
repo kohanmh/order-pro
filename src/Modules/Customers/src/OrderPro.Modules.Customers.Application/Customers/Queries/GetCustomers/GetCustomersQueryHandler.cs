@@ -58,6 +58,7 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
                     LOWER(c.Name) LIKE '%' + LOWER(@Name) + '%'
                     OR LOWER(c.FirstName) LIKE '%' + LOWER(@Name) + '%'
                     OR LOWER(c.LastName) LIKE '%' + LOWER(@Name) + '%'
+                    OR c.NationalCode = @Name
                 )
                 """);
         }
@@ -132,9 +133,10 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
         string dataSql = string.Concat(
             $"""
             SELECT
-                c.Id AS {nameof(CustomerRow.Id)},
-                c.Code AS {nameof(CustomerRow.Code)},
-                c.Name AS {nameof(CustomerRow.Name)}
+                c.Id AS Id,
+                c.Code AS Code,
+                c.Name AS Name,
+                ISNULL(c.NationalCode, '') AS NationalCode
 
             """,
             fromWhere,
@@ -174,9 +176,68 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
             new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
 #pragma warning restore S2077
 
-        var items = rows.Select(x => new CustomerItemResponse(x.Id, x.Code, x.Name)).ToList();
+        Dictionary<Guid, List<CustomerListCategoryResponse>> categoriesByCustomer =
+            await LoadCategoriesAsync(connection, rows, cancellationToken);
+
+        var items = rows
+            .Select(x => new CustomerItemResponse(
+                x.Id,
+                x.Code,
+                x.Name,
+                x.NationalCode,
+                categoriesByCustomer.TryGetValue(x.Id, out List<CustomerListCategoryResponse>? categories)
+                    ? categories
+                    : []))
+            .ToList();
 
         return new PaginatedResult<CustomerItemResponse>(items, page, pageSize, totalCount);
+    }
+
+    private static async Task<Dictionary<Guid, List<CustomerListCategoryResponse>>> LoadCategoriesAsync(
+        DbConnection connection,
+        List<CustomerRow> rows,
+        CancellationToken cancellationToken)
+    {
+        var categoriesByCustomer = new Dictionary<Guid, List<CustomerListCategoryResponse>>();
+        if (rows.Count == 0)
+        {
+            return categoriesByCustomer;
+        }
+
+        Guid[] customerIds = [.. rows.Select(x => x.Id)];
+        const string categorySql =
+            """
+            SELECT
+                m.CustomerId AS CustomerId,
+                cc.Id AS Id,
+                cc.Name AS Name,
+                cc.Color AS Color
+            FROM [customers].CustomerCategoryMemberships AS m
+            INNER JOIN [customers].CustomerCategories AS cc ON cc.Id = m.CategoryId
+            WHERE m.CustomerId IN @CustomerIds
+              AND cc.IsActive = 1
+            ORDER BY cc.Name ASC, cc.Id ASC;
+            """;
+
+        IEnumerable<CategoryMembershipRow> memberships =
+            await connection.QueryAsync<CategoryMembershipRow>(
+                new CommandDefinition(
+                    categorySql,
+                    new { CustomerIds = customerIds },
+                    cancellationToken: cancellationToken));
+
+        foreach (CategoryMembershipRow membership in memberships)
+        {
+            if (!categoriesByCustomer.TryGetValue(membership.CustomerId, out List<CustomerListCategoryResponse>? list))
+            {
+                list = [];
+                categoriesByCustomer[membership.CustomerId] = list;
+            }
+
+            list.Add(new CustomerListCategoryResponse(membership.Id, membership.Name, membership.Color));
+        }
+
+        return categoriesByCustomer;
     }
 
     /// <summary>
@@ -220,5 +281,7 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
         return (resolvedKey, descending ?? false);
     }
 
-    private sealed record CustomerRow(Guid Id, string Code, string Name);
+    private sealed record CustomerRow(Guid Id, string Code, string Name, string NationalCode);
+
+    private sealed record CategoryMembershipRow(Guid CustomerId, Guid Id, string Name, string Color);
 }

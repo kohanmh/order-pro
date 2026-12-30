@@ -32,22 +32,27 @@ internal sealed class GetCustomerStoresQueryHandler(IDbConnectionFactory dbConne
         const string sql =
             """
             SELECT
-                Id,
-                CustomerId,
-                Name,
-                Code,
-                Phone,
-                IsActive
-            FROM [customers].Stores
-            WHERE CustomerId = @CustomerId
+                s.Id,
+                s.CustomerId,
+                s.Name,
+                s.Code,
+                s.Phone,
+                s.IsActive,
+                (
+                    SELECT COUNT(*)
+                    FROM [customers].StoreVendorBranches AS svb
+                    WHERE svb.StoreId = s.Id
+                ) AS BranchCount
+            FROM [customers].Stores AS s
+            WHERE s.CustomerId = @CustomerId
               AND (
                     @Search IS NULL
-                    OR LOWER(Name) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR LOWER(Code) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR LOWER(Phone) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR CONVERT(nvarchar(36), Id) LIKE N'%' + @Search + N'%'
+                    OR LOWER(s.Name) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(s.Code) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(s.Phone) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR CONVERT(nvarchar(36), s.Id) LIKE N'%' + @Search + N'%'
                   )
-            ORDER BY Name, Id;
+            ORDER BY s.Name, s.Id;
             """;
 
         List<CustomerStoreResponse> stores =
