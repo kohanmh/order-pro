@@ -91,3 +91,7 @@ See [business idempotency enforcement matrix](business-idempotency.md#idem-01-fi
 ## Final Idempotency reference acceptance
 
 The [FIX-08 final architecture audit](idem-01-fix-08-reference-audit.md) supersedes preliminary acceptance/inventory counts. It records exact evidence, 44-command classification, module readiness, verified developer guide and constraints; the nine protected Customers mutations are the reference, not blanket production deployment approval.
+
+IDEM-02 technical policy enforcement: see [Business Idempotency enforcement matrix](business-idempotency.md#idem-02-fix-05-technical-enforcement-acceptance) for OPP014–OPP017, exact symbol ownership, production validation and mapping gates, runtime protection, and bounded semantic limitations. Customers remains the only opted-in pilot.
+
+The current 44-command Idempotency/state-guard acceptance and per-item import protocol is documented in [IDEM-04 operation coverage](idem-04-operation-coverage.md); the prior nine-command audit is historical evidence, not the current coverage count. The split between stable-key replay, natural-state invariants and non-durable inquiry must be preserved in future migrations.

@@ -9,9 +9,14 @@ namespace OrderPro.Modules.Customers.Application.Stores.Commands.AssignStoreCate
 internal sealed class AssignStoreCategoriesCommandHandler(
     IStoreCommandRepository storeRepository,
     IStoreCategoryCommandRepository storeCategoryRepository,
-    ICustomersUnitOfWork unitOfWork) : ICommandHandler<AssignStoreCategoriesCommand>
+    ICustomersUnitOfWork unitOfWork,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<AssignStoreCategoriesCommand>
 {
-    public async Task<Result> Handle(AssignStoreCategoriesCommand request, CancellationToken cancellationToken)
+    public Task<Result> Handle(AssignStoreCategoriesCommand request, CancellationToken cancellationToken) =>
+        transactions.ExecuteAsync(unitOfWork, ct => StageAsync(request, ct),
+            TransactionIsolation.Serializable, retryOnDeadlock: true, cancellationToken: cancellationToken);
+
+    private async Task<Result> StageAsync(AssignStoreCategoriesCommand request, CancellationToken cancellationToken)
     {
         Guid[] categoryIds = IdentifierNormalizer.Normalize(request.CategoryIds);
         if (categoryIds.Length == 0)
@@ -40,8 +45,6 @@ internal sealed class AssignStoreCategoriesCommandHandler(
                     StoreCategoryMembership.Create(request.StoreId, categoryId));
             }
         }
-
-        await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success();
     }

@@ -103,7 +103,7 @@ public sealed class CustomersCompositionTests : BaseTest
         Type[] executorDependencies = [.. ApplicationAssembly.GetTypes().SelectMany(type => type.GetConstructors())
             .SelectMany(constructor => constructor.GetParameters()).Select(parameter => parameter.ParameterType)
             .Where(type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IBusinessIdempotency<>))];
-        Assert.Equal(9, executorDependencies.Length);
+        Assert.Equal(12, executorDependencies.Length);
         Assert.All(executorDependencies, type => Assert.Equal(typeof(IBusinessIdempotency<CustomersWriteModule>), type));
         Assert.Null(first.ServiceProvider.GetService<IBusinessIdempotency<OtherWriteModule>>());
         Assert.Throws<InvalidOperationException>(() => services.AddModuleIdempotentExecutor<CustomersWriteModule, ProbePolicy>());

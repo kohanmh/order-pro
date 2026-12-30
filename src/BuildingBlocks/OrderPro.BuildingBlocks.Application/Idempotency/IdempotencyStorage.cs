@@ -38,10 +38,10 @@ public static class IdempotencyStorage
     {
         ArgumentNullException.ThrowIfNull(response);
         int limit = IdempotencyPayloadPolicy.ResolveLimit(payloadLimit);
-        return new(response.Versions, response.ValidateValue,
+        return new(response.Versions, response.ValidateConvertedValue,
             (value, timestamp, resource, record) =>
             {
-                IdempotencyCompletion completion = IdempotencyResponseSerializer.Serialize(response, value, timestamp, resource, record, limit, strategy);
+                IdempotencyCompletion completion = IdempotencyResponseSerializer.Serialize(response, value, timestamp, resource, record, limit, strategy, out _);
                 record(strategy + "_staged");
                 return completion;
             },
@@ -78,14 +78,9 @@ public static class IdempotencyStorage
                     record("projection_failure");
                     throw;
                 }
-                IdempotencyCompletion completion = IdempotencyResponseSerializer.Serialize(snapshot, projected, timestamp, resource, record, limit, "compact_snapshot");
-                // Validate the persisted representation, not just its pre-serialization object.
-                if (snapshot.ReadSnapshot(snapshot.Version, completion.Payload!, out TSnapshot? stored) is not null || stored is null)
-                {
-                    record("invalid_completion_evidence");
-                    throw new InvalidOperationException("Compact snapshot cannot be read from its declared contract.");
-                }
-                TResponse restored = Reconstruct(stored, reconstruct, record);
+                IdempotencyCompletion completion = IdempotencyResponseSerializer.Serialize(snapshot, projected, timestamp, resource, record, limit, "compact_snapshot", out TSnapshot? stored);
+                // Reuse the common serializer's validated readback; compare the original full contract.
+                TResponse restored = Reconstruct(stored!, reconstruct, record);
                 EnsureValid(response, restored, record);
                 if (!equivalent(value, restored))
                 {

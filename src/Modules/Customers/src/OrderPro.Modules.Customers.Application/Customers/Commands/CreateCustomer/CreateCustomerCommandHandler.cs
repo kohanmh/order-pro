@@ -82,7 +82,7 @@ internal sealed class CreateCustomerCommandHandler(
             }, stageToken);
 
         Result result = await CustomerWriteErrors.MapAsync(
-            ct => transactions.ExecuteAsync(unitOfWork, StageAsync, TransactionIsolation.ReadCommitted,
+            ct => transactions.ExecuteAsync(unitOfWork, StageAsync, TransactionIsolation.Serializable,
                 retryOnDeadlock: true, cancellationToken: ct),
             CustomerErrors.ConcurrencyConflict,
             cancellationToken: cancellationToken);

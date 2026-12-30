@@ -11,7 +11,8 @@ internal sealed class StoreCategoryCommandRepository(CommandRepositoryContext<Cu
 
     public async Task<bool> IsNameUniqueAsync(string name, Guid excludeId, CancellationToken cancellationToken)
     {
-        return !await ExistsAsync(c => (excludeId == Guid.Empty || c.Id != excludeId) && c.Name == name, cancellationToken);
+        string normalized = name.Trim();
+        return !await ExistsAsync(c => (excludeId == Guid.Empty || c.Id != excludeId) && c.Name == normalized, cancellationToken);
     }
 
     public async Task<bool> HasDefaultCategoryAsync(Guid excludeId, CancellationToken cancellationToken)

@@ -4,7 +4,7 @@ namespace OrderPro.BuildingBlocks.Application.Idempotency;
 
 internal static class IdempotencyResponseSerializer
 {
-    internal static IdempotencyCompletion Serialize<TResponse>(IdempotencyResponse<TResponse> response, TResponse value, DateTime completedUtc, Guid? resourceId, Action<string> record, int limit, string strategy)
+    internal static IdempotencyCompletion Serialize<TResponse>(IdempotencyResponse<TResponse> response, TResponse value, DateTime completedUtc, Guid? resourceId, Action<string> record, int limit, string strategy, out TResponse? restored)
     {
         if (response.ValidateValue(value) is { } validationFailure)
         {
@@ -18,7 +18,7 @@ internal static class IdempotencyResponseSerializer
             string payload = JsonSerializer.Serialize(value, response.JsonTypeInfo);
             IdempotencyPayloadPolicy.EnsureFits(payload, limit, strategy, record);
             completion = IdempotencyCompletion.ForSnapshot(payload, response.Version, completedUtc, resourceId);
-            failure = response.ValidatePayload(payload);
+            failure = response.ValidateRoundTrip(value, payload, out restored);
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
@@ -28,7 +28,7 @@ internal static class IdempotencyResponseSerializer
         if (failure is not null)
         {
             record(failure);
-            throw new InvalidOperationException("A completed snapshot does not match its declared response contract.");
+            throw new InvalidOperationException("A completed snapshot cannot be replayed by its declared response contract.");
         }
         return completion;
     }

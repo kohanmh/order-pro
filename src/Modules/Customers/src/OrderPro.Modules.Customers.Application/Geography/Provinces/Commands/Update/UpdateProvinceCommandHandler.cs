@@ -7,9 +7,14 @@ namespace OrderPro.Modules.Customers.Application.Geography.Provinces.Commands.Up
 internal sealed class UpdateProvinceCommandHandler(
     ICountryCommandRepository countryRepository,
     IProvinceCommandRepository provinceRepository,
-    ICustomersUnitOfWork uow) : ICommandHandler<UpdateProvinceCommand>
+    ICustomersUnitOfWork uow,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<UpdateProvinceCommand>
 {
-    public async Task<Result> Handle(UpdateProvinceCommand request, CancellationToken cancellationToken)
+    public Task<Result> Handle(UpdateProvinceCommand request, CancellationToken cancellationToken) =>
+        transactions.ExecuteAsync(uow, ct => StageAsync(request, ct),
+            TransactionIsolation.Serializable, retryOnDeadlock: true, cancellationToken: cancellationToken);
+
+    private async Task<Result> StageAsync(UpdateProvinceCommand request, CancellationToken cancellationToken)
     {
         Province province = await provinceRepository.GetByIdAsync(request.ProvinceId, cancellationToken);
 
@@ -34,8 +39,6 @@ internal sealed class UpdateProvinceCommandHandler(
             return Result.Failure<int>(ProvinceErrors.CodeAlreadyExists(request.Code));
         }
         province.Update(request.CountryId, request.Name, request.Code);
-
-        await uow.SaveChangesAsync(cancellationToken);
 
         return Result.Success();
     }

@@ -378,6 +378,11 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.Equal(2, saves);
             Assert.Empty(context.ChangeTracker.Entries());
             Assert.Equal(items.Length, await context.Set<Customer>().CountAsync(ct));
+            Assert.Equal(items.Length, await context.Set<IdempotencyRecord>().CountAsync(row => row.ResultVersion == 2 && row.CompletedAtUtc.HasValue, ct));
+            ImportCustomersResult replay = (await services.GetRequiredService<ISender>().Send(new ImportCustomersCommand(items.Reverse().ToArray()), ct)).Value;
+            Assert.All(replay.Results, item => Assert.True(item.Succeeded, item.ErrorCode));
+            Assert.Equal(items.Length, await context.Set<Customer>().CountAsync(ct));
+            Assert.Equal(items.Length, await context.Set<IdempotencyRecord>().CountAsync(ct));
         });
     }
 

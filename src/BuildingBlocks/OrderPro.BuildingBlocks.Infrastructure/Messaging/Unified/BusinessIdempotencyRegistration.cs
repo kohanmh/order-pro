@@ -64,6 +64,11 @@ public static class BusinessIdempotencyRegistration
         public void Complete(BusinessIdempotencyResult reservation, Guid resourceId, DateTime completedUtc, string? payload = null) =>
             store.Complete(reservation, resourceId, completedUtc, payload);
 
+        public Guid GetOwningTransactionId() => store.GetOwningTransactionId();
+
+        public Task ReleaseFailedBatchItemAsync(BusinessIdempotencyResult reservation, CancellationToken cancellationToken) =>
+            store.ReleaseFailedBatchItemAsync(reservation, cancellationToken);
+
         public void CompleteVersioned(BusinessIdempotencyResult reservation, IdempotencyCompletion completion) =>
             store.CompleteVersioned(reservation, completion);
     }

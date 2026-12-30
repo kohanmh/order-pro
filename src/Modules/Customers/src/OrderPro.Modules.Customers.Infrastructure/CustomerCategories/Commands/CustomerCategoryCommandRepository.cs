@@ -9,7 +9,8 @@ internal sealed class CustomerCategoryCommandRepository(CommandRepositoryContext
 
     public async Task<bool> IsSlugUniqueAsync(Guid id, string slug, CancellationToken cancellationToken)
     {
-        return !await ExistsAsync(c => (id == Guid.Empty || c.Id != id) && c.Slug == slug, cancellationToken);
+        string normalized = slug.Trim().ToLowerInvariant();
+        return !await ExistsAsync(c => (id == Guid.Empty || c.Id != id) && c.Slug == normalized, cancellationToken);
     }
 
     public async Task<bool> AreAllActiveAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)

@@ -15,6 +15,11 @@ public interface IBusinessIdempotency<TModule>
         Func<TPrepared, IdempotencyReservedMutation<TModule, TResult>, CancellationToken, Task<TResult>> executeInTransaction,
         CancellationToken cancellationToken) where TResult : Result;
 
+    // Partial-success batches use one instance per transaction attempt. A failed item must
+    // leave no business changes; the shared executor releases only its own new reservation.
+    Task<IdempotencyBatchResult<TResult>> ExecuteAsync<TResult>(IdempotencyExecution<TModule, TResult> operation,
+        IdempotencyBatch<TModule> batch, Func<CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken) where TResult : Result;
+
     // The caller MUST own the existing write transaction. No SaveChanges, commit, rollback or retries here.
     Task<TResult> ExecuteAsync<TResult>(IdempotencyExecution<TModule, TResult> operation,
         Func<CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken) where TResult : Result;

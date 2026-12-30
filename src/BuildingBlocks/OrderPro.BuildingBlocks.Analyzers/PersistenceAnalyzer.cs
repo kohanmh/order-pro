@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace OrderPro.BuildingBlocks.Analyzers;
 
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
+public sealed partial class PersistenceAnalyzer : DiagnosticAnalyzer
 {
     private const string DbContext = "Microsoft.EntityFrameworkCore.DbContext";
     private const string EfContextDependencies = "Microsoft.EntityFrameworkCore.Internal.IDbContextDependencies";
@@ -39,7 +39,7 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [Save, Context, Dapper, Connection, WriteQuery, EfWrite, Transaction, Leakage,
-            Consistency, Idempotency, ModuleBoundary, LegacyMessaging, IdempotentMutation];
+            Consistency, Idempotency, ModuleBoundary, LegacyMessaging, IdempotentMutation, TechnicalKey, KeyValidator, TechnicalCapacity, TechnicalFingerprint];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -55,6 +55,10 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             {
                 start.RegisterOperationAction(operation => AnalyzeOperation(operation, ownership),
                     OperationKind.FieldReference, OperationKind.ParameterReference, OperationKind.LocalReference);
+                var technical = new TechnicalIdempotencyEnforcement(start.Compilation, ownership.GetModuleName());
+                start.RegisterOperationAction(technical.Analyze, OperationKind.Invocation, OperationKind.PropertyReference,
+                    OperationKind.ImplicitIndexerReference, OperationKind.Binary, OperationKind.InterpolatedString);
+                start.RegisterSymbolAction(technical.AnalyzeProperty, SymbolKind.Property);
             }
             start.RegisterSymbolAction(symbol => AnalyzeSignature(symbol, ownership),
                 SymbolKind.Field, SymbolKind.Property, SymbolKind.Method, SymbolKind.Event);
@@ -530,6 +534,7 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
 
         internal bool IsConfigurationOwner(string? owner) => owner == configuration;
         internal bool IsEnabled => module.Length != 0;
+        internal string GetModuleName() => module;
         private readonly bool executorRequired = Get(options, "idempotency_executor") == "true";
         private readonly string assemblyName = compilation.AssemblyName ?? "";
         private readonly INamedTypeSymbol? writeModule = Resolve(compilation, Get(options, "idempotency_write_module"));

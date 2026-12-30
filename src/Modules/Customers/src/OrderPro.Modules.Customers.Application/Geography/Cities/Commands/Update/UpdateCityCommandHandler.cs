@@ -7,9 +7,14 @@ namespace OrderPro.Modules.Customers.Application.Geography.Cities.Commands.Updat
 internal sealed class UpdateCityCommandHandler(
     IProvinceCommandRepository provinceRepository,
     ICityCommandRepository cityRepository,
-    ICustomersUnitOfWork uow) : ICommandHandler<UpdateCityCommand>
+    ICustomersUnitOfWork uow,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<UpdateCityCommand>
 {
-    public async Task<Result> Handle(UpdateCityCommand request, CancellationToken cancellationToken)
+    public Task<Result> Handle(UpdateCityCommand request, CancellationToken cancellationToken) =>
+        transactions.ExecuteAsync(uow, ct => StageAsync(request, ct),
+            TransactionIsolation.Serializable, retryOnDeadlock: true, cancellationToken: cancellationToken);
+
+    private async Task<Result> StageAsync(UpdateCityCommand request, CancellationToken cancellationToken)
     {
         City city = await cityRepository.GetByIdAsync(request.CityId, cancellationToken);
 
@@ -30,8 +35,6 @@ internal sealed class UpdateCityCommandHandler(
         }
 
         city.Update(request.ProvinceId, request.Name);
-
-        await uow.SaveChangesAsync(cancellationToken);
 
         return Result.Success();
     }

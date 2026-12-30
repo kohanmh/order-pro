@@ -1,3 +1,6 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
+using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Customers.Application.Customers.Commands.Import;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
@@ -8,7 +11,10 @@ namespace OrderPro.Modules.Customers.Application.Stores.Commands.ImportStoreVend
 internal sealed class ImportStoreVendorBranchesCommandHandler(
     IStoreCommandRepository storeRepository,
     IPricingClient pricingClient,
-    ICustomersUnitOfWork unitOfWork) : ICommandHandler<ImportStoreVendorBranchesCommand, ImportStoreVendorBranchesResult>
+    ICustomersUnitOfWork unitOfWork,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions,
+    IBusinessIdempotency<CustomersWriteModule> idempotency,
+    ICustomersBulkImportSession importSession) : ICommandHandler<ImportStoreVendorBranchesCommand, ImportStoreVendorBranchesResult>
 {
     public async Task<Result<ImportStoreVendorBranchesResult>> Handle(
         ImportStoreVendorBranchesCommand request,
@@ -21,6 +27,42 @@ internal sealed class ImportStoreVendorBranchesCommandHandler(
         }
 
         var results = new ImportStoreVendorBranchItemResult[items.Count];
+
+        // Cross-module lookups stay outside the write transaction. Completed or conflicting
+        // keys do not require a fresh Pricing response. Reservation is still authoritative.
+        var branchIds = new HashSet<Guid>();
+        foreach (ImportStoreVendorBranchItem item in items.Where(item => item.Action != ImportStoreVendorBranchActions.Archive))
+        {
+            IdempotencyInspection<Result> inspection = await idempotency.InspectAsync(CustomersOperations.ImportStoreVendorBranch(item), cancellationToken);
+            if (!inspection.HasResult)
+            {
+                branchIds.Add(item.VendorBranchId);
+            }
+        }
+        IReadOnlyList<VendorBranchLookup> branchLookups = branchIds.Count == 0
+            ? [] : await pricingClient.GetVendorBranchesAsync([.. branchIds], cancellationToken);
+        var ownersByBranch = branchLookups.ToDictionary(branch => branch.Id, branch => branch.VendorId);
+        using IDisposable chunkSession = importSession.BeginChunk();
+        var stagedIndexes = new List<int>();
+        Result committed = await CustomerWriteErrors.MapAsync(ct => transactions.ExecuteAsync(unitOfWork, async token =>
+        {
+            stagedIndexes.Clear();
+            return await StageAsync(items, results, ownersByBranch, stagedIndexes, token);
+        }, TransactionIsolation.Serializable, retryOnDeadlock: true, cancellationToken: ct), StoreErrors.ConcurrencyConflict,
+            CustomerWriteErrors.StoreVendorBranch, StoreErrors.VendorAlreadyHasBranch, cancellationToken);
+        if (committed.IsFailure)
+        {
+            foreach (int index in stagedIndexes)
+            {
+                results[index] = new ImportStoreVendorBranchItemResult(items[index].Id, false, committed.Error.Code);
+            }
+        }
+        return new ImportStoreVendorBranchesResult(results);
+    }
+
+    private async Task<Result> StageAsync(IReadOnlyList<ImportStoreVendorBranchItem> items, ImportStoreVendorBranchItemResult[] results,
+        Dictionary<Guid, Guid> ownersByBranch, List<int> stagedIndexes, CancellationToken cancellationToken)
+    {
 
         Guid[] ids = [.. items.Select(item => item.Id).Distinct()];
         (Guid StoreId, Guid VendorBranchId)[] pairs =
@@ -44,10 +86,6 @@ internal sealed class ImportStoreVendorBranchesCommandHandler(
         IReadOnlySet<Guid> existingStoreIds =
             await storeRepository.GetExistingIdsAsync(storeIds, cancellationToken);
 
-        IReadOnlyList<VendorBranchLookup> branchLookups = await pricingClient.GetVendorBranchesAsync(
-            [.. items.Where(item => item.Action != ImportStoreVendorBranchActions.Archive)
-                .Select(item => item.VendorBranchId).Distinct()], cancellationToken);
-        var ownersByBranch = branchLookups.ToDictionary(branch => branch.Id, branch => branch.VendorId);
         var byStoreVendor = new Dictionary<(Guid StoreId, Guid VendorId), StoreVendorBranch>();
         foreach (Guid storeId in storeIds.Where(existingStoreIds.Contains))
         {
@@ -58,51 +96,27 @@ internal sealed class ImportStoreVendorBranchesCommandHandler(
         }
 
         var claimedPairs = new HashSet<(Guid StoreId, Guid VendorBranchId)>();
-        var writtenIndexes = new List<int>();
-
+        var batch = new IdempotencyBatch<CustomersWriteModule>();
         for (int i = 0; i < items.Count; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             ImportStoreVendorBranchItem item = items[i];
-            Result<bool> apply = item.Action == ImportStoreVendorBranchActions.Archive
-                ? ApplyArchive(item, byId, byPair, byStoreVendor)
-                : ApplyUpsert(item, byId, byPair, byStoreVendor, ownersByBranch, existingStoreIds, claimedPairs);
-
-            if (apply.IsFailure)
+            IdempotencyBatchResult<Result> outcome = await idempotency.ExecuteAsync(CustomersOperations.ImportStoreVendorBranch(item), batch, _ =>
             {
-                results[i] = new ImportStoreVendorBranchItemResult(item.Id, false, apply.Error.Code);
-                continue;
-            }
-
-            results[i] = new ImportStoreVendorBranchItemResult(item.Id, true);
-            if (apply.Value)
+                Result<bool> apply = item.Action == ImportStoreVendorBranchActions.Archive
+                    ? ApplyArchive(item, byId, byPair, byStoreVendor)
+                    : ApplyUpsert(item, byId, byPair, byStoreVendor, ownersByBranch, existingStoreIds, claimedPairs);
+                return Task.FromResult(apply.IsFailure ? Result.Failure(apply.Error) : Result.Success());
+            }, cancellationToken);
+            results[i] = outcome.Outcome.IsSuccess
+                ? new ImportStoreVendorBranchItemResult(item.Id, true)
+                : new ImportStoreVendorBranchItemResult(item.Id, false, outcome.Outcome.Error.Code);
+            if (outcome.RequiresCommit)
             {
-                writtenIndexes.Add(i);
-            }
-        }
-
-        if (writtenIndexes.Count == 0)
-        {
-            return new ImportStoreVendorBranchesResult(results);
-        }
-
-        Result saveResult = await unitOfWork.SaveWithConcurrencyAsync(
-            StoreErrors.ConcurrencyConflict,
-            CustomerWriteErrors.StoreVendorBranch,
-            StoreErrors.VendorAlreadyHasBranch,
-            cancellationToken);
-
-        if (saveResult.IsFailure)
-        {
-            foreach (int index in writtenIndexes)
-            {
-                results[index] = new ImportStoreVendorBranchItemResult(
-                    items[index].Id,
-                    false,
-                    saveResult.Error.Code);
+                stagedIndexes.Add(i);
             }
         }
-
-        return new ImportStoreVendorBranchesResult(results);
+        return Result.Success();
     }
 
     private Result<bool> ApplyArchive(

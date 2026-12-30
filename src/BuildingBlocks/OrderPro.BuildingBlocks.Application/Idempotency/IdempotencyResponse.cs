@@ -10,6 +10,7 @@ public sealed class IdempotencyResponse<TResponse>
 {
     private readonly IReadOnlyDictionary<int, Func<string, (TResponse? Value, string? Failure)>> historical;
     private readonly Func<TResponse, bool>? validate;
+    private readonly Func<TResponse, TResponse, bool>? equivalent;
     private readonly IdempotencySnapshotStructure structure;
 
     public IdempotencyResponse(int version, JsonTypeInfo<TResponse> jsonTypeInfo)
@@ -23,13 +24,15 @@ public sealed class IdempotencyResponse<TResponse>
     }
 
     private IdempotencyResponse(IdempotencyResponse<TResponse> original,
-        IReadOnlyDictionary<int, Func<string, (TResponse? Value, string? Failure)>> historical, Func<TResponse, bool>? validate)
+        IReadOnlyDictionary<int, Func<string, (TResponse? Value, string? Failure)>> historical, Func<TResponse, bool>? validate,
+        Func<TResponse, TResponse, bool>? equivalent)
     {
         Version = original.Version;
         JsonTypeInfo = original.JsonTypeInfo;
         structure = original.structure;
         this.historical = historical;
         this.validate = validate;
+        this.equivalent = equivalent;
     }
 
     public int Version { get; }
@@ -51,20 +54,59 @@ public sealed class IdempotencyResponse<TResponse>
             [version] = payload => Read(payload, jsonTypeInfo, historicalStructure, out TStored? stored) is null && stored is not null
                 ? (upgrade(stored), null) : (default, "historical_snapshot_validation_failure")
         };
-        return new(this, readers, validate);
+        return new(this, readers, validate, equivalent);
     }
 
     // Pure operation-specific invariants supplement (never replace) structural validation.
     public IdempotencyResponse<TResponse> WithValidation(Func<TResponse, bool> validator)
     {
         ArgumentNullException.ThrowIfNull(validator);
-        return new(this, historical, validator);
+        return new(this, historical, validator, equivalent);
+    }
+
+    // Optional comparison for domain-specific semantics not visible in the JSON representation
+    // (for example, a custom converter that canonicalizes distinct CLR values).
+    public IdempotencyResponse<TResponse> WithRoundTripEquivalence(Func<TResponse, TResponse, bool> comparer)
+    {
+        ArgumentNullException.ThrowIfNull(comparer);
+        return new(this, historical, validate, comparer);
     }
 
     internal string? ValidateValue(TResponse? value) => structure.ValidateValue(value)
         ?? (value is not null && validate?.Invoke(value) != false ? null : "snapshot_validation_failure");
 
-    internal string? ValidatePayload(string payload) => structure.Validate(payload);
+    // New writes must be readable by the exact current contract before any receipt is completed.
+    // Compare the emitted wire representation, not reference equality of DTOs or collections.
+    // Existing receipts may have compatible historical formatting; do not compare their raw bytes.
+    internal string? ValidateRoundTrip(TResponse original, string payload, out TResponse? restored)
+    {
+        string? failure = Read(payload, JsonTypeInfo, structure, out restored);
+        if (failure is not null)
+        {
+            return failure;
+        }
+        if (restored is null || validate?.Invoke(restored) == false)
+        {
+            return "snapshot_validation_failure";
+        }
+        return string.Equals(payload, JsonSerializer.Serialize(restored, JsonTypeInfo), StringComparison.Ordinal)
+            && equivalent?.Invoke(original, restored) != false ? null : "snapshot_roundtrip_mismatch";
+    }
+
+    // A value reconstructed from older storage must also satisfy the current snapshot contract.
+    // The current write capacity is not a restriction on replay of an existing durable result.
+    internal string? ValidateConvertedValue(TResponse value)
+    {
+        try
+        {
+            string? failure = ValidateValue(value);
+            return failure ?? ValidateRoundTrip(value, JsonSerializer.Serialize(value, JsonTypeInfo), out _);
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException)
+        {
+            return "snapshot_invalid_structure";
+        }
+    }
 
     internal string? ReadSnapshot(int version, string payload, out TResponse? value)
     {
@@ -79,19 +121,13 @@ public sealed class IdempotencyResponse<TResponse>
         }
         else if (historical.TryGetValue(version, out Func<string, (TResponse? Value, string? Failure)>? reader))
         {
-            (value, string? failure) = reader(payload);
-            if (failure is not null || value is null || structure.ValidateValue(value) is not null)
-            {
-                return "historical_snapshot_validation_failure";
-            }
-            // Validate conversion output against the current wire contract before returning it.
+            // Validate conversion output through the current writer AND reader before returning it.
+            // Never rewrite the stored historical payload or fall back to a new mutation.
             try
             {
-                string converted = JsonSerializer.Serialize(value, JsonTypeInfo);
-                if (structure.Validate(converted) is not null)
-                {
-                    return "historical_snapshot_validation_failure";
-                }
+                (value, string? failure) = reader(payload);
+                return failure is not null || value is null || ValidateConvertedValue(value) is not null
+                    ? "historical_snapshot_validation_failure" : null;
             }
             catch (Exception exception) when (exception is JsonException or NotSupportedException)
             {

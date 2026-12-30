@@ -5,9 +5,15 @@ namespace OrderPro.Modules.Customers.Application.CustomerCategories.Commands.Upd
 
 internal sealed class UpdateCustomerCategoryCommandHandler(
     ICustomerCategoryCommandRepository categoryRepository,
-    ICustomersUnitOfWork unitOfWork) : ICommandHandler<UpdateCustomerCategoryCommand>
+    ICustomersUnitOfWork unitOfWork,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<UpdateCustomerCategoryCommand>
 {
-    public async Task<Result> Handle(UpdateCustomerCategoryCommand request, CancellationToken cancellationToken)
+    public Task<Result> Handle(UpdateCustomerCategoryCommand request, CancellationToken cancellationToken) =>
+        CustomerWriteErrors.MapAsync(ct => transactions.ExecuteAsync(unitOfWork, token => StageAsync(request, token),
+            TransactionIsolation.Serializable, retryOnDeadlock: true, cancellationToken: ct), CustomerCategoryErrors.ConcurrencyConflict,
+            cancellationToken: cancellationToken);
+
+    private async Task<Result> StageAsync(UpdateCustomerCategoryCommand request, CancellationToken cancellationToken)
     {
         CustomerCategory? category = await categoryRepository.GetByIdAsync(request.Id, cancellationToken);
 
@@ -47,8 +53,6 @@ internal sealed class UpdateCustomerCategoryCommandHandler(
             request.SortOrder);
         category.SetActive(request.IsActive);
 
-        return await unitOfWork.SaveWithConcurrencyAsync(
-            CustomerCategoryErrors.ConcurrencyConflict,
-            cancellationToken: cancellationToken);
+        return Result.Success();
     }
 }

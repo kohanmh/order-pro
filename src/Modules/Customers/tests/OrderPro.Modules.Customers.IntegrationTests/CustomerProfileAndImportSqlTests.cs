@@ -65,7 +65,10 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 Customer saved = await db.Set<Customer>().SingleAsync(row => row.Id == customer, ct);
                 Assert.Equal((corrected.Name, 110m, 35m), (saved.Name, saved.CreditLimit, saved.CurrentCredit));
                 Assert.False(saved.IsDeleted);
-                Assert.Single(await db.Set<IdempotencyRecord>().ToListAsync(ct));
+                List<IdempotencyRecord> receipts = await db.Set<IdempotencyRecord>().ToListAsync(ct);
+                Assert.Equal(3, receipts.Count);
+                Assert.Single(receipts, row => row.OperationName == "customers.adjust-credit");
+                Assert.Equal(2, receipts.Count(row => row.OperationName == "customers.import-customer" && row.ResultVersion == 2 && row.CompletedAtUtc.HasValue));
                 Assert.Single(await db.Set<CustomerCreditLedger>().ToListAsync(ct));
                 Assert.Empty(await db.Set<OutboxMessage>().ToListAsync(ct));
             });
@@ -163,8 +166,14 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 Assert.True(inconsistent.SetActive(true, DateTime.UtcNow).IsSuccess);
                 await services.GetRequiredService<ICustomersUnitOfWork>().SaveChangesAsync(ct);
             }
+            ImportCustomerItem changedArchive = archive with { DeletedByUserId = Guid.NewGuid(), DeleteReason = "Retry" };
+            Assert.Equal(CustomerErrors.IdempotencyConflict.Code, Assert.Single((await SendCommandAsync(provider,
+                new ImportCustomersCommand([changedArchive]), ct)).Value.Results).ErrorCode);
+            await VerifyCommandStateAsync(provider, async db =>
+                Assert.True((await db.Set<Store>().SingleAsync(row => row.Id == firstStore.Id, ct)).IsActive));
+            // Repair is a distinct business request and therefore needs a distinct key.
             Assert.True(Assert.Single((await SendCommandAsync(provider, new ImportCustomersCommand(
-                [archive with { DeletedByUserId = Guid.NewGuid(), DeleteReason = "Retry" }]), ct)).Value.Results).Succeeded);
+                [changedArchive with { IdempotencyKey = "repair-archive" }]), ct)).Value.Results).Succeeded);
             await VerifyCommandStateAsync(provider, async db =>
             {
                 Customer saved = await db.Set<Customer>().IgnoreQueryFilters().SingleAsync(row => row.Id == id, ct);

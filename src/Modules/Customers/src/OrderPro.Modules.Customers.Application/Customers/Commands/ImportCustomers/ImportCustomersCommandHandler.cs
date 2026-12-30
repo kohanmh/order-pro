@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
+using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Import;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
@@ -8,6 +10,8 @@ internal sealed class ImportCustomersCommandHandler(
     ICustomerCommandRepository customerRepository,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions,
+    IBusinessIdempotency<CustomersWriteModule> idempotency,
     ICustomersBulkImportSession importSession) : ICommandHandler<ImportCustomersCommand, ImportCustomersResult>
 {
     /// <summary>
@@ -49,6 +53,37 @@ internal sealed class ImportCustomersCommandHandler(
         CancellationToken cancellationToken)
     {
         using IDisposable chunkSession = importSession.BeginChunk();
+        var attemptClaims = new HashSet<string>(claimedCodes, StringComparer.Ordinal);
+        var stagedIndexes = new List<int>();
+        Result committed = await CustomerWriteErrors.MapAsync(ct => transactions.ExecuteAsync(unitOfWork, async token =>
+        {
+            attemptClaims = new HashSet<string>(claimedCodes, StringComparer.Ordinal);
+            stagedIndexes.Clear();
+            return await StageChunkAsync(items, offset, length, results, attemptClaims, stagedIndexes, now, token);
+        }, TransactionIsolation.Serializable, retryOnDeadlock: true, cancellationToken: ct), CustomerErrors.ConcurrencyConflict,
+            cancellationToken: cancellationToken);
+        if (committed.IsSuccess)
+        {
+            claimedCodes.UnionWith(attemptClaims);
+            return;
+        }
+
+        foreach (int index in stagedIndexes)
+        {
+            results[index] = new ImportCustomerItemResult(items[index].Id, false, committed.Error.Code);
+        }
+    }
+
+    private async Task<Result> StageChunkAsync(
+        IReadOnlyList<ImportCustomerItem> items,
+        int offset,
+        int length,
+        ImportCustomerItemResult[] results,
+        HashSet<string> attemptClaims,
+        List<int> stagedIndexes,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
 
         List<ImportCustomerItem> chunk = [];
         List<int> chunkIndexes = [];
@@ -94,67 +129,41 @@ internal sealed class ImportCustomersCommandHandler(
             await customerRepository.GetCodeOwnersAsync(codes, cancellationToken),
             StringComparer.Ordinal);
 
-        var writtenIndexes = new List<int>();
-        var newlyClaimedCodes = new List<string>();
-
+        var batch = new IdempotencyBatch<CustomersWriteModule>();
         for (int i = 0; i < chunk.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             int index = chunkIndexes[i];
             ImportCustomerItem item = chunk[i];
-            int claimedBefore = claimedCodes.Count;
-
-            Result<bool> apply = IsArchive(item)
-                ? ApplyArchive(item, byId, byCode, now)
-                : ApplyUpsert(item, byId, byCode, codeOwners, claimedCodes, now);
-
-            if (apply.IsFailure)
+            IdempotencyBatchResult<Result> outcome = await idempotency.ExecuteAsync(CustomersOperations.ImportCustomer(item), batch, _ =>
             {
-                results[index] = new ImportCustomerItemResult(item.Id, false, apply.Error.Code);
+                Result<bool> apply = IsArchive(item)
+                    ? ApplyArchive(item, byId, byCode, now)
+                    : ApplyUpsert(item, byId, byCode, codeOwners, attemptClaims, now);
+                return Task.FromResult(apply.IsFailure ? Result.Failure(apply.Error) : Result.Success());
+            }, cancellationToken);
+            if (outcome.Outcome.IsFailure)
+            {
+                results[index] = new ImportCustomerItemResult(item.Id, false, outcome.Outcome.Error.Code);
                 continue;
             }
-
             results[index] = new ImportCustomerItemResult(item.Id, true);
-            if (apply.Value)
+            if (outcome.RequiresCommit)
             {
-                writtenIndexes.Add(index);
-                if (claimedCodes.Count > claimedBefore)
+                stagedIndexes.Add(index);
+            }
+            // Committed replay also claims this code for the existing per-request duplicate guard.
+            if (!IsArchive(item))
+            {
+                string code = item.Code.Trim().ToUpperInvariant();
+                if (code.Length > 0)
                 {
-                    string code = item.Code.Trim().ToUpperInvariant();
-                    if (code.Length > 0)
-                    {
-                        newlyClaimedCodes.Add(code);
-                    }
+                    attemptClaims.Add(code);
                 }
             }
         }
+        return Result.Success();
 
-        if (writtenIndexes.Count == 0)
-        {
-            return;
-        }
-
-        Result saveResult = await unitOfWork.SaveWithConcurrencyAsync(
-            CustomerErrors.ConcurrencyConflict,
-            cancellationToken: cancellationToken);
-
-        if (saveResult.IsSuccess)
-        {
-            return;
-        }
-
-        foreach (string code in newlyClaimedCodes)
-        {
-            claimedCodes.Remove(code);
-        }
-
-        foreach (int index in writtenIndexes)
-        {
-            results[index] = new ImportCustomerItemResult(
-                items[index].Id,
-                false,
-                saveResult.Error.Code);
-        }
     }
 
     private Result<bool> ApplyArchive(

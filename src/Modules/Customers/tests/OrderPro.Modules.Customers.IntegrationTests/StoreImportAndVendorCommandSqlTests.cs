@@ -42,7 +42,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         {
             IPricingQueryApi pricing = DispatchProxy.Create<IPricingQueryApi, StoreRegistrationSqlTests.PricingStub>();
             ((StoreRegistrationSqlTests.PricingStub)pricing).Vendors = [new(Guid.NewGuid(), "VENDOR", "Vendor", true)];
-            services.AddSingleton(pricing);
+            services.AddSingleton(pricing).AddSingleton<IPricingVendorDirectoryApi>(pricing);
         });
 
     [Fact]
@@ -78,7 +78,9 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 Assert.Equal((otherCustomer, corrected.Name, corrected.Code, 10m), (saved.CustomerId, saved.Name, saved.Code, saved.DiscountPercent));
                 Assert.Equal(3, await db.Set<Store>().CountAsync(ct));
                 Assert.Empty(await db.Set<OutboxMessage>().ToListAsync(ct));
-                Assert.Empty(await db.Set<IdempotencyRecord>().ToListAsync(ct));
+                List<IdempotencyRecord> receipts = await db.Set<IdempotencyRecord>().ToListAsync(ct);
+                Assert.Equal(2, receipts.Count);
+                Assert.All(receipts, row => Assert.Equal(("customers.import-store", 2), (row.OperationName, row.ResultVersion)));
             });
         });
 
@@ -139,7 +141,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 (await SendCommandAsync(provider, map with { IdempotencyKey = "duplicate-map" }, ct)).Error);
 
             var import = new ImportStoreVendorBranchItem(Guid.NewGuid(), ImportStoreVendorBranchActions.Upsert, "bulk-map", store, otherVendor, importedBranch);
-            ImportStoreVendorBranchItem rejected = import with { Id = Guid.NewGuid(), VendorId = vendor };
+            ImportStoreVendorBranchItem rejected = import with { Id = Guid.NewGuid(), IdempotencyKey = "bulk-map-invalid", VendorId = vendor };
             var importRequest = new ImportStoreVendorBranchesCommand([import, rejected]);
             Assert.Collection((await SendCommandAsync(provider, importRequest, ct)).Value.Results,
                 row => Assert.Equal(new ImportStoreVendorBranchItemResult(import.Id, true), row),
@@ -154,7 +156,10 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 Assert.Equal((store, vendor, mappedBranch), (manual.StoreId, manual.VendorId, manual.VendorBranchId));
                 StoreVendorBranch bulk = await db.Set<StoreVendorBranch>().SingleAsync(row => row.Id == import.Id, ct);
                 Assert.Equal((store, otherVendor, importedBranch), (bulk.StoreId, bulk.VendorId, bulk.VendorBranchId));
-                Assert.Equal(mapping, (await db.Set<IdempotencyRecord>().SingleAsync(ct)).ResourceId);
+                List<IdempotencyRecord> receipts = await db.Set<IdempotencyRecord>().ToListAsync(ct);
+                Assert.Equal(2, receipts.Count);
+                Assert.Equal(mapping, Assert.Single(receipts, row => row.IdempotencyKey == "manual-map").ResourceId);
+                Assert.Equal(2, Assert.Single(receipts, row => row.IdempotencyKey == "bulk-map").ResultVersion);
             });
 
             Assert.True((await SendCommandAsync(provider, new RemoveStoreVendorBranchCommand(store, mapping), ct)).IsSuccess);
@@ -193,7 +198,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 Assert.Equal((customer, store, vendor, VendorBranchAccessRequestStatus.Pending),
                     (persisted.CustomerId, persisted.StoreId, persisted.VendorId, persisted.Status));
             });
-        }, services => services.AddSingleton(pricing));
+        }, services => services.AddSingleton(pricing).AddSingleton<IPricingVendorDirectoryApi>(pricing));
     }
 
     [Theory]
@@ -238,7 +243,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                     Assert.Equal((winner, vendor, VendorBranchAccessRequestStatus.Pending), (saved.Id, saved.VendorId, saved.Status));
                 });
             }
-        }, services => services.AddSingleton(pricing));
+        }, services => services.AddSingleton(pricing).AddSingleton<IPricingVendorDirectoryApi>(pricing));
     }
 
     private sealed class CommandVendorBranches(IReadOnlyList<VendorBranchLookup> branches) : IPricingClient

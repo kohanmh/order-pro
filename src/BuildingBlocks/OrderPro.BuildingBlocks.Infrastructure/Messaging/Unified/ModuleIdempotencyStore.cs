@@ -34,11 +34,18 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
         }
 
         Reservation reservation = await ReserveCoreAsync(request.Identity, request.Fingerprint, request.RecordId, cancellationToken, request.CompatibleFingerprints);
-        return reservation.IsNew
-            ? new OwnedBusinessReservation(reservation)
-            : Inspect(reservation.Record, !reservation.Conflict, request.RecordId,
-                incomplete: reservation.State == ReservationState.Incomplete,
-                legacyReplay: !BusinessIdempotencyFingerprint.MatchesExact(reservation.Record.Fingerprint, request.Fingerprint));
+        if (reservation.IsNew)
+        {
+            return new OwnedBusinessReservation(reservation);
+        }
+        BusinessIdempotencyResult result = Inspect(reservation.Record, !reservation.Conflict, request.RecordId,
+            incomplete: reservation.State == ReservationState.Incomplete,
+            legacyReplay: !BusinessIdempotencyFingerprint.MatchesExact(reservation.Record.Fingerprint, request.Fingerprint));
+        // SQL collation (not a CLR approximation) identifies aliases of an owned staged key.
+        // This is still Incomplete outside the batch that owns the matching completion.
+        return result.Status == BusinessIdempotencyStatus.Incomplete && reservation.Record.CompletedAtUtc.HasValue
+            ? result with { StagedIdentity = new IdempotencyIdentity(reservation.Record.OperationName, reservation.Record.ScopeKey, reservation.Record.IdempotencyKey) }
+            : result;
     }
 
     public void Complete(BusinessIdempotencyResult reservation, Guid resourceId, DateTime completedUtc, string? payload = null)
@@ -175,6 +182,26 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
 
         UnifiedMessagingDiagnostics.IdempotencyReplays.Add(1);
         return new Reservation(record, ReservationState.Completed, transaction.TransactionId);
+    }
+
+    public Guid GetOwningTransactionId() => RequireTransaction().TransactionId;
+
+    public async Task ReleaseFailedBatchItemAsync(BusinessIdempotencyResult reservation, CancellationToken ct)
+    {
+        if (reservation is not OwnedBusinessReservation owned)
+        {
+            throw new InvalidOperationException("Only an owned new reservation may be released.");
+        }
+        RequireNewReservation(owned.Reservation);
+        string table = MessagingSql.Table<IdempotencyRecord>(db);
+        int deleted = await db.Database.GetDbConnection().ExecuteAsync(new CommandDefinition(
+            $"DELETE FROM {table} WHERE Id=@id AND CompletedAtUtc IS NULL",
+            new { id = owned.Reservation.Record.Id }, RequireTransaction().GetDbTransaction(), cancellationToken: ct));
+        if (deleted != 1)
+        {
+            throw new InvalidOperationException("Failed batch item reservation could not be released.");
+        }
+        db.Entry(owned.Reservation.Record).State = EntityState.Detached;
     }
 
     private IDbContextTransaction RequireTransaction() => db.Database.CurrentTransaction

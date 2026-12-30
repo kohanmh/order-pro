@@ -17,7 +17,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 "Store with city", "CITY-S", CityId: seed.City);
             var optional = new ImportStoreItem(Guid.NewGuid(), ImportStoreActions.Upsert, "city-omitted", seed.Customer,
                 "Store without city", "NULL-S");
-            ImportStoreItem invalid = valid with { Id = Guid.NewGuid(), Code = "BAD-S", CityId = int.MaxValue };
+            ImportStoreItem invalid = valid with { Id = Guid.NewGuid(), IdempotencyKey = "city-invalid", Code = "BAD-S", CityId = int.MaxValue };
             var batch = new ImportStoresCommand([valid, invalid, optional]);
             for (int attempt = 0; attempt < 2; attempt++)
             {
@@ -36,7 +36,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.True(Assert.Single((await SendCommandAsync(provider, new ImportStoresCommand([change]), ct)).Value.Results).Succeeded);
             await VerifyCityAsync(valid.Id, nextCity, "Store with city");
 
-            ImportStoreItem rejected = change with { CityId = 0, Name = "Rejected name" };
+            ImportStoreItem rejected = change with { IdempotencyKey = "city-rejected", CityId = 0, Name = "Rejected name" };
             Assert.Equal(StoreErrors.CityNotFound.Code,
                 Assert.Single((await SendCommandAsync(provider, new ImportStoresCommand([rejected]), ct)).Value.Results).ErrorCode);
             await VerifyCityAsync(valid.Id, nextCity, "Store with city");

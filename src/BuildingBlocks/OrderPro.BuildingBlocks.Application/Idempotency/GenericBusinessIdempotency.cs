@@ -229,8 +229,42 @@ public sealed class GenericBusinessIdempotency<TModule>(IBusinessIdempotencyStor
         Record(result.IsSuccess ? "recheck_replay" : "recheck_conflict");
         return result;
     }
+    public async Task<IdempotencyBatchResult<TResult>> ExecuteAsync<TResult>(IdempotencyExecution<TModule, TResult> operation,
+        IdempotencyBatch<TModule> batch, Func<CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken) where TResult : Result
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(batch);
+        ArgumentNullException.ThrowIfNull(stage);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!IdempotencyKey.TryCreate(operation.Operation.Key, out IdempotencyKey? canonical))
+        {
+            return new(operation.Failure(policy.KeyRequired), false);
+        }
+        BusinessIdempotencyRequest request = Prepare(operation.Operation, canonical);
+        if (request.HistoricalIdentity is not null || request.RecordId is not null || operation.Available is not null || operation.OnReplay is not null)
+        {
+            throw new InvalidOperationException("Batch items require simple independently keyed operation definitions.");
+        }
+
+        batch.Enter(store.GetOwningTransactionId());
+        try
+        {
+            if (batch.TryGet(request, out BusinessIdempotencyResult? staged))
+            {
+                TResult result = (await ResolveReplayAsync(operation, request.Identity.OperationName, staged!, cancellationToken)).Result;
+                return new(result, result.IsSuccess);
+            }
+            TResult outcome = await ExecuteCoreAsync(request, operation, (_, ct) => stage(ct), cancellationToken, batch);
+            return new(outcome, outcome.IsSuccess && batch.TryGet(request, out _));
+        }
+        finally
+        {
+            batch.Exit();
+        }
+    }
+
     private async Task<TResult> ExecuteCoreAsync<TResult>(BusinessIdempotencyRequest request, IdempotencyExecution<TModule, TResult> operation,
-        Func<IIdempotencyReservationScope<TModule>, CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken) where TResult : Result
+        Func<IIdempotencyReservationScope<TModule>, CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken, IdempotencyBatch<TModule>? batch = null) where TResult : Result
     {
         long started = Stopwatch.GetTimestamp();
         try
@@ -240,6 +274,12 @@ public sealed class GenericBusinessIdempotency<TModule>(IBusinessIdempotencyStor
             BusinessIdempotencyResult primary = await store.ReserveAsync(request, cancellationToken);
             if (primary.Status != BusinessIdempotencyStatus.Reserved)
             {
+                if (batch is not null && primary.Status == BusinessIdempotencyStatus.Incomplete
+                    && primary.StagedIdentity is { } resolvedIdentity && batch.TryGetResolved(request, resolvedIdentity, out BusinessIdempotencyResult? staged))
+                {
+                    Record("batch_staged_replay");
+                    return (await ResolveReplayAsync(operation, request.Identity.OperationName, staged!, cancellationToken)).Result;
+                }
                 if (primary.Status != BusinessIdempotencyStatus.Replay)
                 {
                     Record(primary.Status == BusinessIdempotencyStatus.Incomplete ? "incomplete" : "conflict");
@@ -269,6 +309,10 @@ public sealed class GenericBusinessIdempotency<TModule>(IBusinessIdempotencyStor
                 await scope.SealAsync();
                 if (result.IsFailure)
                 {
+                    if (batch is not null)
+                    {
+                        await store.ReleaseFailedBatchItemAsync(primary, cancellationToken);
+                    }
                     return result;
                 }
                 if (scope.Error is { } error)
@@ -284,6 +328,7 @@ public sealed class GenericBusinessIdempotency<TModule>(IBusinessIdempotencyStor
                 {
                     store.CompleteVersioned(reservation, completion);
                 }
+                batch?.Add(request, primaryCompletion);
                 Record("completion_staged");
                 return result;
             }

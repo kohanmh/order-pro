@@ -11,7 +11,7 @@ using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.ArchitectureTests.Layers;
 
-public sealed class PersistenceEnforcementTests
+public sealed partial class PersistenceEnforcementTests
 {
     [Fact]
     public async Task All_direct_save_overloads_are_blocked_through_the_EF_base_type()
@@ -610,16 +610,16 @@ public sealed class PersistenceEnforcementTests
             assemblies.Concat(references), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
 
-    private sealed class PilotConfig(bool optIn, bool executorOptIn = false, bool strictMarker = false) : AnalyzerConfigOptionsProvider
+    private sealed class PilotConfig(bool optIn, bool executorOptIn = false, bool strictMarker = false, string module = "OrderPro.Modules.Customers") : AnalyzerConfigOptionsProvider
     {
-        public override AnalyzerConfigOptions GlobalOptions { get; } = new ModuleOptions(optIn, executorOptIn, strictMarker);
+        public override AnalyzerConfigOptions GlobalOptions { get; } = new ModuleOptions(optIn, executorOptIn, strictMarker, module);
 
         public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => GlobalOptions;
 
         public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => GlobalOptions;
     }
 
-    private sealed class ModuleOptions(bool optIn, bool executorOptIn, bool strictMarker) : AnalyzerConfigOptions
+    private sealed class ModuleOptions(bool optIn, bool executorOptIn, bool strictMarker, string module) : AnalyzerConfigOptions
     {
         public override bool TryGetValue(string key, out string value)
         {
@@ -630,16 +630,16 @@ public sealed class PersistenceEnforcementTests
             }
             if (strictMarker && key == "orderpro_persistence_idempotency_write_module")
             {
-                value = "OrderPro.Modules.Customers.Application.Marker";
+                value = module + ".Application.Marker";
                 return true;
             }
             if (executorOptIn && key == "orderpro_persistence_idempotency_definition_owners")
             {
-                value = "OrderPro.Modules.Customers.Application.Abstractions.Idempotency.Definitions";
+                value = module + ".Application.Abstractions.Idempotency.Definitions";
                 return true;
             }
             bool found = optIn && key == "orderpro_persistence_module";
-            value = found ? "OrderPro.Modules.Customers" : "";
+            value = found ? module : "";
             return found;
         }
     }

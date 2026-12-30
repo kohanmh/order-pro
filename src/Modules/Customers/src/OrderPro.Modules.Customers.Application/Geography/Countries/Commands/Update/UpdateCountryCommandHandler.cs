@@ -5,9 +5,14 @@ namespace OrderPro.Modules.Customers.Application.Geography.Countries.Commands.Up
 
 internal sealed class UpdateCountryCommandHandler(
     ICountryCommandRepository countryRepository,
-    ICustomersUnitOfWork uow) : ICommandHandler<UpdateCountryCommand>
+    ICustomersUnitOfWork uow,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<UpdateCountryCommand>
 {
-    public async Task<Result> Handle(UpdateCountryCommand request, CancellationToken cancellationToken)
+    public Task<Result> Handle(UpdateCountryCommand request, CancellationToken cancellationToken) =>
+        transactions.ExecuteAsync(uow, ct => StageAsync(request, ct),
+            TransactionIsolation.Serializable, retryOnDeadlock: true, cancellationToken: cancellationToken);
+
+    private async Task<Result> StageAsync(UpdateCountryCommand request, CancellationToken cancellationToken)
     {
         Country country = await countryRepository.GetByIdAsync(request.CountryId, cancellationToken);
 
@@ -28,8 +33,6 @@ internal sealed class UpdateCountryCommandHandler(
         }
 
         country.Update(request.Name, request.Code);
-
-        await uow.SaveChangesAsync(cancellationToken);
 
         return Result.Success();
     }

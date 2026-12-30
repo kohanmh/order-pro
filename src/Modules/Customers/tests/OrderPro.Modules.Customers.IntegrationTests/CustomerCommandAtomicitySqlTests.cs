@@ -150,7 +150,9 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                     Assert.Equal(city, (await db.Set<Store>().SingleAsync(row => row.Id == inserted, ct)).CityId);
                 }
                 Assert.Empty(await db.Set<OutboxMessage>().ToListAsync(ct));
-                Assert.Empty(await db.Set<IdempotencyRecord>().ToListAsync(ct));
+                List<IdempotencyRecord> receipts = await db.Set<IdempotencyRecord>().ToListAsync(ct);
+                Assert.Equal(committed ? 2 : 0, receipts.Count);
+                Assert.All(receipts, row => Assert.Equal((2, true), (row.ResultVersion, row.CompletedAtUtc.HasValue)));
             });
         }, services => services.AddDbContext<CustomersDbContext>(options => options.AddInterceptors(interruption)));
     }

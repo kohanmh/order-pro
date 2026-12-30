@@ -10,6 +10,11 @@ public interface IBusinessIdempotencyStore<TModule>
 
     void Complete(BusinessIdempotencyResult reservation, Guid resourceId, DateTime completedUtc, string? payload = null);
 
+    Guid GetOwningTransactionId() => throw new NotSupportedException("This store does not support idempotent batches.");
+
+    Task ReleaseFailedBatchItemAsync(BusinessIdempotencyResult reservation, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This store does not support idempotent batches.");
+
     // Existing Store implementations remain source compatible; versioned completions require explicit support.
     void CompleteVersioned(BusinessIdempotencyResult reservation, IdempotencyCompletion completion)
     {

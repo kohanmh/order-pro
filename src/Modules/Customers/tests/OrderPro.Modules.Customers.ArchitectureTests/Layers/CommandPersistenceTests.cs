@@ -223,7 +223,7 @@ public sealed class CommandPersistenceTests : BaseTest
     }
 
     [Fact]
-    public void Nine_idempotent_mutations_use_only_the_shared_executor_and_never_own_raw_reservations()
+    public void Twelve_idempotent_mutations_use_only_the_shared_executor_and_never_own_raw_reservations()
     {
         using var assembly = AssemblyDefinition.ReadAssembly(ApplicationAssembly.Location);
         Assert.DoesNotContain(assembly.MainModule.GetTypeReferences(), type =>
@@ -231,7 +231,7 @@ public sealed class CommandPersistenceTests : BaseTest
             || type.FullName.StartsWith("OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified.ModuleIdempotencyStore`1", StringComparison.Ordinal));
         Type[] handlers = [.. ApplicationAssembly.GetTypes().Where(type => !type.IsAbstract && type.GetConstructors()
             .SelectMany(constructor => constructor.GetParameters()).Any(parameter => parameter.ParameterType == typeof(IBusinessIdempotency<CustomersWriteModule>)))];
-        Assert.Equal(9, handlers.Length);
+        Assert.Equal(12, handlers.Length);
         foreach (Type handler in handlers)
         {
             MethodReference[] calls = [.. GetCalls(assembly.MainModule.GetType(handler.FullName!))];
@@ -245,6 +245,46 @@ public sealed class CommandPersistenceTests : BaseTest
                 && call.Name == "ExecuteAsync");
         }
     }
+
+    [Fact]
+    public void Every_customers_command_has_an_explicit_idempotency_or_state_guard_classification()
+    {
+        string[] keyed =
+        [
+            "AdjustCustomerCredit", "CreateCustomer", "CreateMyStore", "CreateStore", "ImportCustomers", "ImportStores",
+            "ImportStoreVendorBranches", "MapStoreVendorBranch", "RegisterUnverifiedCustomer", "SetCustomerCreditLimit",
+            "UpdateCustomer", "UpdateStore"
+        ];
+        string[] serializableNatural =
+        [
+            "AssignCustomerCategory", "AssignStoreCategories", "CreateCity", "CreateCountry", "CreateCustomerCategory",
+            "CreateProvince", "CreateStoreCategory", "RemoveCustomerCategory", "RemoveStoreCategory", "UpdateCity",
+            "UpdateCountry", "UpdateCustomerCategory", "UpdateProvince", "UpdateStoreCategory"
+        ];
+        string[] existingStateOrExternal =
+        [
+            "CreateRegisteredCustomer", "CreateVendorBranchAccessRequest", "DeactivateMyStore", "DeleteCity", "DeleteCountry",
+            "DeleteCustomerCategory", "DeleteCustomer", "DeleteCustomerMembership", "DeleteProvince", "DeleteStoreCategory",
+            "GrantCustomerAccess", "GrantCustomerMembership", "GrantStoreAccess", "InquireMyStorePostalCode",
+            "RemoveStoreVendorBranch", "RestoreCustomer", "RevokeStoreAccess", "StoreActivation"
+        ];
+        Type[] handlers = [.. ApplicationAssembly.GetTypes().Where(type => !type.IsAbstract && type.GetInterfaces()
+            .Any(i => i.IsGenericType && (i.GetGenericTypeDefinition() == typeof(ICommandHandler<>)
+                || i.GetGenericTypeDefinition() == typeof(ICommandHandler<,>))))];
+        string[] all = [.. keyed.Concat(serializableNatural).Concat(existingStateOrExternal).Select(name => name + "CommandHandler").Order(StringComparer.Ordinal)];
+        Assert.Equal(44, all.Length);
+        Assert.Equal(all, handlers.Select(handler => handler.Name).Order(StringComparer.Ordinal));
+        Type[] protectedHandlers = [.. handlers.Where(type => type.GetConstructors().Single().GetParameters()
+            .Any(parameter => parameter.ParameterType == typeof(IBusinessIdempotency<CustomersWriteModule>)))];
+        Assert.Equal(keyed.Select(name => name + "CommandHandler").Order(StringComparer.Ordinal),
+            protectedHandlers.Select(type => type.Name).Order(StringComparer.Ordinal));
+        foreach (Type handler in handlers.Where(type => serializableNatural.Contains(type.Name.Replace("CommandHandler", "", StringComparison.Ordinal))))
+        {
+            Assert.Contains(handler.GetConstructors().Single().GetParameters(),
+                parameter => parameter.ParameterType == typeof(ITransactionExecutor<ICustomersUnitOfWork>));
+        }
+    }
+
 
     [Fact]
     public void Application_does_not_choose_raw_receipt_versions_or_construct_persistence_evidence()
@@ -276,12 +316,20 @@ public sealed class CommandPersistenceTests : BaseTest
         using var assembly = AssemblyDefinition.ReadAssembly(ApplicationAssembly.Location);
         Type[] handlers = [.. ApplicationAssembly.GetTypes().Where(type => !type.IsAbstract && type.GetConstructors()
             .SelectMany(constructor => constructor.GetParameters()).Any(parameter => parameter.ParameterType == typeof(IBusinessIdempotency<CustomersWriteModule>)))];
-        Assert.Equal(9, handlers.Length);
+        Assert.Equal(12, handlers.Length);
         foreach (Type handler in handlers)
         {
             MethodReference[] calls = [.. GetCalls(assembly.MainModule.GetType(handler.FullName!))];
-            Assert.DoesNotContain(calls, call => call.Name is "InspectAsync" or "AfterFailure" &&
-                call.DeclaringType.FullName.Contains("OrderPro.BuildingBlocks.Application.Idempotency", StringComparison.Ordinal));
+            if (handler.Name == "ImportStoreVendorBranchesCommandHandler")
+            {
+                Assert.Contains(calls, call => call.Name == "InspectAsync");
+                Assert.DoesNotContain(calls, call => call.Name == "AfterFailure");
+            }
+            else
+            {
+                Assert.DoesNotContain(calls, call => call.Name is "InspectAsync" or "AfterFailure" &&
+                    call.DeclaringType.FullName.Contains("OrderPro.BuildingBlocks.Application.Idempotency", StringComparison.Ordinal));
+            }
             bool prepared = calls.OfType<GenericInstanceMethod>().Any(call => call.Name == "ExecuteAsync" && call.GenericArguments.Count == 2 &&
                 call.DeclaringType.FullName.Contains("IBusinessIdempotency", StringComparison.Ordinal));
             Assert.Equal(handler.Name is "CreateMyStoreCommandHandler" or "CreateStoreCommandHandler" or "MapStoreVendorBranchCommandHandler" or "UpdateStoreCommandHandler", prepared);

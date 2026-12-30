@@ -6,9 +6,14 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.RemoveCustom
 
 internal sealed class RemoveCustomerCategoryCommandHandler(
     ICustomerCommandRepository customerRepository,
-    ICustomersUnitOfWork unitOfWork) : ICommandHandler<RemoveCustomerCategoryCommand>
+    ICustomersUnitOfWork unitOfWork,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<RemoveCustomerCategoryCommand>
 {
-    public async Task<Result> Handle(RemoveCustomerCategoryCommand request, CancellationToken cancellationToken)
+    public Task<Result> Handle(RemoveCustomerCategoryCommand request, CancellationToken cancellationToken) =>
+        transactions.ExecuteAsync(unitOfWork, ct => StageAsync(request, ct),
+            TransactionIsolation.Serializable, retryOnDeadlock: true, cancellationToken: cancellationToken);
+
+    private async Task<Result> StageAsync(RemoveCustomerCategoryCommand request, CancellationToken cancellationToken)
     {
         if (!await customerRepository.ExistsUndeletedAsync(request.CustomerId, cancellationToken))
         {
@@ -23,8 +28,6 @@ internal sealed class RemoveCustomerCategoryCommandHandler(
         }
 
         customerRepository.RemoveCategoryMembership(membership);
-
-        await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success();
     }

@@ -15,3 +15,7 @@ OPP010 | Persistence | Error | Owning module idempotency contract
 OPP011 | Persistence | Error | Cross-module implementation dependency
 OPP012 | Persistence | Error | Legacy messaging setup
 OPP013 | Persistence | Error | Opt-in idempotency executor boundary (assembly ownership, exact definition owners, raw lifecycle, DI and storage enforcement)
+OPP014 | Persistence | Error | Shared technical key policy (bounded semantic key provenance)
+OPP015 | Persistence | Error | Shared FluentValidation key extension
+OPP016 | Persistence | Error | Correct shared physical capacity for technical EF property
+OPP017 | Persistence | Error | Shared technical fingerprint formatting and matching
