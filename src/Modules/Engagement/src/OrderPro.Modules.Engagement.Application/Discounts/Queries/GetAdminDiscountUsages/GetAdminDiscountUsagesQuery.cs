@@ -7,7 +7,9 @@ public sealed record GetAdminDiscountUsagesQuery(
     int Page,
     int PageSize,
     string SearchTerm = "",
-    string AccessToken = "")
+    string AccessToken = "",
+    DateTime? CreatedFromUtc = null,
+    DateTime? CreatedToUtc = null)
     : IQuery<PaginatedResult<DiscountUsageAdminResponse>>;
 
 public sealed record DiscountUsageDiscountRef(Guid Id, string Name, string Code);

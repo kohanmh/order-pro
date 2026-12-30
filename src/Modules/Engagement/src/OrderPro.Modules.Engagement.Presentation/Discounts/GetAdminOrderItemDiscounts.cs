@@ -18,6 +18,8 @@ internal sealed class GetAdminOrderItemDiscounts : IEndpoint
             int page,
             int pageSize,
             string? searchTerm,
+            DateTime? createdFromUtc,
+            DateTime? createdToUtc,
             HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
@@ -28,7 +30,9 @@ internal sealed class GetAdminOrderItemDiscounts : IEndpoint
                         page,
                         pageSize,
                         searchTerm ?? string.Empty,
-                        AccessToken.From(httpContext)),
+                        AccessToken.From(httpContext),
+                        createdFromUtc,
+                        createdToUtc),
                     cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

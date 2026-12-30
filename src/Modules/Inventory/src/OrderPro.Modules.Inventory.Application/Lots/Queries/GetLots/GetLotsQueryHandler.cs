@@ -39,6 +39,8 @@ internal sealed class GetLotsQueryHandler(
             WHERE (@WarehouseId IS NULL OR l.WarehouseId = @WarehouseId)
               AND (@ProductId IS NULL OR l.ProductId = @ProductId)
               AND (@Status IS NULL OR l.Status = @Status)
+              AND (@ExpiresFromUtc IS NULL OR l.ExpiresAt >= @ExpiresFromUtc)
+              AND (@ExpiresToUtc IS NULL OR l.ExpiresAt < DATEADD(day, 1, @ExpiresToUtc))
               AND (
                     @Search IS NULL
                     OR l.LotNumber LIKE N'%' + @Search + N'%'
@@ -56,6 +58,8 @@ internal sealed class GetLotsQueryHandler(
             request.WarehouseId,
             request.ProductId,
             request.Status,
+            request.ExpiresFromUtc,
+            request.ExpiresToUtc,
             Search = search,
             HasProductMatch = hasProductMatch ? 1 : 0,
             ProductIds = hasProductMatch ? matchedProductIds : [Guid.Empty]
@@ -99,6 +103,8 @@ internal sealed class GetLotsQueryHandler(
             filter.WarehouseId,
             filter.ProductId,
             filter.Status,
+            filter.ExpiresFromUtc,
+            filter.ExpiresToUtc,
             filter.Search,
             filter.HasProductMatch,
             filter.ProductIds,

@@ -6,4 +6,6 @@ public sealed record GetWalletTopUpsQuery(
     string? Status,
     int Page = 1,
     int PageSize = 20,
-    string SearchTerm = "") : IQuery<PaginatedResult<WalletTopUpResponse>>;
+    string SearchTerm = "",
+    DateTime? CreatedFromUtc = null,
+    DateTime? CreatedToUtc = null) : IQuery<PaginatedResult<WalletTopUpResponse>>;

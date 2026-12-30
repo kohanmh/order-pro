@@ -18,11 +18,14 @@ internal sealed class GetAdminPushCampaigns : IEndpoint
             int page,
             int pageSize,
             string? searchTerm,
+            string? status,
+            DateTime? createdFromUtc,
+            DateTime? createdToUtc,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<PushCampaignAdminResponse>> result =
-                await sender.Send(new GetAdminPushCampaignsQuery(page, pageSize, searchTerm ?? string.Empty), cancellationToken);
+                await sender.Send(new GetAdminPushCampaignsQuery(page, pageSize, searchTerm ?? string.Empty, status, createdFromUtc, createdToUtc), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

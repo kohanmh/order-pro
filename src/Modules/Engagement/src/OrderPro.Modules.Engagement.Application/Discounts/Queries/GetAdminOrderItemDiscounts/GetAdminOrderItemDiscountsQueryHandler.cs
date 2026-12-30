@@ -26,17 +26,19 @@ internal sealed class GetAdminOrderItemDiscountsQueryHandler(
             """
             FROM [engagement].OrderItemDiscounts AS oid
             LEFT JOIN [engagement].Discounts AS d ON d.Id = oid.DiscountId
-            WHERE @Search IS NULL OR @Search = ''
+            WHERE (@Search IS NULL OR @Search = ''
                OR CONVERT(nvarchar(36), oid.OrderItemId) LIKE '%' + @Search + '%'
                OR CONVERT(nvarchar(36), oid.OrderId) LIKE '%' + @Search + '%'
                OR d.Code LIKE '%' + @Search + '%'
-               OR d.Name LIKE '%' + @Search + '%'
+               OR d.Name LIKE '%' + @Search + '%')
+              AND (@CreatedFromUtc IS NULL OR oid.CreatedAtUtc >= @CreatedFromUtc)
+              AND (@CreatedToUtc IS NULL OR oid.CreatedAtUtc <= @CreatedToUtc)
             """;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { Search = term }, cancellationToken: cancellationToken));
+            new { Search = term, CreatedFromUtc = request.CreatedFromUtc, CreatedToUtc = request.CreatedToUtc }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -58,7 +60,7 @@ internal sealed class GetAdminOrderItemDiscountsQueryHandler(
 
         List<OrderItemDiscountRow> rows = (await connection.QueryAsync<OrderItemDiscountRow>(new CommandDefinition(
             dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
+            new { Search = term, CreatedFromUtc = request.CreatedFromUtc, CreatedToUtc = request.CreatedToUtc, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
 
         Guid[] orderItemIds = [.. rows.Select(row => row.OrderItemId).Distinct()];
         IReadOnlyDictionary<Guid, OrderItemSnapshot> orderItems = await ordering.GetOrderItemsAsync(

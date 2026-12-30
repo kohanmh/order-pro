@@ -18,11 +18,14 @@ internal sealed class GetAdminBanners : IEndpoint
             int page,
             int pageSize,
             string? searchTerm,
+            bool? isActive,
+            DateTime? startsFromUtc,
+            DateTime? startsToUtc,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<BannerAdminListItemResponse>> result =
-                await sender.Send(new GetAdminBannersQuery(page, pageSize, searchTerm ?? string.Empty), cancellationToken);
+                await sender.Send(new GetAdminBannersQuery(page, pageSize, searchTerm ?? string.Empty, isActive, startsFromUtc, startsToUtc), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

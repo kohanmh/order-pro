@@ -23,13 +23,16 @@ internal sealed class GetAdminPushCampaignsQueryHandler(IDbConnectionFactory dbC
         const string baseSql =
             """
             FROM [engagement].PushCampaigns AS c
-            WHERE @Search IS NULL OR @Search = '' OR c.Title LIKE '%' + @Search + '%'
+            WHERE (@Search IS NULL OR @Search = '' OR c.Title LIKE '%' + @Search + '%')
+              AND (@Status IS NULL OR c.Status = @Status)
+              AND (@CreatedFromUtc IS NULL OR c.CreatedAtUtc >= @CreatedFromUtc)
+              AND (@CreatedToUtc IS NULL OR c.CreatedAtUtc < DATEADD(day, 1, @CreatedToUtc))
             """;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { Search = term }, cancellationToken: cancellationToken));
+            new { Search = term, Status = request.Status, CreatedFromUtc = request.CreatedFromUtc, CreatedToUtc = request.CreatedToUtc }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -53,7 +56,7 @@ internal sealed class GetAdminPushCampaignsQueryHandler(IDbConnectionFactory dbC
 
         List<PushCampaignAdminRow> rows = (await connection.QueryAsync<PushCampaignAdminRow>(new CommandDefinition(
             dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
+            new { Search = term, Status = request.Status, CreatedFromUtc = request.CreatedFromUtc, CreatedToUtc = request.CreatedToUtc, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
         var items = rows.Select(PushCampaignAdminMapping.ToResponse).ToList();
         return new PaginatedResult<PushCampaignAdminResponse>(items, page, pageSize, totalCount);
     }

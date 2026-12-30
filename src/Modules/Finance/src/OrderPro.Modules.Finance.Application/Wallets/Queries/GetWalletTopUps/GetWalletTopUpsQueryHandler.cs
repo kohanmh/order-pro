@@ -37,6 +37,8 @@ internal sealed class GetWalletTopUpsQueryHandler(
             """
             FROM [finance].WalletTopUpRequests
             WHERE (@Status IS NULL OR Status = @Status)
+              AND (@CreatedFromUtc IS NULL OR CreatedAtUtc >= @CreatedFromUtc)
+              AND (@CreatedToUtc IS NULL OR CreatedAtUtc <= @CreatedToUtc)
               AND (
                     @Search IS NULL
                     OR CONVERT(nvarchar(36), [Id]) LIKE N'%' + @Search + N'%'
@@ -51,6 +53,8 @@ internal sealed class GetWalletTopUpsQueryHandler(
         var filter = new
         {
             Status = status,
+            request.CreatedFromUtc,
+            request.CreatedToUtc,
             Search = search,
             HasCustomerMatch = hasCustomerMatch ? 1 : 0,
             CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty]
@@ -69,6 +73,7 @@ internal sealed class GetWalletTopUpsQueryHandler(
                 [ReferenceNumber]  AS {nameof(Row.ReferenceNumber)}, 
                 [ReceiptObjectKey] AS {nameof(Row.ReceiptObjectKey)}, 
                 [Status]           AS {nameof(Row.Status)},
+                [CreatedAtUtc]     AS {nameof(Row.CreatedAtUtc)},
                 [ReviewedBy]       AS {nameof(Row.ReviewedBy)}, 
                 [ReviewedAtUtc]    AS {nameof(Row.ReviewedAtUtc)}, 
                 [ReviewNote]       AS {nameof(Row.ReviewNote)}, 
@@ -81,6 +86,8 @@ internal sealed class GetWalletTopUpsQueryHandler(
         var parameters = new
         {
             filter.Status,
+            filter.CreatedFromUtc,
+            filter.CreatedToUtc,
             filter.Search,
             filter.HasCustomerMatch,
             filter.CustomerIds,
@@ -103,7 +110,8 @@ internal sealed class GetWalletTopUpsQueryHandler(
                 x.ReviewedAtUtc,
                 x.ReviewNote,
                 Convert.ToBase64String(x.RowVersion),
-                false))
+                false,
+                x.CreatedAtUtc))
             .ToList();
 
         return new PaginatedResult<WalletTopUpResponse>(mapped, page, pageSize, totalCount);
@@ -119,5 +127,6 @@ internal sealed class GetWalletTopUpsQueryHandler(
         Guid? ReviewedBy,
         DateTime? ReviewedAtUtc,
         string ReviewNote,
+        DateTime CreatedAtUtc,
         byte[] RowVersion);
 }

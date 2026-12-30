@@ -6,4 +6,7 @@ namespace OrderPro.Modules.Engagement.Application.Banners.Queries.GetAdminBanner
 public sealed record GetAdminBannersQuery(
     int Page,
     int PageSize,
-    string SearchTerm = "") : IQuery<PaginatedResult<BannerAdminListItemResponse>>;
+    string SearchTerm = "",
+    bool? IsActive = null,
+    DateTime? StartsFromUtc = null,
+    DateTime? StartsToUtc = null) : IQuery<PaginatedResult<BannerAdminListItemResponse>>;

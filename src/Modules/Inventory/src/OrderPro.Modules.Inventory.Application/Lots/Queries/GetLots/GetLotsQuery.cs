@@ -8,4 +8,6 @@ public sealed record GetLotsQuery(
     Guid? WarehouseId,
     Guid? ProductId,
     string? Status,
-    string SearchTerm = "") : IQuery<PaginatedResult<InventoryLotResponse>>;
+    string SearchTerm = "",
+    DateTime? ExpiresFromUtc = null,
+    DateTime? ExpiresToUtc = null) : IQuery<PaginatedResult<InventoryLotResponse>>;
