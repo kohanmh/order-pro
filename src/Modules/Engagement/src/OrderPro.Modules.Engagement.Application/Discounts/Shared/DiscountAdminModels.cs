@@ -1,4 +1,5 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
@@ -7,6 +8,12 @@ public sealed record DiscountTierGiftItemInput(Guid ProductId, int Quantity, str
 public sealed record DiscountTierGiftOptionInput(
     IReadOnlyList<DiscountTierGiftItemInput>? Items,
     string? Title = null);
+
+public sealed record DiscountTierProductInput(
+    Guid ProductId,
+    int? MinQuantity = null,
+    int? MaxQuantity = null,
+    bool IsRequired = false);
 
 public sealed record DiscountTierInput(
     string? MinQuantity,
@@ -21,7 +28,13 @@ public sealed record DiscountTierInput(
     string? MinValue = null,
     string? MaxValue = null,
     int? MinDistinctProducts = null,
-    int? MaxDistinctProducts = null);
+    int? MaxDistinctProducts = null,
+    string? MinCartons = null,
+    string? MaxCartons = null,
+    string? MinAmount = null,
+    string? MaxAmount = null,
+    string? RewardScope = null,
+    IReadOnlyList<DiscountTierProductInput>? Products = null);
 
 public sealed record DiscountProductRequirementInput(Guid ProductId, int Quantity);
 
@@ -49,7 +62,19 @@ public sealed record DiscountTierAdminResponse(
     string CalculationBasis = "Unit",
     IReadOnlyList<Guid>? ProductIds = null,
     int? MinDistinctProducts = null,
-    int? MaxDistinctProducts = null);
+    int? MaxDistinctProducts = null,
+    decimal? MinCartons = null,
+    decimal? MaxCartons = null,
+    long? MinAmount = null,
+    long? MaxAmount = null,
+    string RewardScope = "QualifiedProducts",
+    IReadOnlyList<DiscountTierProductAdminResponse>? Products = null);
+
+public sealed record DiscountTierProductAdminResponse(
+    Guid ProductId,
+    int? MinQuantity,
+    int? MaxQuantity,
+    bool IsRequired);
 
 public sealed record DiscountTierGiftOptionResponse(
     Guid Id,
@@ -67,49 +92,118 @@ public static class DiscountTierInputRules
     public static bool IsValid(string? category, DiscountTierInput tier)
     {
         if (!string.Equals(category, nameof(DiscountCategory.Volume), StringComparison.OrdinalIgnoreCase)
-            || !VolumeCalculationBases.TryParse(tier.CalculationBasis, out VolumeCalculationBasis basis)
             || tier.TierOrder is not int order
-            || order <= 0
-            || tier.ProductIds is not { Count: > 0 })
+            || order <= 0)
         {
             return false;
         }
 
-        if (!IsValidDistinctBound(tier.MinDistinctProducts) || !IsValidDistinctBound(tier.MaxDistinctProducts)
-            || tier.MinDistinctProducts is int minDistinct
-                && tier.MaxDistinctProducts is int maxDistinct
-                && minDistinct > maxDistinct)
+        if (!string.IsNullOrWhiteSpace(tier.CalculationBasis)
+            && tier.Products is not { Count: > 0 }
+            && string.IsNullOrWhiteSpace(tier.MinCartons)
+            && string.IsNullOrWhiteSpace(tier.MaxCartons)
+            && string.IsNullOrWhiteSpace(tier.MinAmount)
+            && string.IsNullOrWhiteSpace(tier.MaxAmount))
         {
             return false;
         }
 
-        if (tier.MinDistinctProducts is int required
-            && required > tier.ProductIds.Distinct().Count())
+        if (!TryReadProducts(tier, out IReadOnlyList<DiscountTierProductCondition> products)
+            || !VolumeTierRewardKinds.TryParse(tier.RewardKind, out _)
+            || !VolumeRewardScopes.TryParse(tier.RewardScope, out _))
         {
             return false;
         }
 
-        bool carton = basis == VolumeCalculationBasis.Carton;
-        string? minText = tier.MinValue ?? tier.MinQuantity;
-        string? maxText = tier.MaxValue ?? tier.MaxQuantity;
-        if (!DiscountQuantityText.TryParse(minText, carton, out decimal? min)
-            || !DiscountQuantityText.TryParse(maxText, carton, out decimal? max)
-            || !VolumeTierRewardKinds.TryParse(tier.RewardKind, out _))
+        if (!TryParseWhole(tier.MinQuantity ?? tier.MinValue, out int? minQuantity)
+            || !TryParseWhole(tier.MaxQuantity ?? tier.MaxValue, out int? maxQuantity)
+            || !TryParseCarton(tier.MinCartons, out decimal? minCartons)
+            || !TryParseCarton(tier.MaxCartons, out decimal? maxCartons)
+            || !TryParseAmount(tier.MinAmount, out long? minAmount)
+            || !TryParseAmount(tier.MaxAmount, out long? maxAmount))
         {
             return false;
         }
 
-        if (basis == VolumeCalculationBasis.None)
-        {
-            return string.IsNullOrWhiteSpace(minText)
-                && string.IsNullOrWhiteSpace(maxText)
-                && (tier.MinDistinctProducts is not null || tier.MaxDistinctProducts is not null);
-        }
-
-        return min is > 0 && (max is null || max >= min);
+        return DiscountTier.ValidateBounds(
+            minQuantity,
+            maxQuantity,
+            minCartons,
+            maxCartons,
+            minAmount,
+            maxAmount,
+            tier.MinDistinctProducts,
+            tier.MaxDistinctProducts,
+            products).IsSuccess;
     }
 
-    private static bool IsValidDistinctBound(int? value) => value is null or >= 1;
+    public static bool TryReadProducts(
+        DiscountTierInput tier,
+        out IReadOnlyList<DiscountTierProductCondition> products)
+    {
+        if (tier.Products is { Count: > 0 })
+        {
+            products =
+            [
+                .. tier.Products.Select(item => new DiscountTierProductCondition(
+                    item.ProductId,
+                    item.MinQuantity,
+                    item.MaxQuantity,
+                    item.IsRequired))
+            ];
+            return products.Count > 0;
+        }
+
+        products = [];
+        return false;
+    }
+
+    private static bool TryParseWhole(string? text, out int? value)
+    {
+        value = null;
+        if (!DiscountQuantityText.TryParse(text, carton: false, out decimal? parsed))
+        {
+            return false;
+        }
+
+        if (parsed is null)
+        {
+            return true;
+        }
+
+        if (parsed != decimal.Truncate(parsed.Value) || parsed > int.MaxValue)
+        {
+            return false;
+        }
+
+        value = (int)parsed.Value;
+        return true;
+    }
+
+    private static bool TryParseCarton(string? text, out decimal? value) =>
+        DiscountQuantityText.TryParse(text, carton: true, out value);
+
+    private static bool TryParseAmount(string? text, out long? value)
+    {
+        value = null;
+        if (!DiscountQuantityText.TryParse(text, carton: false, out decimal? parsed))
+        {
+            return false;
+        }
+
+        if (parsed is null)
+        {
+            return true;
+        }
+
+        if (parsed != decimal.Truncate(parsed.Value) || parsed > long.MaxValue)
+        {
+            return false;
+        }
+
+        value = (long)parsed.Value;
+        return true;
+    }
 }
 
 public sealed record DiscountProductAdminResponse(Guid Id, string Name, int Quantity);
@@ -117,21 +211,3 @@ public sealed record DiscountProductAdminResponse(Guid Id, string Name, int Quan
 public sealed record DiscountVendorAdminResponse(Guid Id, string Name);
 
 public sealed record DiscountCategoryAdminResponse(Guid Id, string Name);
-
-public sealed record DiscountCustomerAdminResponse(Guid Id, string Name);
-
-public sealed record DiscountCustomerCategoryAdminResponse(Guid Id, string Name);
-
-public sealed record DiscountStoreCategoryAdminResponse(Guid Id, string Name);
-
-public sealed record DiscountAdminResponse(
-    Guid Id,
-    string Name,
-    bool IsActive,
-    string RowVersion,
-    string Code,
-    string ValueKind,
-    decimal Value,
-    DateTime? StartsAtUtc,
-    DateTime? EndsAtUtc
-);

@@ -75,15 +75,15 @@ public sealed class VolumeQuantityUnitDropSqlTests
 
             AmazingDiscountCandidate candidate = Assert.Single(loaded, item => item.DiscountId == discountId);
             Assert.Equal(3, candidate.Tiers.Count);
-            Assert.Equal("Unit", candidate.Tiers[0].CalculationBasis);
-            Assert.Equal("Carton", candidate.Tiers[1].CalculationBasis);
-            Assert.Equal("Amount", candidate.Tiers[2].CalculationBasis);
+            Assert.Equal(12m, candidate.Tiers[0].MinQuantity);
+            Assert.Equal(5m, candidate.Tiers[1].MinCartons);
+            Assert.Equal(100_000_000m, candidate.Tiers[2].MinAmount);
             Assert.Equal("Percent", candidate.Tiers[0].RewardKind);
             Assert.Equal("FixedAmount", candidate.Tiers[1].RewardKind);
             Assert.Equal("GiftChoice", candidate.Tiers[2].RewardKind);
             Assert.Equal(12m, candidate.Tiers[0].MinQuantity);
-            Assert.Equal(5m, candidate.Tiers[1].MinQuantity);
-            Assert.Equal(100_000_000m, candidate.Tiers[2].MinQuantity);
+            Assert.Equal(5m, candidate.Tiers[1].MinCartons);
+            Assert.Equal(100_000_000m, candidate.Tiers[2].MinAmount);
             Assert.Contains(productA, candidate.Tiers[0].ProductIds!);
             Assert.Contains(productB, candidate.Tiers[0].ProductIds!);
             Assert.DoesNotContain(productC, candidate.Tiers[0].ProductIds!);
@@ -98,9 +98,9 @@ public sealed class VolumeQuantityUnitDropSqlTests
                 cancellationToken: TestContext.Current.CancellationToken);
             DiscountCandidate scheme = Assert.Single(schemes, item => item.Scheme.Id == discountId);
             Assert.Equal(3, scheme.Tiers.Count);
-            Assert.Equal(VolumeCalculationBasis.Unit, scheme.Tiers[0].CalculationBasis);
-            Assert.Equal(VolumeCalculationBasis.Carton, scheme.Tiers[1].CalculationBasis);
-            Assert.Equal(VolumeCalculationBasis.Amount, scheme.Tiers[2].CalculationBasis);
+            Assert.Equal(12, scheme.Tiers[0].MinQuantity);
+            Assert.Equal(5m, scheme.Tiers[1].MinCartons);
+            Assert.Equal(100_000_000L, scheme.Tiers[2].MinAmount);
         }
         finally
         {
@@ -185,7 +185,7 @@ public sealed class VolumeQuantityUnitDropSqlTests
             cancellationToken);
         AmazingDiscountCandidate candidate = Assert.Single(loaded, item => item.DiscountId == discountId);
         Assert.Equal(3, candidate.Tiers.Count);
-        Assert.Equal(["Unit", "Carton", "Amount"], candidate.Tiers.Select(tier => tier.CalculationBasis).ToArray());
+        Assert.Equal([12m, 5m, 100_000_000m], candidate.Tiers.Select(tier => tier.MinQuantity ?? tier.MinCartons ?? tier.MinAmount).ToArray());
         Assert.Equal(["Percent", "FixedAmount", "GiftChoice"], candidate.Tiers.Select(tier => tier.RewardKind).ToArray());
     }
 
@@ -307,11 +307,21 @@ public sealed class VolumeQuantityUnitDropSqlTests
                 TierOrder int NOT NULL,
                 CalculationBasis nvarchar(10) NOT NULL,
                 MinDistinctProducts int NULL,
-                MaxDistinctProducts int NULL);
+                MaxDistinctProducts int NULL,
+                MinQuantity int NULL,
+                MaxQuantity int NULL,
+                MinCartons decimal(18,6) NULL,
+                MaxCartons decimal(18,6) NULL,
+                MinAmount bigint NULL,
+                MaxAmount bigint NULL,
+                RewardScope tinyint NOT NULL DEFAULT 0);
             CREATE TABLE [engagement].DiscountTierProducts (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 DiscountTierId uniqueidentifier NOT NULL,
-                ProductId uniqueidentifier NOT NULL);
+                ProductId uniqueidentifier NOT NULL,
+                MinQuantity int NULL,
+                MaxQuantity int NULL,
+                IsRequired bit NOT NULL DEFAULT 0);
             CREATE TABLE [engagement].DiscountTierGiftOptions (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 TierId uniqueidentifier NOT NULL,
@@ -366,13 +376,18 @@ public sealed class VolumeQuantityUnitDropSqlTests
             connection,
             $"""
             INSERT INTO [engagement].DiscountTiers
-                (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount, TierOrder, CalculationBasis)
+                (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount, TierOrder, CalculationBasis,
+                 MinQuantity, MinCartons, MinAmount, RewardScope)
             VALUES
                 ('{id}', '{discountId}', {from.ToString(System.Globalization.CultureInfo.InvariantCulture)},
                  NULL, N'{reward}',
                  {(percent is null ? "NULL" : percent.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))},
                  {(fixedAmount is null ? "NULL" : fixedAmount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))},
-                 {order}, N'{basis}');
+                 {order}, N'{basis}',
+                 {(basis == "Unit" ? ((int)from).ToString(System.Globalization.CultureInfo.InvariantCulture) : "NULL")},
+                 {(basis == "Carton" ? from.ToString(System.Globalization.CultureInfo.InvariantCulture) : "NULL")},
+                 {(basis == "Amount" ? ((long)from).ToString(System.Globalization.CultureInfo.InvariantCulture) : "NULL")},
+                 0);
             """);
 
     private static Task InsertTierProductAsync(SqlConnection connection, Guid tierId, Guid productId) =>

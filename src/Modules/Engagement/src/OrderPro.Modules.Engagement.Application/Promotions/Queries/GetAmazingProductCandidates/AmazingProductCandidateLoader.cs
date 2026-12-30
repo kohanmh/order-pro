@@ -17,7 +17,18 @@ internal sealed record AmazingDiscountTierCandidate(
     string RewardKind = "",
     Guid TierId = default,
     int? MinDistinctProducts = null,
-    int? MaxDistinctProducts = null);
+    int? MaxDistinctProducts = null,
+    decimal? MinCartons = null,
+    decimal? MaxCartons = null,
+    byte RewardScope = 0,
+    decimal? MaxAmount = null,
+    IReadOnlyList<AmazingDiscountTierProductCandidate>? Products = null);
+
+internal sealed record AmazingDiscountTierProductCandidate(
+    Guid ProductId,
+    int? MinQuantity,
+    int? MaxQuantity,
+    bool IsRequired);
 
 internal sealed record AmazingDiscountCandidate(
     Guid DiscountId,
@@ -223,17 +234,20 @@ internal static class AmazingProductCandidateLoader
             SELECT
                 tier.Id,
                 tier.DiscountId,
-                tier.ThresholdFrom AS MinQuantity,
-                tier.ThresholdTo AS MaxQuantity,
-                CAST(0 AS decimal(18, 2)) AS MinAmount,
+                tier.MinQuantity,
+                tier.MaxQuantity,
+                tier.MinCartons,
+                tier.MaxCartons,
+                COALESCE(tier.MinAmount, 0) AS MinAmount,
+                tier.MaxAmount,
                 CASE tier.RewardKind
                     WHEN N'FixedAmount' THEN tier.FixedAmount
                     WHEN N'Percent' THEN tier.PercentValue
                     ELSE CAST(0 AS decimal(18, 2))
                 END AS Value,
-                tier.CalculationBasis,
                 tier.TierOrder,
                 tier.RewardKind,
+                tier.RewardScope,
                 tier.MinDistinctProducts,
                 tier.MaxDistinctProducts
             FROM [engagement].DiscountTiers AS tier
@@ -269,7 +283,10 @@ internal static class AmazingProductCandidateLoader
 
             SELECT
                 tierProduct.DiscountTierId,
-                tierProduct.ProductId
+                tierProduct.ProductId,
+                tierProduct.MinQuantity,
+                tierProduct.MaxQuantity,
+                tierProduct.IsRequired
             FROM [engagement].DiscountTierProducts AS tierProduct
             INNER JOIN [engagement].DiscountTiers AS tier ON tier.Id = tierProduct.DiscountTierId
             WHERE tier.DiscountId IN (
@@ -291,7 +308,7 @@ internal static class AmazingProductCandidateLoader
 
         ILookup<Guid, TierRow> tiersByDiscount = tiers.ToLookup(item => item.DiscountId);
         ILookup<Guid, ProductRow> productsByDiscount = products.ToLookup(item => item.DiscountId);
-        ILookup<Guid, Guid> productsByTier = tierProducts.ToLookup(item => item.DiscountTierId, item => item.ProductId);
+        ILookup<Guid, TierProductRow> productsByTier = tierProducts.ToLookup(item => item.DiscountTierId);
 
         var mapped = new List<AmazingDiscountCandidate>(discounts.Count);
         foreach (DiscountRow discount in discounts)
@@ -306,8 +323,9 @@ internal static class AmazingProductCandidateLoader
             {
                 bool invalidVolume = discountTiers.Length == 0
                     || discountTiers.Any(tier =>
-                        !VolumeCalculationBases.TryParse(tier.CalculationBasis, out _)
-                        || !VolumeTierRewardKinds.TryParse(tier.RewardKind, out _));
+                        !VolumeTierRewardKinds.TryParse(tier.RewardKind, out _)
+                        || tier.RewardScope is not (0 or 1)
+                        || !HasEffectiveCondition(tier, productsByTier[tier.Id]));
                 if (invalidVolume)
                 {
                     if (DiscountSchemeLoadTelemetry.Current is { } skipTelemetry)
@@ -328,13 +346,22 @@ internal static class AmazingProductCandidateLoader
                     tier.MaxQuantity,
                     tier.MinAmount,
                     tier.Value,
-                    tier.CalculationBasis,
+                    ResolveLegacyBasis(tier),
                     tier.TierOrder,
-                    [.. productsByTier[tier.Id]],
+                    [.. productsByTier[tier.Id].Select(item => item.ProductId)],
                     tier.RewardKind,
                     tier.Id,
                     tier.MinDistinctProducts,
-                    tier.MaxDistinctProducts))
+                    tier.MaxDistinctProducts,
+                    tier.MinCartons,
+                    tier.MaxCartons,
+                    tier.RewardScope,
+                    tier.MaxAmount,
+                    [.. productsByTier[tier.Id].Select(item => new AmazingDiscountTierProductCandidate(
+                        item.ProductId,
+                        item.MinQuantity,
+                        item.MaxQuantity,
+                        item.IsRequired))]))
             ];
 
             ComboDiscountRules? comboRules = null;
@@ -397,20 +424,71 @@ internal static class AmazingProductCandidateLoader
         }
     }
 
-    private sealed record TierRow(
-        Guid Id,
-        Guid DiscountId,
-        decimal? MinQuantity,
-        decimal? MaxQuantity,
-        decimal MinAmount,
-        decimal Value,
-        string CalculationBasis,
-        int TierOrder,
-        string RewardKind,
-        int? MinDistinctProducts,
-        int? MaxDistinctProducts);
+    private static bool HasEffectiveCondition(TierRow tier, IEnumerable<TierProductRow> products)
+    {
+        TierProductRow[] rows = [.. products];
+        return rows.Length > 0 && (
+            tier.MinQuantity is not null
+            || tier.MaxQuantity is not null
+            || tier.MinCartons is not null
+            || tier.MaxCartons is not null
+            || tier.MinAmount > 0
+            || tier.MaxAmount is > 0
+            || tier.MinDistinctProducts is not null
+            || tier.MaxDistinctProducts is not null
+            || rows.Any(item => item.IsRequired || item.MinQuantity is not null || item.MaxQuantity is not null));
+    }
+
+    private static string ResolveLegacyBasis(TierRow tier)
+    {
+        if (tier.MinCartons is not null || tier.MaxCartons is not null)
+        {
+            return "Carton";
+        }
+
+        if (tier.MinAmount > 0)
+        {
+            return "Amount";
+        }
+
+        if (tier.MinQuantity is not null || tier.MaxQuantity is not null)
+        {
+            return "Unit";
+        }
+
+        return "None";
+    }
+
+#pragma warning disable S3459
+    private sealed class TierRow
+    {
+        public Guid Id { get; set; }
+        public Guid DiscountId { get; set; }
+        public int? MinQuantity { get; set; }
+        public int? MaxQuantity { get; set; }
+        public decimal? MinCartons { get; set; }
+        public decimal? MaxCartons { get; set; }
+        public decimal MinAmount { get; set; }
+        public decimal? MaxAmount { get; set; }
+        public decimal Value { get; set; }
+        public int TierOrder { get; set; }
+        public string RewardKind { get; set; } = "";
+        public byte RewardScope { get; set; }
+        public int? MinDistinctProducts { get; set; }
+        public int? MaxDistinctProducts { get; set; }
+    }
+#pragma warning restore S3459
 
     private sealed record ProductRow(Guid DiscountId, Guid ProductId, int Quantity);
 
-    private sealed record TierProductRow(Guid DiscountTierId, Guid ProductId);
+#pragma warning disable S3459
+    private sealed class TierProductRow
+    {
+        public Guid DiscountTierId { get; set; }
+        public Guid ProductId { get; set; }
+        public int? MinQuantity { get; set; }
+        public int? MaxQuantity { get; set; }
+        public bool IsRequired { get; set; }
+    }
+#pragma warning restore S3459
 }

@@ -42,6 +42,36 @@ public sealed record PromotionDiscoveryResponse(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<VolumeTierProgressResponse>? Tiers = null);
 
+public sealed record TierConditionResponse(
+    decimal? Minimum,
+    decimal? Maximum,
+    decimal Current,
+    decimal Remaining,
+    decimal Excess,
+    string Status);
+
+public sealed record VolumeTierConditionsResponse(
+    TierConditionResponse Quantity,
+    TierConditionResponse Cartons,
+    TierConditionResponse Amount,
+    TierConditionResponse DistinctProducts);
+
+public sealed record TierProductConditionResponse(
+    Guid ProductId,
+    bool IsRequired,
+    int? MinQuantity,
+    int? MaxQuantity,
+    long ActualQuantity,
+    long QuantityToAdd,
+    long QuantityToReduce,
+    string Status);
+
+public sealed record VolumeTierRewardResponse(
+    string Kind,
+    decimal? Value,
+    string Scope,
+    long AppliedAmount);
+
 public sealed record VolumeTierProgressResponse(
     Guid TierId,
     int TierOrder,
@@ -65,4 +95,15 @@ public sealed record VolumeTierProgressResponse(
     bool DistinctSatisfied = true,
     bool PurchaseSatisfied = true,
     int? DistinctProgressPercent = null,
-    int? PurchaseProgressPercent = null);
+    int? PurchaseProgressPercent = null,
+    Guid DiscountId = default,
+    bool IsApplied = false,
+    bool RequiredProductsSatisfied = true,
+    VolumeTierConditionsResponse? Conditions = null,
+    IReadOnlyList<TierProductConditionResponse>? ProductConditions = null,
+    IReadOnlyList<string>? ReasonCodes = null,
+    VolumeTierRewardResponse? Reward = null,
+    IReadOnlyList<Guid>? PresentProductIds = null,
+    IReadOnlyList<Guid>? QualifiedProductIds = null,
+    IReadOnlyList<Guid>? QualifiedLineIds = null,
+    IReadOnlyList<Guid>? RewardLineIds = null);

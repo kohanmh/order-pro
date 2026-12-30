@@ -469,11 +469,21 @@ public sealed class DiscountCandidateParitySqlTests
                 PercentValue decimal(9,4) NULL,
                 FixedAmount decimal(18,2) NULL,
                 MinDistinctProducts int NULL,
-                MaxDistinctProducts int NULL);
+                MaxDistinctProducts int NULL,
+                MinQuantity int NULL,
+                MaxQuantity int NULL,
+                MinCartons decimal(18,6) NULL,
+                MaxCartons decimal(18,6) NULL,
+                MinAmount bigint NULL,
+                MaxAmount bigint NULL,
+                RewardScope tinyint NOT NULL DEFAULT 0);
             CREATE TABLE [engagement].DiscountTierProducts (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 DiscountTierId uniqueidentifier NOT NULL,
-                ProductId uniqueidentifier NOT NULL);
+                ProductId uniqueidentifier NOT NULL,
+                MinQuantity int NULL,
+                MaxQuantity int NULL,
+                IsRequired bit NOT NULL DEFAULT 0);
             """);
     }
 

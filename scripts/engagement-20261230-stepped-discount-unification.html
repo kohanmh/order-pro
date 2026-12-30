@@ -1,0 +1,247 @@
+﻿<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>گزارش تغییرات دیتابیس تخفیف پلکانی</title>
+    <style>
+      :root {
+        --ink: #1c1c1c;
+        --muted: #5c5c5c;
+        --line: #e4e0ea;
+        --paper: #ffffff;
+        --wash: #f7f5fb;
+        --brand: #5b2d8e;
+        --warn: #8a4b08;
+        --warn-bg: #fff6ea;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        padding: 32px 16px 64px;
+        background: #efeef2;
+        color: var(--ink);
+        font-family: "Vazirmatn", "Tahoma", sans-serif;
+        line-height: 1.85;
+      }
+
+      main {
+        max-width: 980px;
+        margin: 0 auto;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        padding: 28px 28px 40px;
+      }
+
+      h1, h2 { color: var(--brand); line-height: 1.4; }
+      h1 { margin-top: 0; font-size: 1.6rem; }
+      h2 { margin-top: 2rem; font-size: 1.2rem; }
+      p, li { color: var(--ink); }
+      .muted { color: var(--muted); }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 12px 0 20px;
+        font-size: 0.95rem;
+      }
+
+      th, td {
+        border: 1px solid var(--line);
+        padding: 8px 10px;
+        text-align: right;
+        vertical-align: top;
+      }
+
+      th { background: var(--wash); }
+
+      code {
+        font-family: Consolas, "Courier New", monospace;
+        direction: ltr;
+        unicode-bidi: embed;
+      }
+
+      .note {
+        background: var(--warn-bg);
+        border: 1px solid #f0d2a8;
+        color: var(--warn);
+        padding: 12px 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>گزارش تغییرات دیتابیس تخفیف پلکانی</h1>
+      <p class="muted">مخاطب: تیم دیتا. تاریخ تهیه: ۳۰ دسامبر ۲۰۲۶. اسکیما: <code>engagement</code>.</p>
+
+      <div class="note">
+        این گزارش برای بررسی و اجرای کنترل‌شده است. اسکریپت همراه، سرور را انتخاب نمی‌کند.
+        Stage و Production فقط با دستور صریح اپراتور اجرا شوند. در تهیه این فایل هیچ دیتابیس واقعی تغییر نکرده است.
+      </div>
+
+      <h2>فایل اجرا</h2>
+      <p>اسکریپت یکجا در مسیر زیر است:</p>
+      <p><code>OrderPro.Service/scripts/engagement-20261230-stepped-discount-unification.sql</code></p>
+      <p>منبع همان دو مایگریشن جدید Engagement است. مایگریشن مرحله Contract هنوز ساخته نشده و ستون‌های قدیمی در این اسکریپت حذف نمی‌شوند.</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>ترتیب</th>
+            <th>شناسه مایگریشن</th>
+            <th>نوع</th>
+            <th>اثر</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>۱</td>
+            <td><code>20261230120000_ExpandSteppedDiscountSchema</code></td>
+            <td>تغییر ساختار و انتقال داده حجمی</td>
+            <td>ستون‌های شرط مستقل اضافه می‌شوند و حدود حجمی معتبر قبلی کپی می‌شوند.</td>
+          </tr>
+          <tr>
+            <td>۲</td>
+            <td><code>20261230130000_MigrateComboDiscountsToVolume</code></td>
+            <td>تبدیل داده</td>
+            <td>هر طرح ترکیبی قابل تبدیل به یک طرح Volume با یک پله تبدیل می‌شود.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>پیش‌نیاز</h2>
+      <ul>
+        <li>مایگریشن <code>20261229140000_AddDistinctProductBoundsToDiscountTiers</code> باید قبلاً اعمال شده باشد.</li>
+        <li>جدول‌های <code>engagement.Discounts</code>، <code>engagement.DiscountTiers</code>، <code>engagement.DiscountTierProducts</code> و <code>engagement.__EFMigrationsHistory</code> باید وجود داشته باشند.</li>
+        <li>قبل از افزودن قید، ردیف تکراری <code>DiscountId + TierOrder</code> یا <code>DiscountTierId + ProductId</code> نباید وجود داشته باشد.</li>
+        <li>حدود تعداد کالای متمایز فعلی باید مثبت باشند و حداقل از حداکثر بزرگ‌تر نباشد.</li>
+        <li>حدود قدیمی تعداد و مبلغ باید عدد صحیح باشند. مقدار منفی یا حداقل بزرگ‌تر از حداکثر اجرای اسکریپت را متوقف می‌کند.</li>
+      </ul>
+
+      <h2>ستون‌های جدید</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>جدول</th>
+            <th>ستون</th>
+            <th>نوع</th>
+            <th>تهی‌پذیری</th>
+            <th>معنی</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>DiscountTiers</code></td><td><code>MinQuantity</code></td><td><code>int</code></td><td>NULL</td><td>حداقل مجموع تعداد قوطی پله</td></tr>
+          <tr><td><code>DiscountTiers</code></td><td><code>MaxQuantity</code></td><td><code>int</code></td><td>NULL</td><td>حداکثر مجموع تعداد قوطی پله</td></tr>
+          <tr><td><code>DiscountTiers</code></td><td><code>MinCartons</code></td><td><code>decimal(18,6)</code></td><td>NULL</td><td>حداقل مجموع کارتن پله</td></tr>
+          <tr><td><code>DiscountTiers</code></td><td><code>MaxCartons</code></td><td><code>decimal(18,6)</code></td><td>NULL</td><td>حداکثر مجموع کارتن پله</td></tr>
+          <tr><td><code>DiscountTiers</code></td><td><code>MinAmount</code></td><td><code>bigint</code></td><td>NULL</td><td>حداقل مبلغ ریالی کالاهای واجد شرایط پله</td></tr>
+          <tr><td><code>DiscountTiers</code></td><td><code>MaxAmount</code></td><td><code>bigint</code></td><td>NULL</td><td>حداکثر مبلغ ریالی کالاهای واجد شرایط پله</td></tr>
+          <tr><td><code>DiscountTiers</code></td><td><code>RewardScope</code></td><td><code>tinyint</code></td><td>NOT NULL، پیش‌فرض ۰</td><td>۰ فقط کالاهای واجد شرایط، ۱ تمام کالاهای حاضر همان پله</td></tr>
+          <tr><td><code>DiscountTierProducts</code></td><td><code>MinQuantity</code></td><td><code>int</code></td><td>NULL</td><td>حداقل تعداد خرید همان کالا</td></tr>
+          <tr><td><code>DiscountTierProducts</code></td><td><code>MaxQuantity</code></td><td><code>int</code></td><td>NULL</td><td>حداکثر تعداد خرید همان کالا</td></tr>
+          <tr><td><code>DiscountTierProducts</code></td><td><code>IsRequired</code></td><td><code>bit</code></td><td>NOT NULL، پیش‌فرض ۰</td><td>اجباری بودن کالا در همان پله</td></tr>
+        </tbody>
+      </table>
+      <p>مقدار NULL یعنی آن حد وجود ندارد. صفر جایگزین NULL نیست. حداقل و حداکثر شامل خود مقدار هستند.</p>
+
+      <h2>جدول عملیاتی جدید</h2>
+      <p><code>engagement.DiscountComboMigrationLog</code> طرح‌های ترکیبی غیرقابل تبدیل دقیق را با شناسه، کد، دلیل و تصویر JSON قبلی نگه می‌دارد. این جدول بخشی از مدل اجرایی تخفیف نیست.</p>
+
+      <h2>قیدهای جدید</h2>
+      <table>
+        <thead>
+          <tr><th>نام قید</th><th>قاعده</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>CK_DiscountTiers_MinQuantity</code></td><td>خالی یا بزرگ‌تر از صفر</td></tr>
+          <tr><td><code>CK_DiscountTiers_MaxQuantity</code></td><td>خالی یا بزرگ‌تر از صفر</td></tr>
+          <tr><td><code>CK_DiscountTiers_QuantityRange</code></td><td>اگر هر دو پر باشند، حداقل کوچک‌تر یا مساوی حداکثر</td></tr>
+          <tr><td><code>CK_DiscountTiers_MinCartons</code> و <code>MaxCartons</code> و <code>CartonsRange</code></td><td>همین قاعده برای کارتن</td></tr>
+          <tr><td><code>CK_DiscountTiers_MinAmount</code> و <code>MaxAmount</code> و <code>AmountRange</code></td><td>همین قاعده برای مبلغ</td></tr>
+          <tr><td><code>CK_DiscountTiers_RewardScope</code></td><td>فقط ۰ یا ۱</td></tr>
+          <tr><td><code>CK_DiscountTierProducts_MinQuantity</code> و <code>MaxQuantity</code> و <code>QuantityRange</code></td><td>همین قاعده برای تعداد هر کالا</td></tr>
+        </tbody>
+      </table>
+      <p>قید قدیمی <code>CK_DiscountTiers_BasisBounds</code> در مرحله Expand حذف می‌شود، چون پله جدید می‌تواند مبنای واحد نداشته باشد. ایندکس یکتای <code>DiscountId + TierOrder</code> و <code>DiscountTierId + ProductId</code> از قبل وجود دارد و ایندکس تکراری ساخته نمی‌شود. جدول و ایندکس‌های <code>DiscountCustomers</code> تغییر نمی‌کنند.</p>
+
+      <h2>انتقال داده حجمی</h2>
+      <table>
+        <thead>
+          <tr><th>مبنای قدیمی</th><th>مقدار قدیمی</th><th>مقصد</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>Unit</code> یا <code>Piece</code></td><td><code>ThresholdFrom</code></td><td><code>MinQuantity</code></td></tr>
+          <tr><td><code>Unit</code> یا <code>Piece</code></td><td><code>ThresholdTo</code></td><td><code>MaxQuantity</code></td></tr>
+          <tr><td><code>Carton</code></td><td><code>ThresholdFrom</code></td><td><code>MinCartons</code></td></tr>
+          <tr><td><code>Carton</code></td><td><code>ThresholdTo</code></td><td><code>MaxCartons</code></td></tr>
+          <tr><td><code>Amount</code> یا <code>Rial</code></td><td><code>ThresholdFrom</code></td><td><code>MinAmount</code></td></tr>
+          <tr><td><code>Amount</code> یا <code>Rial</code></td><td><code>ThresholdTo</code></td><td><code>MaxAmount</code></td></tr>
+          <tr><td><code>None</code></td><td>بدون مقدار</td><td>همه حدود تجمیعی جدید خالی می‌مانند</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li>صفر قدیمی که در قرارداد قبلی به معنی بدون محدودیت بوده به NULL تبدیل می‌شود.</li>
+        <li>حدود تعداد کالای متمایز بدون تغییر حفظ می‌شوند.</li>
+        <li>برای کالاهای فعلی پله حجمی، حداقل و حداکثر خالی و <code>IsRequired = 0</code> ثبت می‌شود.</li>
+        <li>ستون‌های <code>CalculationBasis</code>، <code>ThresholdFrom</code> و <code>ThresholdTo</code> در این مرحله حذف نمی‌شوند.</li>
+      </ul>
+
+      <h2>تبدیل طرح ترکیبی</h2>
+      <table>
+        <thead>
+          <tr><th>مدل قبلی</th><th>مدل جدید</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>طرح Combo قابل تبدیل</td><td><code>Category = Volume</code> و یک پله با <code>TierOrder = 1</code></td></tr>
+          <tr><td><code>AnyPositive</code></td><td>حداقل و حداکثر تعداد کالا خالی</td></tr>
+          <tr><td><code>Exact</code> با مقدار N</td><td>حداقل و حداکثر برابر N</td></tr>
+          <tr><td><code>AtLeast</code> با مقدار N</td><td>حداقل N و حداکثر خالی</td></tr>
+          <tr><td><code>IsRequired</code></td><td><code>IsRequired</code></td></tr>
+          <tr><td>حداقل و حداکثر تعداد کالای متمایز</td><td>همان مقادیر روی پله</td></tr>
+          <tr><td><code>QualifiedProducts</code> / <code>AllPresentProducts</code></td><td><code>RewardScope</code> برابر ۰ یا ۱</td></tr>
+          <tr><td>درصد، مبلغ ثابت، انتخاب جایزه</td><td>همان نوع پاداش پله</td></tr>
+          <tr><td>ترکیبی بدون JSON که از <code>DiscountProducts</code> استفاده می‌کند</td><td>همه کالاها اجباری. تعداد مثبت یعنی حداقل و حداکثر برابر همان تعداد. تعداد صفر یعنی حضور کالا الزامی است.</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li>شرایط مخاطب، تاریخ اعتبار، شرکت پخش، محدودیت مصرف، اولویت و انحصار در هدر طرح دست نمی‌خورند.</li>
+        <li>گزینه‌های جایزه و اقلام آنها به جدول‌های فعلی جایزه پله منتقل می‌شوند.</li>
+        <li>پس از تبدیل موفق، <code>ComboRulesJson</code> همان طرح خالی می‌شود. خود ستون هنوز حذف نمی‌شود.</li>
+        <li>طرح دارای شرط دسته‌بندی، یا طرح بدون فهرست صریح کالا، تبدیل نمی‌شود. طرح غیرفعال می‌شود و دلیل در جدول لاگ ثبت می‌شود.</li>
+        <li>هیچ طرح نامعتبر با حدس فعال نمی‌ماند.</li>
+      </ul>
+
+      <h2>آنچه در این اسکریپت حذف نمی‌شود</h2>
+      <ul>
+        <li><code>DiscountTiers.CalculationBasis</code></li>
+        <li><code>DiscountTiers.ThresholdFrom</code></li>
+        <li><code>DiscountTiers.ThresholdTo</code></li>
+        <li><code>Discounts.ComboRulesJson</code></li>
+        <li>داده‌ها و ستون‌های سایر انواع تخفیف</li>
+        <li>سفارش، رزرو، مصرف تخفیف و جداول مالی</li>
+      </ul>
+
+      <h2>روش اجرا برای تیم دیتا</h2>
+      <ol>
+        <li>از دیتابیس هدف پشتیبان بگیرید.</li>
+        <li>اسکریپت را روی یک کپی ایزوله اجرا کنید، نه مستقیم روی Stage یا Production.</li>
+        <li>خروجی پیش‌بررسی را بخوانید. اگر اسکریپت با خطای 50111 تا 50114 متوقف شد، داده را اصلاح کنید و دوباره اجرا کنید.</li>
+        <li>پس از اجرا، سه خروجی پایانی را کنترل کنید: ستون‌های جدید، ردیف تاریخچه دو مایگریشن، و طرح‌های Combo باقی‌مانده.</li>
+        <li>ردیف‌های <code>DiscountComboMigrationLog</code> را نگه دارید. این ردیف‌ها خروجی بازیابی طرح‌های تبدیل‌نشده هستند.</li>
+      </ol>
+      <p>اگر تاریخچه مایگریشن از قبل ثبت شده باشد، بخش نوشتن همان مرحله رد می‌شود. اجرای دوباره مرحله Expand بعد از تبدیل Combo خطرناک است، چون حدود کالای پله را پاک می‌کند. به همین دلیل اسکریپت Expand را فقط وقتی اجرا می‌کند که ردیف تاریخچه آن وجود نداشته باشد.</p>
+
+      <h2>بازگشت</h2>
+      <ul>
+        <li><code>Down</code> مرحله Expand ستون‌ها و قیدهای جدید را حذف می‌کند و قید قدیمی <code>BasisBounds</code> را خودکار برنمی‌گرداند.</li>
+        <li><code>Down</code> مرحله Combo فقط جدول لاگ را حذف می‌کند و طرح‌های تبدیل‌شده را به Combo برنمی‌گرداند.</li>
+        <li>بازگشت داده باید از پشتیبان یا از <code>SnapshotJson</code> جدول لاگ انجام شود، نه با حدس.</li>
+      </ul>
+
+      <h2>وضعیت اعمال</h2>
+      <p>این بسته فقط فایل اسکریپت و گزارش است. در زمان تهیه، اسکریپت روی دیتابیس Stage یا Production اجرا نشده است.</p>
+    </main>
+  </body>
+</html>

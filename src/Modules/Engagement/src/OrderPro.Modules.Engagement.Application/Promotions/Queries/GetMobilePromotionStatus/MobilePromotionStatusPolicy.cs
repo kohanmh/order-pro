@@ -117,7 +117,7 @@ internal static class MobilePromotionStatusPolicy
             && progress.TargetQuantity is long target)
         {
             DiscountTier? firstCarton = tiers
-                .Where(tier => tier.CalculationBasis == VolumeCalculationBasis.Carton)
+                .Where(tier => tier.HasCartonCondition)
                 .OrderBy(tier => tier.TierOrder)
                 .FirstOrDefault();
             int? firstPieces = firstCarton?.FirstPiecesForMinimum(piecesPerCarton);

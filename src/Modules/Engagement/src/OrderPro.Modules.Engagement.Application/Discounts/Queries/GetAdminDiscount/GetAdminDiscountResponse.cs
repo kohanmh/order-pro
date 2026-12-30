@@ -48,12 +48,24 @@ public sealed record GetAdminDiscountTierResponse(
     decimal? FixedAmount,
     IReadOnlyList<GetAdminDiscountGiftOptionResponse> GiftOptions,
     int TierOrder = 0,
-    string CalculationBasis = "Unit",
+    string CalculationBasis = "Stepped",
     decimal? MinValue = null,
     decimal? MaxValue = null,
     IReadOnlyList<GetAdminDiscountProductResponse>? Products = null,
     int? MinDistinctProducts = null,
-    int? MaxDistinctProducts = null);
+    int? MaxDistinctProducts = null,
+    decimal? MinCartons = null,
+    decimal? MaxCartons = null,
+    long? MinAmount = null,
+    long? MaxAmount = null,
+    string RewardScope = "QualifiedProducts",
+    IReadOnlyList<GetAdminDiscountTierProductResponse>? TierProducts = null);
+
+public sealed record GetAdminDiscountTierProductResponse(
+    Guid ProductId,
+    int? MinQuantity,
+    int? MaxQuantity,
+    bool IsRequired);
 
 public sealed record GetAdminDiscountGiftOptionResponse(
     Guid Id,

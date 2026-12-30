@@ -50,7 +50,7 @@ public sealed class CartonTierLoadingSqlTests
             // Carton tier: 0.125 to 0.125 at 10%.
             await ExecuteAsync(
                 connection,
-                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount, TierOrder, CalculationBasis) VALUES ('{cartonTierId}', '{cartonId}', 0.125, 0.125, N'Percent', 10, NULL, 1, N'Carton');");
+                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount, TierOrder, CalculationBasis, MinCartons, MaxCartons, RewardScope) VALUES ('{cartonTierId}', '{cartonId}', 0.125, 0.125, N'Percent', 10, NULL, 1, N'Carton', 0.125, 0.125, 0);");
             await ExecuteAsync(
                 connection,
                 $"INSERT INTO [engagement].DiscountTierProducts (Id, DiscountTierId, ProductId) VALUES ('{Guid.NewGuid()}', '{cartonTierId}', '{cartonProductA}');");
@@ -59,7 +59,7 @@ public sealed class CartonTierLoadingSqlTests
                 $"INSERT INTO [engagement].DiscountTierProducts (Id, DiscountTierId, ProductId) VALUES ('{Guid.NewGuid()}', '{cartonTierId}', '{cartonProductB}');");
             await ExecuteAsync(
                 connection,
-                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount, TierOrder, CalculationBasis) VALUES ('{pieceTierId}', '{pieceId}', 5, NULL, N'Percent', 10, NULL, 1, N'Unit');");
+                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount, TierOrder, CalculationBasis, MinQuantity, RewardScope) VALUES ('{pieceTierId}', '{pieceId}', 5, NULL, N'Percent', 10, NULL, 1, N'Unit', 5, 0);");
             await ExecuteAsync(
                 connection,
                 $"INSERT INTO [engagement].DiscountTierProducts (Id, DiscountTierId, ProductId) VALUES ('{Guid.NewGuid()}', '{pieceTierId}', '{pieceProductId}');");
@@ -72,13 +72,11 @@ public sealed class CartonTierLoadingSqlTests
 
             DiscountCandidate carton = Assert.Single(candidates, x => x.Scheme.Id == cartonId);
             DiscountTier tier = Assert.Single(carton.Tiers);
-            Assert.Equal(VolumeCalculationBasis.Carton, tier.CalculationBasis);
-            Assert.Equal(0.125m, tier.MinQuantity);
-            Assert.Equal(0.125m, tier.MaxQuantity);
+            Assert.Equal(0.125m, tier.MinCartons);
+            Assert.Equal(0.125m, tier.MaxCartons);
 
             DiscountCandidate piece = Assert.Single(candidates, x => x.Scheme.Id == pieceId);
-            Assert.Equal(VolumeCalculationBasis.Unit, Assert.Single(piece.Tiers).CalculationBasis);
-            Assert.Equal(5m, Assert.Single(piece.Tiers).MinQuantity);
+            Assert.Equal(5, Assert.Single(piece.Tiers).MinQuantity);
 
             // The loaded carton candidate evaluates with the exact fractional rule.
             var audience = new DiscountAudience(null, new HashSet<Guid>(), new HashSet<Guid>(), null, []);
@@ -155,11 +153,21 @@ public sealed class CartonTierLoadingSqlTests
                 TierOrder int NOT NULL,
                 CalculationBasis nvarchar(10) NOT NULL,
                 MinDistinctProducts int NULL,
-                MaxDistinctProducts int NULL);
+                MaxDistinctProducts int NULL,
+                MinQuantity int NULL,
+                MaxQuantity int NULL,
+                MinCartons decimal(18,6) NULL,
+                MaxCartons decimal(18,6) NULL,
+                MinAmount bigint NULL,
+                MaxAmount bigint NULL,
+                RewardScope tinyint NOT NULL DEFAULT 0);
             CREATE TABLE [engagement].DiscountTierProducts (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 DiscountTierId uniqueidentifier NOT NULL,
-                ProductId uniqueidentifier NOT NULL);
+                ProductId uniqueidentifier NOT NULL,
+                MinQuantity int NULL,
+                MaxQuantity int NULL,
+                IsRequired bit NOT NULL DEFAULT 0);
             CREATE TABLE [engagement].DiscountTierGiftOptions (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 TierId uniqueidentifier NOT NULL,

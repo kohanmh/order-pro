@@ -25,7 +25,8 @@ public sealed record VolumeTierProgressView(
     bool DistinctSatisfied = true,
     bool PurchaseSatisfied = true,
     int? DistinctProgressPercent = null,
-    int? PurchaseProgressPercent = null);
+    int? PurchaseProgressPercent = null,
+    VolumeTierEligibility? Evaluation = null);
 
 /// <summary>Per-tier progress for schemes whose products and basis live on the tier.</summary>
 public static class VolumeIndependentProgressPolicy
@@ -96,7 +97,8 @@ public static class VolumeIndependentProgressPolicy
                     item.DistinctSatisfied,
                     item.PurchaseSatisfied,
                     distinctPercent,
-                    purchasePercent);
+                    purchasePercent,
+                    item);
             })
         ];
     }

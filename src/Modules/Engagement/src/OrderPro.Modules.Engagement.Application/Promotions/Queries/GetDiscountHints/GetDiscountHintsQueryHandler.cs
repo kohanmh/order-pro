@@ -49,21 +49,23 @@ internal sealed class GetDiscountHintsQueryHandler(
         {
             DiscountTier? next = ladder.FirstOrDefault();
             int missingQuantity = 0;
-            if (next is not null && next.CalculationBasis == VolumeCalculationBasis.Unit)
+            if (next is not null && next.MinQuantity is int minQuantity)
             {
-                missingQuantity = (int)Math.Max(0, decimal.Ceiling((next.ThresholdFrom ?? 0m) - quantity));
+                missingQuantity = Math.Max(0, minQuantity - quantity);
             }
-            else if (next is not null && next.CalculationBasis == VolumeCalculationBasis.Amount)
+
+            if (next is not null && next.MinAmount is long minAmount)
             {
                 missingAmount = Math.Max(
                     missingAmount,
-                    (long)Math.Ceiling(Math.Max(0, (next.ThresholdFrom ?? 0m) - subtotal) * 100m));
+                    Math.Max(0, minAmount - (long)Math.Ceiling(subtotal)) * 100);
             }
-            else if (next is not null && next.CalculationBasis == VolumeCalculationBasis.None)
+
+            if (next is not null && next.MinDistinctProducts is int minDistinct)
             {
-                missingQuantity = Math.Max(1, next.MinDistinctProducts ?? 1);
+                missingQuantity = Math.Max(missingQuantity, minDistinct);
             }
-            else if (next is not null)
+            else if (next is not null && missingQuantity == 0 && missingAmount == 0)
             {
                 missingQuantity = 1;
             }

@@ -29,7 +29,7 @@ public static class DiscountQuantityText
 
         int dot = normalized.IndexOf('.');
         int digits = dot < 0 ? 0 : normalized.Length - dot - 1;
-        if (carton && digits < 2 || !carton && (digits != 0 || parsed > int.MaxValue) || digits > 6)
+        if (!carton && (digits != 0 || parsed > int.MaxValue) || digits > 6)
         {
             return false;
         }

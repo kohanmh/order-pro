@@ -114,9 +114,9 @@ public sealed class VolumeTierAcceptanceTests
     public void Duplicate_tier_order_is_rejected()
     {
         Discount discount = Scheme();
-        Result<DiscountTier> first = DiscountTier.Create(
+        Result<DiscountTier> first = VolumeTierFixtures.Create(
             discount.Id, 5m, null, VolumeTierRewardKind.Percent, 3m, null, [], 1, VolumeCalculationBasis.Unit, [Guid.NewGuid()]);
-        Result<DiscountTier> second = DiscountTier.Create(
+        Result<DiscountTier> second = VolumeTierFixtures.Create(
             discount.Id, 8m, null, VolumeTierRewardKind.Percent, 4m, null, [], 1, VolumeCalculationBasis.Unit, [Guid.NewGuid()]);
         Assert.True(first.IsSuccess);
         Assert.True(second.IsSuccess);
@@ -133,7 +133,7 @@ public sealed class VolumeTierAcceptanceTests
             Guid.NewGuid(),
             1,
             [(Guid.NewGuid(), 1, "Piece"), (Guid.NewGuid(), 3, "Piece")]).Value;
-        return DiscountTier.Create(
+        return VolumeTierFixtures.Create(
             discountId,
             from,
             null,

@@ -132,7 +132,18 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                             tier.RewardKind,
                             tier.TierId,
                             tier.MinDistinctProducts,
-                            tier.MaxDistinctProducts))
+                            tier.MaxDistinctProducts,
+                            tier.MinCartons,
+                            tier.MaxCartons,
+                            tier.MaxAmount,
+                            tier.RewardScope,
+                            tier.Products is null
+                                ? null
+                                : [.. tier.Products.Select(product => new DiscountCartonVolumeTierProduct(
+                                    product.ProductId,
+                                    product.MinQuantity,
+                                    product.MaxQuantity,
+                                    product.IsRequired))]))
                         .ToArray(),
                     candidate.IsPercentReward))
                 .Where(candidate => candidate.Tiers.Count > 0)
@@ -650,7 +661,17 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         string? RewardKind = null,
         Guid TierId = default,
         int? MinDistinctProducts = null,
-        int? MaxDistinctProducts = null);
+        int? MaxDistinctProducts = null,
+        decimal? MinCartons = null,
+        decimal? MaxCartons = null,
+        decimal? MaxAmount = null,
+        byte RewardScope = 0,
+        IReadOnlyList<CartonVolumeTierProductBody>? Products = null);
+    private sealed record CartonVolumeTierProductBody(
+        Guid ProductId,
+        int? MinQuantity,
+        int? MaxQuantity,
+        bool IsRequired);
     private sealed record ComboCandidateBody(
         Guid DiscountId,
         string Name,

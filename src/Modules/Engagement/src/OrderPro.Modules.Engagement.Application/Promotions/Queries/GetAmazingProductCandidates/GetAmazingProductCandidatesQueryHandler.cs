@@ -356,9 +356,7 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
         candidates
             .Where(candidate => candidate.Category == DiscountCategory.Volume
                 && candidate.Tiers.Any(tier =>
-                    VolumeCalculationBases.TryParse(tier.CalculationBasis, out VolumeCalculationBasis basis)
-                    && (basis == VolumeCalculationBasis.None
-                        || VolumeCalculationBases.ToQuantityUnit(basis) == unit)
+                    MatchesAmazingUnit(tier, unit)
                     && tier.ProductIds is { Count: > 0 }))
             .Select(candidate =>
             {
@@ -388,7 +386,18 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
                         string.IsNullOrWhiteSpace(tier.RewardKind) ? null : tier.RewardKind,
                         tier.TierId,
                         tier.MinDistinctProducts,
-                        tier.MaxDistinctProducts))
+                        tier.MaxDistinctProducts,
+                        tier.MinCartons,
+                        tier.MaxCartons,
+                        tier.MaxAmount,
+                        tier.RewardScope,
+                        tier.Products is null
+                            ? null
+                            : [.. tier.Products.Select(product => new AmazingCartonVolumeTierProductResponse(
+                                product.ProductId,
+                                product.MinQuantity,
+                                product.MaxQuantity,
+                                product.IsRequired))]))
                 ];
                 bool isPercentReward = tiers.Length > 0
                     && tiers.All(tier =>
@@ -404,6 +413,37 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
             })
             .OfType<AmazingCartonVolumeCandidateResponse>()
             .ToArray();
+
+    private static bool MatchesAmazingUnit(AmazingDiscountTierCandidate tier, DiscountQuantityUnit unit) =>
+        unit switch
+        {
+            DiscountQuantityUnit.Carton =>
+                tier.MinCartons is not null
+                || tier.MaxCartons is not null
+                || string.Equals(tier.CalculationBasis, "Carton", StringComparison.OrdinalIgnoreCase),
+            DiscountQuantityUnit.Rial =>
+                tier.MinAmount > 0
+                || tier.MaxAmount is > 0
+                || string.Equals(tier.CalculationBasis, "Amount", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(tier.CalculationBasis, "Rial", StringComparison.OrdinalIgnoreCase),
+            _ =>
+                !string.Equals(tier.CalculationBasis, "Carton", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(tier.CalculationBasis, "Amount", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(tier.CalculationBasis, "Rial", StringComparison.OrdinalIgnoreCase)
+                && (
+                    tier.MinQuantity is not null
+                    || tier.MaxQuantity is not null
+                    || tier.MinDistinctProducts is not null
+                    || tier.MaxDistinctProducts is not null
+                    || (tier.Products ?? []).Any(product =>
+                        product.IsRequired || product.MinQuantity is not null || product.MaxQuantity is not null)
+                    || string.Equals(tier.CalculationBasis, "Unit", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(tier.CalculationBasis, "Piece", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(tier.CalculationBasis, "None", StringComparison.OrdinalIgnoreCase)
+                    || (string.IsNullOrWhiteSpace(tier.CalculationBasis)
+                        && (tier.MinQuantity is not null || tier.MaxQuantity is not null
+                            || (tier.MinCartons is null && tier.MaxCartons is null && tier.MinAmount <= 0))))
+        };
 
     private static bool CanOfferCombo(AmazingDiscountCandidate candidate, IReadOnlySet<Guid>? offered) =>
         offered is null || (candidate.ComboRules?.CanBeOffered(offered)

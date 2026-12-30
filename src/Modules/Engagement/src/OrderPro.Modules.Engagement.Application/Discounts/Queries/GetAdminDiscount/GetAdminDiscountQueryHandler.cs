@@ -53,9 +53,10 @@ internal sealed class GetAdminDiscountQueryHandler(
             SELECT t.VendorId AS Id
             FROM [engagement].DiscountVendors AS t WHERE t.DiscountId = @Id;
 
-            SELECT t.Id, t.ThresholdFrom AS MinQuantity, t.ThresholdTo AS MaxQuantity,
+            SELECT t.Id, t.MinQuantity, t.MaxQuantity,
                    t.RewardKind, t.PercentValue AS [Percent], t.FixedAmount,
-                   t.TierOrder, t.CalculationBasis, t.MinDistinctProducts, t.MaxDistinctProducts
+                   t.TierOrder, t.MinCartons, t.MaxCartons, t.MinAmount, t.MaxAmount,
+                   t.RewardScope, t.MinDistinctProducts, t.MaxDistinctProducts
             FROM [engagement].DiscountTiers AS t
             WHERE t.DiscountId = @Id
             ORDER BY t.TierOrder, t.Id;
@@ -73,7 +74,7 @@ internal sealed class GetAdminDiscountQueryHandler(
             WHERE t.DiscountId = @Id
             ORDER BY i.Id;
 
-            SELECT p.DiscountTierId, p.ProductId AS Id
+            SELECT p.DiscountTierId, p.ProductId AS Id, p.MinQuantity, p.MaxQuantity, p.IsRequired
             FROM [engagement].DiscountTierProducts AS p
             INNER JOIN [engagement].DiscountTiers AS t ON t.Id = p.DiscountTierId
             WHERE t.DiscountId = @Id
@@ -246,7 +247,7 @@ internal sealed class GetAdminDiscountQueryHandler(
                     option.Title))
                 .ToArray(),
             tier.TierOrder,
-            string.IsNullOrWhiteSpace(tier.CalculationBasis) ? "Unit" : tier.CalculationBasis,
+            "Stepped",
             tier.MinQuantity,
             tier.MaxQuantity,
             tierProducts.Where(product => product.DiscountTierId == tier.Id)
@@ -256,7 +257,19 @@ internal sealed class GetAdminDiscountQueryHandler(
                     0))
                 .ToArray(),
             tier.MinDistinctProducts,
-            tier.MaxDistinctProducts)).ToList();
+            tier.MaxDistinctProducts,
+            tier.MinCartons,
+            tier.MaxCartons,
+            tier.MinAmount,
+            tier.MaxAmount,
+            tier.RewardScope == 1 ? "AllPresentTierProducts" : "QualifiedProducts",
+            tierProducts.Where(product => product.DiscountTierId == tier.Id)
+                .Select(product => new GetAdminDiscountTierProductResponse(
+                    product.Id,
+                    product.MinQuantity,
+                    product.MaxQuantity,
+                    product.IsRequired))
+                .ToArray())).ToList();
 
     private static List<GetAdminDiscountNamedRef> ExpandCategoryPaths(
         IReadOnlyList<CatalogCategoryLookupDto> lookups)
@@ -344,13 +357,17 @@ internal sealed class DiscountAdminIdRow
 internal sealed class DiscountAdminTierRow
 {
     public Guid Id { get; init; }
-    public decimal? MinQuantity { get; init; }
-    public decimal? MaxQuantity { get; init; }
+    public int? MinQuantity { get; init; }
+    public int? MaxQuantity { get; init; }
     public string RewardKind { get; init; } = "";
     public decimal? Percent { get; init; }
     public decimal? FixedAmount { get; init; }
     public int TierOrder { get; init; }
-    public string CalculationBasis { get; init; } = "";
+    public decimal? MinCartons { get; init; }
+    public decimal? MaxCartons { get; init; }
+    public long? MinAmount { get; init; }
+    public long? MaxAmount { get; init; }
+    public byte RewardScope { get; init; }
     public int? MinDistinctProducts { get; init; }
     public int? MaxDistinctProducts { get; init; }
 }
@@ -359,6 +376,9 @@ internal sealed class DiscountAdminTierProductRow
 {
     public Guid DiscountTierId { get; init; }
     public Guid Id { get; init; }
+    public int? MinQuantity { get; init; }
+    public int? MaxQuantity { get; init; }
+    public bool IsRequired { get; init; }
 }
 
 internal sealed class DiscountAdminGiftOptionRow

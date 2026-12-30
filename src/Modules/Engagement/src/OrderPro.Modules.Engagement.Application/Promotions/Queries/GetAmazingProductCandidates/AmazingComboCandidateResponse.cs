@@ -11,7 +11,18 @@ public sealed record AmazingCartonVolumeTierResponse(
     string? RewardKind = null,
     Guid TierId = default,
     int? MinDistinctProducts = null,
-    int? MaxDistinctProducts = null);
+    int? MaxDistinctProducts = null,
+    decimal? MinCartons = null,
+    decimal? MaxCartons = null,
+    decimal? MaxAmount = null,
+    byte RewardScope = 0,
+    IReadOnlyList<AmazingCartonVolumeTierProductResponse>? Products = null);
+
+public sealed record AmazingCartonVolumeTierProductResponse(
+    Guid ProductId,
+    int? MinQuantity,
+    int? MaxQuantity,
+    bool IsRequired);
 
 public sealed record AmazingCartonVolumeCandidateResponse(
     Guid DiscountId,
