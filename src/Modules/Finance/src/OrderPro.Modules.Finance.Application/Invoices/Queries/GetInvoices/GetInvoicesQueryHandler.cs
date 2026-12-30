@@ -43,6 +43,8 @@ internal sealed class GetInvoicesQueryHandler(
             WHERE [Id] > @After
               AND (@CustomerId IS NULL OR [CustomerId] = @CustomerId)
               AND (@Status IS NULL OR [Status] = @Status)
+              AND (@IssuedFromUtc IS NULL OR [IssuedAtUtc] >= @IssuedFromUtc)
+              AND (@IssuedToUtc IS NULL OR [IssuedAtUtc] <= @IssuedToUtc)
               AND (
                     @Search IS NULL
                     OR [InvoiceNumber] LIKE N'%' + @Search + N'%'
@@ -61,6 +63,8 @@ internal sealed class GetInvoicesQueryHandler(
             After = after,
             request.CustomerId,
             Status = status,
+            request.IssuedFromUtc,
+            request.IssuedToUtc,
             Search = search
         }, cancellationToken: cancellationToken))).AsList();
         var today = DateOnly.FromDateTime(clock.UtcNow);

@@ -41,7 +41,8 @@ public sealed record WalletTopUpResponse(
     DateTime? ReviewedAtUtc,
     string ReviewNote,
     string RowVersion,
-    bool Replayed);
+    bool Replayed,
+    DateTime? CreatedAtUtc = null);
 
 public sealed record WalletPortalTransactionResponse(
     Guid Id,

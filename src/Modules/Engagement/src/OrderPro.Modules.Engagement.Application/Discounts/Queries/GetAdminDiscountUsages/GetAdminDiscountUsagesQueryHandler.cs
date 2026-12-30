@@ -54,6 +54,8 @@ internal sealed class GetAdminDiscountUsagesQueryHandler(
                     OR CONVERT(nvarchar(36), u.CustomerId) LIKE '%' + @Search + '%'
                     OR (@HasCustomerMatch = 1 AND u.CustomerId IN @CustomerIds)
                   )
+              AND (@CreatedFromUtc IS NULL OR u.CreatedAtUtc >= @CreatedFromUtc)
+              AND (@CreatedToUtc IS NULL OR u.CreatedAtUtc <= @CreatedToUtc)
             """;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
@@ -63,7 +65,9 @@ internal sealed class GetAdminDiscountUsagesQueryHandler(
             {
                 Search = search,
                 HasCustomerMatch = hasCustomerMatch ? 1 : 0,
-                CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty]
+                CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty],
+                CreatedFromUtc = request.CreatedFromUtc,
+                CreatedToUtc = request.CreatedToUtc
             },
             cancellationToken: cancellationToken));
 
@@ -93,6 +97,8 @@ internal sealed class GetAdminDiscountUsagesQueryHandler(
                 Search = search,
                 HasCustomerMatch = hasCustomerMatch ? 1 : 0,
                 CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty],
+                CreatedFromUtc = request.CreatedFromUtc,
+                CreatedToUtc = request.CreatedToUtc,
                 Offset = (page - 1) * pageSize,
                 PageSize = pageSize
             },

@@ -7,5 +7,7 @@ public sealed record GetInvoicesQuery(
     string? Status,
     string? Cursor,
     int? Limit,
-    string SearchTerm = "")
+    string SearchTerm = "",
+    DateTime? IssuedFromUtc = null,
+    DateTime? IssuedToUtc = null)
     : IQuery<FinancePageResponse<InvoiceResponse>>;

@@ -25,13 +25,16 @@ internal sealed class GetAdminBannersQueryHandler(
         const string baseSql =
             """
             FROM [engagement].Banners AS b
-            WHERE @Search IS NULL OR @Search = '' OR b.Title LIKE '%' + @Search + '%'
+            WHERE (@Search IS NULL OR @Search = '' OR b.Title LIKE '%' + @Search + '%')
+              AND (@IsActive IS NULL OR b.IsActive = @IsActive)
+              AND (@StartsFromUtc IS NULL OR b.StartsAtUtc >= @StartsFromUtc)
+              AND (@StartsToUtc IS NULL OR b.StartsAtUtc < DATEADD(day, 1, @StartsToUtc))
             """;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { Search = term }, cancellationToken: cancellationToken));
+            new { Search = term, request.IsActive, request.StartsFromUtc, request.StartsToUtc }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -51,7 +54,7 @@ internal sealed class GetAdminBannersQueryHandler(
 
         List<BannerAdminListRow> rows = (await connection.QueryAsync<BannerAdminListRow>(new CommandDefinition(
             dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
+            new { Search = term, request.IsActive, request.StartsFromUtc, request.StartsToUtc, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
         var items = rows.Select(row => BannerAdminMapping.ToListResponse(row, storage)).ToList();
         return new PaginatedResult<BannerAdminListItemResponse>(items, page, pageSize, totalCount);
     }

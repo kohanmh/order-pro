@@ -6,4 +6,7 @@ namespace OrderPro.Modules.Engagement.Application.Campaigns.Queries.GetAdminPush
 public sealed record GetAdminPushCampaignsQuery(
     int Page,
     int PageSize,
-    string SearchTerm = "") : IQuery<PaginatedResult<PushCampaignAdminResponse>>;
+    string SearchTerm = "",
+    string? Status = null,
+    DateTime? CreatedFromUtc = null,
+    DateTime? CreatedToUtc = null) : IQuery<PaginatedResult<PushCampaignAdminResponse>>;
