@@ -32,7 +32,7 @@ internal sealed class GetAdminPushCampaignsQueryHandler(IDbConnectionFactory dbC
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { Search = term, Status = request.Status, CreatedFromUtc = request.CreatedFromUtc, CreatedToUtc = request.CreatedToUtc }, cancellationToken: cancellationToken));
+            new { Search = term, request.Status, request.CreatedFromUtc, request.CreatedToUtc }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -56,7 +56,7 @@ internal sealed class GetAdminPushCampaignsQueryHandler(IDbConnectionFactory dbC
 
         List<PushCampaignAdminRow> rows = (await connection.QueryAsync<PushCampaignAdminRow>(new CommandDefinition(
             dataSql,
-            new { Search = term, Status = request.Status, CreatedFromUtc = request.CreatedFromUtc, CreatedToUtc = request.CreatedToUtc, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
+            new { Search = term, request.Status, request.CreatedFromUtc, request.CreatedToUtc, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
         var items = rows.Select(PushCampaignAdminMapping.ToResponse).ToList();
         return new PaginatedResult<PushCampaignAdminResponse>(items, page, pageSize, totalCount);
     }

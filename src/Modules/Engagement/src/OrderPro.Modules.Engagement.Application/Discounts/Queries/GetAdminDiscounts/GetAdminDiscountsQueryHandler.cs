@@ -77,11 +77,17 @@ internal sealed class GetAdminDiscountsQueryHandler(
         if (volume && request.CustomerCode is not null)
         {
             if (string.IsNullOrWhiteSpace(request.CustomerCode))
+            {
                 return new PaginatedResult<GetAdminDiscountsResponse>([], page, pageSize, 0);
-            var ids = await connection.QueryAsync<Guid>(new CommandDefinition(
+            }
+
+            // SQL fragments are constants or whitelist values; filter values stay Dapper parameters.
+#pragma warning disable S2077
+            IEnumerable<Guid> ids = await connection.QueryAsync<Guid>(new CommandDefinition(
                 $"SELECT d.Id {filterSql}", filter, cancellationToken: cancellationToken));
-            var candidates = await AdminDiscountScopes.LoadAsync(connection, ids, cancellationToken);
-            var matches = await directory.CountAsync(candidates, request.CustomerCode.Trim(), cancellationToken);
+#pragma warning restore S2077
+            DiscountScope[] candidates = await AdminDiscountScopes.LoadAsync(connection, ids, cancellationToken);
+            IReadOnlyDictionary<Guid, int> matches = await directory.CountAsync(candidates, request.CustomerCode.Trim(), cancellationToken);
             filter.Add("Matches", JsonSerializer.Serialize(matches.Keys));
             filterSql += " AND d.Id IN (SELECT Id FROM OPENJSON(@Matches) WITH (Id uniqueidentifier '$'))";
         }
@@ -94,10 +100,12 @@ internal sealed class GetAdminDiscountsQueryHandler(
             _ => "d.CreatedAtUtc"
         };
         string direction = request.SortDirection == "asc" ? "ASC" : "DESC";
+#pragma warning disable S2077
         int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {filterSql};",
             filter,
             cancellationToken: cancellationToken));
+#pragma warning restore S2077
 
         const string dataSql =
             """
@@ -115,6 +123,7 @@ internal sealed class GetAdminDiscountsQueryHandler(
                 d.RowVersion, st.PlanStatus
             """;
 
+#pragma warning disable S2077
         List<GetAdminDiscountsDataRow> rows = (await connection.QueryAsync<GetAdminDiscountsDataRow>(new CommandDefinition(
             $"""
             {dataSql}
@@ -125,19 +134,20 @@ internal sealed class GetAdminDiscountsQueryHandler(
             """,
             filter,
             cancellationToken: cancellationToken))).AsList();
+#pragma warning restore S2077
 
         var items = rows.Select(DiscountAdminMapping.ToResponse).ToList();
         if (volume && rows.Count > 0)
         {
-            var scopes = await AdminDiscountScopes.LoadAsync(connection, rows.Select(x => x.Id), cancellationToken);
-            var byId = scopes.ToDictionary(x => x.Id);
-            var vendors = await pricing.GetVendorsAsync(scopes.SelectMany(x => x.Vendors).Distinct().ToArray(), cancellationToken);
+            DiscountScope[] scopes = await AdminDiscountScopes.LoadAsync(connection, rows.Select(x => x.Id), cancellationToken);
+            Dictionary<Guid, DiscountScope> byId = scopes.ToDictionary(x => x.Id);
+            IReadOnlyList<VendorLookupDto> vendors = await pricing.GetVendorsAsync(scopes.SelectMany(x => x.Vendors).Distinct().ToArray(), cancellationToken);
             var names = vendors.ToDictionary(x => x.Id, x => x.Name);
             // Never reuse the exact-code match count as the audience size.
-            var counts = await directory.CountAsync(scopes.Where(x => !x.IsPublic).ToArray(), null, cancellationToken);
+            IReadOnlyDictionary<Guid, int> counts = await directory.CountAsync(scopes.Where(x => !x.IsPublic).ToArray(), null, cancellationToken);
             items = items.Select((item, index) =>
             {
-                var scope = byId[item.Id];
+                DiscountScope scope = byId[item.Id];
                 return item with
                 {
                     VendorName = scope.Vendors.Length == 0 ? null :

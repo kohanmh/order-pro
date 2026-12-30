@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -66,7 +67,7 @@ internal sealed class AudienceDirectoryQueryHandler(IDbConnectionFactory factory
         string sql = request.Limit == 0
             ? $"SELECT a.Id, COUNT(*) AS Total, '' AS Code, '' AS Name {source} {Membership} GROUP BY a.Id OPTION (RECOMPILE);"
             : $"SELECT c.Id, 0 AS Total, c.Code, c.Name {source} {Membership} ORDER BY c.Code, c.Id OFFSET @Offset ROWS FETCH NEXT @Limit ROWS ONLY OPTION (RECOMPILE);";
-        await using var connection = await factory.OpenConnectionAsync(cancellationToken);
+        await using DbConnection connection = await factory.OpenConnectionAsync(cancellationToken);
         return (await connection.QueryAsync<AudienceDirectoryRow>(new CommandDefinition(
             sql, new { request.Scopes, request.ExactCode, request.Search, request.Offset, request.Limit, Restricted = restricted }, cancellationToken: cancellationToken))).AsList();
     }
