@@ -19,6 +19,8 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
     private const string WriteTransactionExecutor = "OrderPro.BuildingBlocks.Application.Data.ITransactionExecutor<TUnitOfWork>";
     private const string QueryPolicy = "OrderPro.BuildingBlocks.Application.Data.QueryConsistency";
     private const string IdempotencyStore = "OrderPro.BuildingBlocks.Application.Idempotency.IBusinessIdempotencyStore";
+    private const string IdempotencyExecutor = "OrderPro.BuildingBlocks.Application.Idempotency.IBusinessIdempotency<TModule>";
+    private const string IdempotencyPolicy = "OrderPro.BuildingBlocks.Application.Idempotency.IIdempotencyPolicy<TModule>";
     private const string ConfigurationNamespace = "Microsoft.Extensions.Configuration";
     private static readonly DiagnosticDescriptor Save = Rule("OPP001", "Direct EF save", "Save changes through the module UnitOfWork");
     private static readonly DiagnosticDescriptor Context = Rule("OPP002", "Unauthorized context", "EF context access is confined to approved persistence owners");
@@ -33,9 +35,11 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor ModuleBoundary = Rule("OPP011", "Cross-module implementation dependency", "Use the owning module's PublicApi or IntegrationEvents contract instead of its implementation");
     private static readonly DiagnosticDescriptor LegacyMessaging = Rule("OPP012", "Legacy messaging setup", "Use the shared Unified messaging registration and model mapping");
 
+    private static readonly DiagnosticDescriptor IdempotentMutation = Rule("OPP013", "Idempotency executor required", "Use the shared module idempotency executor; do not reserve, complete or construct persistence requests directly");
+
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         [Save, Context, Dapper, Connection, WriteQuery, EfWrite, Transaction, Leakage,
-            Consistency, Idempotency, ModuleBoundary, LegacyMessaging];
+            Consistency, Idempotency, ModuleBoundary, LegacyMessaging, IdempotentMutation];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -140,7 +144,13 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             ITypeOfOperation typeOf => typeOf.TypeOperand,
             _ => operation.Type
         };
-        if (ownership.IsEnabled && (ownership.HasInvalidIdempotencyStore(type)
+        if (ownership.RequiresIdempotencyExecutor(owner) && (HasRawIdempotencyStore(type)
+            || HasRawIdempotencyStore(called?.ContainingType) || called?.TypeArguments.Any(HasRawIdempotencyStore) == true
+            || (operation is IObjectCreationOperation && type?.ToDisplayString() == "OrderPro.BuildingBlocks.Application.Idempotency.BusinessIdempotencyRequest")))
+        {
+            Report(context, IdempotentMutation);
+        }
+        else if (ownership.IsEnabled && (ownership.HasInvalidIdempotencyStore(type)
             || called?.TypeArguments.Any(ownership.HasInvalidIdempotencyStore) == true))
         {
             Report(context, Idempotency);
@@ -203,7 +213,12 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeType(SymbolAnalysisContext context, PersistenceOwnership ownership)
     {
         var type = (INamedTypeSymbol)context.Symbol;
-        if (type.Interfaces.Any(contract => Inherits(contract, QueryExecutor)))
+        if (ownership.RequiresIdempotencyExecutor(type.ToDisplayString()) && (HasRawIdempotencyStore(type.BaseType)
+            || type.Interfaces.Any(contract => HasRawIdempotencyStore(contract) || Inherits(contract, IdempotencyExecutor))))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(IdempotentMutation, type.Locations.FirstOrDefault()));
+        }
+        else if (type.Interfaces.Any(contract => Inherits(contract, QueryExecutor)))
         {
             context.ReportDiagnostic(Diagnostic.Create(Dapper, type.Locations.FirstOrDefault()));
         }
@@ -252,6 +267,11 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
 
     private static DiagnosticDescriptor? SignatureRule(ITypeSymbol type, string owner, PersistenceOwnership ownership)
     {
+        if (ownership.RequiresIdempotencyExecutor(owner) && HasRawIdempotencyStore(type))
+        {
+            return IdempotentMutation;
+        }
+
         if (ownership.IsEnabled && ownership.HasInvalidIdempotencyStore(type))
         {
             return Idempotency;
@@ -334,6 +354,16 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
     private static bool IsConnectionFactory(ITypeSymbol? type) => Contains(type, ConnectionFactory)
         || type is INamedTypeSymbol named && named.AllInterfaces.Any(contract => Inherits(contract, ConnectionFactory));
 
+    private static bool HasRawIdempotencyStore(ITypeSymbol? type) => type switch
+    {
+        IArrayTypeSymbol array => HasRawIdempotencyStore(array.ElementType),
+        INamedTypeSymbol named => named.OriginalDefinition.ToDisplayString() is IdempotencyStore + "<TModule>"
+                or "OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified.ModuleIdempotencyStore<TDbContext>"
+            || named.TypeArguments.Any(HasRawIdempotencyStore)
+            || named.AllInterfaces.Any(contract => contract.OriginalDefinition.ToDisplayString() == IdempotencyStore + "<TModule>"),
+        _ => false
+    };
+
     private static bool Contains(ITypeSymbol? type, string name) => Inherits(type, name)
         || type is INamedTypeSymbol generic && generic.OriginalDefinition.ToDisplayString()
             is not ("OrderPro.BuildingBlocks.Infrastructure.Data.CommandRepositoryContext<TDbContext>"
@@ -371,6 +401,9 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
 
         internal bool IsConfigurationOwner(string? owner) => owner == configuration;
         internal bool IsEnabled => module.Length != 0;
+        private readonly bool executorRequired = Get(options, "idempotency_executor") == "true";
+        internal bool RequiresIdempotencyExecutor(string? owner) => executorRequired && IsEnabled
+            && owner?.StartsWith(module + ".Application.", System.StringComparison.Ordinal) == true;
         internal bool OwnsContext(string? owner) => owner is not null && contexts.Contains(owner);
         internal bool IsInfrastructure(string owner) =>
             module.Length != 0 && owner.StartsWith(module + ".Infrastructure.", System.StringComparison.Ordinal);
@@ -392,7 +425,7 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             INamedTypeSymbol named => named.OriginalDefinition.ToDisplayString() switch
             {
                 IdempotencyStore => true,
-                IdempotencyStore + "<TModule>" => named.TypeArguments[0].ContainingAssembly?.Name != module + ".Application",
+                IdempotencyStore + "<TModule>" or IdempotencyExecutor or IdempotencyPolicy => named.TypeArguments[0].ContainingAssembly?.Name != module + ".Application",
                 _ => named.TypeArguments.Any(HasInvalidIdempotencyStore)
             },
             _ => false

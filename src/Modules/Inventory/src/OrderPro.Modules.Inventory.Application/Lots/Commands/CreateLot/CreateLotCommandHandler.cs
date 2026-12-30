@@ -18,7 +18,7 @@ internal sealed class CreateLotCommandHandler(
 {
     public async Task<Result<InventoryLotResponse>> Handle(CreateLotCommand request, CancellationToken cancellationToken)
     {
-        string fingerprint = IdempotencyFingerprint.Compute(
+        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true,
             request.ProductId,
             request.WarehouseId,
             request.LotNumber.Trim().ToUpperInvariant(),

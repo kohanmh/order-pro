@@ -20,7 +20,7 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
         IdempotencyRecord? record = await FindAsync(request.Identity, cancellationToken);
         return record is null
             ? new(BusinessIdempotencyStatus.Available)
-            : Inspect(record, string.Equals(record.Fingerprint, request.Fingerprint, StringComparison.Ordinal), request.RecordId);
+            : Inspect(record, MatchesFingerprint(record.Fingerprint, request.Fingerprint, request.CompatibleFingerprints), request.RecordId);
     }
 
     public async Task<BusinessIdempotencyResult> ReserveAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken)
@@ -32,7 +32,7 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
             return historical;
         }
 
-        Reservation reservation = await ReserveCoreAsync(request.Identity, request.Fingerprint, request.RecordId, cancellationToken);
+        Reservation reservation = await ReserveCoreAsync(request.Identity, request.Fingerprint, request.RecordId, cancellationToken, request.CompatibleFingerprints);
         return reservation.IsNew
             ? new OwnedBusinessReservation(reservation)
             : Inspect(reservation.Record, !reservation.Conflict, request.RecordId,
@@ -100,7 +100,7 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
     public Task<Reservation> ReserveAsync(IdempotencyIdentity identity, string fingerprint, CancellationToken ct) =>
         ReserveCoreAsync(identity, fingerprint, null, ct);
 
-    private async Task<Reservation> ReserveCoreAsync(IdempotencyIdentity identity, string fingerprint, Guid? recordId, CancellationToken ct)
+    private async Task<Reservation> ReserveCoreAsync(IdempotencyIdentity identity, string fingerprint, Guid? recordId, CancellationToken ct, IReadOnlyList<string>? compatibleFingerprints = null)
     {
         ArgumentNullException.ThrowIfNull(identity);
         ValidateFingerprint(fingerprint);
@@ -142,7 +142,7 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
         }
 
         IdempotencyRecord record = db.Set<IdempotencyRecord>().Local.FirstOrDefault(row => row.Id == persisted.Id) ?? persisted;
-        if (outcome < 0 || !string.Equals(record.Fingerprint, fingerprint, StringComparison.Ordinal))
+        if (outcome < 0 || !MatchesFingerprint(record.Fingerprint, fingerprint, compatibleFingerprints))
         {
             UnifiedMessagingDiagnostics.IdempotencyConflicts.Add(1);
             return new Reservation(record, ReservationState.Conflict, transaction.TransactionId);
@@ -157,6 +157,9 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
         UnifiedMessagingDiagnostics.IdempotencyReplays.Add(1);
         return new Reservation(record, ReservationState.Completed, transaction.TransactionId);
     }
+
+    private static bool MatchesFingerprint(string persisted, string current, IReadOnlyList<string>? compatible) =>
+        string.Equals(persisted, current, StringComparison.Ordinal) || compatible?.Contains(persisted, StringComparer.Ordinal) == true;
 
     private IDbContextTransaction RequireTransaction() => db.Database.CurrentTransaction
         ?? throw new InvalidOperationException("Reserve the idempotency key in the owning business transaction.");

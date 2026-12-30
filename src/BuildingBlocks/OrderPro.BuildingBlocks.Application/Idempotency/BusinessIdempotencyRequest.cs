@@ -6,4 +6,6 @@ public sealed record BusinessIdempotencyRequest(
     string Fingerprint,
     IdempotencyIdentity? HistoricalIdentity = null,
     IReadOnlyList<string>? HistoricalFingerprints = null,
-    Guid? RecordId = null);
+    Guid? RecordId = null,
+    // Exact replay candidates on the SAME identity; never used when inserting new records.
+    IReadOnlyList<string>? CompatibleFingerprints = null);

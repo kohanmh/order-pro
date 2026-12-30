@@ -2,15 +2,15 @@ using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Security.Cryptography;
 using OrderPro.BuildingBlocks.Application.Idempotency;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Idempotency;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Domain.Customers;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.RegisterUnverifiedCustomer;
 
 internal sealed class RegisterUnverifiedCustomerCommandHandler(
     ICustomerCommandRepository customers,
-    IBusinessIdempotencyStore<CustomersWriteModule> idempotency,
+    IBusinessIdempotency<CustomersWriteModule> idempotency,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions,
     IDateTimeProvider clock) : ICommandHandler<RegisterUnverifiedCustomerCommand, Guid>
@@ -31,42 +31,33 @@ internal sealed class RegisterUnverifiedCustomerCommandHandler(
         return result.IsFailure ? Result.Failure<Guid>(result.Error) : (Result<Guid>)result;
     }
 
-    private async Task<Result<Guid>> StageAsync(RegisterUnverifiedCustomerCommand request, CancellationToken cancellationToken)
+    private Task<Result> StageAsync(RegisterUnverifiedCustomerCommand request, CancellationToken cancellationToken)
     {
         string key = $"user-registered:{request.EventId:D}";
-        BusinessIdempotencyRequest operation = CustomersIdempotency.Mutation(
-            "customers.register-unverified-customer", key, [request.UserId, request.FirstName, request.LastName], eventId: request.EventId);
-        BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation, cancellationToken);
-        if (reservation.Status != BusinessIdempotencyStatus.Reserved)
+        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersIdempotencyPolicy.Mutation(
+            "customers.register-unverified-customer", key, [request.UserId, request.FirstName, request.LastName], eventId: request.EventId));
+        return idempotency.ExecuteForResourceAsync(operation, async token =>
         {
-            if (reservation.Status == BusinessIdempotencyStatus.Replay)
+            string code = RandomNumberGenerator.GetInt32(1, 999_999).ToString(CultureInfo.InvariantCulture);
+            if (await customers.IsCodeTakenAsync(code, null, token))
             {
-                RegistrationReplays.Add(1);
+                return Result.Failure<Guid>(CustomerErrors.CodeAlreadyExists(code));
             }
 
-            return CustomersIdempotency.Replay(reservation);
-        }
+            DateTime now = clock.UtcNow;
+            Result<Customer> creation = Customer.Create(request.FirstName, code, request.FirstName, request.LastName,
+                string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, 0,
+                code, code, null, now);
+            if (creation.IsFailure)
+            {
+                return Result.Failure<Guid>(creation.Error);
+            }
 
-        string code = RandomNumberGenerator.GetInt32(1, 999_999).ToString(CultureInfo.InvariantCulture);
-        if (await customers.IsCodeTakenAsync(code, null, cancellationToken))
-        {
-            return Result.Failure<Guid>(CustomerErrors.CodeAlreadyExists(code));
-        }
-
-        DateTime now = clock.UtcNow;
-        Result<Customer> creation = Customer.Create(request.FirstName, code, request.FirstName, request.LastName,
-            string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, 0,
-            code, code, null, now);
-        if (creation.IsFailure)
-        {
-            return Result.Failure<Guid>(creation.Error);
-        }
-
-        Customer customer = creation.Value;
-        customer.SetActive(false, now);
-        customer.GrantMembership(request.UserId);
-        customers.Add(customer);
-        idempotency.Complete(reservation, customer.Id, now);
-        return customer.Id;
+            Customer customer = creation.Value;
+            customer.SetActive(false, now);
+            customer.GrantMembership(request.UserId);
+            customers.Add(customer);
+            return IdempotencyMutation.Completed(Result.Success(customer.Id), customer.Id, now);
+        }, cancellationToken, onReplay: () => RegistrationReplays.Add(1));
     }
 }

@@ -1,7 +1,7 @@
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.Export.Queries.ExportCustomersMasterData;
 using OrderPro.Modules.Customers.Application.Stores.Queries.SuggestStoreAddress;
 using OrderPro.Modules.Customers.Domain.Countries;

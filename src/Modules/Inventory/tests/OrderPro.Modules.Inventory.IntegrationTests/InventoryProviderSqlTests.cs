@@ -154,6 +154,19 @@ public sealed class InventoryProviderSqlTests
                 await Task.Delay(100, waitTimeout.Token);
             }
         }
+        static string LegacyHash(params object?[] values) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(string.Join('|', values.Select(x => x?.ToString()?.Trim() ?? string.Empty)))));
+        async Task SeedLegacyReceipt(string operation, string key, string legacy)
+        {
+            string current = await sql.ExecuteScalarAsync<string>(new CommandDefinition(
+                "SELECT Fingerprint FROM inventory.IdempotencyRecords WHERE OperationName=@operation AND IdempotencyKey=@key;",
+                new { operation, key }, cancellationToken: ct));
+            Assert.StartsWith("v2:", current, StringComparison.Ordinal);
+            // Fixture-only reconstruction of a pre-upgrade receipt; no production rewrite or rehash.
+            Assert.Equal(1, await sql.ExecuteAsync(new CommandDefinition(
+                "UPDATE inventory.IdempotencyRecords SET Fingerprint=@legacy WHERE OperationName=@operation AND IdempotencyKey=@key;",
+                new { operation, key, legacy }, cancellationToken: ct)));
+        }
         await host.StartAsync(ct);
         try
         {
@@ -177,6 +190,13 @@ public sealed class InventoryProviderSqlTests
             Assert.Equal(lotResults[0].Value.Id, lotResults[1].Value.Id);
             Guid zeroLot = lotResults[0].Value.Id;
             Assert.True((await Send(createLot with { LotNumber = "CONFLICT" })).IsFailure);
+            string legacyLot = LegacyHash(createLot.ProductId, createLot.WarehouseId, createLot.LotNumber.Trim().ToUpperInvariant(),
+                createLot.ManufacturedAt, createLot.ExpiresAt, createLot.OpeningQuantity, createLot.UnitCost, createLot.SupplierReference);
+            await SeedLegacyReceipt("create_lot", createLot.IdempotencyKey, legacyLot);
+            Result<InventoryLotResponse>[] legacyLotReplays = await Task.WhenAll(Send(createLot), Send(createLot));
+            Assert.All(legacyLotReplays, result => Assert.Equal(zeroLot, result.Value.Id));
+            Assert.True((await Send(createLot with { LotNumber = "CONFLICT-LEGACY" })).IsFailure);
+            Assert.Equal(1, await Count("SELECT COUNT(*) FROM inventory.IdempotencyRecords WHERE OperationName=N'create_lot' AND IdempotencyKey=N'lot-create' AND Fingerprint=@legacyLot;", new { legacyLot }));
             Assert.Equal(1, await Count("SELECT COUNT(*) FROM inventory.IdempotencyRecords WHERE OperationName=N'create_lot' AND IdempotencyKey=N'lot-create' AND CompletedAtUtc IS NOT NULL;"));
             var changeQuality = new SetLotQualityCommand(actor, zeroLot, "Quarantine", "fixture", await Version("InventoryLots", zeroLot), "lot-quality");
             Assert.True((await Send(changeQuality)).IsFailure);
@@ -185,9 +205,22 @@ public sealed class InventoryProviderSqlTests
                 [new(lotProductId, 10m, "RECEIPT-LOT", null, null, 1m)], "receipt-create");
             PurchaseReceiptResponse receipt = (await Send(receiptCommand)).Value;
             Assert.True((await Send(receiptCommand)).Value.Replayed);
+            string legacyReceipt = LegacyHash("v1", receiptCommand.ReceiptNumber, receiptCommand.WarehouseId, receiptCommand.VendorBranchId,
+                receiptCommand.SupplierDocumentNumber, receiptCommand.ReceivedAtUtc, string.Join(';', receiptCommand.Lines.OrderBy(x => x.ProductId)
+                    .ThenBy(x => x.LotNumber, StringComparer.Ordinal).Select(x => $"{x.ProductId:N}:{x.LotNumber}:{x.Quantity}:{x.ManufacturedAt}:{x.ExpiresAt}:{x.UnitCost}")));
+            await SeedLegacyReceipt("create_receipt", receiptCommand.IdempotencyKey, legacyReceipt);
+            Assert.Equal(receipt.Id, (await Send(receiptCommand)).Value.Id);
+            Assert.True((await Send(receiptCommand)).Value.Replayed);
+            Assert.True((await Send(receiptCommand with { ReceiptNumber = "CONFLICT-LEGACY" })).IsFailure);
+            Assert.Equal(1, await Count("SELECT COUNT(*) FROM inventory.IdempotencyRecords WHERE OperationName=N'create_receipt' AND IdempotencyKey=N'receipt-create' AND Fingerprint=@legacyReceipt;", new { legacyReceipt }));
             Assert.True((await Send(new PostPurchaseReceiptCommand(actor, receipt.Id, receipt.RowVersion, "receipt-post"))).IsSuccess);
             Result<InventoryLotResponse> quality = await Send(changeQuality);
             Assert.True(quality.IsSuccess, quality.Error.Code);
+            string legacyQuality = LegacyHash(changeQuality.LotId, Enum.Parse<InventoryLotStatus>(changeQuality.Status, true).ToString(), changeQuality.Reason);
+            await SeedLegacyReceipt("lot_quality", changeQuality.IdempotencyKey, legacyQuality);
+            Assert.Equal(zeroLot, (await Send(changeQuality)).Value.Id);
+            Assert.True((await Send(changeQuality with { Reason = "CONFLICT-LEGACY" })).IsFailure);
+            Assert.Equal(1, await Count("SELECT COUNT(*) FROM inventory.IdempotencyRecords WHERE OperationName=N'lot_quality' AND IdempotencyKey=N'lot-quality' AND Fingerprint=@legacyQuality;", new { legacyQuality }));
             Guid lotId = await sql.ExecuteScalarAsync<Guid>(new CommandDefinition("SELECT Id FROM inventory.InventoryLots WHERE LotNumber=N'RECEIPT-LOT';", cancellationToken: ct));
             StockTransferResponse transfer = (await Send(new CreateStockTransferCommand(actor, "TRANSFER-1", warehouse, destination,
                 [new(lotProductId, lotId, 2m)], "transfer-create"))).Value;
@@ -252,6 +285,16 @@ public sealed class InventoryProviderSqlTests
             Result<RouteReturnReceiptResponse> returned = await Send(returnCommand);
             Assert.True(returned.IsSuccess, returned.Error.Code);
             Assert.True((await Send(returnCommand)).Value.Replayed);
+            string currentReturn = await sql.ExecuteScalarAsync<string>(new CommandDefinition(
+                "SELECT RequestFingerprint FROM inventory.RouteReturnReceipts WHERE IdempotencyKey=N'legacy-return';", cancellationToken: ct));
+            Assert.StartsWith("v2:", currentReturn, StringComparison.Ordinal);
+            string legacyReturn = LegacyHash(returnCommand.RouteId, returnCommand.ShipmentItemId, returnCommand.ReservationId,
+                returnCommand.LotNumberSnapshot.Trim(), returnCommand.SellableQuantity, returnCommand.DamagedQuantity);
+            Assert.Equal(1, await sql.ExecuteAsync(new CommandDefinition(
+                "UPDATE inventory.RouteReturnReceipts SET RequestFingerprint=@legacyReturn WHERE IdempotencyKey=N'legacy-return';", new { legacyReturn }, cancellationToken: ct)));
+            Assert.True((await Send(returnCommand)).Value.Replayed);
+            Assert.True((await Send(returnCommand with { SellableQuantity = 2m })).IsFailure);
+            Assert.Equal(1, await Count("SELECT COUNT(*) FROM inventory.RouteReturnReceipts WHERE IdempotencyKey=N'legacy-return' AND RequestFingerprint=@legacyReturn;", new { legacyReturn }));
             Result<RouteReturnReceiptResponse> damaged = await Send(returnCommand with { SellableQuantity = 0m, DamagedQuantity = 1m, IdempotencyKey = "legacy-damaged" });
             Assert.True(damaged.IsSuccess, damaged.Error.Code);
             Assert.Equal(2, await Count("SELECT COUNT(*) FROM inventory.RouteReturnReceipts WHERE ReservationId=@allocatedReservationId;", new { allocatedReservationId }));

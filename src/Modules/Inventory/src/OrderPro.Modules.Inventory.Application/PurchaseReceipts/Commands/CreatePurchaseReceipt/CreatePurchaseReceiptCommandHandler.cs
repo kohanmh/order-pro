@@ -21,19 +21,13 @@ internal sealed class CreatePurchaseReceiptCommandHandler(
             return Result.Failure<PurchaseReceiptResponse>(InventoryDocumentErrors.InvalidLineCount);
         }
 
-        string fingerprint = IdempotencyFingerprint.Canonical(
-            request.ReceiptNumber,
-            request.WarehouseId,
-            request.VendorBranchId,
-            request.SupplierDocumentNumber,
-            request.ReceivedAtUtc,
-            string.Join(
-                ';',
-                request.Lines
-                    .OrderBy(x => x.ProductId)
-                    .ThenBy(x => x.LotNumber, StringComparer.Ordinal)
-                    .Select(x =>
-                        $"{x.ProductId:N}:{x.LotNumber}:{x.Quantity}:{x.ManufacturedAt}:{x.ExpiresAt}:{x.UnitCost}")));
+        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true,
+            [request.ReceiptNumber, request.WarehouseId, request.VendorBranchId, request.SupplierDocumentNumber, request.ReceivedAtUtc,
+                request.Lines.OrderBy(x => x.ProductId).ThenBy(x => x.LotNumber, StringComparer.Ordinal)
+                    .Select(x => new object?[] { x.ProductId, x.LotNumber, x.Quantity, x.ManufacturedAt, x.ExpiresAt, x.UnitCost }).ToArray()],
+            ["v1", request.ReceiptNumber, request.WarehouseId, request.VendorBranchId, request.SupplierDocumentNumber, request.ReceivedAtUtc,
+                string.Join(';', request.Lines.OrderBy(x => x.ProductId).ThenBy(x => x.LotNumber, StringComparer.Ordinal)
+                    .Select(x => $"{x.ProductId:N}:{x.LotNumber}:{x.Quantity}:{x.ManufacturedAt}:{x.ExpiresAt}:{x.UnitCost}"))]);
 
         bool replayed = false;
         Result<PurchaseReceipt> result = await unitOfWork.ExecuteSerializableAsync<PurchaseReceipt>(async ct =>

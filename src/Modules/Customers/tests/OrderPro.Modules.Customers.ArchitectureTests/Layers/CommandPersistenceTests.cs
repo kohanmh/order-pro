@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using Microsoft.EntityFrameworkCore;
 using System.Reflection;
 using Microsoft.Extensions.Configuration;
@@ -10,7 +11,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.ArchitectureTests.Abstractions;
 using OrderPro.Modules.Customers.Domain.Countries;
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
@@ -97,6 +98,12 @@ public sealed class CommandPersistenceTests : BaseTest
         Assert.Equal(typeof(EfUnitOfWork<CustomersDbContext>), adapter.BaseType);
         Assert.Equal(typeof(CustomersDbContext), Assert.Single(adapter.GetConstructors()).GetParameters()[0].ParameterType);
         Assert.Empty(adapter.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly));
+        Assert.Equal("OrderPro.Modules.Customers.Application.Abstractions.Data", typeof(ICustomersUnitOfWork).Namespace);
+        Assert.Equal(typeof(ICustomersUnitOfWork).Namespace, typeof(CustomersWriteModule).Namespace);
+        Assert.NotNull(ApplicationAssembly.GetType("OrderPro.Modules.Customers.Application.Abstractions.Data.CustomerWriteErrors"));
+        Assert.NotNull(ApplicationAssembly.GetType("OrderPro.Modules.Customers.Application.Abstractions.Idempotency.CustomersIdempotencyPolicy"));
+        Assert.DoesNotContain(ApplicationAssembly.GetTypes(), type => type.Namespace == "OrderPro.Modules.Customers.Application.Customers.Commands.Idempotency");
+        Assert.DoesNotContain(ApplicationAssembly.GetTypes(), type => type.Namespace == "OrderPro.Modules.Customers.Application.Customers.Commands.Persistence");
         Assert.Empty(typeof(ICustomersUnitOfWork).GetMethods());
     }
 
@@ -206,9 +213,31 @@ public sealed class CommandPersistenceTests : BaseTest
         ITransactionExecutor<ICustomersUnitOfWork> executor = first.ServiceProvider.GetRequiredService<ITransactionExecutor<ICustomersUnitOfWork>>();
         Assert.Same(executor, first.ServiceProvider.GetRequiredService<ITransactionExecutor<ICustomersUnitOfWork>>());
         Assert.NotSame(executor, second.ServiceProvider.GetRequiredService<ITransactionExecutor<ICustomersUnitOfWork>>());
+        IBusinessIdempotency<CustomersWriteModule> idempotency = first.ServiceProvider.GetRequiredService<IBusinessIdempotency<CustomersWriteModule>>();
+        Assert.IsType<GenericBusinessIdempotency<CustomersWriteModule>>(idempotency);
+        Assert.Same(idempotency, first.ServiceProvider.GetRequiredService<IBusinessIdempotency<CustomersWriteModule>>());
+        Assert.NotSame(idempotency, second.ServiceProvider.GetRequiredService<IBusinessIdempotency<CustomersWriteModule>>());
         await Assert.ThrowsAsync<InvalidOperationException>(() => executor.ExecuteAsync(
             second.ServiceProvider.GetRequiredService<ICustomersUnitOfWork>(), _ => throw new Xunit.Sdk.XunitException("Unexpected callback."),
             TransactionIsolation.Serializable, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void Nine_idempotent_mutations_use_only_the_shared_executor_and_never_own_raw_reservations()
+    {
+        using var assembly = AssemblyDefinition.ReadAssembly(ApplicationAssembly.Location);
+        Assert.DoesNotContain(assembly.MainModule.GetTypeReferences(), type =>
+            type.FullName.StartsWith("OrderPro.BuildingBlocks.Application.Idempotency.IBusinessIdempotencyStore`1", StringComparison.Ordinal)
+            || type.FullName.StartsWith("OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified.ModuleIdempotencyStore`1", StringComparison.Ordinal));
+        Type[] handlers = [.. ApplicationAssembly.GetTypes().Where(type => !type.IsAbstract && type.GetConstructors()
+            .SelectMany(constructor => constructor.GetParameters()).Any(parameter => parameter.ParameterType == typeof(IBusinessIdempotency<CustomersWriteModule>)))];
+        Assert.Equal(9, handlers.Length);
+        foreach (Type handler in handlers)
+        {
+            Assert.Contains(GetCalls(assembly.MainModule.GetType(handler.FullName!)), call =>
+                call.DeclaringType is GenericInstanceType executor && executor.ElementType.FullName == typeof(IBusinessIdempotency<>).FullName
+                && call.Name is "ExecuteAsync" or "ExecuteForResourceAsync" or "ExecuteWithReplayAsync");
+        }
     }
 
     private static bool IsPersistenceOperation(MethodReference method) =>

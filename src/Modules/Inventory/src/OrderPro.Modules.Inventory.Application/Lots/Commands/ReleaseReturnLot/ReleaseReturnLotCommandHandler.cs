@@ -27,10 +27,9 @@ internal sealed class ReleaseReturnLotCommandHandler(
             return Result.Failure(InventoryLotErrors.InspectionNotSellable);
         }
 
-        string fingerprint = IdempotencyFingerprint.Canonical(
-            request.LotId,
-            inspection,
-            request.InspectionOutcome);
+        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true,
+            [request.LotId, inspection, request.InspectionOutcome],
+            ["v1", request.LotId, inspection, request.InspectionOutcome]);
         IdempotencyDecision replay = await InventoryOperationGuard.EvaluateAsync(
             operations,
             "release_return_lot",

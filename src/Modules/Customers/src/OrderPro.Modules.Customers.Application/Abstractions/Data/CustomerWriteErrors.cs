@@ -1,4 +1,4 @@
-namespace OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+namespace OrderPro.Modules.Customers.Application.Abstractions.Data;
 
 internal static class CustomerWriteErrors
 {

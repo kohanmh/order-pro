@@ -1,6 +1,6 @@
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.StoreCategories;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.Customers.Identifiers;
 using OrderPro.Modules.Customers.Application.Integrations.Ordering;
 

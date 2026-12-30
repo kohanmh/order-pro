@@ -1,19 +1,7 @@
 using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
-
-internal static class IdempotencyFingerprint
-{
-    public static string Compute(params object?[] values) =>
-        Convert.ToHexString(SHA256.HashData(
-            Encoding.UTF8.GetBytes(string.Join('|', values.Select(x => x?.ToString()?.Trim() ?? string.Empty)))));
-
-    public static string Canonical(params object?[] values) =>
-        Compute(["v1", .. values]);
-}
 
 internal sealed record IdempotencyDecision(bool ShouldReplay, Guid ResourceId, Error? Error, BusinessIdempotencyResult? Reservation = null)
 {
@@ -27,7 +15,7 @@ internal sealed record IdempotencyDecision(bool ShouldReplay, Guid ResourceId, E
 internal static class InventoryOperationGuard
 {
     public static async Task<IdempotencyDecision> EvaluateAsync(IBusinessIdempotencyStore<InventoryWriteModule> operations,
-        string operation, string key, string fingerprint, CancellationToken cancellationToken)
+        string operation, string key, VersionedBusinessFingerprint fingerprint, CancellationToken cancellationToken)
     {
         string normalized = (key ?? string.Empty).Trim();
         if (normalized.Length is 0 or > 160)
@@ -49,7 +37,7 @@ internal static class InventoryOperationGuard
     }
 
     public static async Task<IdempotencyDecision> ReserveAsync(IBusinessIdempotencyStore<InventoryWriteModule> operations,
-        string operation, string key, string fingerprint, CancellationToken cancellationToken)
+        string operation, string key, VersionedBusinessFingerprint fingerprint, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(key) || key.Trim().Length > 160)
         {
@@ -84,17 +72,17 @@ internal static class InventoryOperationGuard
         return Result.Success();
     }
 
-    internal static Result<BusinessIdempotencyRequest> CreateRequest(string operation, string key, string fingerprint)
+    internal static Result<BusinessIdempotencyRequest> CreateRequest(string operation, string key, VersionedBusinessFingerprint fingerprint)
     {
         if (string.IsNullOrWhiteSpace(operation) || operation.Trim().Length > 50 || string.IsNullOrWhiteSpace(key) || key.Trim().Length > 160)
         {
             return Result.Failure<BusinessIdempotencyRequest>(InventoryDocumentErrors.InvalidOperationText);
         }
-        if (string.IsNullOrWhiteSpace(fingerprint) || fingerprint.Trim().Length != 64)
+        if (!fingerprint.IsValid)
         {
             return Result.Failure<BusinessIdempotencyRequest>(InventoryDocumentErrors.InvalidFingerprint);
         }
-        return new BusinessIdempotencyRequest(new IdempotencyIdentity(operation, "global", key), fingerprint.Trim());
+        return new BusinessIdempotencyRequest(new IdempotencyIdentity(operation, "global", key), fingerprint.Current, CompatibleFingerprints: [fingerprint.Previous]);
     }
 }
 

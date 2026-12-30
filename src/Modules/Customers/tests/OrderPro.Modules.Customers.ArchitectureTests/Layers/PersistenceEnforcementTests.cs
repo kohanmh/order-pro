@@ -309,6 +309,50 @@ public sealed class PersistenceEnforcementTests
         Assert.False(SuppressesPersistence("// #pragma warning disable OPP001", ids));
     }
 
+    [Fact]
+    public async Task Opt_in_executor_boundary_blocks_raw_store_and_request_construction_only_in_application()
+    {
+        const string source = """
+            using OrderPro.BuildingBlocks.Application.Idempotency;
+            namespace OrderPro.Modules.Customers.Application
+            {
+                public sealed class Marker {}
+                public sealed class Probe
+                {
+                    public void Bad(IBusinessIdempotencyStore<Marker> raw) { raw.Complete(); _ = new BusinessIdempotencyRequest(); }
+                    public void Good(IBusinessIdempotency<Marker> executor) { executor.Execute(); }
+                }
+            }
+            namespace OrderPro.Modules.Customers.Infrastructure
+            {
+                public sealed class Composition
+                {
+                    public void Register(IBusinessIdempotencyStore<OrderPro.Modules.Customers.Application.Marker> raw) {}
+                }
+            }
+            namespace OrderPro.BuildingBlocks.Application.Idempotency
+            {
+                public interface IBusinessIdempotencyStore<TModule> { void Complete(); }
+                public interface IBusinessIdempotency<TModule> { void Execute(); }
+                public sealed class BusinessIdempotencyRequest {}
+            }
+            """;
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        CSharpCompilation compilation = Compile("OrderPro.Modules.Customers.Application", source, []);
+        Assert.DoesNotContain(compilation.GetDiagnostics(ct), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var enabled = new AnalyzerOptions([], new PilotConfig(true, true));
+        ImmutableArray<Diagnostic> errors = await compilation.WithAnalyzers([new PersistenceAnalyzer()], enabled).GetAnalyzerDiagnosticsAsync(ct);
+        Diagnostic[] bypasses = [.. errors.Where(diagnostic => diagnostic.Id == "OPP013")];
+        Assert.True(bypasses.Length >= 3);
+        Assert.All(bypasses, diagnostic =>
+        {
+            string line = diagnostic.Location.SourceTree!.GetText(ct).Lines.GetLineFromPosition(diagnostic.Location.SourceSpan.Start).ToString();
+            Assert.Contains("Bad", line, StringComparison.Ordinal);
+        });
+        var disabled = new AnalyzerOptions([], new PilotConfig(true));
+        Assert.DoesNotContain(await compilation.WithAnalyzers([new PersistenceAnalyzer()], disabled).GetAnalyzerDiagnosticsAsync(ct), d => d.Id == "OPP013");
+    }
+
     private static bool SuppressesPersistence(string source, string[] ids)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -358,19 +402,24 @@ public sealed class PersistenceEnforcementTests
             assemblies.Concat(references), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
 
-    private sealed class PilotConfig(bool optIn) : AnalyzerConfigOptionsProvider
+    private sealed class PilotConfig(bool optIn, bool executorOptIn = false) : AnalyzerConfigOptionsProvider
     {
-        public override AnalyzerConfigOptions GlobalOptions { get; } = new ModuleOptions(optIn);
+        public override AnalyzerConfigOptions GlobalOptions { get; } = new ModuleOptions(optIn, executorOptIn);
 
         public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => GlobalOptions;
 
         public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => GlobalOptions;
     }
 
-    private sealed class ModuleOptions(bool optIn) : AnalyzerConfigOptions
+    private sealed class ModuleOptions(bool optIn, bool executorOptIn) : AnalyzerConfigOptions
     {
         public override bool TryGetValue(string key, out string value)
         {
+            if (executorOptIn && key == "orderpro_persistence_idempotency_executor")
+            {
+                value = "true";
+                return true;
+            }
             bool found = optIn && key == "orderpro_persistence_module";
             value = found ? "OrderPro.Modules.Customers" : "";
             return found;

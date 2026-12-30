@@ -2,11 +2,12 @@ namespace OrderPro.BuildingBlocks.Application.Idempotency;
 
 public sealed record IdempotencyIdentity
 {
+    public const int MaxKeyLength = 160;
     public IdempotencyIdentity(string operationName, string scopeKey, string key)
     {
         OperationName = Normalize(operationName, 100, nameof(operationName));
         ScopeKey = Normalize(scopeKey, 160, nameof(scopeKey));
-        Key = Normalize(key, 160, nameof(key));
+        Key = Normalize(key, MaxKeyLength, nameof(key));
     }
 
     public string OperationName { get; }

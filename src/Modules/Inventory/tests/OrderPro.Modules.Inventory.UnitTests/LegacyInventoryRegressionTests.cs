@@ -52,9 +52,9 @@ public sealed class LegacyInventoryRegressionTests
     [InlineData(0)]
     [InlineData(63)]
     [InlineData(65)]
-    public void WorkflowReceiptRequiresExactSha256Fingerprint(int length)
+    public void WorkflowReceiptRejectsMalformedVersionedFingerprint(int length)
     {
-        Result<BusinessIdempotencyRequest> result = InventoryOperationGuard.CreateRequest("receive", "key", new string('a', length));
+        Result<BusinessIdempotencyRequest> result = InventoryOperationGuard.CreateRequest("receive", "key", new VersionedBusinessFingerprint(new string('a', length), new string('A', 64)));
 
         Assert.True(result.IsFailure);
         Assert.Equal(InventoryDocumentErrors.InvalidFingerprint, result.Error);

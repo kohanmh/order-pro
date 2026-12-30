@@ -22,7 +22,7 @@ internal sealed class PostPurchaseReceiptCommandHandler(
         CancellationToken cancellationToken) =>
         unitOfWork.ExecuteSerializableAsync(async ct =>
         {
-            string fingerprint = IdempotencyFingerprint.Compute(request.ReceiptId);
+            VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true, request.ReceiptId);
             IdempotencyDecision replay = await InventoryOperationGuard.ReserveAsync(
                 operations, "post_receipt", request.IdempotencyKey, fingerprint, ct);
             if (replay.Error is not null)

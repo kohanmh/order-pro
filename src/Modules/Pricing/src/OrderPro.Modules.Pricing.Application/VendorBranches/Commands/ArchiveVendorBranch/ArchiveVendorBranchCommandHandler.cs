@@ -14,7 +14,7 @@ internal sealed class ArchiveVendorBranchCommandHandler(
 {
     public async Task<Result> Handle(ArchiveVendorBranchCommand request, CancellationToken cancellationToken)
     {
-        string fingerprint = IdempotencyFingerprint.Compute("branches", request.Id);
+        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(false, "branches", request.Id);
         Result<BusinessIdempotencyRequest> operation = PricingIdempotency.CreateRequest(request.IdempotencyKey, fingerprint);
         if (operation.IsFailure)
         {

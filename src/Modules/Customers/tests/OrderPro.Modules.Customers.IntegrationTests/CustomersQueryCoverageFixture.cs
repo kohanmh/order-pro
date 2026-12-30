@@ -4,7 +4,7 @@ using Dapper;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.Customers.Application.Customers.Commands.AdjustCustomerCredit;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Domain.Countries;
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
 using OrderPro.Modules.Customers.Domain.Customers;

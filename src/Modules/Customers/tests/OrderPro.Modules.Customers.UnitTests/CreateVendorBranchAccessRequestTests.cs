@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Linq.Expressions;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Commands.Create;

@@ -25,8 +25,7 @@ internal static class CatalogIdempotency
 
         // Preserve the module-wide key and current actor-bound V2 representation.
         // Legacy rows without an actor remain conflicts, not executable mutations.
-        string boundFingerprint = "v2:" + Convert.ToBase64String(Convert.FromHexString(
-            BusinessIdempotencyFingerprint.Compute("catalog-mutation-v2", actor, fingerprint)));
+        string boundFingerprint = BusinessIdempotencyFingerprint.ComputeVersion2("catalog-mutation-v2", actor, fingerprint);
         return Result.Success(new BusinessIdempotencyRequest(
             new IdempotencyIdentity("catalog-mutation", "global", normalized), boundFingerprint));
     }

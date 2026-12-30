@@ -26,7 +26,7 @@ internal sealed class SetLotQualityCommandHandler(
             return Result.Failure<InventoryLotResponse>(InventoryLotErrors.InvalidStatus);
         }
 
-        string fingerprint = IdempotencyFingerprint.Compute(request.LotId, status.ToString(), request.Reason);
+        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true, request.LotId, status.ToString(), request.Reason);
         IdempotencyDecision replay = await InventoryOperationGuard.EvaluateAsync(
             operations,
             "lot_quality",

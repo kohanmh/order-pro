@@ -18,7 +18,7 @@ internal sealed class UpdateVendorProductCommandHandler(
 {
     public async Task<Result> Handle(UpdateVendorProductCommand request, CancellationToken cancellationToken)
     {
-        string fingerprint = IdempotencyFingerprint.Compute(
+        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(false,
             request.Id,
             request.VendorBranchId,
             request.ProductId,

@@ -1,19 +1,10 @@
 using OrderPro.BuildingBlocks.Application.Idempotency;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 
-internal static class IdempotencyFingerprint
-{
-    public static string Compute(params object?[] values) =>
-        Convert.ToHexStringLower(SHA256.HashData(
-            Encoding.UTF8.GetBytes(string.Join('|', values.Select(x => x?.ToString()?.Trim() ?? string.Empty)))));
-}
-
 internal static class PricingIdempotency
 {
-    internal static Result<BusinessIdempotencyRequest> CreateRequest(string key, string fingerprint)
+    internal static Result<BusinessIdempotencyRequest> CreateRequest(string key, VersionedBusinessFingerprint fingerprint)
     {
         string normalized = key.Trim();
         if (normalized.Length is 0 or > 160)
@@ -23,7 +14,7 @@ internal static class PricingIdempotency
 
         // Preserve the existing module-wide key and historical SHA-256 fingerprint.
         return Result.Success(new BusinessIdempotencyRequest(
-            new IdempotencyIdentity("pricing-mutation", "global", normalized), fingerprint));
+            new IdempotencyIdentity("pricing-mutation", "global", normalized), fingerprint.Current, CompatibleFingerprints: [fingerprint.Previous]));
     }
 }
 internal static class IdentifierNormalizer

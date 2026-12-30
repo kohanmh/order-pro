@@ -1,6 +1,6 @@
 using System.Data.SqlTypes;
 using Microsoft.Extensions.DependencyInjection;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.Customers.Queries.SearchCustomers;
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetAll;
 using OrderPro.Modules.Customers.Application.Stores.Queries.SearchStores;

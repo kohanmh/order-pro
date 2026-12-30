@@ -11,7 +11,7 @@ using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.Modules.Customers.Application.Customers.Commands.RegisterUnverifiedCustomer;
 using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Customers.Application.Customers.Commands.CreateCustomer;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
@@ -138,6 +138,17 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 Assert.Equal(first.Value, replay.Value);
                 Assert.Equal(first.Value, (await db.Set<IdempotencyRecord>().AsNoTracking()
                     .SingleAsync(record => record.Id == registration.EventId, ct)).ResourceId);
+                IdempotencyRecord newReceipt = await db.Set<IdempotencyRecord>().AsNoTracking()
+                    .SingleAsync(record => record.Id == registration.EventId, ct);
+                Assert.StartsWith("v2:", newReceipt.Fingerprint, StringComparison.Ordinal);
+                string previousJsonFingerprint = Convert.ToHexStringLower(SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+                    new object?[] { null, registration.UserId, registration.FirstName.Trim(), registration.LastName.Trim() })));
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE customers.IdempotencyRecords SET Fingerprint={previousJsonFingerprint} WHERE Id={registration.EventId}", ct);
+                Assert.Equal(previousJsonFingerprint, (await db.Set<IdempotencyRecord>().AsNoTracking().SingleAsync(record => record.Id == registration.EventId, ct)).Fingerprint);
+                db.ChangeTracker.Clear();
+                Assert.Equal(first.Value, (await sender.Send(registration, ct)).Value);
+                Assert.Equal(CustomerErrors.IdempotencyConflict, (await sender.Send(registration with { FirstName = "changed" }, ct)).Error);
+                Assert.Equal(previousJsonFingerprint, (await db.Set<IdempotencyRecord>().AsNoTracking().SingleAsync(record => record.Id == registration.EventId, ct)).Fingerprint);
             }
             finally
             {

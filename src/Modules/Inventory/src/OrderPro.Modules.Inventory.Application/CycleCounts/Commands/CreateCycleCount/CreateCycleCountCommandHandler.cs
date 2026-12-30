@@ -21,15 +21,13 @@ internal sealed class CreateCycleCountCommandHandler(
             return Result.Failure<CycleCountResponse>(InventoryDocumentErrors.InvalidLineCount);
         }
 
-        string fingerprint = IdempotencyFingerprint.Canonical(
-            request.CountNumber,
-            request.WarehouseId,
-            request.CountedAtUtc,
-            string.Join(
-                ';',
-                request.Lines
-                    .OrderBy(x => x.LotId)
-                    .Select(x => $"{x.LotId:N}:{x.CountedQuantity}:{x.Reason}")));
+        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true,
+            [request.CountNumber, request.WarehouseId, request.CountedAtUtc,
+                request.Lines.OrderBy(x => x.LotId)
+                    .Select(x => new object?[] { x.LotId, x.CountedQuantity, x.Reason }).ToArray()],
+            ["v1", request.CountNumber, request.WarehouseId, request.CountedAtUtc,
+                string.Join(';', request.Lines.OrderBy(x => x.LotId)
+                    .Select(x => $"{x.LotId:N}:{x.CountedQuantity}:{x.Reason}"))]);
 
         bool replayed = false;
         Result<CycleCount> result = await unitOfWork.ExecuteSerializableAsync<CycleCount>(async ct =>

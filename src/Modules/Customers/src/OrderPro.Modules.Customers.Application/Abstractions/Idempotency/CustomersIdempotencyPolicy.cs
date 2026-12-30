@@ -1,32 +1,33 @@
 using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 using OrderPro.BuildingBlocks.Application.Idempotency;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Domain.Customers;
 
-namespace OrderPro.Modules.Customers.Application.Customers.Commands.Idempotency;
+namespace OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
 
-internal static class CustomersIdempotency
+internal sealed class CustomersIdempotencyPolicy : IIdempotencyPolicy<CustomersWriteModule>
 {
     private const string Scope = "module";
 
-    public static bool IsValidKey(string? key) => key?.Trim().Length is > 0 and <= 160;
+    public Error KeyRequired => CustomerErrors.IdempotencyKeyRequired;
 
-    public static BusinessIdempotencyRequest Mutation(
-        string operation, string key, object?[] fields, Guid? actor = null, Guid? eventId = null) =>
-        new(new IdempotencyIdentity(operation, Scope, key),
-            BusinessIdempotencyFingerprint.Compute([actor, .. fields.Select(Normalize)]),
+    public Error Conflict(string operationName) => operationName == "customers.adjust-credit"
+        ? CustomerErrors.CreditIdempotencyConflict : CustomerErrors.IdempotencyConflict;
+
+    public IdempotencyIdentity CreateIdentity(string operationName, string key) => new(operationName, Scope, key);
+
+    public static IdempotencyOperation Mutation(
+        string operation, string key, object?[] fields, Guid? actor = null, Guid? eventId = null)
+    {
+        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeUntaggedJson([actor, .. fields.Select(Normalize)]);
+        return new(operation, key, fingerprint,
             new IdempotencyIdentity("customers-mutation", Scope, key),
             // V1 omitted the explicit actor on the admin create commands. Keep looking up the key to block reuse.
             actor.HasValue
                 ? null
                 : [HistoricalFingerprint(fields, CultureInfo.CurrentCulture), HistoricalFingerprint(fields, CultureInfo.InvariantCulture)],
             eventId);
-
-    public static Result<Guid> Replay(BusinessIdempotencyResult result) =>
-        result is { Status: BusinessIdempotencyStatus.Replay, ResourceId: Guid id }
-            ? Result.Success(id)
-            : Result.Failure<Guid>(CustomerErrors.IdempotencyConflict);
+    }
 
     public static string HistoricalStoreFingerprint(string normalizedPayload) =>
         HistoricalFingerprint([normalizedPayload], CultureInfo.InvariantCulture);
@@ -41,6 +42,5 @@ internal static class CustomersIdempotency
 
     // V1 used delimiter joining and the process culture for numeric fields.
     private static string HistoricalFingerprint(object?[] fields, CultureInfo culture) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', fields.Select(field =>
-            (field is IFormattable formattable ? formattable.ToString(null, culture) : field?.ToString())?.Trim() ?? string.Empty)))));
+        BusinessIdempotencyFingerprint.ComputeLegacyDelimitedV1(false, culture, fields);
 }

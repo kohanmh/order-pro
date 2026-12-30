@@ -16,7 +16,7 @@ internal sealed class SetVendorPriceActivationCommandHandler(
 {
     public async Task<Result> Handle(SetVendorPriceActivationCommand request, CancellationToken cancellationToken)
     {
-        string fingerprint = IdempotencyFingerprint.Compute(
+        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(false,
             "vendor-prices-activation",
             request.Id,
             request.IsActive);

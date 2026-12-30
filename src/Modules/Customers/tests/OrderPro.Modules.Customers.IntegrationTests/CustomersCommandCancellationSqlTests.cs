@@ -114,6 +114,10 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             fixture.Vendors = [new(Guid.NewGuid(), "VENDOR", "Vendor", true)];
             fixture.OnVendorLookup = token => token.IsCancellationRequested ? Task.FromCanceled(token) : Task.CompletedTask;
             services.AddSingleton(pricing)
+                .AddSingleton<IPricingCoverageApi>(pricing)
+                .AddSingleton<IPricingVendorDirectoryApi>(pricing)
+                .AddSingleton<IPricingAvailabilityApi>(pricing)
+                .AddSingleton<IPricingOfferApi>(pricing)
                 .AddSingleton<IPricingClient>(new CommandVendorBranches([]))
                 .AddSingleton<IOrderingMethodsClient>(new CommandOrderingStub())
                 .AddSingleton<IIdentityApi>(new CommandPostalProvider())

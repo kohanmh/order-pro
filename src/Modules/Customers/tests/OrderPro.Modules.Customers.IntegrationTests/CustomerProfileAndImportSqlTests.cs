@@ -6,7 +6,7 @@ using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Customers.Application.Customers.Commands.AdjustCustomerCredit;
 using OrderPro.Modules.Customers.Application.Customers.Commands.DeleteCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Commands.ImportCustomers;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.Customers.Commands.UpdateCustomer;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedgers;

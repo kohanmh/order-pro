@@ -2,7 +2,7 @@ using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Import;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.ImportStores;
 

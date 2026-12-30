@@ -1,5 +1,5 @@
 using OrderPro.Modules.Customers.Domain.StoreCategories;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 
 namespace OrderPro.Modules.Customers.Application.StoreCategories.Commands.Delete;
 

@@ -1,5 +1,5 @@
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 
 namespace OrderPro.Modules.Customers.Application.Geography.Cities.Commands.Delete;
 

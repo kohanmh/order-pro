@@ -151,6 +151,28 @@ public sealed class PricingProviderSqlTests
             Assert.Equal(vendorId, duplicates[1].Value);
             Assert.Equal(1, await Count("SELECT COUNT(*) FROM pricing.Vendors WHERE Id=@vendorId;", new { vendorId }));
             Assert.True((await Send(vendor with { Name = "conflicting" })).IsFailure);
+            string currentVendorFingerprint = await sql.ExecuteScalarAsync<string>(new CommandDefinition(
+                "SELECT Fingerprint FROM pricing.IdempotencyRecords WHERE IdempotencyKey=N'vendor-create';", cancellationToken: ct));
+            Assert.StartsWith("v2:", currentVendorFingerprint, StringComparison.Ordinal);
+            string legacyVendorFingerprint = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(string.Join('|', new object?[]
+                { vendor.Name, vendor.Code, vendor.Phone, vendor.Address, vendor.EconomicCode, vendor.ImagePath, vendor.IsActive }
+                    .Select(x => x?.ToString()?.Trim() ?? string.Empty)))));
+            // Fixture-only: reconstruct a persisted pre-upgrade receipt with the exact original payload and key.
+            Assert.Equal(1, await sql.ExecuteAsync(new CommandDefinition(
+                "UPDATE pricing.IdempotencyRecords SET Fingerprint=@legacyVendorFingerprint WHERE IdempotencyKey=N'vendor-create';",
+                new { legacyVendorFingerprint }, cancellationToken: ct)));
+            Result<Guid>[] legacyReplays = await Task.WhenAll(Send(vendor), Send(vendor));
+            Assert.All(legacyReplays, result => Assert.Equal(vendorId, result.Value));
+            Assert.True((await Send(vendor with { Name = "conflicting legacy" })).IsFailure);
+            Assert.Equal(1, await Count("SELECT COUNT(*) FROM pricing.IdempotencyRecords WHERE IdempotencyKey=N'vendor-create' AND Fingerprint=@legacyVendorFingerprint AND CompletedAtUtc IS NOT NULL;", new { legacyVendorFingerprint }));
+            Assert.Equal(1, await sql.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO pricing.IdempotencyRecords(Id,OperationName,ScopeKey,IdempotencyKey,Fingerprint,ResultVersion,CreatedAtUtc)
+                VALUES(NEWID(),N'pricing-mutation',N'global',N'vendor-incomplete-v1',@legacyVendorFingerprint,1,SYSUTCDATETIME());
+                """, new { legacyVendorFingerprint }, cancellationToken: ct)));
+            Assert.True((await Send(vendor with { IdempotencyKey = "vendor-incomplete-v1" })).IsFailure);
+            Assert.Equal(1, await Count("SELECT COUNT(*) FROM pricing.IdempotencyRecords WHERE IdempotencyKey=N'vendor-incomplete-v1' AND CompletedAtUtc IS NULL AND ResourceId IS NULL;"));
+            Assert.Equal(1, await Count("SELECT COUNT(*) FROM pricing.Vendors WHERE Id=@vendorId;", new { vendorId }));
             Assert.True((await Send(new UpdateVendorCommand(vendorId, "Updated vendor", "vendor-fixture", true,
                 await Version("Vendors", vendorId), "vendor-update"))).IsSuccess);
             Assert.Equal(1, await Count("SELECT COUNT(*) FROM pricing.Vendors WHERE Id=@vendorId AND Name=N'Updated vendor';", new { vendorId }));

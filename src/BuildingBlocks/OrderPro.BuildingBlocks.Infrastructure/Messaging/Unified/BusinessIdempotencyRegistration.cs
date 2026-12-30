@@ -22,6 +22,19 @@ public static class BusinessIdempotencyRegistration
         return services;
     }
 
+    public static IServiceCollection AddModuleIdempotentExecutor<TModule, TPolicy>(this IServiceCollection services)
+        where TPolicy : class, IIdempotencyPolicy<TModule>
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        if (services.Any(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(IBusinessIdempotency<TModule>)))
+        {
+            throw new InvalidOperationException($"Business idempotency executor is already registered for {typeof(TModule).Name}.");
+        }
+        services.AddScoped<IIdempotencyPolicy<TModule>, TPolicy>();
+        services.AddScoped<IBusinessIdempotency<TModule>, GenericBusinessIdempotency<TModule>>();
+        return services;
+    }
+
     private sealed class ScopedBusinessIdempotencyStore<TModule, TDbContext>(ModuleIdempotencyStore<TDbContext> store)
         : IBusinessIdempotencyStore<TModule> where TDbContext : DbContext
     {

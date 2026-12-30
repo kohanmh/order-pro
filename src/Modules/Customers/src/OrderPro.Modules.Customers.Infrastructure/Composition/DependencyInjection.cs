@@ -10,7 +10,8 @@ using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Import;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Customers.Application.Customers.Queries.Access;
 using OrderPro.Modules.Customers.Application.Integrations.Ordering;
 using OrderPro.Modules.Customers.Application.Integrations.Pricing;
@@ -94,6 +95,7 @@ public static class DependencyInjection
             readTransactionQuery: ("Customers.CheckoutStoreEligibility", CheckoutStoreLease.EligibilitySql));
         services.AddCustomersCommandRepositories();
         services.AddModuleBusinessIdempotency<CustomersWriteModule, CustomersDbContext>();
+        services.AddModuleIdempotentExecutor<CustomersWriteModule, CustomersIdempotencyPolicy>();
         services.AddScoped<IStoreDelegationScope, VisitorStoreDelegationScope>();
         services.AddScoped<ICustomerCaller, CustomerSearchAuthorization>();
         services.AddScoped<ICustomerSearchScope, CustomerSearchAuthorization>();

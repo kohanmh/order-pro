@@ -11,7 +11,7 @@ using OrderPro.Modules.Customers.Application.Customers.Commands.DeleteCustomerMe
 using OrderPro.Modules.Customers.Application.Customers.Commands.GrantCustomerAccess;
 using OrderPro.Modules.Customers.Application.Customers.Commands.GrantCustomerMembership;
 using OrderPro.Modules.Customers.Application.Customers.Commands.GrantStoreAccess;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.Customers.Commands.RemoveCustomerCategory;
 using OrderPro.Modules.Customers.Application.Customers.Commands.RestoreCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Commands.RevokeStoreAccess;

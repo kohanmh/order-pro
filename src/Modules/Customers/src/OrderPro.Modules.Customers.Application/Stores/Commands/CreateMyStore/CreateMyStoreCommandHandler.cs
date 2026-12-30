@@ -1,7 +1,7 @@
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Application.Idempotency;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Idempotency;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Customers.Application.Stores.Commands.PostalInquiry;
 using OrderPro.Modules.Customers.Application.Stores.Commands.Registration;
 using OrderPro.Modules.Customers.Application.Stores.Coverage;
@@ -20,7 +20,7 @@ internal sealed class CreateMyStoreCommandHandler(
     ICityCommandRepository cities,
     IMyStorePostalInquiryStore inquiryStore,
     IPricingCoverageApi pricing,
-    IBusinessIdempotencyStore<CustomersWriteModule> idempotency,
+    IBusinessIdempotency<CustomersWriteModule> idempotency,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions,
     IDateTimeProvider clock) : ICommandHandler<CreateMyStoreCommand, CreateMyStoreResponse>
@@ -52,13 +52,10 @@ internal sealed class CreateMyStoreCommandHandler(
             Phone = phone,
             Fax = fax
         });
-        string fingerprint = BusinessIdempotencyFingerprint.Compute(normalizedPayload);
-        string historicalFingerprint = CustomersIdempotency.HistoricalStoreFingerprint(normalizedPayload);
-        var operation = new BusinessIdempotencyRequest(
-            new IdempotencyIdentity("customers.create-my-store", "module", request.OperationId.ToString("D")), fingerprint);
-        var verificationUse = new BusinessIdempotencyRequest(
-            new IdempotencyIdentity("customers.consume-store-verification", "module", request.VerificationId.ToString("D")),
-            fingerprint);
+        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeUntaggedJson(normalizedPayload);
+        string historicalFingerprint = CustomersIdempotencyPolicy.HistoricalStoreFingerprint(normalizedPayload);
+        BusinessIdempotencyRequest operation = idempotency.Prepare(new IdempotencyOperation("customers.create-my-store", request.OperationId.ToString("D"), fingerprint));
+        BusinessIdempotencyRequest verificationUse = idempotency.Prepare(new IdempotencyOperation("customers.consume-store-verification", request.VerificationId.ToString("D"), fingerprint));
 
         async Task<Result<CreateMyStoreResponse>?> ReadReplayAsync()
         {
@@ -158,92 +155,86 @@ internal sealed class CreateMyStoreCommandHandler(
                 return Result.Failure(StoreErrors.CustomerNotFound);
             }
 
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation, ct);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved
-                && (reservation.Status != BusinessIdempotencyStatus.Replay || reservation.ResourceId != request.OperationId))
+            return await idempotency.ExecuteWithReplayAsync(operation, async (reservations, token) =>
             {
-                return Result.Failure<CreateMyStoreResponse>(CustomerErrors.IdempotencyConflict);
-            }
-
-            Store? concurrent = await stores.GetByIdAsync(request.OperationId, ct);
-            if (concurrent is not null)
-            {
-                Result<CreateMyStoreResponse> replay = Replay(concurrent, request.CustomerId, fingerprint, historicalFingerprint);
-                if (replay.IsSuccess && reservation.Status == BusinessIdempotencyStatus.Reserved)
+                Store? concurrent = await stores.GetByIdAsync(request.OperationId, token);
+                if (concurrent is not null)
                 {
-                    idempotency.Complete(reservation, concurrent.Id, clock.UtcNow);
+                    Result<CreateMyStoreResponse> replay = Replay(concurrent, request.CustomerId, fingerprint, historicalFingerprint);
+                    return replay.IsSuccess ? IdempotencyMutation.Completed(replay, concurrent.Id, clock.UtcNow) : (IdempotencyMutation)replay;
                 }
 
-                return replay;
-            }
-
-            if (reservation.Status == BusinessIdempotencyStatus.Replay)
-            {
-                return Result.Failure<CreateMyStoreResponse>(CustomerErrors.IdempotencyConflict);
-            }
-
-            BusinessIdempotencyResult verificationReservation = await idempotency.ReserveAsync(verificationUse, ct);
-            if (verificationReservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return Result.Failure<CreateMyStoreResponse>(CustomerErrors.IdempotencyConflict);
-            }
-
-            DateTime now = clock.UtcNow;
-            if (verification.ExpiresAtUtc <= now)
-            {
-                return Result.Failure<CreateMyStoreResponse>(StoreErrors.VerificationExpired);
-            }
-
-            Result<Store> created = Store.Create(
-                request.OperationId,
-                request.CustomerId,
-                request.Name,
-                $"SELF-{request.OperationId:N}",
-                now,
-                phone: phone,
-                fax: fax,
-                address: address,
-                postalCode: postalCode,
-                cityId: cityId,
-                latitude: latitude,
-                longitude: longitude,
-                roleCode: roleCode);
-            if (created.IsFailure)
-            {
-                return Result.Failure(created.Error);
-            }
-
-            Store store = created.Value;
-            store.RecordRegistration(fingerprint, JsonSerializer.Serialize(covered.Value));
-            foreach (PricingCoverageMatch vendor in covered.Value)
-            {
-                if (!StoreCoverage.TrySelectBranch(vendor, out Guid branchId))
+                Result verificationReservation = await reservations.ReserveAdditionalAsync(verificationUse, token);
+                if (verificationReservation.IsFailure)
                 {
-                    continue;
+                    return Result.Failure<CreateMyStoreResponse>(verificationReservation.Error);
                 }
 
-                Result<StoreVendorBranch> mapping =
-                    StoreVendorBranch.Create(store.Id, vendor.VendorId, branchId, vendor.VendorId);
-                if (mapping.IsFailure)
+                DateTime now = clock.UtcNow;
+                if (verification.ExpiresAtUtc <= now)
                 {
-                    return Result.Failure(mapping.Error);
+                    return Result.Failure<CreateMyStoreResponse>(StoreErrors.VerificationExpired);
                 }
 
-                stores.InsertVendorBranch(mapping.Value);
-            }
+                Result<Store> created = Store.Create(
+                    request.OperationId,
+                    request.CustomerId,
+                    request.Name,
+                    $"SELF-{request.OperationId:N}",
+                    now,
+                    phone: phone,
+                    fax: fax,
+                    address: address,
+                    postalCode: postalCode,
+                    cityId: cityId,
+                    latitude: latitude,
+                    longitude: longitude,
+                    roleCode: roleCode);
+                if (created.IsFailure)
+                {
+                    return Result.Failure(created.Error);
+                }
 
-            customer.ApplyRegisteredStoreLocation(address, postalCode, now);
-            stores.Add(store);
+                Store store = created.Value;
+                store.RecordRegistration(fingerprint.Current, JsonSerializer.Serialize(covered.Value));
+                foreach (PricingCoverageMatch vendor in covered.Value)
+                {
+                    if (!StoreCoverage.TrySelectBranch(vendor, out Guid branchId))
+                    {
+                        continue;
+                    }
 
-            IReadOnlyList<Guid> grants = await access.GetStoreGrantIdsAsync(request.UserId, request.CustomerId, ct);
-            if (grants.Count > 0)
+                    Result<StoreVendorBranch> mapping =
+                        StoreVendorBranch.Create(store.Id, vendor.VendorId, branchId, vendor.VendorId);
+                    if (mapping.IsFailure)
+                    {
+                        return Result.Failure(mapping.Error);
+                    }
+
+                    stores.InsertVendorBranch(mapping.Value);
+                }
+
+                customer.ApplyRegisteredStoreLocation(address, postalCode, now);
+                stores.Add(store);
+
+                IReadOnlyList<Guid> grants = await access.GetStoreGrantIdsAsync(request.UserId, request.CustomerId, token);
+                if (grants.Count > 0)
+                {
+                    await access.GrantStoreAccessAsync(request.UserId, request.CustomerId, store.Id, token);
+                }
+
+                return IdempotencyMutation.Completed(Result.Success(), store.Id, now);
+            }, async (receipt, token) =>
             {
-                await access.GrantStoreAccessAsync(request.UserId, request.CustomerId, store.Id, ct);
-            }
-
-            idempotency.Complete(reservation, store.Id, now);
-            idempotency.Complete(verificationReservation, store.Id, now);
-            return Result.Success();
+                if (receipt.ResourceId != request.OperationId)
+                {
+                    return Result.Failure<CreateMyStoreResponse>(CustomerErrors.IdempotencyConflict);
+                }
+                Store? concurrent = await stores.GetByIdAsync(request.OperationId, token);
+                return concurrent is not null
+                    ? Replay(concurrent, request.CustomerId, fingerprint, historicalFingerprint)
+                    : Result.Failure<CreateMyStoreResponse>(CustomerErrors.IdempotencyConflict);
+            }, error => Result.Failure<CreateMyStoreResponse>(error), ct);
         }
 
         Result saved = await CustomerWriteErrors.MapAsync(
@@ -278,9 +269,9 @@ internal sealed class CreateMyStoreCommandHandler(
             customer => customer.Id == request.CustomerId && customer.IsActive && !customer.IsDeleted, cancellationToken)
         && await access.IsMemberAsync(request.UserId, request.CustomerId, cancellationToken);
 
-    private static Result<CreateMyStoreResponse> Replay(Store store, Guid customerId, string fingerprint, string historicalFingerprint) =>
+    private static Result<CreateMyStoreResponse> Replay(Store store, Guid customerId, VersionedBusinessFingerprint fingerprint, string historicalFingerprint) =>
         store.CustomerId == customerId
-        && (store.RegistrationFingerprint == fingerprint || store.RegistrationFingerprint == historicalFingerprint)
+        && (fingerprint.Matches(store.RegistrationFingerprint ?? string.Empty) || store.RegistrationFingerprint == historicalFingerprint)
         && store.InitialCoverage is { } snapshot
         && JsonSerializer.Deserialize<PricingCoverageMatch[]>(snapshot) is { } original
             ? Result.Success(new CreateMyStoreResponse(store.Id, original))

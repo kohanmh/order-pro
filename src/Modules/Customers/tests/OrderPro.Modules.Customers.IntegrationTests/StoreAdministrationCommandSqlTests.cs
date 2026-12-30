@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.Modules.Customers.Application.Integrations.Ordering;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.StoreCategories.Commands.Create;
 using OrderPro.Modules.Customers.Application.StoreCategories.Commands.Delete;
 using OrderPro.Modules.Customers.Application.StoreCategories.Commands.Update;

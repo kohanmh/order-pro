@@ -1,14 +1,14 @@
 using OrderPro.BuildingBlocks.Application.Idempotency;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Idempotency;
+using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedgers;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.AdjustCustomerCredit;
 
 internal sealed class AdjustCustomerCreditCommandHandler(
     ICustomerCommandRepository customerRepository,
-    IBusinessIdempotencyStore<CustomersWriteModule> idempotency,
+    IBusinessIdempotency<CustomersWriteModule> idempotency,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<AdjustCustomerCreditCommand>
@@ -22,54 +22,46 @@ internal sealed class AdjustCustomerCreditCommandHandler(
             CustomerErrors.CreditIdempotencyConflict,
             cancellationToken);
 
-    private async Task<Result> StageAsync(AdjustCustomerCreditCommand request, CancellationToken cancellationToken)
+    private Task<Result> StageAsync(AdjustCustomerCreditCommand request, CancellationToken cancellationToken)
     {
         string key = request.IdempotencyKey.Trim();
-        var operation = new BusinessIdempotencyRequest(
-            new IdempotencyIdentity("customers.adjust-credit", "module", key),
-            BusinessIdempotencyFingerprint.Compute(request.CustomerId, CustomersIdempotency.Normalize(Customer.NormalizeCredit(request.TargetBalance)),
-                request.ActorUserId, request.Description.Trim()));
-        BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation, cancellationToken);
-        if (reservation.Status != BusinessIdempotencyStatus.Reserved)
+        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeUntaggedJson(request.CustomerId,
+            CustomersIdempotencyPolicy.Normalize(Customer.NormalizeCredit(request.TargetBalance)), request.ActorUserId, request.Description.Trim());
+        BusinessIdempotencyRequest operation = idempotency.Prepare(new IdempotencyOperation("customers.adjust-credit", key, fingerprint));
+        return idempotency.ExecuteAsync(operation, async token =>
         {
-            return reservation.Status == BusinessIdempotencyStatus.Replay
-                ? Result.Success()
-                : Result.Failure(CustomerErrors.CreditIdempotencyConflict);
-        }
-
-        CustomerCreditLedger? replay = await customerRepository.GetLedgerByIdempotencyKeyAsync(key, cancellationToken);
-        if (replay is not null)
-        {
-            if (!replay.MatchesAdjustment(request.CustomerId, request.TargetBalance, request.ActorUserId, request.Description))
+            CustomerCreditLedger? replay = await customerRepository.GetLedgerByIdempotencyKeyAsync(key, token);
+            if (replay is not null)
             {
-                return Result.Failure(CustomerErrors.CreditIdempotencyConflict);
+                if (!replay.MatchesAdjustment(request.CustomerId, request.TargetBalance, request.ActorUserId, request.Description))
+                {
+                    return Result.Failure(CustomerErrors.CreditIdempotencyConflict);
+                }
+
+                return IdempotencyMutation.Completed(Result.Success(), replay.Id, dateTimeProvider.UtcNow);
             }
 
-            idempotency.Complete(reservation, replay.Id, dateTimeProvider.UtcNow);
-            return Result.Success();
-        }
+            Customer? customer = await customerRepository.GetWithCreditAsync(request.CustomerId, token);
+            if (customer is null)
+            {
+                return Result.Failure(CustomerErrors.NotFound(request.CustomerId));
+            }
 
-        Customer? customer = await customerRepository.GetWithCreditAsync(request.CustomerId, cancellationToken);
-        if (customer is null)
-        {
-            return Result.Failure(CustomerErrors.NotFound(request.CustomerId));
-        }
+            Result<CustomerCreditLedger> mutation = customer.ApplyCreditMutation(
+                CreditChangeType.Adjust,
+                request.TargetBalance,
+                null,
+                request.ActorUserId,
+                request.Description,
+                key,
+                dateTimeProvider.UtcNow);
 
-        Result<CustomerCreditLedger> mutation = customer.ApplyCreditMutation(
-            CreditChangeType.Adjust,
-            request.TargetBalance,
-            null,
-            request.ActorUserId,
-            request.Description,
-            key,
-            dateTimeProvider.UtcNow);
+            if (mutation.IsFailure)
+            {
+                return Result.Failure(mutation.Error);
+            }
 
-        if (mutation.IsFailure)
-        {
-            return Result.Failure(mutation.Error);
-        }
-
-        idempotency.Complete(reservation, mutation.Value.Id, dateTimeProvider.UtcNow);
-        return Result.Success();
+            return IdempotencyMutation.Completed(Result.Success(), mutation.Value.Id, dateTimeProvider.UtcNow);
+        }, cancellationToken);
     }
 }

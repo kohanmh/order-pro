@@ -23,16 +23,13 @@ internal sealed class CreateStockTransferCommandHandler(
             return Result.Failure<StockTransferResponse>(InventoryDocumentErrors.InvalidLineCount);
         }
 
-        string fingerprint = IdempotencyFingerprint.Canonical(
-            request.TransferNumber,
-            request.SourceWarehouseId,
-            request.DestinationWarehouseId,
-            string.Join(
-                ';',
-                request.Lines
-                    .OrderBy(x => x.ProductId)
-                    .ThenBy(x => x.LotId)
-                    .Select(x => $"{x.ProductId:N}:{x.LotId:N}:{x.Quantity}")));
+        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true,
+            [request.TransferNumber, request.SourceWarehouseId, request.DestinationWarehouseId,
+                request.Lines.OrderBy(x => x.ProductId).ThenBy(x => x.LotId)
+                    .Select(x => new object?[] { x.ProductId, x.LotId, x.Quantity }).ToArray()],
+            ["v1", request.TransferNumber, request.SourceWarehouseId, request.DestinationWarehouseId,
+                string.Join(';', request.Lines.OrderBy(x => x.ProductId).ThenBy(x => x.LotId)
+                    .Select(x => $"{x.ProductId:N}:{x.LotId:N}:{x.Quantity}"))]);
 
         bool replayed = false;
         Result<StockTransfer> result = await unitOfWork.ExecuteSerializableAsync<StockTransfer>(async ct =>

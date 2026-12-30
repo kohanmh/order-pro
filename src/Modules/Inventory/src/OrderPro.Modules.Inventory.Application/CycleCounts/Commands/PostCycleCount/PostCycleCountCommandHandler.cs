@@ -20,7 +20,7 @@ internal sealed class PostCycleCountCommandHandler(
         CancellationToken cancellationToken) =>
         unitOfWork.ExecuteSerializableAsync(async ct =>
         {
-            string fingerprint = IdempotencyFingerprint.Compute(request.CycleCountId);
+            VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true, request.CycleCountId);
             IdempotencyDecision replay = await InventoryOperationGuard.ReserveAsync(
                 operations, "post_count", request.IdempotencyKey, fingerprint, ct);
             if (replay.Error is not null)

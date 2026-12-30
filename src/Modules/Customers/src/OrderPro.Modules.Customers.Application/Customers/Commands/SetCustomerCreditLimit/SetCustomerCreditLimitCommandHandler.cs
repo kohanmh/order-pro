@@ -1,66 +1,57 @@
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.BuildingBlocks.Application.Idempotency;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Idempotency;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.SetCustomerCreditLimit;
 
 internal sealed class SetCustomerCreditLimitCommandHandler(
     ICustomerCommandRepository customerRepository,
-    IBusinessIdempotencyStore<CustomersWriteModule> idempotency,
+    IBusinessIdempotency<CustomersWriteModule> idempotency,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<SetCustomerCreditLimitCommand>
 {
     public async Task<Result> Handle(SetCustomerCreditLimitCommand request, CancellationToken cancellationToken)
     {
-        if (!CustomersIdempotency.IsValidKey(request.IdempotencyKey))
+        if (!idempotency.IsValidKey(request.IdempotencyKey))
         {
-            return Result.Failure(CustomerErrors.IdempotencyKeyRequired);
+            return Result.Failure(idempotency.KeyRequired);
         }
 
-        BusinessIdempotencyRequest operation = CustomersIdempotency.Mutation(
+        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersIdempotencyPolicy.Mutation(
             "customers.set-credit-limit", request.IdempotencyKey,
             [
                 request.CustomerId, request.CreditLimit, request.RowVersion
-            ]);
+            ]));
 
-        async Task<Result> StageAsync(CancellationToken token)
-        {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
+        Task<Result> StageAsync(CancellationToken stageToken) =>
+            idempotency.ExecuteAsync(operation, async token =>
             {
-                return reservation.Status == BusinessIdempotencyStatus.Replay
-                    ? Result.Success()
-                    : Result.Failure(CustomerErrors.IdempotencyConflict);
-            }
+                byte[] rowVersion;
+                try
+                {
+                    rowVersion = Convert.FromBase64String(request.RowVersion);
+                }
+                catch (FormatException)
+                {
+                    return Result.Failure(CustomerErrors.InvalidRowVersion);
+                }
 
-            byte[] rowVersion;
-            try
-            {
-                rowVersion = Convert.FromBase64String(request.RowVersion);
-            }
-            catch (FormatException)
-            {
-                return Result.Failure(CustomerErrors.InvalidRowVersion);
-            }
+                Customer? customer = await customerRepository.GetByIdAsync(request.CustomerId, token);
+                if (customer is null)
+                {
+                    return Result.Failure(CustomerErrors.NotFound(request.CustomerId));
+                }
 
-            Customer? customer = await customerRepository.GetByIdAsync(request.CustomerId, token);
-            if (customer is null)
-            {
-                return Result.Failure(CustomerErrors.NotFound(request.CustomerId));
-            }
-
-            customerRepository.SetOriginalRowVersion(customer, rowVersion);
-            Result limitResult = customer.SetCreditLimit(request.CreditLimit);
-            if (limitResult.IsFailure)
-            {
-                return limitResult;
-            }
-
-            idempotency.Complete(reservation, customer.Id, dateTimeProvider.UtcNow);
-            return Result.Success();
-        }
+                customerRepository.SetOriginalRowVersion(customer, rowVersion);
+                Result limitResult = customer.SetCreditLimit(request.CreditLimit);
+                if (limitResult.IsFailure)
+                {
+                    return limitResult;
+                }
+                return IdempotencyMutation.Completed(Result.Success(), customer.Id, dateTimeProvider.UtcNow);
+            }, stageToken);
 
         return await CustomerWriteErrors.MapAsync(
             ct => transactions.ExecuteAsync(unitOfWork, StageAsync, TransactionIsolation.ReadCommitted,

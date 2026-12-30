@@ -18,7 +18,7 @@ internal sealed class UpdateVendorBranchCommandHandler(
     {
         Guid[] payments = IdentifierNormalizer.Normalize(request.SupportedPaymentMethodIds);
         Guid[] deliveries = IdentifierNormalizer.Normalize(request.SupportedDeliveryMethodIds);
-        string fingerprint = IdempotencyFingerprint.Compute(
+        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(false,
             request.Id,
             request.VendorId,
             request.Name,

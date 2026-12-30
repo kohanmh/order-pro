@@ -3,8 +3,8 @@ using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.Modules.Customers.Domain.StoreCategories;
 using OrderPro.Modules.Customers.Domain.Stores;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Idempotency;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Customers.Application.Customers.Identifiers;
 using OrderPro.Modules.Customers.Application.Integrations.Ordering;
 
@@ -16,7 +16,7 @@ internal sealed class CreateStoreCommandHandler(
     ICityCommandRepository cityRepository,
     IStoreCategoryCommandRepository storeCategoryRepository,
     IOrderingMethodsClient orderingMethodsClient,
-    IBusinessIdempotencyStore<CustomersWriteModule> idempotency,
+    IBusinessIdempotency<CustomersWriteModule> idempotency,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<CreateStoreCommand, Guid>
@@ -27,12 +27,12 @@ internal sealed class CreateStoreCommandHandler(
         Guid[] payments = IdentifierNormalizer.Normalize(request.AllowedPaymentMethodIds);
         Guid[] deliveries = IdentifierNormalizer.Normalize(request.AllowedDeliveryMethodIds);
 
-        if (!CustomersIdempotency.IsValidKey(request.IdempotencyKey))
+        if (!idempotency.IsValidKey(request.IdempotencyKey))
         {
-            return Result.Failure<Guid>(CustomerErrors.IdempotencyKeyRequired);
+            return Result.Failure<Guid>(idempotency.KeyRequired);
         }
 
-        BusinessIdempotencyRequest operation = CustomersIdempotency.Mutation(
+        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersIdempotencyPolicy.Mutation(
             "customers.create-store", request.IdempotencyKey,
             [
                 request.CustomerId,
@@ -54,12 +54,12 @@ internal sealed class CreateStoreCommandHandler(
                 string.Join(',', payments),
                 string.Join(',', deliveries),
                 request.IsActive
-            ], actor: request.ActorUserId);
+            ], actor: request.ActorUserId));
 
         BusinessIdempotencyResult existing = await idempotency.InspectAsync(operation, cancellationToken);
         if (existing.Status != BusinessIdempotencyStatus.Available)
         {
-            return CustomersIdempotency.Replay(existing);
+            return idempotency.ReplayResource(operation, existing);
         }
 
         if (!await customerRepository.ExistsUndeletedAsync(request.CustomerId, cancellationToken))
@@ -91,51 +91,44 @@ internal sealed class CreateStoreCommandHandler(
         {
             BusinessIdempotencyResult committed = await idempotency.InspectAsync(operation, cancellationToken);
             return committed.Status is BusinessIdempotencyStatus.Replay or BusinessIdempotencyStatus.Conflict
-                ? CustomersIdempotency.Replay(committed)
+                ? idempotency.ReplayResource(operation, committed)
                 : Result.Failure<Guid>(orderingError);
         }
 
-        async Task<Result> StageAsync(CancellationToken token)
-        {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
+        Task<Result> StageAsync(CancellationToken stageToken) =>
+            idempotency.ExecuteForResourceAsync(operation, async token =>
             {
-                return CustomersIdempotency.Replay(reservation);
-            }
+                Result<Store> createResult = Store.Create(
+                    request.CustomerId,
+                    request.Name,
+                    request.Code,
+                    dateTimeProvider.UtcNow,
+                    request.Phone,
+                    request.Address,
+                    request.PostalCode,
+                    request.TagCode,
+                    request.NfcTagUid,
+                    request.VisitQrCode,
+                    request.CityId,
+                    request.Fax,
+                    request.Latitude,
+                    request.Longitude,
+                    request.Description,
+                    roleCode: null,
+                    discountPercent: request.DiscountPercent,
+                    isActive: request.IsActive);
 
-            Result<Store> createResult = Store.Create(
-                request.CustomerId,
-                request.Name,
-                request.Code,
-                dateTimeProvider.UtcNow,
-                request.Phone,
-                request.Address,
-                request.PostalCode,
-                request.TagCode,
-                request.NfcTagUid,
-                request.VisitQrCode,
-                request.CityId,
-                request.Fax,
-                request.Latitude,
-                request.Longitude,
-                request.Description,
-                roleCode: null,
-                discountPercent: request.DiscountPercent,
-                isActive: request.IsActive);
+                if (createResult.IsFailure)
+                {
+                    return Result.Failure<Guid>(createResult.Error);
+                }
 
-            if (createResult.IsFailure)
-            {
-                return Result.Failure<Guid>(createResult.Error);
-            }
-
-            Store store = createResult.Value;
-            store.ReplaceCategories(categories);
-            storeRepository.Add(store);
-            await storeRepository.ReplaceMethodRestrictionsAsync(store.Id, payments, deliveries, token);
-
-            idempotency.Complete(reservation, store.Id, dateTimeProvider.UtcNow);
-            return Result.Success(store.Id);
-        }
+                Store store = createResult.Value;
+                store.ReplaceCategories(categories);
+                storeRepository.Add(store);
+                await storeRepository.ReplaceMethodRestrictionsAsync(store.Id, payments, deliveries, token);
+                return IdempotencyMutation.Completed(Result.Success(store.Id), store.Id, dateTimeProvider.UtcNow);
+            }, stageToken);
 
         Result result = await CustomerWriteErrors.MapAsync(
             ct => transactions.ExecuteAsync(unitOfWork, StageAsync, TransactionIsolation.ReadCommitted,

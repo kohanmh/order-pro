@@ -95,7 +95,7 @@ public sealed class CustomerQueryPersistenceTests : BaseTest
             .Should().NotHaveDependencyOnAny("Dapper", "System.Data.Common", "Microsoft.Data.SqlClient",
                 "Microsoft.EntityFrameworkCore", typeof(IDbConnectionFactory).FullName!, "OrderPro.BuildingBlocks.Application.Data.ITransactionExecutor",
                 "OrderPro.BuildingBlocks.Domain.IGenericCommandRepository",
-                "OrderPro.Modules.Customers.Application.Customers.Commands.Persistence")
+                "OrderPro.Modules.Customers.Application.Customers.Commands.Persistence", "OrderPro.Modules.Customers.Application.Abstractions.Data")
             .GetResult().ShouldBeSuccessful();
     }
 

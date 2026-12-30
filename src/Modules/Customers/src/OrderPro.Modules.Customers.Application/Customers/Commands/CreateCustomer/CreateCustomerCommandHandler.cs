@@ -1,5 +1,5 @@
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Idempotency;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Customers.Application.Customers.Identifiers;
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
 using OrderPro.Modules.Customers.Domain.Customers;
@@ -10,7 +10,7 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.CreateCustom
 internal sealed class CreateCustomerCommandHandler(
     ICustomerCommandRepository customerRepository,
     ICustomerCategoryCommandRepository customerCategoryRepository,
-    IBusinessIdempotencyStore<CustomersWriteModule> idempotency,
+    IBusinessIdempotency<CustomersWriteModule> idempotency,
     IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions)
@@ -19,12 +19,12 @@ internal sealed class CreateCustomerCommandHandler(
     public async Task<Result<Guid>> Handle(CreateCustomerCommand request, CancellationToken cancellationToken)
     {
         Guid[] categoryIds = IdentifierNormalizer.Normalize(request.CategoryIds);
-        if (!CustomersIdempotency.IsValidKey(request.IdempotencyKey))
+        if (!idempotency.IsValidKey(request.IdempotencyKey))
         {
-            return Result.Failure<Guid>(CustomerErrors.IdempotencyKeyRequired);
+            return Result.Failure<Guid>(idempotency.KeyRequired);
         }
 
-        BusinessIdempotencyRequest operation = CustomersIdempotency.Mutation(
+        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersIdempotencyPolicy.Mutation(
             "customers.create-customer", request.IdempotencyKey,
             [
                 request.Code?.ToUpperInvariant(),
@@ -43,70 +43,63 @@ internal sealed class CreateCustomerCommandHandler(
                 request.CreditLimit,
                 string.Join(',', categoryIds),
                 request.IsActive
-            ], actor: request.ActorUserId);
+            ], actor: request.ActorUserId));
 
-        async Task<Result> StageAsync(CancellationToken token)
-        {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
+        Task<Result> StageAsync(CancellationToken stageToken) =>
+            idempotency.ExecuteForResourceAsync(operation, async token =>
             {
-                return CustomersIdempotency.Replay(reservation);
-            }
+                if (!await customerCategoryRepository.AreAllActiveAsync(categoryIds, token))
+                {
+                    return Result.Failure<Guid>(CustomerErrors.InvalidCategories);
+                }
 
-            if (!await customerCategoryRepository.AreAllActiveAsync(categoryIds, token))
-            {
-                return Result.Failure<Guid>(CustomerErrors.InvalidCategories);
-            }
+                Result<Customer> createResult = Customer.Create(
+                    request.Name,
+                    request.Code,
+                    request.FirstName ?? string.Empty,
+                    request.LastName ?? string.Empty,
+                    request.NationalCode ?? string.Empty,
+                    request.EconomicCode ?? string.Empty,
+                    request.RegistrationNumber ?? string.Empty,
+                    request.Phone ?? string.Empty,
+                    request.Address ?? string.Empty,
+                    request.PostalCode ?? string.Empty,
+                    request.CreditLimit,request.OutSourceID,request.OutSourceStatusID,request.OutSourceCompanyID,
+                    dateTimeProvider.UtcNow);
 
-            Result<Customer> createResult = Customer.Create(
-                request.Name,
-                request.Code,
-                request.FirstName ?? string.Empty,
-                request.LastName ?? string.Empty,
-                request.NationalCode ?? string.Empty,
-                request.EconomicCode ?? string.Empty,
-                request.RegistrationNumber ?? string.Empty,
-                request.Phone ?? string.Empty,
-                request.Address ?? string.Empty,
-                request.PostalCode ?? string.Empty,
-                request.CreditLimit,request.OutSourceID,request.OutSourceStatusID,request.OutSourceCompanyID,
-                dateTimeProvider.UtcNow);
+                if (createResult.IsFailure)
+                {
+                    return Result.Failure<Guid>(createResult.Error);
+                }
 
-            if (createResult.IsFailure)
-            {
-                return Result.Failure<Guid>(createResult.Error);
-            }
+                Customer customer = createResult.Value;
+                customer.UpdateProfile(
+                    request.Name,
+                    request.FirstName,
+                    request.LastName,
+                    request.NationalCode,
+                    request.EconomicCode,
+                    request.RegistrationNumber,
+                    request.Phone,
+                    request.Address,
+                    request.PostalCode,
+                    request.OutSourceID,
+                    request.OutSourceStatusID,
+                    request.OutSourceCompanyID,
+                    request.IsActive,
+                    dateTimeProvider.UtcNow);
 
-            Customer customer = createResult.Value;
-            customer.UpdateProfile(
-                request.Name,
-                request.FirstName,
-                request.LastName,
-                request.NationalCode,
-                request.EconomicCode,
-                request.RegistrationNumber,
-                request.Phone,
-                request.Address,
-                request.PostalCode,
-                request.OutSourceID,
-                request.OutSourceStatusID,
-                request.OutSourceCompanyID,
-                request.IsActive,
-                dateTimeProvider.UtcNow);
+                customer.GrantMembership(request.ActorUserId);
+                customer.ReplaceCategoryMemberships(categoryIds);
 
-            customer.GrantMembership(request.ActorUserId);
-            customer.ReplaceCategoryMemberships(categoryIds);
+                if (await customerRepository.IsCodeTakenAsync(customer.Code, null, token))
+                {
+                    return Result.Failure<Guid>(CustomerErrors.CodeAlreadyExists(customer.Code));
+                }
 
-            if (await customerRepository.IsCodeTakenAsync(customer.Code, null, token))
-            {
-                return Result.Failure<Guid>(CustomerErrors.CodeAlreadyExists(customer.Code));
-            }
-
-            customerRepository.Add(customer);
-
-            idempotency.Complete(reservation, customer.Id, dateTimeProvider.UtcNow);
-            return Result.Success(customer.Id);
-        }
+                customerRepository.Add(customer);
+                return IdempotencyMutation.Completed(Result.Success(customer.Id), customer.Id, dateTimeProvider.UtcNow);
+            }, stageToken);
 
         Result result = await CustomerWriteErrors.MapAsync(
             ct => transactions.ExecuteAsync(unitOfWork, StageAsync, TransactionIsolation.ReadCommitted,

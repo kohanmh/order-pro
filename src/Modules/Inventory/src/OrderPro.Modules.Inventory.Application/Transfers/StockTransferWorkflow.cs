@@ -24,7 +24,7 @@ public sealed class StockTransferWorkflow(
         unitOfWork.ExecuteSerializableAsync(async ct =>
         {
             string operation = dispatch ? "dispatch_transfer" : "receive_transfer";
-            string fingerprint = IdempotencyFingerprint.Compute(id);
+            VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true, id);
             IdempotencyDecision replay = await InventoryOperationGuard.ReserveAsync(
                 operations, operation, idempotencyKey, fingerprint, ct);
             if (replay.Error is not null)

@@ -37,7 +37,7 @@ using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Customers.Application.Customers.Commands.Import;
-using OrderPro.Modules.Customers.Application.Customers.Commands.Persistence;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Queries;
 using OrderPro.Modules.Customers.Application.Stores.Commands.PostalInquiry;
 using OrderPro.Modules.Customers.Application.Customers.Commands.CreateRegisteredCustomer;
@@ -287,9 +287,23 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.Equal(pricingCalls, ((StoreRegistrationSqlTests.PricingStub)pricing).CoverageCalls);
             Assert.Equal(committedState, await SnapshotCustomersAsync(provider, ct));
             Assert.Equal(persisted.Id, Assert.Single(await context.Set<StoreVendorBranch>().AsNoTracking().ToListAsync(ct)).StoreId);
+            Assert.StartsWith("v2:", persisted.RegistrationFingerprint, StringComparison.Ordinal);
+            string previousFingerprint = Convert.ToHexStringLower(Convert.FromBase64String(persisted.RegistrationFingerprint[3..]));
+            // Reconstruct untagged JSON-era persisted registration and its linked operation/verification receipts.
+            await committed.Database.ExecuteSqlInterpolatedAsync($"UPDATE customers.Stores SET RegistrationFingerprint={previousFingerprint} WHERE Id={persisted.Id}", ct);
+            await committed.Database.ExecuteSqlInterpolatedAsync($"UPDATE customers.IdempotencyRecords SET Fingerprint={previousFingerprint} WHERE ResourceId={persisted.Id} AND OperationName IN ('customers.create-my-store','customers.consume-store-verification')", ct);
+            Assert.Equal(previousFingerprint, (await committed.Set<Store>().AsNoTracking().SingleAsync(row => row.Id == persisted.Id, ct)).RegistrationFingerprint);
+            Assert.Equal(2, await committed.Set<IdempotencyRecord>().AsNoTracking().CountAsync(row => row.ResourceId == persisted.Id && row.Fingerprint == previousFingerprint, ct));
+            string[] previousState = await SnapshotCustomersAsync(provider, ct);
+            Result<CreateMyStoreResponse> previousReplay = await RegisterAsync(winningCommand);
+            Assert.True(previousReplay.IsSuccess, previousReplay.Error.Code);
+            Assert.Equal(persisted.Id, previousReplay.Value.StoreId);
+            Assert.Equal(CustomerErrors.IdempotencyConflict, (await RegisterAsync(winningCommand with { Name = "Changed after upgrade" })).Error);
+            Assert.Equal(pricingCalls, ((StoreRegistrationSqlTests.PricingStub)pricing).CoverageCalls);
+            Assert.Equal(previousState, await SnapshotCustomersAsync(provider, ct));
         }, services => services
             .AddSingleton<IMyStorePostalInquiryStore>(postalInquiry)
-            .AddSingleton(pricing));
+            .AddSingleton(pricing).AddSingleton<IPricingCoverageApi>(pricing));
     }
 
     [Fact]
@@ -339,7 +353,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             Assert.Equal(retry.Value.Coverage.ToArray(), replay.Value.Coverage.ToArray());
             Assert.Equal(calls, ((StoreRegistrationSqlTests.PricingStub)pricing).CoverageCalls);
             Assert.Equal(after, await SnapshotCustomersAsync(provider, ct));
-        }, services => services.AddSingleton(pricing).AddSingleton<IMyStorePostalInquiryStore>(inquiry)
+        }, services => services.AddSingleton(pricing).AddSingleton<IPricingCoverageApi>(pricing).AddSingleton<IMyStorePostalInquiryStore>(inquiry)
             .AddDbContext<CustomersDbContext>(options => options.AddInterceptors(interruption)));
     }
 
