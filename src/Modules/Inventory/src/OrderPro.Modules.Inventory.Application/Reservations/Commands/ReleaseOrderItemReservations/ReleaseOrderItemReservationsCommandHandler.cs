@@ -10,10 +10,11 @@ internal sealed class ReleaseOrderItemReservationsCommandHandler(
     IStockReservationRepository reservations,
     IStockReservationLotAllocationRepository allocations,
     IDateTimeProvider clock,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IDistributorReservationLookup distributorReservations)
     : ICommandHandler<ReleaseOrderItemReservationsCommand, int>
 {
     public Task<Result<int>> Handle(ReleaseOrderItemReservationsCommand request, CancellationToken cancellationToken) =>
         OrderItemReservationWorkflow.TransitionAsync(
-            stocks, lots, reservations, allocations, clock, unitOfWork, request.OrderItemId, false, cancellationToken);
+            stocks, lots, reservations, allocations, clock, unitOfWork, request.OrderItemId, false, cancellationToken, distributorReservations);
 }

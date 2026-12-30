@@ -1,6 +1,10 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <EmbeddedResource Include="Database\Sql\*.sql" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.Inventory.Application\OrderPro.Modules.Inventory.Application.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.Inventory.Presentation\OrderPro.Modules.Inventory.Presentation.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.Inventory.PublicApi\OrderPro.Modules.Inventory.PublicApi.csproj" />

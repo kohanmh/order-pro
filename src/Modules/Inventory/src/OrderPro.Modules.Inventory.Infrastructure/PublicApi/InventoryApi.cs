@@ -137,7 +137,7 @@ internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger)
             try
             {
                 Result<IReadOnlyList<StoreProductAvailabilityResponse>> result = await sender.Send(
-                    new GetStoreProductsAvailabilityQuery(storeId, batch, branchId, ForReservation: true),
+                    new GetStoreProductsAvailabilityQuery(storeId, batch, branchId),
                     cancellationToken);
                 if (result.IsFailure)
                 {

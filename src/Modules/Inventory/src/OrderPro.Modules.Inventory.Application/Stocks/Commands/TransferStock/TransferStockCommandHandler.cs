@@ -1,11 +1,13 @@
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Domain.Stock;
+using OrderPro.Modules.Inventory.Domain.Warehouses;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Commands.TransferStock;
 
 internal sealed class TransferStockCommandHandler(
     IStockRepository stocks,
     IStockMovementRepository movements,
+    IWarehouseRepository warehouses,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<TransferStockCommand, InventoryOperationResponse>
 {
@@ -17,6 +19,13 @@ internal sealed class TransferStockCommandHandler(
             if (request.SourceWarehouseId == request.DestinationWarehouseId)
             {
                 return Result.Failure<InventoryOperationResponse>(StockErrors.InvalidTransfer);
+            }
+
+            Warehouse? sourceWarehouse = await warehouses.GetAsync(request.SourceWarehouseId, ct);
+            Warehouse? destinationWarehouse = await warehouses.GetAsync(request.DestinationWarehouseId, ct);
+            if (sourceWarehouse?.IsDistributorManaged == true || destinationWarehouse?.IsDistributorManaged == true)
+            {
+                return Result.Failure<InventoryOperationResponse>(StockErrors.DistributorManagedStock);
             }
 
             string outKey = "transfer-out:" + request.IdempotencyKey.Trim();

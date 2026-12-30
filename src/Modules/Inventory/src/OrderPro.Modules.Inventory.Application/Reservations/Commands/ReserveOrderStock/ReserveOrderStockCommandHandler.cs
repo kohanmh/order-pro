@@ -13,10 +13,16 @@ internal sealed class ReserveOrderStockCommandHandler(
     IStockMovementRepository movements,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork,
-    IEventBus bus) : ICommandHandler<ReserveOrderStockCommand>
+    IEventBus bus,
+    IDistributorReservationLookup distributorReservations) : ICommandHandler<ReserveOrderStockCommand>
 {
     public async Task<Result> Handle(ReserveOrderStockCommand request, CancellationToken cancellationToken)
     {
+        if (await distributorReservations.ExistsForOrderAsync(request.OrderId, cancellationToken))
+        {
+            return Result.Success();
+        }
+
         Result reserved = await unitOfWork.ExecuteSerializableAsync(async ct =>
         {
             DateTime now = clock.UtcNow;
@@ -112,28 +118,20 @@ internal sealed class ReserveOrderStockCommandHandler(
             }
         }
 
-        Warehouse? warehouse = await warehouses.GetFirstActiveAsync(cancellationToken);
-        if (warehouse is null)
-        {
-            return null;
-        }
-
-        return await stocks.GetByProductWarehouseAsync(
-            request.Items[0].ProductId,
-            warehouse.Id,
-            cancellationToken);
+        return null;
     }
 
     private async Task<Result<Stock>> ResolveStockAsync(ReserveOrderStockItem item, CancellationToken cancellationToken)
     {
-        Warehouse? warehouse = item.VendorBranchId is Guid branchId && branchId != Guid.Empty
-            ? await warehouses.GetActiveByVendorBranchAsync(branchId, cancellationToken)
-            : await warehouses.GetFirstActiveAsync(cancellationToken);
+        if (item.VendorBranchId is not Guid branchId || branchId == Guid.Empty)
+        {
+            return Result.Failure<Stock>(StockErrors.BranchRequired);
+        }
 
-        warehouse ??= await warehouses.GetFirstActiveAsync(cancellationToken);
+        Warehouse? warehouse = await warehouses.GetActiveByVendorBranchAsync(branchId, cancellationToken);
         if (warehouse is null)
         {
-            return Result.Failure<Stock>(StockErrors.IdentifiersRequired);
+            return Result.Failure<Stock>(StockErrors.InvalidWarehouse);
         }
 
         Stock? stock = await stocks.GetByProductWarehouseAsync(item.ProductId, warehouse.Id, cancellationToken);

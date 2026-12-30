@@ -183,6 +183,7 @@ public sealed class SellableStockSqlTests
 
             var branchId = Guid.NewGuid();
             Warehouse warehouse = Warehouse.Create("Stock warehouse", "STOCK", branchId).Value;
+            warehouse.SetDistributorManaged(true);
             Guid[] products = [.. Enumerable.Range(0, 500).Select(_ => Guid.NewGuid())];
             decimal quarantine = seedAdjustments ? 2m : 0m;
             var stocks = new List<Stock>

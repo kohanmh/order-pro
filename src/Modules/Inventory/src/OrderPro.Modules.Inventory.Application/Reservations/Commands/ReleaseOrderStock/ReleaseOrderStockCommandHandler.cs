@@ -2,6 +2,7 @@ using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.Stock;
 
+
 namespace OrderPro.Modules.Inventory.Application.Reservations.Commands.ReleaseOrderStock;
 
 internal sealed class ReleaseOrderStockCommandHandler(
@@ -10,10 +11,17 @@ internal sealed class ReleaseOrderStockCommandHandler(
     IStockReservationRepository reservations,
     IStockReservationLotAllocationRepository allocations,
     IDateTimeProvider clock,
-    IUnitOfWork unitOfWork) : ICommandHandler<ReleaseOrderStockCommand>
+    IUnitOfWork unitOfWork,
+    IDistributorReservationLookup distributorReservations) : ICommandHandler<ReleaseOrderStockCommand>
 {
-    public Task<Result> Handle(ReleaseOrderStockCommand request, CancellationToken cancellationToken) =>
-        unitOfWork.ExecuteSerializableAsync(async ct =>
+    public async Task<Result> Handle(ReleaseOrderStockCommand request, CancellationToken cancellationToken)
+    {
+        if (await distributorReservations.ExistsForOrderAsync(request.OrderId, cancellationToken))
+        {
+            return Result.Success();
+        }
+
+        return await unitOfWork.ExecuteSerializableAsync(async ct =>
         {
             DateTime now = clock.UtcNow;
             Stock? outcomeStock = null;
@@ -90,4 +98,5 @@ internal sealed class ReleaseOrderStockCommandHandler(
         InventoryErrors.ConcurrencyConflict,
         InventoryErrors.IdempotencyConflict,
         cancellationToken);
+    }
 }

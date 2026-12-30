@@ -30,6 +30,7 @@ public sealed class Stock : AggregateRoot
     public Guid WarehouseId { get; private set; }
     public decimal OnHandQuantity { get; private set; }
     public decimal ReservedQuantity { get; private set; }
+    public decimal DistributorReservedQuantity { get; private set; }
     public decimal QuarantinedQuantity { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
     public bool IsActive { get; private set; } = true;
@@ -109,7 +110,13 @@ public sealed class Stock : AggregateRoot
             return Result.Failure(StockErrors.ReleaseExceedsReserved);
         }
 
-        ReservedQuantity = InventoryQuantity.Money(ReservedQuantity - amount.Value);
+        decimal nextReserved = InventoryQuantity.Money(ReservedQuantity - amount.Value);
+        if (nextReserved < DistributorReservedQuantity)
+        {
+            return Result.Failure(StockErrors.DistributorReservationProtected);
+        }
+
+        ReservedQuantity = nextReserved;
         UpdatedAtUtc = now;
         return Result.Success();
     }
@@ -127,7 +134,13 @@ public sealed class Stock : AggregateRoot
             return Result.Failure(StockErrors.CommitExceedsReserved);
         }
 
-        ReservedQuantity = InventoryQuantity.Money(ReservedQuantity - amount.Value);
+        decimal nextReserved = InventoryQuantity.Money(ReservedQuantity - amount.Value);
+        if (nextReserved < DistributorReservedQuantity)
+        {
+            return Result.Failure(StockErrors.DistributorReservationProtected);
+        }
+
+        ReservedQuantity = nextReserved;
         OnHandQuantity = InventoryQuantity.Money(OnHandQuantity - amount.Value);
         UpdatedAtUtc = now;
         return Result.Success();

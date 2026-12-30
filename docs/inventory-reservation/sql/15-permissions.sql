@@ -1,0 +1,6 @@
+-- Grant only EXECUTE on the integration procedures. Do not grant db_owner, ALTER, DROP, or direct UPDATE/DELETE.
+-- CREATE USER [integration_process] WITHOUT LOGIN;
+-- GRANT EXECUTE ON inventory.usp_ClaimDistributorOrders TO [integration_process];
+-- GRANT EXECUTE ON inventory.usp_RecordDistributorDispatchResult TO [integration_process];
+-- GRANT EXECUTE ON inventory.usp_ApplyDistributorStockSnapshot TO [integration_process];
+-- GRANT EXECUTE ON the report scripts is not required; run reports with a read role that has SELECT on the report views only.

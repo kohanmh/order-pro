@@ -9,7 +9,8 @@ namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProducts
 internal sealed class GetStoreProductsAvailabilityQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICustomerApi customerApi,
-    ICatalogApi catalogApi)
+    ICatalogApi catalogApi,
+    SellableStockRequestCache cache)
     : IQueryHandler<GetStoreProductsAvailabilityQuery, IReadOnlyList<StoreProductAvailabilityResponse>>
 {
     public async Task<Result<IReadOnlyList<StoreProductAvailabilityResponse>>> Handle(
@@ -47,9 +48,9 @@ internal sealed class GetStoreProductsAvailabilityQueryHandler(
                 connection,
                 [branchGroup.Key],
                 cancellationToken);
-            if (request.ForReservation)
+            if (warehouseIds.Count > 1)
             {
-                warehouseIds = [.. warehouseIds.Take(1)];
+                return Result.Failure<IReadOnlyList<StoreProductAvailabilityResponse>>(StockErrors.DistributorWarehouseAmbiguous);
             }
 
             if (warehouseIds.Count == 0)
@@ -63,27 +64,28 @@ internal sealed class GetStoreProductsAvailabilityQueryHandler(
                     $"""
                     SELECT
                         s.ProductId,
-                        SUM({SellableStockSql.RowAvailableS}) AS Available
+                        {SellableStockSql.RowAvailableS} AS Available
                     FROM [inventory].Stocks AS s
                     WHERE s.IsActive = 1
-                      AND s.WarehouseId IN @WarehouseIds
-                      AND s.ProductId IN @ProductIds
-                    GROUP BY s.ProductId;
+                      AND s.WarehouseId = @WarehouseId
+                      AND s.ProductId IN @ProductIds;
                     """;
 
                 var available = (await connection.QueryAsync<StockRow>(
                     new CommandDefinition(
                         stockSql,
-                        new { WarehouseIds = warehouseIds, ProductIds = batch },
+                        new { WarehouseId = warehouseIds[0], ProductIds = batch },
                         cancellationToken: cancellationToken)))
                     .ToDictionary(row => row.ProductId, row => row.Available);
 
                 foreach (Guid productId in batch)
                 {
+                    decimal quantity = available.GetValueOrDefault(productId);
+                    cache.Set(productId, branchGroup.Key, quantity);
                     rows.Add(new StoreProductAvailabilityResponse(
                         productId,
                         request.StoreId,
-                        available.GetValueOrDefault(productId),
+                        quantity,
                         warehouseIds.Count,
                         branchGroup.Key));
                 }

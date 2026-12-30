@@ -4,6 +4,8 @@ using OrderPro.Modules.Catalog.Infrastructure.Database;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Engagement.Infrastructure.Database;
 using OrderPro.Modules.Identity.Infrastructure.Database;
+using OrderPro.Modules.Inventory.Infrastructure.Database;
+using OrderPro.Modules.Ordering.Infrastructure.Database;
 
 namespace OrderPro.Api.Extensions;
 
@@ -18,6 +20,8 @@ internal static class MigrationExtensions
         ApplyMigration<AssistantDbContext>(scope);
         ApplyMigration<CatalogDbContext>(scope);
         ApplyMigration<EngagementDbContext>(scope);
+        ApplyMigration<InventoryDbContext>(scope);
+        ApplyMigration<OrderingDbContext>(scope);
     }
 
     private static void ApplyMigration<TDbContext>(IServiceScope scope)

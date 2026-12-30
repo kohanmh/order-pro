@@ -83,6 +83,10 @@ public static class OrderingModule
 
             registration.AddConsumer<IntegrationEventConsumer<OrderCancellationRequestedIntegrationEvent>>();
             registration.AddConsumer<IntegrationEventConsumer<OrderCompletionRequestedIntegrationEvent>>();
+            registration.AddConsumer<IntegrationEventConsumer<OrderPro.Modules.Inventory.IntegrationEvents.DistributorOrderAcceptedIntegrationEvent>>();
+            registration.AddConsumer<IntegrationEventConsumer<OrderPro.Modules.Inventory.IntegrationEvents.DistributorOrderRejectedIntegrationEvent>>();
+            registration.AddConsumer<IntegrationEventConsumer<OrderPro.Modules.Inventory.IntegrationEvents.DistributorOrderReconciledIntegrationEvent>>();
+            registration.AddConsumer<IntegrationEventConsumer<OrderPro.Modules.Inventory.IntegrationEvents.DistributorOrderOutcomeUnknownIntegrationEvent>>();
         };
     }
 
@@ -112,11 +116,13 @@ public static class OrderingModule
         services.AddScoped<IOrderingCartApi, OrderingCartApi>();
         services.AddScoped<IOrderingPurchaseHistoryApi, OrderingPurchaseHistoryApi>();
         services.AddScoped<IOrderingApi, OrderingApi>();
+        services.AddScoped<OrderPro.Modules.Ordering.Application.Abstractions.Inventory.IOrderStockReservationCoordinator, OrderPro.Modules.Ordering.Infrastructure.Inventory.OrderStockReservationCoordinator>();
         services.AddSingleton<ICartCache, CartCache>();
         services.AddScoped<IRoutingOperationRepository, RoutingOperationRepository>();
         services.AddScoped<IPaymentMethodRepository, PaymentMethodRepository>();
         services.AddScoped<IDeliveryMethodRepository, DeliveryMethodRepository>();
         services.AddScoped<IVendorOrderRepository, VendorOrderRepository>();
+        services.AddScoped<IDistributorVendorOrderStatusRepository, DistributorVendorOrderStatusRepository>();
         services.AddScoped<IDeliveryAssignmentRepository, DeliveryAssignmentRepository>();
         services.AddScoped<IDeliveryStatusHistoryRepository, DeliveryStatusHistoryRepository>();
         services.AddScoped<IDeliverySlotRepository, DeliverySlotRepository>();

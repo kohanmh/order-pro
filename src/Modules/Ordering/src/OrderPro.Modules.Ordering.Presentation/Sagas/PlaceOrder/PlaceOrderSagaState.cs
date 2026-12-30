@@ -23,6 +23,7 @@ public sealed class PlaceOrderSagaState
     public string CustomerPostalCodeSnapshot { get; set; } = string.Empty;
     public string StoreAddressSnapshot { get; set; } = string.Empty;
     public bool InventoryReserved { get; set; }
+    public byte InventoryReservationMode { get; set; }
     public bool InvoiceIssued { get; set; }
     public List<PlaceOrderSagaLine> Lines { get; set; } = [];
 }

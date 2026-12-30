@@ -100,4 +100,43 @@ public static class StockErrors
 
     public static readonly Error OrderingUnavailable =
         Error.Failure("Inventory.OrderingUnavailable", "اطلاعات ثبت شده سفارش بارگذاری نشد.");
+
+    public static readonly Error DistributorReservationProtected =
+        Error.Conflict("Inventory.DistributorManagedStock", "موجودی این انبار از طریق همگام سازی شرکت پخش به روزرسانی می شود.");
+
+    public static readonly Error DistributorManagedStock =
+        Error.Conflict("Inventory.DistributorManagedStock", "موجودی این انبار از طریق همگام سازی شرکت پخش به روزرسانی می شود.");
+
+    public static readonly Error InsufficientStock =
+        Error.Conflict("Inventory.InsufficientStock", "موجودی بعضی کالاها برای ثبت سفارش کافی نیست.");
+
+    public static readonly Error InvalidWarehouse =
+        Error.Conflict("Inventory.InvalidWarehouse", "انبار معتبر وجود ندارد.");
+
+    public static readonly Error InvalidBranch =
+        Error.Conflict("Inventory.InvalidBranch", "شعبه معتبر نیست.");
+
+    public static readonly Error InvalidOffer =
+        Error.Conflict("Inventory.InvalidOffer", "عرضه کالا معتبر نیست.");
+
+    public static readonly Error ReservationConflict =
+        Error.Conflict("Inventory.ReservationConflict", "تضاد رزرو موجودی.");
+
+    public static readonly Error ReservationBusy =
+        Error.Unavailable("Inventory.ReservationBusy", "قفل موجودی پس از تلاش های محدود دریافت نشد.");
+
+    public static readonly Error SyncUnavailable =
+        Error.Unavailable("Inventory.SyncUnavailable", "امکان بررسی معتبر موجودی وجود ندارد.");
+
+    public static readonly Error InvalidSnapshot =
+        Error.Problem("Inventory.InvalidSnapshot", "Snapshot نامعتبر است.");
+
+    public static readonly Error DuplicateSnapshotConflict =
+        Error.Conflict("Inventory.DuplicateSnapshotConflict", "محتوای تکراری متناقض است.");
+
+    public static readonly Error StaleSnapshot =
+        Error.Conflict("Inventory.StaleSnapshot", "Snapshot قدیمی است.");
+
+    public static readonly Error DistributorWarehouseAmbiguous =
+        Error.Conflict("Inventory.InvalidWarehouse", "بیش از یک انبار تحت مدیریت شرکت پخش برای این شعبه فعال است.");
 }

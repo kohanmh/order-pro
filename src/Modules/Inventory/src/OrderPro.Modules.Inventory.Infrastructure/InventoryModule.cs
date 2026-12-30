@@ -62,7 +62,11 @@ public static class InventoryModule
                         );
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<InventoryDbContext>());
+        services.AddScoped<OrderPro.Modules.Inventory.Application.Stocks.Queries.Shared.SellableStockRequestCache>();
         services.AddScoped<IInventoryApi, InventoryApi>();
+        services.AddScoped<IStoreSellableInventoryApi, StoreSellableInventoryApi>();
+        services.AddScoped<IDistributorStockReservationApi, DistributorStockReservationApi>();
+        services.AddScoped<IDistributorReservationLookup, OrderPro.Modules.Inventory.Infrastructure.Distributor.DistributorReservationLookup>();
 
         services.AddScoped<IWarehouseRepository, WarehouseRepository>();
         services.AddScoped<IStockRepository, StockRepository>();
@@ -81,6 +85,7 @@ public static class InventoryModule
         services.ConfigureOptions<ConfigureProcessOutboxJob>();
         services.Configure<InboxOptions>(configuration.GetSection("Inventory:Inbox"));
         services.ConfigureOptions<ConfigureProcessInboxJob>();
+        services.ConfigureOptions<OrderPro.Modules.Inventory.Infrastructure.Distributor.ConfigureProcessDistributorTransferEventsJob>();
     }
     private static void AddDomainEventHandlers(this IServiceCollection services)
     {

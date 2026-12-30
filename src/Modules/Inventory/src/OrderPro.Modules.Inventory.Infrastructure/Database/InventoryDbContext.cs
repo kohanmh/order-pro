@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
+using OrderPro.Modules.Inventory.Domain.Distributor;
 using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.RouteReturns;
 using OrderPro.Modules.Inventory.Domain.Stock;
@@ -27,6 +28,13 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     internal DbSet<CycleCountLine> CycleCountLines { get; set; }
     internal DbSet<InventoryOperation> InventoryOperations { get; set; }
     internal DbSet<RouteReturnReceipt> RouteReturnReceipts { get; set; }
+    internal DbSet<DistributorOrderTransfer> DistributorOrderTransfers { get; set; }
+    internal DbSet<DistributorOrderReservation> DistributorOrderReservations { get; set; }
+    internal DbSet<DistributorStockSyncState> DistributorStockSyncStates { get; set; }
+    internal DbSet<DistributorStockSyncBatch> DistributorStockSyncBatches { get; set; }
+    internal DbSet<DistributorTransferEvent> DistributorTransferEvents { get; set; }
+    internal DbSet<DistributorDispatchBatch> DistributorDispatchBatches { get; set; }
+    internal DbSet<DistributorDispatchBatchItem> DistributorDispatchBatchItems { get; set; }
 
     public async Task<Result> SaveAsync(
         Error concurrencyError,
@@ -101,11 +109,53 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             ChangeTracker.Clear();
             return Result.Failure<T>(concurrencyError);
         }
+        catch (DbUpdateException exception) when (FindSqlException(exception) is Microsoft.Data.SqlClient.SqlException sql)
+        {
+            ChangeTracker.Clear();
+            return Result.Failure<T>(MapSqlException(sql, concurrencyError, conflictError));
+        }
         catch (DbUpdateException)
         {
             ChangeTracker.Clear();
             return Result.Failure<T>(conflictError);
         }
+        catch (InvalidOperationException exception) when (FindSqlException(exception) is Microsoft.Data.SqlClient.SqlException sql)
+        {
+            ChangeTracker.Clear();
+            return Result.Failure<T>(MapSqlException(sql, concurrencyError, conflictError));
+        }
+        catch (Microsoft.Data.SqlClient.SqlException exception)
+        {
+            ChangeTracker.Clear();
+            return Result.Failure<T>(MapSqlException(exception, concurrencyError, conflictError));
+        }
+    }
+
+    private static Error MapSqlException(
+        Microsoft.Data.SqlClient.SqlException exception,
+        Error concurrencyError,
+        Error conflictError) =>
+        exception.Number switch
+        {
+            1205 => Error.Conflict("Inventory.ConcurrencyConflict", "تضاد همزمانی موجودی."),
+            2601 or 2627 => conflictError,
+            -2 => Error.Conflict("Inventory.CommitUnknown", "نتیجه ثبت موجودی در حال بررسی است."),
+            51005 => StockErrors.ReservationBusy,
+            51008 => StockErrors.InsufficientStock,
+            _ => concurrencyError
+        };
+
+    private static Microsoft.Data.SqlClient.SqlException? FindSqlException(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is Microsoft.Data.SqlClient.SqlException sql)
+            {
+                return sql;
+            }
+        }
+
+        return null;
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

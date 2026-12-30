@@ -28,7 +28,8 @@ public sealed class OrderSubmittedIntegrationEvent : IntegrationEvent
         IReadOnlyList<OrderSubmittedLine> lines,
         Guid? paymentMethodId = null,
         bool usesCustomerCredit = false,
-        bool usesWallet = false)
+        bool usesWallet = false,
+        byte inventoryReservationMode = 0)
         : base(id, occurredOnUtc)
     {
         OrderId = orderId;
@@ -54,6 +55,7 @@ public sealed class OrderSubmittedIntegrationEvent : IntegrationEvent
         PaymentMethodId = paymentMethodId;
         UsesCustomerCredit = usesCustomerCredit;
         UsesWallet = usesWallet;
+        InventoryReservationMode = inventoryReservationMode;
     }
 
     public Guid OrderId { get; init; }
@@ -80,6 +82,7 @@ public sealed class OrderSubmittedIntegrationEvent : IntegrationEvent
     public Guid? PaymentMethodId { get; init; }
     public bool UsesCustomerCredit { get; init; }
     public bool UsesWallet { get; init; }
+    public byte InventoryReservationMode { get; init; }
 }
 
 public sealed record OrderSubmittedLine(

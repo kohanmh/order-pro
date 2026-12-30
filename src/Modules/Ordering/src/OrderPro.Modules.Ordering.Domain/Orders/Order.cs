@@ -48,6 +48,7 @@ public sealed class Order : AggregateRoot
         StoreAddressSnapshot = string.Empty;
         Status = OrderStatus.Draft;
         Currency = "IRR";
+        InventoryReservationMode = InventoryReservationMode.LegacyAsync;
         CreatedAtUtc = now;
     }
     public Guid UserId { get; private set; }
@@ -87,6 +88,7 @@ public sealed class Order : AggregateRoot
     public long? DistributorOTP { get; private set; }
     public DateTime? DistributorOTPVerfiy { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
+    public InventoryReservationMode InventoryReservationMode { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
     public IReadOnlyCollection<OrderLine> Lines => _lines.AsReadOnly();
@@ -250,6 +252,9 @@ public sealed class Order : AggregateRoot
     }
 
     public void AttachDiscountReservation(Guid reservationId) => DiscountReservationId = reservationId;
+
+    public void SetInventoryReservationMode(InventoryReservationMode mode) =>
+        InventoryReservationMode = mode;
 
     public void RecordHistory(OrderStatusHistory history)
     {

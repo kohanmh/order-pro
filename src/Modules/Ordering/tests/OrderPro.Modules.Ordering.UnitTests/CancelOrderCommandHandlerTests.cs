@@ -3,6 +3,7 @@ using OrderPro.Modules.Ordering.Domain.Orders.OrderVolumeGiftDecisions;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
+using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Orders.Commands.CancelOrder;
 
 namespace OrderPro.Modules.Ordering.UnitTests;
@@ -18,7 +19,7 @@ public sealed class CancelOrderCommandHandlerTests
         Assert.True(order.Transition(OrderStatus.Cancelled).IsSuccess);
         var orders = new FakeOrderRepository(order);
         var unitOfWork = new FakeUnitOfWork();
-        var handler = new CancelOrderCommandHandler(orders, unitOfWork, new FakeClock());
+        var handler = new CancelOrderCommandHandler(orders, unitOfWork, new FakeClock(), new DisabledStockReservationCoordinator());
 
         Result result = await handler.Handle(
             new CancelOrderCommand(order.Id, "retry"),
@@ -36,7 +37,8 @@ public sealed class CancelOrderCommandHandlerTests
         var handler = new CancelOrderCommandHandler(
             new FakeOrderRepository(order),
             new FakeUnitOfWork(),
-            new FakeClock());
+            new FakeClock(),
+            new DisabledStockReservationCoordinator());
 
         Result result = await handler.Handle(
             new CancelOrderCommand(order.Id, "Invoice issuance failed. Inventory was released."),
@@ -54,7 +56,8 @@ public sealed class CancelOrderCommandHandlerTests
         var handler = new CancelOrderCommandHandler(
             new FakeOrderRepository(order),
             unitOfWork,
-            new FakeClock());
+            new FakeClock(),
+            new DisabledStockReservationCoordinator());
 
         Result result = await handler.Handle(
             new CancelOrderCommand(order.Id, "Inventory reservation failed"),
@@ -147,5 +150,14 @@ public sealed class CancelOrderCommandHandlerTests
         public void InsertVolumeGiftDecision(OrderVolumeGiftDecision decision) => throw new NotSupportedException();
 
         public void Delete(Order order) => throw new NotSupportedException();
+    }
+
+    private sealed class DisabledStockReservationCoordinator : IOrderStockReservationCoordinator
+    {
+        public bool IsDistributorAtomicReservationEnabled => false;
+        public Task<Result> ReserveAsync(Order order, IReadOnlyList<OrderPro.Modules.Ordering.Domain.VendorOrders.VendorOrder> vendorOrders, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
+        public Task<Result> CancelBeforeDispatchAsync(Guid orderId, Guid? vendorOrderId, string reasonCode, string idempotencyKey, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
+        public Task<Result> MarkReadyToSendAsync(Guid orderId, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
+        public Task<bool> HasDistributorReservationAsync(Guid orderId, CancellationToken cancellationToken) => Task.FromResult(false);
     }
 }

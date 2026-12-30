@@ -97,6 +97,7 @@ public sealed class PlaceOrderSaga : MassTransitStateMachine<PlaceOrderSagaState
                     context.Saga.CustomerAddressSnapshot = context.Message.CustomerAddressSnapshot;
                     context.Saga.CustomerPostalCodeSnapshot = context.Message.CustomerPostalCodeSnapshot;
                     context.Saga.StoreAddressSnapshot = context.Message.StoreAddressSnapshot;
+                    context.Saga.InventoryReservationMode = context.Message.InventoryReservationMode;
                     context.Saga.Lines =
                     [
                         .. (context.Message.Lines ?? []).Select(line => new PlaceOrderSagaLine
@@ -119,52 +120,30 @@ public sealed class PlaceOrderSaga : MassTransitStateMachine<PlaceOrderSagaState
                         })
                     ];
                 })
-                .Publish(context =>
-                    new InventoryReservationRequestedIntegrationEvent(
-                        Guid.NewGuid(),
-                        DateTime.UtcNow,
-                        context.Saga.OrderId,
-                        [.. context.Saga.Lines.Select(line => new InventoryItemRequest(
-                            line.ProductId,
-                            line.Quantity,
-                            line.OrderLineId,
-                            line.VendorBranchId))]))
-                .TransitionTo(InventoryReservationPending));
+                .IfElse(
+                    context => context.Message.InventoryReservationMode == 1,
+                    atomic => atomic
+                        .Then(context => context.Saga.InventoryReserved = true)
+                        .Publish(context => CreateInvoiceIssuanceRequested(context.Saga))
+                        .TransitionTo(InvoiceIssuancePending),
+                    legacy => legacy
+                        .Publish(context =>
+                            new InventoryReservationRequestedIntegrationEvent(
+                                Guid.NewGuid(),
+                                DateTime.UtcNow,
+                                context.Saga.OrderId,
+                                [.. context.Saga.Lines.Select(line => new InventoryItemRequest(
+                                    line.ProductId,
+                                    line.Quantity,
+                                    line.OrderLineId,
+                                    line.VendorBranchId))]))
+                        .TransitionTo(InventoryReservationPending)));
 
         During(
             InventoryReservationPending,
             When(InventoryReserved)
                 .Then(context => context.Saga.InventoryReserved = true)
-                .Publish(context =>
-                    new InvoiceIssuanceRequestedIntegrationEvent(
-                        Guid.NewGuid(),
-                        DateTime.UtcNow,
-                        context.Saga.OrderId,
-                        context.Saga.CustomerId,
-                        ToInvoiceCurrency(context.Saga.Currency),
-                        [.. (context.Saga.Lines ?? []).Select(line => new InvoiceIssuanceRequestedLine(
-                            line.OrderLineId,
-                            line.ProductId,
-                            line.Quantity,
-                            line.UnitPriceMinorUnits,
-                            line.DiscountMinorUnits,
-                            line.TaxPercent,
-                            line.TaxMinorUnits,
-                            line.ProductNameSnapshot,
-                            line.ProductSkuSnapshot,
-                            line.UnitSnapshot,
-                            line.VendorNameSnapshot,
-                            line.UnitCostMinorUnits,
-                            line.PricingSource,
-                            line.PricingReference))],
-                        context.Saga.CustomerNameSnapshot,
-                        context.Saga.StoreNameSnapshot,
-                        context.Saga.VendorNameSnapshot,
-                        context.Saga.CustomerNationalCodeSnapshot,
-                        context.Saga.CustomerEconomicCodeSnapshot,
-                        context.Saga.CustomerAddressSnapshot,
-                        context.Saga.CustomerPostalCodeSnapshot,
-                        context.Saga.StoreAddressSnapshot))
+                .Publish(context => CreateInvoiceIssuanceRequested(context.Saga))
                 .TransitionTo(InvoiceIssuancePending),
             When(InventoryReservationFailed)
                 .Publish(context =>
@@ -195,13 +174,24 @@ public sealed class PlaceOrderSaga : MassTransitStateMachine<PlaceOrderSagaState
                         context.Saga.OrderId))
                 .TransitionTo(OrderCompletionPending),
             When(InvoiceIssuanceFailed)
-                .Publish(context =>
-                    new InventoryReleaseRequestedIntegrationEvent(
-                        Guid.NewGuid(),
-                        DateTime.UtcNow,
-                        context.Saga.OrderId,
-                        [.. context.Saga.Lines.Select(line => line.OrderLineId)]))
-                .TransitionTo(InventoryReleasePending));
+                .IfElse(
+                    context => context.Saga.InventoryReservationMode == 1,
+                    failed => failed
+                        .Publish(context =>
+                            new OrderCancellationRequestedIntegrationEvent(
+                                Guid.NewGuid(),
+                                DateTime.UtcNow,
+                                context.Saga.OrderId,
+                                context.Message.Reason ?? "Invoice issuance failed."))
+                        .Finalize(),
+                    legacy => legacy
+                        .Publish(context =>
+                            new InventoryReleaseRequestedIntegrationEvent(
+                                Guid.NewGuid(),
+                                DateTime.UtcNow,
+                                context.Saga.OrderId,
+                                [.. context.Saga.Lines.Select(line => line.OrderLineId)]))
+                        .TransitionTo(InventoryReleasePending)));
 
         During(
             InventoryReleasePending,
@@ -221,6 +211,37 @@ public sealed class PlaceOrderSaga : MassTransitStateMachine<PlaceOrderSagaState
             When(OrderCompleted)
                 .Finalize());
     }
+
+    private static InvoiceIssuanceRequestedIntegrationEvent CreateInvoiceIssuanceRequested(PlaceOrderSagaState saga) =>
+        new(
+            Guid.NewGuid(),
+            DateTime.UtcNow,
+            saga.OrderId,
+            saga.CustomerId,
+            ToInvoiceCurrency(saga.Currency),
+            [.. (saga.Lines ?? []).Select(line => new InvoiceIssuanceRequestedLine(
+                line.OrderLineId,
+                line.ProductId,
+                line.Quantity,
+                line.UnitPriceMinorUnits,
+                line.DiscountMinorUnits,
+                line.TaxPercent,
+                line.TaxMinorUnits,
+                line.ProductNameSnapshot,
+                line.ProductSkuSnapshot,
+                line.UnitSnapshot,
+                line.VendorNameSnapshot,
+                line.UnitCostMinorUnits,
+                line.PricingSource,
+                line.PricingReference))],
+            saga.CustomerNameSnapshot,
+            saga.StoreNameSnapshot,
+            saga.VendorNameSnapshot,
+            saga.CustomerNationalCodeSnapshot,
+            saga.CustomerEconomicCodeSnapshot,
+            saga.CustomerAddressSnapshot,
+            saga.CustomerPostalCodeSnapshot,
+            saga.StoreAddressSnapshot);
 
     private static string ToInvoiceCurrency(string? currency)
     {
