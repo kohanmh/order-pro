@@ -7,6 +7,29 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDisc
 
 internal static class AdminDiscountScopes
 {
+    internal sealed record Summary(Guid Id, Guid[] Vendors, bool IsPublic);
+    private sealed record SummaryRow(Guid Id, Guid? VendorId, bool IsPublic);
+
+    internal static async Task<Summary[]> LoadSummariesAsync(
+        DbConnection connection, IEnumerable<Guid> ids, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT d.Id, v.VendorId, CAST(CASE WHEN
+                EXISTS (SELECT 1 FROM [engagement].DiscountCustomers c WHERE c.DiscountId = d.Id)
+                OR EXISTS (SELECT 1 FROM [engagement].DiscountCustomerCategories g WHERE g.DiscountId = d.Id)
+                OR EXISTS (SELECT 1 FROM [engagement].DiscountStoreCategories s WHERE s.DiscountId = d.Id)
+                THEN 0 ELSE 1 END AS bit) AS IsPublic
+            FROM OPENJSON(@Ids) WITH (Id uniqueidentifier '$') d
+            LEFT JOIN [engagement].DiscountVendors v ON v.DiscountId = d.Id;
+            """;
+        IEnumerable<SummaryRow> rows = await connection.QueryAsync<SummaryRow>(new CommandDefinition(
+            sql, new { Ids = JsonSerializer.Serialize(ids) }, cancellationToken: cancellationToken));
+        return rows.GroupBy(x => x.Id).Select(group => new Summary(
+            group.Key,
+            group.Select(x => x.VendorId).OfType<Guid>().Distinct().ToArray(),
+            group.First().IsPublic)).ToArray();
+    }
+
     internal static async Task<DiscountScope[]> LoadAsync(
         DbConnection connection, IEnumerable<Guid> ids, CancellationToken cancellationToken)
     {

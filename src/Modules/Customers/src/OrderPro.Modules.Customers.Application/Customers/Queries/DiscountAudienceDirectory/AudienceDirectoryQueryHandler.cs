@@ -57,6 +57,21 @@ internal sealed class AudienceDirectoryQueryHandler(IDbConnectionFactory factory
                         SELECT Id FROM OPENJSON(a.StoreGroups) WITH (Id uniqueidentifier '$'))))))
         """;
 
+    // Large explicit lists have poor OPENJSON cardinality estimates. Deduplicate
+    // customers who have multiple active stores for the same vendor.
+    internal const string DirectVendorCountSql = """
+        SELECT a.Id, COUNT(DISTINCT c.Id) AS Total, '' AS Code, '' AS Name
+        FROM OPENJSON(@Scopes) WITH (
+            Id uniqueidentifier, Vendors nvarchar(max) AS JSON, Customers nvarchar(max) AS JSON
+        ) a
+        CROSS APPLY OPENJSON(a.Vendors) WITH (VendorId uniqueidentifier '$') v
+        CROSS APPLY OPENJSON(a.Customers) WITH (CustomerId uniqueidentifier '$') x
+        INNER HASH JOIN [customers].Customers c ON c.Id = x.CustomerId AND c.IsActive = 1 AND c.IsDeleted = 0
+        INNER HASH JOIN [customers].Stores s ON s.CustomerId = c.Id AND s.IsActive = 1
+        INNER HASH JOIN [customers].StoreVendorBranches b ON b.StoreId = s.Id AND b.VendorId = v.VendorId
+        GROUP BY a.Id OPTION (RECOMPILE);
+        """;
+
     public async Task<Result<IReadOnlyList<AudienceDirectoryRow>>> Handle(
         AudienceDirectoryQuery request, CancellationToken cancellationToken)
     {
@@ -67,6 +82,11 @@ internal sealed class AudienceDirectoryQueryHandler(IDbConnectionFactory factory
         string sql = request.Limit == 0
             ? $"SELECT a.Id, COUNT(*) AS Total, '' AS Code, '' AS Name {source} {Membership} GROUP BY a.Id OPTION (RECOMPILE);"
             : $"SELECT c.Id, 0 AS Total, c.Code, c.Name {source} {Membership} ORDER BY c.Code, c.Id OFFSET @Offset ROWS FETCH NEXT @Limit ROWS ONLY OPTION (RECOMPILE);";
+        if (restricted && request.DirectVendorCount)
+        {
+            sql = DirectVendorCountSql;
+        }
+
         await using DbConnection connection = await factory.OpenConnectionAsync(cancellationToken);
         return (await connection.QueryAsync<AudienceDirectoryRow>(new CommandDefinition(
             sql, new { request.Scopes, request.ExactCode, request.Search, request.Offset, request.Limit, Restricted = restricted }, cancellationToken: cancellationToken))).AsList();

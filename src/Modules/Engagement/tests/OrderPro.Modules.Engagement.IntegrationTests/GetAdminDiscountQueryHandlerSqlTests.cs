@@ -117,7 +117,7 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
     }
 
     [Fact]
-    public async Task Volume_filters_before_paging_and_preserves_full_counts()
+    public async Task Volume_filters_before_paging_without_counting_audiences()
     {
         await using SqlFixture fixture = await SqlFixture.CreateAsync();
         var restricted = Guid.NewGuid();
@@ -134,7 +134,9 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
         GetAdminDiscountsResponse item = Assert.Single(page.Items);
         Assert.Equal(restricted, item.Id);
         Assert.False(item.IsPublic);
-        Assert.Equal(7, item.CustomerCount);
+        Assert.Null(item.CustomerCount);
+        PaginatedResult<GetAdminDiscountsResponse> unfiltered = (await handler.Handle(query with { CustomerCode = null }, token)).Value;
+        Assert.False(Assert.Single(unfiltered.Items).IsPublic);
         PaginatedResult<GetAdminDiscountsResponse> first = (await handler.Handle(query with { Page = 1 }, token)).Value;
         Assert.True(Assert.Single(first.Items).IsPublic);
         PaginatedResult<GetAdminDiscountsResponse> invalid = (await handler.Handle(query with { CustomerCode = "bad" }, token)).Value;
@@ -153,8 +155,10 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
     {
         public Task<IReadOnlyDictionary<Guid, int>> CountAsync(
             IReadOnlyCollection<DiscountScope> scopes, string? exactCode, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyDictionary<Guid, int>>(scopes.Where(_ => exactCode != "bad")
-                .ToDictionary(s => s.Id, _ => exactCode is null ? 7 : 1));
+            exactCode is null
+                ? throw new InvalidOperationException("The list must not count audiences.")
+                : Task.FromResult<IReadOnlyDictionary<Guid, int>>(scopes.Where(_ => exactCode != "bad")
+                    .ToDictionary(s => s.Id, _ => 1));
 
         public Task<IReadOnlyList<AudienceMember>> SearchAsync(
             DiscountScope scope, string? exactCode, string search, int offset, int limit, CancellationToken cancellationToken)
