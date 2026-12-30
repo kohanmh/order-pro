@@ -102,7 +102,7 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
         }
 
         return incomplete || record.CompletedAtUtc is null || !IdempotencyCompletion.HasEvidence(record.ResourceId, record.Result, record.ResultVersion)
-            ? new(BusinessIdempotencyStatus.Incomplete)
+            ? new(BusinessIdempotencyStatus.Incomplete) { InvalidEvidence = record.CompletedAtUtc.HasValue && !IdempotencyCompletion.HasEvidence(record.ResourceId, record.Result, record.ResultVersion) }
             : new(BusinessIdempotencyStatus.Replay, record.ResourceId, record.Result)
             { ResultVersion = record.ResultVersion, IsLegacyReplay = legacyReplay };
     }

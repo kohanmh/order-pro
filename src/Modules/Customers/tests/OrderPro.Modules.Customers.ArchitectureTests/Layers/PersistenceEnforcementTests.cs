@@ -320,14 +320,8 @@ public sealed class PersistenceEnforcementTests
                 public sealed class Probe
                 {
                     public void Bad(IBusinessIdempotencyStore<Marker> raw, BusinessIdempotencyRequest prior) { raw.Complete(); _ = new BusinessIdempotencyRequest(); _ = prior with { }; _ = System.Security.Cryptography.SHA256.HashData(new byte[] { 1 }); }
+                    public void BadEvidence(BusinessIdempotencyResult result, IdempotencyCompletion completion, OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified.IdempotencyRecord record) { _ = result.ResultVersion; _ = completion; _ = record; }
                     public void Good(IBusinessIdempotency<Marker> executor) { executor.Execute(); }
-                }
-            }
-            namespace OrderPro.Modules.Customers.Infrastructure
-            {
-                public sealed class Composition
-                {
-                    public void Register(IBusinessIdempotencyStore<OrderPro.Modules.Customers.Application.Marker> raw) {}
                 }
             }
             namespace OrderPro.BuildingBlocks.Application.Idempotency
@@ -335,10 +329,15 @@ public sealed class PersistenceEnforcementTests
                 public interface IBusinessIdempotencyStore<TModule> { void Complete(); }
                 public interface IBusinessIdempotency<TModule> { void Execute(); }
                 public sealed record BusinessIdempotencyRequest;
+                public sealed record BusinessIdempotencyResult(int ResultVersion);
+                public sealed class IdempotencyCompletion {}
             }
+            namespace OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified { public sealed class IdempotencyRecord {} }
             """;
         CancellationToken ct = TestContext.Current.CancellationToken;
-        CSharpCompilation compilation = Compile("OrderPro.Modules.Customers.Application", source, []);
+        int boundary = source.IndexOf("namespace OrderPro.BuildingBlocks.Application.Idempotency", StringComparison.Ordinal);
+        CSharpCompilation shared = Compile("OrderPro.BuildingBlocks.Application", source[boundary..], []);
+        CSharpCompilation compilation = Compile("OrderPro.Modules.Customers.Application", source[..boundary], [shared.ToMetadataReference()], excludeShared: true);
         Assert.DoesNotContain(compilation.GetDiagnostics(ct), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         var enabled = new AnalyzerOptions([], new PilotConfig(true, true));
         ImmutableArray<Diagnostic> errors = await compilation.WithAnalyzers([new PersistenceAnalyzer()], enabled).GetAnalyzerDiagnosticsAsync(ct);
@@ -355,6 +354,212 @@ public sealed class PersistenceEnforcementTests
         Assert.DoesNotContain(await compilation.WithAnalyzers([new PersistenceAnalyzer()], disabled).GetAnalyzerDiagnosticsAsync(ct), d => d.Id == "OPP013");
     }
 
+    [Fact]
+    public async Task Opt_in_operation_definitions_own_metadata_and_storage_selection()
+    {
+        const string source = """
+            using OrderPro.BuildingBlocks.Application.Idempotency;
+            namespace OrderPro.Modules.Customers.Application.Abstractions.Idempotency
+            {
+                public sealed class Marker {}
+                public static class Definitions
+                {
+                    public static IdempotencyExecution<Marker, int> Create() { _ = new IdempotencyIdentity(); _ = BusinessIdempotencyFingerprint.Hash(); IdempotencyStorage.Choose(); IdempotencyExecution<Marker>.Bind(); _ = new IdempotencyOperation<Marker>(); return new IdempotencyExecution<Marker, int>(); }
+                }
+            }
+            namespace OrderPro.Modules.Customers.Application.Commands
+            {
+                public sealed class Handler
+                {
+                    public void Good() { _ = Abstractions.Idempotency.Definitions.Create(); _ = new object[] { "business" }; }
+                    public void Bad(IdempotencyOperation<Abstractions.Idempotency.Marker> operation) { _ = new IdempotencyOperation<Abstractions.Idempotency.Marker>(); _ = operation with { }; _ = new IdempotencyIdentity(); _ = BusinessIdempotencyFingerprint.Hash(); IdempotencyStorage.Choose(); IdempotencyExecution<Abstractions.Idempotency.Marker>.Bind(); }
+                }
+            }
+            namespace OrderPro.BuildingBlocks.Application.Idempotency
+            {
+                public sealed record IdempotencyOperation<TModule>;
+                public sealed record IdempotencyIdentity;
+                public static class BusinessIdempotencyFingerprint { public static string Hash() => ""; }
+                public static class IdempotencyStorage { public static void Choose() {} }
+                public static class IdempotencyExecution<TModule> { public static void Bind() {} }
+                public sealed class IdempotencyExecution<TModule, TResult> {}
+            }
+            """;
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        int boundary = source.IndexOf("namespace OrderPro.BuildingBlocks.Application.Idempotency", StringComparison.Ordinal);
+        CSharpCompilation shared = Compile("OrderPro.BuildingBlocks.Application", source[boundary..], []);
+        CSharpCompilation compilation = Compile("OrderPro.Modules.Customers.Application", source[..boundary], [shared.ToMetadataReference()], excludeShared: true);
+        Assert.DoesNotContain(compilation.GetDiagnostics(ct), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var enabled = new AnalyzerOptions([], new PilotConfig(true, true));
+        Diagnostic[] bypasses = [.. (await compilation.WithAnalyzers([new PersistenceAnalyzer()], enabled).GetAnalyzerDiagnosticsAsync(ct)).Where(diagnostic => diagnostic.Id == "OPP013")];
+        Assert.True(bypasses.Length >= 6);
+        Assert.All(bypasses, diagnostic => Assert.Contains("Bad", diagnostic.Location.SourceTree!.GetText(ct).Lines.GetLineFromPosition(diagnostic.Location.SourceSpan.Start).ToString(), StringComparison.Ordinal));
+        var disabled = new AnalyzerOptions([], new PilotConfig(true));
+        Assert.DoesNotContain(await compilation.WithAnalyzers([new PersistenceAnalyzer()], disabled).GetAnalyzerDiagnosticsAsync(ct), d => d.Id == "OPP013");
+    }
+
+    [Theory]
+    [InlineData("public class Probe(IBusinessIdempotencyStore<Marker> raw);", "OPP013", "Probe")]
+    [InlineData("public class Probe { public Probe(IBusinessIdempotencyStore<Marker> raw) {} }", "OPP013", "Probe")]
+    [InlineData("public class Probe { public Lazy<Func<IBusinessIdempotencyStore<Marker>[]>> Field = null!; }", "OPP013", "Field")]
+    [InlineData("public class Probe { public IEnumerable<IBusinessIdempotencyStore<Marker>> Values => []; }", "OPP013", "Values")]
+    [InlineData("public interface Probe : IBusinessIdempotencyStore<Marker> {}", "OPP013", "Probe")]
+    [InlineData("public class Probe { public object Run() { IBusinessIdempotencyStore<Marker> raw = null!; return raw; } }", "OPP013", "raw")]
+    [InlineData("public class Probe { public IBusinessIdempotencyStore<Marker> Run() => null!; }", "OPP013", "Run")]
+    [InlineData("public class Probe { public object Run() => new BusinessIdempotencyRequest(new IdempotencyIdentity(\"op\", \"scope\", \"key\"), \"hash\"); }", "OPP013", "new BusinessIdempotencyRequest")]
+    [InlineData("public class Probe { public object Run(BusinessIdempotencyRequest prior) => prior with { Fingerprint = \"changed\" }; }", "OPP013", "prior with")]
+    [InlineData("public class Probe { public void Run(BusinessIdempotencyResult prior) { _ = prior with { ResultVersion = 42 }; } }", "OPP013", "prior with")]
+    [InlineData("public class Probe { public object Run() => IdempotencyCompletion.WithoutResponse(DateTime.UtcNow); }", "OPP013", "WithoutResponse")]
+    [InlineData("public class Probe { public object Run() => new IdempotencyOperation<Marker>(\"op\", \"key\", \"hash\"); }", "OPP013", "new IdempotencyOperation")]
+    [InlineData("public class Probe { public IdempotencyIdentity Run() => new(\"op\", \"scope\", \"key\"); }", "OPP013", "new(")]
+    [InlineData("public class Probe { public object Run() => BusinessIdempotencyFingerprint.UpgradeUntaggedJson(\"x\"); }", "OPP013", "UpgradeUntaggedJson")]
+    [InlineData("public class Probe { public byte[] IdempotencyFingerprint() => SHA256.HashData([1]); }", "OPP013", "HashData")]
+    [InlineData("public class Probe { public object Run() => IdempotencyStorage.ResourceReference(); }", "OPP013", "ResourceReference")]
+    [InlineData("public class Probe { public object Run() => BusinessIdempotencyStatus.Reserved; }", "OPP013", "Reserved")]
+    [InlineData("public class Probe { public object Run(IServiceProvider provider) => provider.GetRequiredService<IBusinessIdempotencyStore<Marker>>(); }", "OPP013", "GetRequiredService")]
+    [InlineData("public class Probe { public object? Run(IServiceProvider provider) => provider.GetService(typeof(IBusinessIdempotencyStore<Marker>)); }", "OPP013", "typeof")]
+    [InlineData("public class Probe { public object Run(IServiceProvider provider) => provider.GetServices<IBusinessIdempotencyStore<Marker>>(); }", "OPP013", "GetServices")]
+    [InlineData("public class Probe { public object Run(IServiceProvider provider) => provider.GetRequiredKeyedService<IBusinessIdempotencyStore<Marker>>(\"x\"); }", "OPP013", "GetRequiredKeyedService")]
+    [InlineData("public class Probe { public object Run(DbContext db) => db.Set<IdempotencyRecord>(); }", "OPP013", "Set<IdempotencyRecord>")]
+    [InlineData("public class Probe { public DbSet<IdempotencyRecord> Rows => null!; }", "OPP013", "Rows")]
+    [InlineData("public class Probe { public object Run(IdempotencyRecord row) => row.ResultVersion; }", "OPP013", "ResultVersion")]
+    [InlineData("public class Probe { public object Run(IBusinessIdempotencyStore<Marker> raw) => raw.ReserveAsync(null!, default); }", "OPP013", "ReserveAsync")]
+    [InlineData("public class Probe { public object Run(IBusinessIdempotencyStore<Marker> raw) => raw.InspectAsync(null!, default); }", "OPP013", "InspectAsync")]
+    [InlineData("public class Probe { public void Run(IBusinessIdempotencyStore<Marker> raw) => raw.CompleteVersioned(null!, null!); }", "OPP013", "CompleteVersioned")]
+    [InlineData("public class Probe { public Action<BusinessIdempotencyResult, IdempotencyCompletion> Run(IBusinessIdempotencyStore<Marker> raw) => raw.CompleteVersioned; }", "OPP013", "raw.CompleteVersioned")]
+    [InlineData("public class Probe { public Lazy<IBusinessIdempotency<WrongMarker>> Value => null!; }", "OPP010", "Value")]
+    [InlineData("public class Probe { public Lazy<IBusinessIdempotency<string>> Value => null!; }", "OPP010", "Value")]
+    [InlineData("public class Probe { public object Run(IServiceCollection services) => services.AddScoped<IBusinessIdempotency<Marker>>(_ => null!); }", "OPP013", "AddScoped")]
+    [InlineData("public class Probe { public object Run(IServiceCollection services) => services.AddScoped(typeof(IIdempotencyPolicy<Marker>), _ => null!); }", "OPP013", "AddScoped")]
+    [InlineData("public class Probe { public void Run(ModuleIdempotencyStore<DbContext> raw) => raw.StageCompleted(Guid.NewGuid(), new IdempotencyIdentity(\"op\", \"scope\", \"key\"), \"hash\", Guid.NewGuid(), DateTime.UtcNow); }", "OPP013", "StageCompleted")]
+    [InlineData("public class Probe { public object Run(ModuleIdempotencyStore<DbContext>.Reservation raw) => raw.State; }", "OPP013", "raw.State")]
+    [InlineData("public class Probe { public object Run() => IdempotencyPreparation<int>.RejectAndRecheck(null!, IdempotencyRecheckMode.CommittedPrimary); }", "OPP013", "RejectAndRecheck")]
+    [InlineData("public delegate IBusinessIdempotencyStore<Marker> Probe();", "OPP013", "Probe")]
+    [InlineData("public class Probe<T> where T : IBusinessIdempotencyStore<Marker> {}", "OPP013", "Probe")]
+    [InlineData("public class Probe { public void Run<T>() where T : IBusinessIdempotencyStore<Marker> {} }", "OPP013", "Run")]
+    [InlineData("public class Probe { public object Run() => new ServiceDescriptor(typeof(IBusinessIdempotency<Marker>), _ => null!, ServiceLifetime.Scoped); }", "OPP013", "new ServiceDescriptor")]
+    public async Task Strict_idempotency_rejects_compilable_bypasses(string member, string id, string location)
+    {
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeStrictAsync(member);
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Id == id && diagnostic.Severity == DiagnosticSeverity.Error
+            && diagnostic.Location.SourceTree!.GetText(TestContext.Current.CancellationToken).ToString(diagnostic.Location.SourceSpan)
+                .Contains(location, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Strict_idempotency_allows_typed_execution_and_unrelated_business_operations()
+    {
+        const string member = """
+            public class Probe(IBusinessIdempotency<Marker> executor)
+            {
+                public Task<Result> Run(IdempotencyExecution<Marker, Result> op)
+                    => executor.ExecuteAsync(op, _ => Task.FromResult(Result.Success()), default);
+                public Task<Result> Secondary(IIdempotencyReservationScope<Marker> scope, IdempotencyExecution<Marker, Result> op)
+                    => scope.ReserveAdditionalAsync(op, default);
+                public object Inspect(IdempotencyExecution<Marker, Result> op) => executor.InspectAsync(op, default);
+                public byte[] Checksum() => SHA256.HashData([1]);
+                public string Serialize() => JsonSerializer.Serialize(2000);
+                public void Complete() {}
+                public void ReserveAsync() => Complete();
+            }
+            """;
+        Assert.Empty(await AnalyzeStrictAsync(member));
+        Assert.DoesNotContain(await AnalyzeStrictAsync(
+            "public class Probe { public object Run() => BusinessIdempotencyStatus.Reserved; }", enabled: false),
+            diagnostic => diagnostic.Id == "OPP013");
+    }
+
+    [Fact]
+    public async Task Neither_misleading_namespace_nor_infrastructure_assembly_can_access_raw_store()
+    {
+        const string member = "public class Probe { public object Run() => IdempotencyCompletion.WithoutResponse(DateTime.UtcNow); }";
+        Assert.Contains(await AnalyzeStrictAsync(member, ns: "OrderPro.Modules.Customers.Application.Abstractions.Idempotency"),
+            diagnostic => diagnostic.Id == "OPP013");
+        Assert.Contains(await AnalyzeStrictAsync(member, ns: "Other.Namespace", assembly: "OrderPro.Modules.Customers.Infrastructure"),
+            diagnostic => diagnostic.Id == "OPP013");
+    }
+
+    [Fact]
+    public async Task Strict_idempotency_blocks_constant_receipt_SQL_but_allows_business_SQL()
+    {
+        const string prefix = "public class Probe { public object Run(OrderPro.BuildingBlocks.Infrastructure.Data.Queries.IDapperQueryExecutor<Marker> executor) => executor.QueryAsync<int>(OrderPro.BuildingBlocks.Application.Data.QueryConsistency.Strong, \"query\", ";
+        const string suffix = ", null, default); }";
+        ImmutableArray<Diagnostic> bad = await AnalyzeStrictAsync(prefix + "\"SELECT ResultVersion FROM customers.IdempotencyRecords\"" + suffix,
+            assembly: "OrderPro.Modules.Customers.Infrastructure");
+        Assert.Contains(bad, diagnostic => diagnostic.Id == "OPP013" && diagnostic.Location.SourceTree!.GetText(TestContext.Current.CancellationToken)
+            .ToString(diagnostic.Location.SourceSpan).Contains("IdempotencyRecords", StringComparison.Ordinal));
+        Assert.DoesNotContain(await AnalyzeStrictAsync(prefix + "\"SELECT Id FROM customers.Stores\"" + suffix,
+            assembly: "OrderPro.Modules.Customers.Infrastructure"), diagnostic => diagnostic.Id == "OPP013");
+    }
+
+    [Fact]
+    public void Record_completion_properties_cannot_be_mutated_from_module_code()
+    {
+        const string source = """
+            using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
+            public class Probe { public void Rewrite(IdempotencyRecord row) => row.ResultVersion = 2; }
+            """;
+        CSharpCompilation compilation = Compile("OrderPro.Modules.Customers.Application", source,
+            [MetadataReference.CreateFromFile(typeof(OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified.IdempotencyRecord).Assembly.Location)]);
+        Diagnostic error = Assert.Single(compilation.GetDiagnostics(TestContext.Current.CancellationToken),
+            diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.Equal("CS0200", error.Id);
+    }
+
+    private static async Task<ImmutableArray<Diagnostic>> AnalyzeStrictAsync(string member, bool enabled = true,
+        string ns = "OrderPro.Modules.Customers.Application", string assembly = "OrderPro.Modules.Customers.Application")
+    {
+        string source = """
+            using System;
+            using System.Collections.Generic;
+            using System.Threading.Tasks;
+            using System.Security.Cryptography;
+            using System.Text.Json;
+            using Microsoft.EntityFrameworkCore;
+            using Microsoft.Extensions.DependencyInjection;
+            using OrderPro.BuildingBlocks.Domain;
+            using OrderPro.BuildingBlocks.Application.Idempotency;
+            using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
+            using OrderPro.Modules.Customers.Application;
+            namespace OrderPro.Modules.Customers.Application { public sealed class Marker {} public sealed class WrongMarker {} }
+            """ + "\nnamespace " + ns + " { " + member + " }";
+        CSharpCompilation compilation = Compile(assembly, source,
+            [MetadataReference.CreateFromFile(typeof(OrderPro.BuildingBlocks.Application.Idempotency.IBusinessIdempotency<>).Assembly.Location),
+             MetadataReference.CreateFromFile(typeof(OrderPro.BuildingBlocks.Domain.Result).Assembly.Location),
+             MetadataReference.CreateFromFile(typeof(OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified.IdempotencyRecord).Assembly.Location),
+             MetadataReference.CreateFromFile(typeof(Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions).Assembly.Location)]);
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        Assert.DoesNotContain(compilation.GetDiagnostics(ct), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var options = new AnalyzerOptions([], new PilotConfig(true, enabled, strictMarker: true));
+        return await compilation.WithAnalyzers([new PersistenceAnalyzer()], options).GetAnalyzerDiagnosticsAsync(ct);
+    }
+
+    [Fact]
+    public void Execution_and_secondary_context_cannot_accept_another_module_marker()
+    {
+        const string source = """
+            using System.Threading;
+            using System.Threading.Tasks;
+            using OrderPro.BuildingBlocks.Domain;
+            using OrderPro.BuildingBlocks.Application.Idempotency;
+            public sealed class Local {}
+            public sealed class Foreign {}
+            public sealed class Probe
+            {
+                public void Bad(IBusinessIdempotency<Local> executor, IIdempotencyReservationScope<Local> scope, IdempotencyExecution<Foreign, Result> op)
+                {
+                    _ = executor.ExecuteAsync(op, _ => Task.FromResult(Result.Success()), CancellationToken.None);
+                    _ = scope.ReserveAdditionalAsync(op, CancellationToken.None);
+                }
+            }
+            """;
+        CSharpCompilation compilation = Compile("OrderPro.Modules.Customers.Application", source,
+            [MetadataReference.CreateFromFile(typeof(OrderPro.BuildingBlocks.Application.Idempotency.IBusinessIdempotency<>).Assembly.Location),
+             MetadataReference.CreateFromFile(typeof(OrderPro.BuildingBlocks.Domain.Result).Assembly.Location)]);
+        Diagnostic[] errors = [.. compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error)];
+        Assert.Equal(2, errors.Length);
+        Assert.All(errors, d => { Assert.Equal("CS1503", d.Id); Assert.Contains("IdempotencyExecution<Foreign", d.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal); Assert.Contains("IdempotencyExecution<Local", d.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal); });
+    }
     private static bool SuppressesPersistence(string source, string[] ids)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -393,33 +598,44 @@ public sealed class PersistenceEnforcementTests
         return await compilation.WithAnalyzers([new PersistenceAnalyzer()], options).GetAnalyzerDiagnosticsAsync(ct);
     }
 
-    private static CSharpCompilation Compile(string assembly, string source, MetadataReference[] references)
+    private static CSharpCompilation Compile(string assembly, string source, MetadataReference[] references, bool excludeShared = false)
     {
         string runtime = (string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!;
         IEnumerable<MetadataReference> assemblies = runtime.Split(Path.PathSeparator)
             .Append(typeof(DbContext).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(path => !excludeShared || !Path.GetFileName(path).StartsWith("OrderPro.BuildingBlocks.", StringComparison.Ordinal))
             .Select(path => MetadataReference.CreateFromFile(path));
         return CSharpCompilation.Create(assembly,
             [CSharpSyntaxTree.ParseText(source, cancellationToken: TestContext.Current.CancellationToken)],
             assemblies.Concat(references), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
 
-    private sealed class PilotConfig(bool optIn, bool executorOptIn = false) : AnalyzerConfigOptionsProvider
+    private sealed class PilotConfig(bool optIn, bool executorOptIn = false, bool strictMarker = false) : AnalyzerConfigOptionsProvider
     {
-        public override AnalyzerConfigOptions GlobalOptions { get; } = new ModuleOptions(optIn, executorOptIn);
+        public override AnalyzerConfigOptions GlobalOptions { get; } = new ModuleOptions(optIn, executorOptIn, strictMarker);
 
         public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => GlobalOptions;
 
         public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => GlobalOptions;
     }
 
-    private sealed class ModuleOptions(bool optIn, bool executorOptIn) : AnalyzerConfigOptions
+    private sealed class ModuleOptions(bool optIn, bool executorOptIn, bool strictMarker) : AnalyzerConfigOptions
     {
         public override bool TryGetValue(string key, out string value)
         {
             if (executorOptIn && key == "orderpro_persistence_idempotency_executor")
             {
                 value = "true";
+                return true;
+            }
+            if (strictMarker && key == "orderpro_persistence_idempotency_write_module")
+            {
+                value = "OrderPro.Modules.Customers.Application.Marker";
+                return true;
+            }
+            if (executorOptIn && key == "orderpro_persistence_idempotency_definition_owners")
+            {
+                value = "OrderPro.Modules.Customers.Application.Abstractions.Idempotency.Definitions";
                 return true;
             }
             bool found = optIn && key == "orderpro_persistence_module";

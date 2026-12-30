@@ -14,4 +14,4 @@ OPP009 | Persistence | Error | Explicit typed query consistency policy
 OPP010 | Persistence | Error | Owning module idempotency contract
 OPP011 | Persistence | Error | Cross-module implementation dependency
 OPP012 | Persistence | Error | Legacy messaging setup
-OPP013 | Persistence | Error | Opt-in idempotency executor boundary
+OPP013 | Persistence | Error | Opt-in idempotency executor boundary (assembly ownership, exact definition owners, raw lifecycle, DI and storage enforcement)

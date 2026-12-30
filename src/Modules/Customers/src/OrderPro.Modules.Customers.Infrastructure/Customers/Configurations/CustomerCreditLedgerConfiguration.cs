@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedgers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -16,7 +17,7 @@ internal sealed class CustomerCreditLedgerConfiguration : IEntityTypeConfigurati
         builder.Property(x => x.Amount).HasPrecision(15, 2);
         builder.Property(x => x.BalanceBefore).HasPrecision(15, 2);
         builder.Property(x => x.BalanceAfter).HasPrecision(15, 2);
-        builder.Property(x => x.IdempotencyKey).HasMaxLength(160);
+        builder.Property(x => x.IdempotencyKey).HasMaxLength(IdempotencyKey.MaxLength);
         builder.HasIndex(x => x.IdempotencyKey).IsUnique().HasFilter("[IdempotencyKey] <> N''");
 
         builder.HasOne(x => x.Customer)

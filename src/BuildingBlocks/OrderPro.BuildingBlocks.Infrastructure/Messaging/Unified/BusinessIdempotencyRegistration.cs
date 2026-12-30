@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OrderPro.BuildingBlocks.Application.Idempotency;
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Infrastructure.Clock;
 
 namespace OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 
@@ -26,9 +28,10 @@ public static class BusinessIdempotencyRegistration
         where TDbContext : DbContext where TPolicy : class, IIdempotencyPolicy<TModule>
     {
         ArgumentNullException.ThrowIfNull(services);
-        if (services.Any(descriptor => !descriptor.IsKeyedService &&
-            (descriptor.ServiceType == typeof(IBusinessIdempotencyStore<TModule>) || descriptor.ServiceType == typeof(IBusinessIdempotency<TModule>)
-                || descriptor.ServiceType == typeof(IIdempotencyPolicy<TModule>))))
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(IBusinessIdempotencyStore<TModule>)
+            || descriptor.ServiceType == typeof(IBusinessIdempotency<TModule>)
+            || descriptor.ServiceType == typeof(IIdempotencyPolicy<TModule>)
+            || descriptor.ServiceType == typeof(ModuleIdempotencyStore<TDbContext>)))
         {
             throw new InvalidOperationException($"Business idempotency is already registered for {typeof(TModule).Name}.");
         }
@@ -39,10 +42,11 @@ public static class BusinessIdempotencyRegistration
         where TPolicy : class, IIdempotencyPolicy<TModule>
     {
         ArgumentNullException.ThrowIfNull(services);
-        if (services.Any(descriptor => !descriptor.IsKeyedService && (descriptor.ServiceType == typeof(IBusinessIdempotency<TModule>) || descriptor.ServiceType == typeof(IIdempotencyPolicy<TModule>))))
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(IBusinessIdempotency<TModule>) || descriptor.ServiceType == typeof(IIdempotencyPolicy<TModule>)))
         {
             throw new InvalidOperationException($"Business idempotency executor is already registered for {typeof(TModule).Name}.");
         }
+        services.TryAddSingleton<IDateTimeProvider, DateTimeProvider>();
         services.AddScoped<IIdempotencyPolicy<TModule>, TPolicy>();
         services.AddScoped<IBusinessIdempotency<TModule>, GenericBusinessIdempotency<TModule>>();
         return services;

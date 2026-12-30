@@ -6,4 +6,5 @@ public record BusinessIdempotencyResult(BusinessIdempotencyStatus Status, Guid? 
 {
     public int ResultVersion { get; init; } = IdempotencyCompletion.LegacyResourceVersion;
     public bool IsLegacyReplay { get; init; }
+    public bool InvalidEvidence { get; init; }
 }

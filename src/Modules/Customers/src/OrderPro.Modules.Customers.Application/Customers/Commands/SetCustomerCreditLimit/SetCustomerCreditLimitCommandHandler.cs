@@ -8,22 +8,18 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.SetCustomerC
 internal sealed class SetCustomerCreditLimitCommandHandler(
     ICustomerCommandRepository customerRepository,
     IBusinessIdempotency<CustomersWriteModule> idempotency,
-    IDateTimeProvider dateTimeProvider,
     ICustomersUnitOfWork unitOfWork,
     ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<SetCustomerCreditLimitCommand>
 {
     public async Task<Result> Handle(SetCustomerCreditLimitCommand request, CancellationToken cancellationToken)
     {
-        if (!idempotency.IsValidKey(request.IdempotencyKey))
+        Result keyValidation = idempotency.ValidateKey(request.IdempotencyKey);
+        if (keyValidation.IsFailure)
         {
-            return Result.Failure(idempotency.KeyRequired);
+            return Result.Failure(keyValidation.Error);
         }
 
-        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersOperations.Mutation(
-            CustomersOperations.SetCustomerCreditLimit, request.IdempotencyKey,
-            [
-                request.CustomerId, request.CreditLimit, request.RowVersion
-            ]));
+        IdempotencyExecution<CustomersWriteModule, Result> operation = CustomersOperations.SetCustomerCreditLimit(request);
 
         Task<Result> StageAsync(CancellationToken stageToken) =>
             idempotency.ExecuteAsync(operation, async token =>
@@ -50,7 +46,7 @@ internal sealed class SetCustomerCreditLimitCommandHandler(
                 {
                     return limitResult;
                 }
-                return IdempotencyMutation.Completed(Result.Success(), customer.Id, dateTimeProvider.UtcNow);
+                return Result.Success();
             }, stageToken);
 
         return await CustomerWriteErrors.MapAsync(

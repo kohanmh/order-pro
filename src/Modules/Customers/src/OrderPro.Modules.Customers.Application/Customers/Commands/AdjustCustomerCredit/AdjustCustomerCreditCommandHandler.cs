@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Idempotency;
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedgers;
@@ -24,11 +25,13 @@ internal sealed class AdjustCustomerCreditCommandHandler(
 
     private Task<Result> StageAsync(AdjustCustomerCreditCommand request, CancellationToken cancellationToken)
     {
-        string key = request.IdempotencyKey.Trim();
-        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeUntaggedJson(request.CustomerId,
-            CustomersOperations.Normalize(Customer.NormalizeCredit(request.TargetBalance)), request.ActorUserId, request.Description.Trim());
-        BusinessIdempotencyRequest operation = idempotency.Prepare(new IdempotencyOperation(CustomersOperations.AdjustCustomerCredit, key, fingerprint));
-        return idempotency.ExecuteAsync(operation, async token =>
+        if (!IdempotencyKey.TryCreate(request.IdempotencyKey, out IdempotencyKey? canonical))
+        {
+            return Task.FromResult(Result.Failure(CustomerErrors.IdempotencyKeyRequired));
+        }
+        string key = canonical.Value;
+        IdempotencyExecution<CustomersWriteModule, Result> operation = CustomersOperations.AdjustCustomerCredit(request);
+        return idempotency.ExecuteAsync(operation, async (context, token) =>
         {
             CustomerCreditLedger? replay = await customerRepository.GetLedgerByIdempotencyKeyAsync(key, token);
             if (replay is not null)
@@ -38,7 +41,8 @@ internal sealed class AdjustCustomerCreditCommandHandler(
                     return Result.Failure(CustomerErrors.CreditIdempotencyConflict);
                 }
 
-                return IdempotencyMutation.Completed(Result.Success(), replay.Id, dateTimeProvider.UtcNow);
+                context.SetResourceReference(replay.Id);
+                return Result.Success();
             }
 
             Customer? customer = await customerRepository.GetWithCreditAsync(request.CustomerId, token);
@@ -61,7 +65,8 @@ internal sealed class AdjustCustomerCreditCommandHandler(
                 return Result.Failure(mutation.Error);
             }
 
-            return IdempotencyMutation.Completed(Result.Success(), mutation.Value.Id, dateTimeProvider.UtcNow);
+            context.SetResourceReference(mutation.Value.Id);
+            return Result.Success();
         }, cancellationToken);
     }
 }

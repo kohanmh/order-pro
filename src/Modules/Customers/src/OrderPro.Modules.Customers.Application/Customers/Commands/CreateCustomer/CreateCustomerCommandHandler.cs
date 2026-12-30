@@ -1,6 +1,5 @@
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Customers.Application.Customers.Identifiers;
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.BuildingBlocks.Application.Idempotency;
@@ -18,35 +17,16 @@ internal sealed class CreateCustomerCommandHandler(
 {
     public async Task<Result<Guid>> Handle(CreateCustomerCommand request, CancellationToken cancellationToken)
     {
-        Guid[] categoryIds = IdentifierNormalizer.Normalize(request.CategoryIds);
-        if (!idempotency.IsValidKey(request.IdempotencyKey))
+        Result keyValidation = idempotency.ValidateKey(request.IdempotencyKey);
+        if (keyValidation.IsFailure)
         {
-            return Result.Failure<Guid>(idempotency.KeyRequired);
+            return Result.Failure<Guid>(keyValidation.Error);
         }
 
-        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersOperations.Mutation(
-            CustomersOperations.CreateCustomer, request.IdempotencyKey,
-            [
-                request.Code?.ToUpperInvariant(),
-                request.Name,
-                request.FirstName,
-                request.LastName,
-                request.NationalCode,
-                request.EconomicCode,
-                request.RegistrationNumber,
-                request.Phone,
-                request.Address,
-                request.PostalCode,
-                request.OutSourceID,
-                request.OutSourceStatusID,
-                request.OutSourceCompanyID,
-                request.CreditLimit,
-                string.Join(',', categoryIds),
-                request.IsActive
-            ], actor: request.ActorUserId));
+        (IdempotencyExecution<CustomersWriteModule, Result<Guid>> operation, Guid[] categoryIds) = CustomersOperations.CreateCustomer(request);
 
-        Task<Result> StageAsync(CancellationToken stageToken) =>
-            idempotency.ExecuteForResourceAsync(operation, async token =>
+        async Task<Result> StageAsync(CancellationToken stageToken) =>
+            await idempotency.ExecuteAsync(operation, async token =>
             {
                 if (!await customerCategoryRepository.AreAllActiveAsync(categoryIds, token))
                 {
@@ -98,7 +78,7 @@ internal sealed class CreateCustomerCommandHandler(
                 }
 
                 customerRepository.Add(customer);
-                return IdempotencyMutation.Completed(Result.Success(customer.Id), customer.Id, dateTimeProvider.UtcNow);
+                return Result.Success(customer.Id);
             }, stageToken);
 
         Result result = await CustomerWriteErrors.MapAsync(

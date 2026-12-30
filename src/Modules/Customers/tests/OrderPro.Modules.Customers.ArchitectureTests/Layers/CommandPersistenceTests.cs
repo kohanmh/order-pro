@@ -234,9 +234,57 @@ public sealed class CommandPersistenceTests : BaseTest
         Assert.Equal(9, handlers.Length);
         foreach (Type handler in handlers)
         {
-            Assert.Contains(GetCalls(assembly.MainModule.GetType(handler.FullName!)), call =>
+            MethodReference[] calls = [.. GetCalls(assembly.MainModule.GetType(handler.FullName!))];
+            Assert.Contains(calls, call => call.DeclaringType.FullName == "OrderPro.Modules.Customers.Application.Abstractions.Idempotency.CustomersOperations");
+            Assert.DoesNotContain(calls, call => call.DeclaringType.FullName.StartsWith("OrderPro.BuildingBlocks.Application.Idempotency.BusinessIdempotencyFingerprint", StringComparison.Ordinal)
+                || call.DeclaringType.FullName.StartsWith("OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyStorage", StringComparison.Ordinal)
+                || call.DeclaringType.FullName.StartsWith("OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyExecution`1", StringComparison.Ordinal)
+                || call.DeclaringType.FullName.StartsWith("OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyOperation`1", StringComparison.Ordinal));
+            Assert.Contains(calls, call =>
                 call.DeclaringType is GenericInstanceType executor && executor.ElementType.FullName == typeof(IBusinessIdempotency<>).FullName
-                && call.Name is "ExecuteAsync" or "ExecuteForResourceAsync" or "ExecuteWithReplayAsync");
+                && call.Name == "ExecuteAsync");
+        }
+    }
+
+    [Fact]
+    public void Application_does_not_choose_raw_receipt_versions_or_construct_persistence_evidence()
+    {
+        using var assembly = AssemblyDefinition.ReadAssembly(ApplicationAssembly.Location);
+        Assert.DoesNotContain(assembly.MainModule.GetTypeReferences(), type => type.FullName == typeof(IdempotencyCompletion).FullName || type.FullName == typeof(BusinessIdempotencyRequest).FullName || type.FullName == typeof(BusinessIdempotencyResult).FullName || type.FullName == "OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified.IdempotencyRecord");
+        Assert.DoesNotContain(assembly.MainModule.Types.SelectMany(GetCalls), method =>
+            method.DeclaringType.FullName == typeof(BusinessIdempotencyResult).FullName && method.Name is "get_ResultVersion" or "set_ResultVersion");
+    }
+
+    [Fact]
+    public void Executor_exposes_only_operation_definitions_and_typed_execution_or_inspection()
+    {
+        Type contract = typeof(IBusinessIdempotency<CustomersWriteModule>);
+        Assert.All(contract.GetMethods(), method => Assert.True(method.Name is "ExecuteAsync" or "InspectAsync" or "ValidateKey", method.Name));
+        Assert.All(contract.GetMethods().Where(method => method.Name != "ValidateKey"), method =>
+        {
+            Assert.True(method.IsGenericMethodDefinition);
+            Assert.Equal(typeof(IdempotencyExecution<,>), method.GetParameters()[0].ParameterType.GetGenericTypeDefinition());
+            Assert.Equal(typeof(CustomersWriteModule), method.GetParameters()[0].ParameterType.GetGenericArguments()[0]);
+        });
+        Assert.All(typeof(IIdempotencyReservationScope<CustomersWriteModule>).GetMethods().Where(method => method.Name == "ReserveAdditionalAsync"), method =>
+            Assert.True(method.GetParameters()[0].ParameterType == typeof(IdempotencyOperation<CustomersWriteModule>) || method.GetParameters()[0].ParameterType == typeof(IdempotencyExecution<CustomersWriteModule, Result>)));
+    }
+
+    [Fact]
+    public void Only_existing_preflight_handlers_use_prepared_execution_and_none_interpret_receipt_status()
+    {
+        using var assembly = AssemblyDefinition.ReadAssembly(ApplicationAssembly.Location);
+        Type[] handlers = [.. ApplicationAssembly.GetTypes().Where(type => !type.IsAbstract && type.GetConstructors()
+            .SelectMany(constructor => constructor.GetParameters()).Any(parameter => parameter.ParameterType == typeof(IBusinessIdempotency<CustomersWriteModule>)))];
+        Assert.Equal(9, handlers.Length);
+        foreach (Type handler in handlers)
+        {
+            MethodReference[] calls = [.. GetCalls(assembly.MainModule.GetType(handler.FullName!))];
+            Assert.DoesNotContain(calls, call => call.Name is "InspectAsync" or "AfterFailure" &&
+                call.DeclaringType.FullName.Contains("OrderPro.BuildingBlocks.Application.Idempotency", StringComparison.Ordinal));
+            bool prepared = calls.OfType<GenericInstanceMethod>().Any(call => call.Name == "ExecuteAsync" && call.GenericArguments.Count == 2 &&
+                call.DeclaringType.FullName.Contains("IBusinessIdempotency", StringComparison.Ordinal));
+            Assert.Equal(handler.Name is "CreateMyStoreCommandHandler" or "CreateStoreCommandHandler" or "MapStoreVendorBranchCommandHandler" or "UpdateStoreCommandHandler", prepared);
         }
     }
 

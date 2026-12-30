@@ -7,22 +7,20 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.GrantStoreAc
 internal sealed class GrantStoreAccessCommandHandler(
     IStoreCommandRepository storeRepository,
     ICustomerAccessCommandRepository accessRepository,
-    ICustomersUnitOfWork unitOfWork) : ICommandHandler<GrantStoreAccessCommand>
+    ICustomersUnitOfWork unitOfWork,
+    ITransactionExecutor<ICustomersUnitOfWork> transactions) : ICommandHandler<GrantStoreAccessCommand>
 {
-    public async Task<Result> Handle(GrantStoreAccessCommand request, CancellationToken cancellationToken)
-    {
-        if (!await storeRepository.ExistsForCustomerAsync(request.StoreId, request.CustomerId, cancellationToken))
+    public Task<Result> Handle(GrantStoreAccessCommand request, CancellationToken cancellationToken) =>
+        transactions.ExecuteAsync(unitOfWork, async ct =>
         {
-            return Result.Failure(StoreErrors.NotFound(request.StoreId));
-        }
+            // The existence check and insert must agree under concurrent identical grants.
+            // Reuse the same isolation and bounded deadlock retry as GrantCustomerAccess.
+            if (!await storeRepository.ExistsForCustomerAsync(request.StoreId, request.CustomerId, ct))
+            {
+                return Result.Failure(StoreErrors.NotFound(request.StoreId));
+            }
 
-        await accessRepository.GrantStoreAccessAsync(
-            request.UserId,
-            request.CustomerId,
-            request.StoreId,
-            cancellationToken);
-
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        return Result.Success();
-    }
+            await accessRepository.GrantStoreAccessAsync(request.UserId, request.CustomerId, request.StoreId, ct);
+            return Result.Success();
+        }, TransactionIsolation.Serializable, retryOnDeadlock: true, cancellationToken: cancellationToken);
 }

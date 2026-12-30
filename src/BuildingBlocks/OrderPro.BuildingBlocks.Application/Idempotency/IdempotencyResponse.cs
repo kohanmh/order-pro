@@ -33,6 +33,7 @@ public sealed class IdempotencyResponse<TResponse>
     }
 
     public int Version { get; }
+    internal IEnumerable<int> Versions => historical.Keys.Append(Version);
     internal JsonTypeInfo<TResponse> JsonTypeInfo { get; }
 
     // A previous schema must be explicitly registered with safe typed metadata and a pure conversion.

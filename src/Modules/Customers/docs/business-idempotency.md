@@ -35,40 +35,232 @@ The module defines stable persisted names and business field selection in `Custo
 - Typed response snapshot: schema version 3 or higher, explicit `IdempotencyResponse<TResponse>` with compile-time immutable JSON metadata, stored JSON and optional genuine resource ID. Scalars including Guid, int, long and string, explicit DTOs, collections, and bounded bulk/import summaries are supported. No automatic serialization of arbitrary command responses, domain entities, contexts, exceptions, or runtime type names. Use required fields and a pure `WithValidation` predicate for semantic DTO invariants. `WithHistorical<TStored>` explicitly registers an older typed schema and conversion; unknown versions, malformed/missing JSON or invalid responses fail closed as a conflict, never rerun the mutation.
 - Typed contracts validate the stored JSON centrally using the supplied STJ metadata: required members and non-default constructor parameters must be present, as must non-nullable settable members. Nullable fields and explicit optional constructor defaults retain their declared semantics. A present `0`, `false`, empty string, or empty collection is not missing. Nested DTOs and collection elements are checked recursively; a root reference-element collection without member nullability metadata rejects null elements conservatively. Define optional defaults in the DTO contract and reuse the response contract rather than constructing it per replay. A pure `WithValidation` predicate adds business invariants, not structural checks. Historical payloads must first satisfy their own schema; the converted response must satisfy the current schema and validator. Invalid stored snapshots fail closed; invalid new responses raise a technical failure before completion. No global JSON options are changed.
 - The existing `Result` column supports at most 2,000 UTF-16 characters. Snapshot serialization exceeding this limit raises a technical failure before completion so the owning transaction rolls back. Large import responses need a bounded summary or separately approved response-storage design, not an automatic new table or truncation.
-- `InspectResourceReplayAsync`, `InspectReplayAsync` and `Recheck*AfterFailureAsync` centralize preflight/eligible rechecks for admin Store operations. `InspectWithReplayAsync` handles MyStore's authorized legacy Store lookup even when the receipt is absent. External calls stay outside the transaction; no arbitrary infrastructure exception is mapped to conflict.
-- `ExecuteAsync<TResponse>` and the existing resource/void/custom methods share one lifecycle. Secondary keys reserve in the owning scope in deterministic caller order and complete together; a secondary can use primary evidence, an independent real resource, or explicit void evidence. Await them sequentially; in-flight work is drained before the transaction returns and escaped scopes reject reuse. Failure, cancellation or exception leaves rollback to the existing UnitOfWork. No direct save, commit, nested transaction or external exactly-once claim.
+- `InspectAsync(operation, ct)` returns a typed inspection with Available, Replay, Conflict, Incomplete or InvalidEvidence status. Check `HasResult` before using `Result`; `AfterFailure(error)` preserves the previous dependency-failure recheck policy. MyStore composes an authorized legacy Store lookup for an available receipt. External calls stay outside the transaction; arbitrary infrastructure exceptions propagate.
+- `ExecuteAsync(operation, stage, ct)` is the only execution family, with a simple callback or an advanced context. Return ordinary Result/Result<T>; the selected storage policy produces technical completion using the shared clock. A declared resource or an explicitly supplied real resource is required for a resource receipt. A secondary key reserves from its own operation definition and completes with primary or independent evidence. Await sequentially, and never let the context escape; use SetCompletionTime only for an existing business timestamp relationship. Transaction ownership, failed-result rollback and exception/cancellation semantics stay with the UnitOfWork.
 - `OrderPro.ModuleMessaging` exports bounded execution outcomes and duration (attempt/reserved/staged completion/replay/legacy replay/conflict/incomplete/additional failure/serialization rejection), separately from the established physical store metrics. Only the module marker and bounded outcomes are tags; no raw key, payload, fingerprint, actor or resource ID. Staged completion is not a commit metric.
 - Future registration: `services.AddModuleBusinessIdempotency<ExampleWriteModule, ExampleDbContext, ExamplePolicy>();` registers one scoped store, policy and executor. The old two-argument registration remains valid for unmigrated modules. Define a stable operation name and an explicit response contract, then call the executor inside the existing module transaction:
 
 ```csharp
-var operation = idempotency.Prepare(new IdempotencyOperation(
-    "example.import", key, BusinessIdempotencyFingerprint.ComputeVersion2(sourceId, revision)));
-var response = new IdempotencyResponse<ImportSummary>(3, SnapshotJsonContext.Default.ImportSummary);
+var operation = IdempotencyExecution<ExampleWriteModule>.Typed(
+    new IdempotencyOperation<ExampleWriteModule>("example.import", key,
+        BusinessIdempotencyFingerprint.ComputeVersion2(sourceId, revision)),
+    IdempotencyStorage.Snapshot(new IdempotencyResponse<ImportSummary>(3,
+        SnapshotJsonContext.Default.ImportSummary)));
 return await transactions.ExecuteAsync(unitOfWork,
-    async ct => await idempotency.ExecuteAsync(operation, response, async token =>
-    {
-        Result<ImportSummary> staged = await StageImportAsync(token);
-        return staged.IsFailure ? (IdempotencyMutation<ImportSummary>)staged
-            : IdempotencyMutation<ImportSummary>.Completed(staged, clock.UtcNow);
-    }, ct), TransactionIsolation.Serializable, cancellationToken);
+    async ct => await idempotency.ExecuteAsync(operation, StageImportAsync, ct),
+    TransactionIsolation.Serializable, cancellationToken);
 ```
 
 This is an illustrative future-module example; the DTO/JSON context and existing transaction belong to that module. Add actor, tenant, and resource inputs where applicable and preserve exact historical keys/fingerprints. No automatic receipt expiration/deletion/key reuse. An old binary cannot replay tagged snapshot/void records; coordinate writer adoption and forward recovery.
 
-## Remaining Customers command inventory (44 handlers, nine receipt-enabled, 35 remaining)
+## Final command classification and module readiness
 
-The nine existing receipt-enabled handlers above are all on the executor. The following classification is an inspection of current behavior, not authorization to add new public keys or change outcomes. Command suffix omitted.
+See the [FIX-08 final audit](idem-01-fix-08-reference-audit.md#4-all-44-customers-commandhandlers) for the exact 44-command classification, remaining decisions, concurrency findings and per-module read-only readiness matrix. All nine existing receipt-enabled handlers use the shared executor. The five create commands without receipts need an approved key/original-response contract if guaranteed ID replay is required; do not activate any additional business key by implication. Unique database constraints, business identity, Inbox and naturally stable state are distinct from receipt-backed original-response replay.
 
-| Classification | Commands | Existing behavior / decision |
+## Explicit result storage policy (IDEM-01-FIX-02)
+
+Select an immutable policy before starting the mutation; the shared executor still owns reservation, validation, serialization and coordinated completion, while the existing UnitOfWork owns rollback and commit.
+
+| Policy | Stored evidence | Replay |
 |---|---|---|
-| Requires Business Idempotency for guaranteed original-ID replay (5) | CreateCustomerCategory, CreateCity, CreateCountry, CreateProvince, CreateStoreCategory | Existing name/code/slug/default uniqueness avoids many duplicates but does not replay the returned ID. Adding a key needs public-contract/business approval. Integer geography IDs can use typed snapshots. |
-| Naturally idempotent final state, not a guaranteed historical response (7) | AssignCustomerCategory, GrantCustomerAccess, GrantCustomerMembership, GrantStoreAccess, AssignStoreCategories, StoreActivation, DeactivateMyStore | Existing assignment/existence checks or same-state `SetActive` no-op; ownership and validation still run. Unique constraints/transactions guard contention. |
-| Protected by another mechanism (2) | CreateRegisteredCustomer, CreateVendorBranchAccessRequest | Registration lock, identity/membership and pending-request uniqueness/current approval rules; no claim of general receipt-backed replay. |
-| Protected by entity identity, state and existing validation (5) | UpdateCustomerCategory, UpdateCity, UpdateCountry, UpdateProvince, UpdateStoreCategory | Updates target existing rows; uniqueness and applicable RowVersion checks; timestamps or response may change on retry. |
-| Protected by entity identity/state, not same-response replay (12) | DeleteCustomerCategory, DeleteCity, DeleteCountry, DeleteProvince, DeleteStoreCategory, DeleteCustomer, DeleteCustomerMembership, RemoveCustomerCategory, RestoreCustomer, RevokeStoreAccess, RemoveStoreCategory, RemoveStoreVendorBranch | Existing deletion, archive, removal, restore and not-found/conflict semantics. Repeated calls may legitimately return an error. |
-| Requires business decision (3) | ImportCustomers, ImportStores, ImportStoreVendorBranches | Existing scoped upsert/archive, business keys and per-chunk commits. Batch identity, resume semantics and bounded summary vs full response require explicit decisions; no whole-import receipt silently introduced. |
-| Not applicable to durable receipt pilot (1) | InquireMyStorePostalCode | External postal inquiry and expiring verification cache; durable verification consumption is already handled by CreateMyStore. No exactly-once claim for the provider. |
+| `IdempotencyStorage.NoResponse()` | v2, no ID or payload | Success only; rejects other strategies. |
+| `IdempotencyStorage.ResourceReference()` | v1, actual Guid | Same Guid; for existing void-returning commands use `ResourceReceipt()` and retain the original Guid. Explicitly version a typed non-Guid identifier with `ResourceReference(identifierContract)`, using v3+. |
+| `IdempotencyStorage.Snapshot(contract, limit)` | v3+, complete typed JSON | Strict current or explicitly registered historical schema. |
+| `IdempotencyStorage.CompactSnapshot(response, snapshot, project, reconstruct, equivalent, limit)` | v3+, compact typed JSON | Reconstruct the original result, validate it; before completing, verify equivalence against the actual serialized/deserialized compact representation. |
+| `IdempotencyStorage.BusinessReference(contract, reference, read)` | v1, actual durable Guid | Authorized module-owned callback returning original immutable business evidence; missing/mismatched evidence conflicts. No external calls, no rerun. |
 
-## Future adoption assessment (read-only)
+Versions 1 and 2 have reserved wire meanings; >=3 is an operation-local typed schema/strategy contract, independent of fingerprint version. Never reuse a version for unrelated schemas. For an explicit strategy change to a later version, `newPolicy.WithHistorical(oldPolicy)` accepts distinct, earlier versions only; retain prior typed readers and validate both old and current representations where applicable. Existing stored version-1 receipts remain compatible; select the appropriate execution definition rather than a legacy specialized executor method. The optional lower limit must be positive and no more than the existing `nvarchar(2000)` capacity; final JSON uses UTF-16 code units (including escapes, supplementary characters and trailing spaces). Lower limits apply to new writes, not previously accepted historical receipts. Oversize causes a technical exception with strategy, actual length and limit only; no payload logging, truncation, automatic switch or completion. The owning transaction rolls back primary/secondary keys, business data and Outbox together. All completion evidence is prepared before any completion is staged.
 
-Catalog already has actor-bound versioned fingerprints; policy must retain the global key and actor-less legacy conflict. Pricing uses a global mutation key, prior lowercase delimiter hashes and external image/file effects outside or after commit. Inventory uses operation-scoped keys, uppercase/structured legacy compatibility and a separate domain RouteReturnReceipt; keep ledger append-only and explicit domain replay evidence. Ordering has checkout/cart/volume-gift fingerprints and local order/payment coordination; ensure real external payment/provider idempotency and authorization independently. Finance has invoice, credit note and wallet receipt/ledger paths; monetary audit, immutable facts and payment authority must remain domain-owned. Engagement has campaign/banner mutation receipts; preserve snapshot and side-effect boundaries. Other modules require an explicit source/contract inventory and approved cutover before adopting. No other module is migrated by IDEM-01. The generic executor is suitable for bounded scalar/DTO/collection summaries and explicit multi-key/resource/domain callbacks, not a guarantee of exactly-once external calls or an automatic bulk-import/wallet/payment migration.
+### Customers storage inventory
+
+| Operation | Return | Existing / selected | Replay source and compatibility |
+|---|---|---|---|
+| AdjustCustomerCredit | Result | ResourceReceipt v1 | Original credit ledger ID; historical fingerprint/ledger validation. |
+| CreateCustomer | Result<Guid> | ResourceReference v1 | Customer ID; actor-less historical conflict retained. |
+| RegisterUnverifiedCustomer | Result<Guid> | ResourceReference v1 | Customer ID and original event-ID evidence. |
+| SetCustomerCreditLimit | Result | ResourceReceipt v1 | Customer ID; prior digest supported. |
+| UpdateCustomer | Result | ResourceReceipt v1 | Customer ID; prior digest supported. |
+| CreateMyStore | Result<CreateMyStoreResponse> | BusinessReference v1, existing explicit custom reader | Store ID + original persisted InitialCoverage; actor/owner/fingerprint, separate VerificationId key, preflight and post-commit cache cleanup preserved. |
+| CreateStore | Result<Guid> | ResourceReference v1 | Store ID; actor-bound evidence, legacy actor-less conflict. |
+| MapStoreVendorBranch | Result<Guid> | ResourceReference v1 | Mapping ID; prior digest supported. |
+| UpdateStore | Result | ResourceReceipt v1 | Store ID; prior digest/preflight preserved. |
+
+No Customers operation is switched to v2 or compact storage merely because the HTTP response is empty or large. Example future import: if the contract returns only counts, use a small typed summary; if per-row IDs/errors are contractual (Catalog/Pricing imports), a counts-only projection is incorrect. Either prove lossless reconstruction or reference an existing durable import result (DataImport batch/records only if immutable and authorized). Inventory's RouteReturnReceipt is a domain-reference candidate; Ordering checkout needs the original order/payment/checkout result, never mutable current values. Validate each operation and authorize migration separately. Do not extend schema or add Redis/blob storage. The new policies are generic; their suitability for future commands must be checked, not assumed.
+## Simplified public API (IDEM-01-FIX-03)
+
+All nine Customers mutations use the same execution/inspection API. The contract has three method families: ValidateKey (early module error), InspectAsync (preflight/status), and ExecuteAsync (simple or advanced context). Raw request preparation, store statuses, serialization and completion records remain private to the executor. The old specialized replay and Prepare methods, and technical mutation outcome wrappers, are removed.
+
+- CreateCustomer, CreateStore, RegisterUnverifiedCustomer, MapStoreVendorBranch: `IdempotencyExecution<CustomersWriteModule>.Resource(operation)`, ordinary Result<Guid>; Register retains its original business timestamp and replay metric.
+- SetCustomerCreditLimit, UpdateCustomer, UpdateStore: `IdempotencyExecution<CustomersWriteModule>.Receipt(operation, IdempotencyStorage.ResourceReceipt(), request.Id)` (use the actual target ID); callback returns Result.Success() only after successful mutation.
+- AdjustCustomerCredit: the ledger ID is only known from the business outcome, so context.SetResourceReference(ledger.Id) supplies that real evidence, followed by Result.Success().
+- CreateMyStore: `IdempotencyExecution<CustomersWriteModule>.BusinessReference(operation, request.OperationId, read, whenAvailable)` binds the module's authorized original Store/coverage reader to the operation. ReserveAdditionalAsync(verificationUse, ct) consumes the independent verification key; the shared timestamp is set to the creation timestamp. Existing legacy preflight and post-commit cache cleanup remain in Customers.
+
+Normal Create before: `Prepare(...); ExecuteForResourceAsync(...); return IdempotencyMutation.Completed(Result.Success(customer.Id), customer.Id, clock.UtcNow);`
+After: `var operation = IdempotencyExecution.Resource(CustomersOperations.Mutation(...)); await idempotency.ExecuteAsync(operation, ...); return Result.Success(customer.Id);` (inside callback).
+
+Normal update: declare resource receipt against the actual target, use the same ExecuteAsync, return Result.Success(). For a typed response use IdempotencyExecution.Typed with one of Snapshot, CompactSnapshot, ResourceReference or BusinessReference storage contracts and return Result<T> directly.
+
+Preflight: `var inspection = await idempotency.InspectAsync(operation, ct); if (inspection.HasResult) return inspection.Result;` A dependency error may be rechecked with `(await idempotency.InspectAsync(operation, ct)).AfterFailure(error)`. This does not authorize mutation without the transaction's reservation. Business-specific authorization and legacy evidence checks remain module-owned.
+
+The common registration reuses the existing clock and scoped executor. Store and technical record construction are blocked by OPP013 in opted-in Application. Other modules continue their existing persistence contracts until explicitly migrated.
+
+## FIX-04 compatibility matrix (captured before refactoring)
+
+All ten persisted identities use scope `module`. Keys trim at identity creation. Current hashes are tagged V2 SHA-256 of ordered JSON-array bytes (compatible untagged hex of the same bytes). For Mutation below, the first array item is the actor GUID or **null**; strings trim, decimals normalize invariant G29, null stays null. Historical `customers-mutation` uses the listed fields without actor, with trimmed delimiter-joined current-culture then invariant candidates; actor-bound creates deliberately have no historical candidates (fail closed). Normalized GUID collections omit empty, deduplicate, sort, then comma join. Distinct null/empty current values remain distinct. All existing receipts keep version 1. No tenant scope is introduced.
+
+| Command / stable name | Key / identity | Exact field order after implicit actor (unless specified) | Response and receipt / history |
+|---|---|---|---|
+| AdjustCustomerCredit / customers.adjust-credit | trimmed request key, target CustomerId, actor | direct array: CustomerId, normalized domain TargetBalance, ActorUserId, trimmed Description | void + actual LedgerId; untagged digest; no historical identity; special CreditIdempotencyConflict |
+| CreateCustomer / customers.create-customer | request key, trusted ActorUserId | uppercased Code, Name, FirstName, LastName, NationalCode, EconomicCode, RegistrationNumber, Phone, Address, PostalCode, OutSourceID, OutSourceStatusID, OutSourceCompanyID, CreditLimit, normalized CategoryIds, IsActive | Guid customer; actor-less V1 veto |
+| RegisterUnverifiedCustomer / customers.register-unverified-customer | user-registered:{EventId:D}; RecordId=EventId | UserId, FirstName, LastName | Guid customer; original V1 identity/candidates; distinct events remain distinct |
+| SetCustomerCreditLimit / customers.set-credit-limit | request key | CustomerId, CreditLimit, RowVersion | void + CustomerId; V1 candidates |
+| UpdateCustomer / customers.update-customer | request key | Id, Code (not uppercased), Name, FirstName, LastName, NationalCode, EconomicCode, RegistrationNumber, Phone, Address, PostalCode, OutSourceID, OutSourceStatusID, OutSourceCompanyID, IsActive, RowVersion | void + Id; V1 candidates |
+| CreateMyStore / customers.create-my-store | OperationId:D | direct single string of JSON object: UserId, CustomerId, OperationId, trimmed Name, normalized PostalCode, RoleCode, Phone, Fax, VerificationId (in this order) | original StoreId + InitialCoverage through business lookup; legacy delimiter digest of same JSON string in Store; no historical receipt identity |
+| verification / customers.consume-store-verification | VerificationId:D | identical normalized registration payload and fingerprint | independent consumption receipt, StoreId and same completion timestamp |
+| CreateStore / customers.create-store | request key, trusted ActorUserId | CustomerId, Name, Code, Phone, Fax, Address, PostalCode, Latitude, Longitude, CityId, TagCode, NfcTagUid, VisitQrCode, Description, DiscountPercent, normalized CategoryIds, PaymentIds, DeliveryIds, IsActive | Guid Store; actor-less V1 veto |
+| MapStoreVendorBranch / customers.map-store-vendor-branch | request key | StoreId, VendorId, VendorBranchId, ActualBranchVendorId | Guid mapping; V1 candidates |
+| UpdateStore / customers.update-store | request key | Id, CustomerId, Name, Code, Phone, Fax, Address, PostalCode, Latitude, Longitude, CityId, TagCode, NfcTagUid, VisitQrCode, Description, DiscountPercent, normalized CategoryIds, PaymentIds, DeliveryIds, IsActive, RowVersion | void + StoreId; V1 candidates |
+
+The module policy retains IdempotencyKeyRequired and the existing per-operation conflict error. Existing validators/authorization remain in the command paths, including Store registration actor/customer membership before replay and the transaction's recheck, and no new actor in legacy update commands. Baseline representative inputs (fixed GUIDs, Persian Unicode, whitespace, null/empty, decimal scales and ID collection permutations) were executed against the pre-FIX-04 source and captured in 20 fixed vectors across en-US and fr-FR. Current/previous digest bytes match across cultures; historical credit-limit and Store-update candidates differ as expected.
+
+The post-refactor golden test must match all 20 captured vectors byte-for-byte, not regenerate them from the new definitions. The original actor-less historical create veto, primary/secondary keys and legacy Store fingerprint are also checked in isolated SQL.
+
+### FIX-04 developer workflow
+
+Use `CustomersOperations.CreateCustomer(request)`, `UpdateCustomer(request)`, `AdjustCustomerCredit(request)`, `RegisterUnverifiedCustomer(request)`, `SetCustomerCreditLimit(request)`, `CreateStore(request)`, `MapStoreVendorBranch(request)`, and `UpdateStore(request)`. Each accepts its actual command and binds the matching resource/receipt policy; normalized business collections are returned alongside the definition so the handler uses exactly the same canonical data without recomputation. No generic object-array builder is accessible to handlers. The private ordered projection remains solely to preserve the established wire bytes.
+
+`PrepareStoreRegistration(CreateMyStoreCommand)` computes a single explicit ordered nine-property JSON shape rather than serializing the entire Command. Its immutable definition supplies `CreateMyStore(registration, readOriginal, readAvailable)` and `ConsumeStoreVerification(registration)`. The primary callback is typed to Result<CreateMyStoreResponse>; the existing staging Result signal is kept so post-commit cache cleanup does not run on historical replay. The secondary definition binds its real StoreId before reservation and is used for both inspection and `ReserveAdditionalAsync`; independent evidence is prepared at the same completion timestamp. The original domain replay/authorization orchestration remains unchanged.
+
+For future modules use `IdempotencyOperation<TWriteModule>` and `IdempotencyExecution<TWriteModule, TResult>` through `IdempotencyExecution<TWriteModule>` in the owning Abstractions/Idempotency definitions. The executor policy, inspect/execute API and reservation scope all carry the same write marker. A foreign operation cannot be passed to another executor or reservation context at compile time. No marker name is persisted. Keep the module scope stable, use explicit named fields from the authenticated command, and choose storage in the definition. New fields require intentional versioned compatibility review; before changing an existing projection capture golden vectors across cultures and prove historical receipts still replay. Use an opt-in module migration rather than modifying unmigrated modules.
+
+Example of a future module-owned typed definition (only within the approved definitions namespace):
+
+```csharp
+internal static IdempotencyExecution<ExampleWriteModule, Result<Guid>> CreateItem(CreateItemCommand request) =>
+    IdempotencyExecution<ExampleWriteModule>.Resource(
+        new IdempotencyOperation<ExampleWriteModule>("example.create-item", request.Key,
+            BusinessIdempotencyFingerprint.UpgradeUntaggedJson(request.ActorId, request.Code.Trim())));
+```
+
+The handler only gets the named definition and uses ExecuteAsync inside its existing transaction. OPP013 blocks raw identity/operation construction, direct fingerprint algorithms, storage and execution factories outside Abstractions/Idempotency for opted-in modules, while permitting ordinary domain DTOs and business serialization. Existing raw persistence store contracts remain unchanged for Catalog, Inventory, Pricing, Ordering and Finance; no migration is authorized in FIX-04.
+
+## FIX-05 preflight and replay orchestration
+
+There is one reservation/completion core. The additional ExecuteAsync overload binds the chosen operation, an explicit preflight plan, a strongly typed preparation callback and the existing module transaction owner. It inspects first, prepares only on a miss, passes prepared data to the owner, and gives that owner a bound reservation callback (must be awaited inside its transaction). No independent commit, retry, or nested transaction. The core retains existing SQL locking and response validation. The owner returns after commit/rollback; an explicitly eligible mapped transaction failure is rechecked only then. Unexpected exceptions/cancellation propagate, and no preparation or mutation is automatically repeated by this orchestration.
+
+### Pre-refactor execution inventory / final budget
+
+The table counts logical receipt inspection calls and authoritative reservation calls (each call can contain multiple SQL statements; it is not a measured physical-round-trip benchmark). Before and after have the same planned counts.
+
+| Handler | Initial inspection | Preparation after miss / eligible failure | Reservation and cleanup |
+|---|---:|---|---|
+| AdjustCustomerCredit | 0 | Existing authoritative ledger lookup inside mutation; same amount and actor bound | Once per existing transaction attempt, preserve credit errors |
+| CreateCustomer | 0 | Existing domain checks inside mutation | Existing transaction, resource receipt |
+| RegisterUnverifiedCustomer | 0 | Existing event/RecordId and business timestamp | Existing Inbox/transaction ownership |
+| SetCustomerCreditLimit | 0 | Existing RowVersion and domain mutation | Existing transaction |
+| UpdateCustomer | 0 | Existing RowVersion and domain mutation | Existing transaction |
+| CreateStore | 1 primary | Customer, city, category validation; one Ordering PublicApi lookup. Only unavailable/invalid payment or delivery result triggers one fresh primary recheck; other validation failure returns original | Existing ReadCommitted transaction and retry settings |
+| UpdateStore | 1 primary | Same validated external preparation; only Ordering result failure triggers one fresh primary recheck | Existing ReadCommitted transaction and stale-row behavior |
+| MapStoreVendorBranch | 1 primary | Verify Store and lookup branch once; only vendor-branch mismatch triggers one fresh primary recheck | Existing ReadCommitted transaction, duplicate mapping conflict |
+| CreateMyStore | 1 primary (legacy Store lookup on miss) | Authorization first; verification cache, expiry and ownership check, one secondary inspection, city and Pricing lookup. Missing/expired verification, missing city and explicit failed coverage Result: fresh secondary then primary; ownership mismatch or consumed key after inspection: primary only. No provider lookup on confirmed replay | Existing Serializable transaction: registration lock and membership recheck BEFORE primary reservation, independent VerificationId inside same SQL transaction, one mapped plain concurrency failure recheck AFTER rollback, cache deletion only after this request commits creation |
+
+For ordinary dependency failure, CommittedPrimary recheck uses the prior approved behavior (actual replay or conflict supersedes the dependency error; available/incomplete preserves it). MyStore requires PrimaryEvidence or PrimaryAndSecondaryEvidence as applicable, retaining its original behavior: authorize again only when evidence/consumption was found; an unrelated consumed secondary can only cause conflict, never authorize a primary replay. Failure from an explicit coverage Result remains eligible; exceptions, cancellation, invalid definitions and unrelated authorization failures are not caught and retried. Staged completion is distinct from committed outcome. Primary and secondary inspect on the module WriteDatabase (existing authoritative store), using untracked reads; no ReadDatabase replica or new SQL query was introduced. Bound operation request identity is reused through preflight/recheck/reservation.
+
+### Examples
+- Simple: ExecuteAsync(operation, stage, token) inside the existing unit of work transaction, no preflight.
+- External preparation: ExecuteAsync(operation, IdempotencyPreflightPlan<TWriteModule,TResult>.Primary, PrepareAsync, ExecuteTransactionAsync, ct). Return Ready(preparedData) or Reject(error); owning module selects RejectAndRecheck only for the explicit eligible failed business result. The transaction callback calls the bound reserve delegate on the existing transaction.
+- MyStore: explicitly bound secondary in CustomersPreflight.Registration; context.CheckSecondaryAsync checks once, never reserves. After both primary and secondary checks, replay requires the original authorized Store result; transaction-time ReserveAdditionalAsync still owns the independent consumption. Cache cleanup stays in module callback after commit, never on a replay.
+
+Diagnostics add inspected attempt/miss/history, bounded recheck outcomes, secondary claimed inspection and preparation duration using the existing meter (no keys/payloads/identity in labels). Architecture tests prohibit direct technical InspectAsync/AfterFailure in the nine handlers and verify precisely the four prepared execution users. Logical call budgets and actual SQL/HTTP/dependency races are tested without a heavy benchmark.
+
+### IDEM-01-FIX-06 enforcement matrix
+
+Before: OPP013 covered direct raw store/request access in Application by namespace and some builder calls, but did not bind the marker to one configured symbol, allowed definition-folder namespace spoofing, missed raw states/constant fields and nested store receipt types, and broadly rejected cryptographic operations. OPP010/011 already enforced module assembly ownership; compiled handler tests and runtime/store constraints supplied the other layers.
+
+| Violation | Diagnostic | Compile-time enforcement | Architecture / compatibility test | Runtime protection | Remaining limitation |
+|---|---|---|---|---|---|
+| Raw store, request, completion, result, reservation/status | OPP013 | Signatures, nested generic/delegates, calls, method groups, constructions, conversions, with, properties/fields, typeof | Roslyn negative fixtures, compiled handler references | Scoped underlying store, owning transaction | Reflective/dynamic resolution not generally detectable |
+| Arbitrary operation metadata, scope, fingerprint, storage policy | OPP013 | Exact configured definition owner symbols in owning Application assembly; typed execution values permitted | Approved factories + golden FIX-04 vectors | Immutable execution definition and typed replay | Changes inside reviewed definitions require compatibility tests |
+| Local hashing / raw technical serializer | OPP013 | Shared builder restriction, known crypto APIs in identifiable fingerprint context, raw storage/serializer symbols | Positive unrelated hashing/JSON, golden values | Exact persisted fingerprints and strict snapshots | Arbitrary custom algorithm or opaque helper cannot generally be inferred |
+| Foreign module marker/operation/store | OPP010/011/013 | Assembly ownership plus configured write marker symbol; typed generics, nested arguments | Wrong-marker compilation, negative fixtures, compiled references | Marker-typed executor and store DI | Configuration changes/code outside opted-in modules require review |
+| Manual lifecycle, direct receipt persistence | OPP013, OPP001/002/003/004/006/007/008 | Raw technical symbol use rejected in selected Application and Infrastructure; shared mapping/registration retained | Analyzer fixtures, three-table EF model | Reservation ownership, transaction ID, single completion, tracked-state handling | Dynamically built SQL/reflection cannot be exhaustively identified |
+| Unauthorized preflight strategy/technical states | OPP013 | Raw status and advanced plan construction/recheck confined to approved definition owners; typed inspect and secondary allowed | Four prepared handlers / five simple; negative and positive fixtures | Central preflight, fresh recheck, bounded context | Business-specific callback logic requires regression tests |
+| Duplicate executor/store/policy implementation and registration | OPP013 | Interface implementation and direct DI registration checks | Production service descriptors, actual resolution, scopes, one policy, no replacement | Strict shared registration rejects existing typed/keyed/concrete overrides | Later arbitrary host overrides or reflection require composition tests |
+| Invalid result version/snapshot, expired scope, failed secondary, cancellation, rollback | OPP013 for raw access | API encapsulation only for behavior | Existing FIX-01 to FIX-05 regression cases | Strict result structure, evidence validation, payload cap, scope seal/transaction owner | SQL concurrency, crash/rollback and broker validation remain integration responsibilities |
+
+OPP001–OPP012 retain their existing IDs/definitions; OPP013 is extended, not duplicated. All are errors. An exact module opt-in requires the analyzer reference and the globalconfig keys orderpro_persistence_module, orderpro_persistence_idempotency_executor=true, orderpro_persistence_idempotency_write_module (fully qualified marker), and orderpro_persistence_idempotency_definition_owners (pipe-delimited exact types, not namespaces). Include only reviewed operation definitions, policy, preflight and historical evidence collaborators. Do not list handlers or whole namespaces. Add negative/positive tests, actual scoped DI tests, and fixed compatibility vectors before enabling another module. Unmigrated modules retain the existing raw store compatibility path; do not activate strict mode globally.
+
+Examples: injecting IBusinessIdempotencyStore or resolving it with GetRequiredService is OPP013; inject IBusinessIdempotency<OwningWriteModule>. Constructing IdempotencyOperation, calling a fingerprint builder or selecting storage in a handler is OPP013; call the owning typed operation factory. Using IBusinessIdempotency<WrongMarker> is OPP010; use the configured write-module marker. Do not suppress these errors. Arbitrary reflection, dynamic code, a deliberately edited analyzer configuration, or opaque custom SQL are outside the static guarantee.
+
+## Real SQL verification
+
+See [IDEM-01-FIX-07 isolated SQL and RabbitMQ correctness verification](idem-01-fix-07-verification.md) for the twenty-scenario acceptance matrix, committed-state readback, failure windows, and cleanup evidence.
+
+## Final developer guide
+
+See the [final reference audit](idem-01-fix-08-reference-audit.md). The following are the actual compiled API patterns in the independent test-only modules, not new production modules. Full executable examples are in tests/OrderPro.ArchitectureTests/Layers/IndependentIdempotencyModuleTests.cs; substitute only your separately approved module-owned types and fields. Existing CustomersOperations.Customers.cs and CustomersOperations.Stores.cs are the production examples.
+
+A. Register inside the module's actual composition owner: services.AddModuleBusinessIdempotency<TMarker, ProbeDb<TMarker>, ProbePolicy<TMarker>>(). Probe policy owns explicit actor scope and module-specific errors. Keep the module's existing AddModuleCommandPersistence and DbContext binding.
+
+B. Simple create returning real Guid, from a typed factory, executed inside the existing owner:
+
+```csharp
+IdempotencyExecution<T, Result<Guid>> definition =
+    IdempotencyExecution<T>.Resource(Operation<T>("guid"));
+Result result = await services.GetRequiredService<ITransactionExecutor<IProbeUow<T>>>().ExecuteAsync(
+    services.GetRequiredService<IProbeUow<T>>(),
+    async ct => await executor.ExecuteAsync(definition, _ => Task.FromResult(Result.Success(Resource)), ct),
+    TransactionIsolation.Serializable, Ct);
+```
+
+The executable test fixture actually stages the resource with SaveAndReplayAsync. Production code uses the typed factory and injected owner, not a service locator; see CreateCustomerCommandHandler.Handle and its StageAsync, which stages customer + membership using the repositories before returning Result.Success(customer.Id). Its invocation is exactly: transactions.ExecuteAsync(unitOfWork, StageAsync, TransactionIsolation.ReadCommitted, retryOnDeadlock: true, cancellationToken: ct).
+
+C. No-response: IdempotencyExecution<T>.Receipt(Operation<T>("void"), IdempotencyStorage.NoResponse()) with ordinary Result.Success() after staging, v2 with no artificial Guid.
+
+D. Typed response: IdempotencyExecution<T>.Typed(Operation<T>("dto"), IdempotencyStorage.Snapshot(Contract<ProbeSnapshot>().WithValidation(value => value.Count > 0))). The contract is new IdempotencyResponse<ProbeSnapshot>(3, JsonTypeInfo<ProbeSnapshot>); use explicitly immutable metadata.
+
+E. Compact: IdempotencyStorage.CompactSnapshot(Contract<string>(), Contract<int>(), text => text.Length, count => new string('x', count), (a, b) => a == b). The fixture's original string contains only repeated x; arbitrary text cannot use length alone. Equivalence is verified against the actual stored/reconstructed representation.
+
+F. Business reference: IdempotencyStorage.BusinessReference(Contract<ProbeSnapshot>(), snapshot => snapshot.Id, async (id, ct) => Result.Success(new ProbeSnapshot(id, (await db.Set<ProbeEffect>().AsNoTracking().SingleAsync(row => row.Id == id && row.Key == "reference", ct)).Amount))). The test reader uses real durable fixture evidence; in a module use an authorized domain port, never direct DB in Application or mutable current provider data.
+
+G. Advanced secondary keys (inside executor staging callback and owning transaction):
+
+```csharp
+Result secondary = await reservations.ReserveAdditionalAsync(
+    Operation<T>("multi-secondary-a"), IdempotencySecondaryCompletion.ForResource(Resource), ct);
+if (secondary.IsFailure)
+{
+    return secondary;
+}
+return Result.Success();
+```
+
+Use the independent typed receipt definition where available (e.g. CustomersOperations.ConsumeStoreVerification) and never construct technical operations in a handler. Stage the actual business effect before returning success.
+
+H. Prepared operation: use executor.ExecuteAsync(definition, IdempotencyPreflightPlan<T, Result<int>>.Primary, (_, _) => Task.FromResult(IdempotencyPreparation<int>.Ready(11)), executeInTransaction, ct). The fully compiled fixture passes prepared data into the existing owner and awaits the bound reserve callback inside SQL; use explicit eligible RejectAndRecheck only for approved failures. For MyStore, CustomersPreflight.Registration defines the authorized secondary and post-transaction classifier.
+
+I. Historical response: Contract<ProbeSnapshot>(4).WithHistorical(3, Info<int>(), value => new ProbeSnapshot(Resource, value)); For historical fingerprints the actual CustomersOperations.Mutation factory calls BusinessIdempotencyFingerprint.UpgradeUntaggedJson([actor, .. fields.Select(BusinessIdempotencyFingerprint.NormalizePreservingNull)]) and supplies the historical identity/compatible CultureInfo-based digests when ownership is provable. The exact ordered vectors are fixed by CustomersOperationGoldenTests. Never rehash old data merely to make replay succeed.
+
+J. Opt-in: use the exact globalconfig procedure above and the [migration workflow](../../../../docs/ai/workflows/module-migration.md). Enable only on the approved module, enforce exact marker/definition owners, run negative and positive analyzer tests and real SQL verification. Do not retain direct Store calls in opted-in Application. Never manually manage primary reservation, completion, result version, raw serialization or expiry.
+
+The examples are proven by the Alpha/Beta SQL fixture with real isolated stores and scoped registrations. The test-specific fixture type names are not production abstractions. Per module tests must prove compatible keys and hashes, scope/actor/target mismatch, exact replay, row/receipt counts independent of change tracking, failed and canceled execution, secondary keys and Outbox/Inbox effects as applicable.
+
+## IDEM-02-FIX-01: shared key policy
+
+The sole technical key owner is `OrderPro.BuildingBlocks.Domain.IdempotencyKey` (lower layer so the credit aggregate never references Application). Its immutable value is trimmed once per construction; the 160 limit counts UTF-16 code units, not graphemes. Identity and generic executor delegate to it. `IdempotencyIdentity.MaxKeyLength` forwards to it for EF/storage compatibility. The active credit ledger EF mapping and nine public validator limits use the same constant. Operation and scope limits remain separate.
+
+| Input | Existing public raw validator | Canonical technical key |
+| --- | --- | --- |
+| null, empty, whitespace only (including tabs and Unicode whitespace) | reject | reject |
+| leading/trailing whitespace | accepted within raw limit | trimmed |
+| internal whitespace, casing, Persian/Unicode/digits, punctuation | preserved | preserved |
+| 159/160 UTF-16 units | accepted | accepted |
+| 161 normalized units | reject | reject |
+| 160 normalized plus surrounding whitespace exceeding 160 raw units | reject | accepted internally |
+| 80 supplementary emoji (160 units) | accepted | accepted |
+
+No Unicode normalization, case folding, truncation or new key generation. SQL comparison follows the existing database collation and index, not ordinal .NET equality. Domain-only historical credit calls could store an empty key (filtered unique index excludes empty); keep that behavior with the same optional normalization primitive, but receipt identities always reject missing keys. Ledger lookup and new ledger creation receive the same canonical string that the executor uses. Existing operation keys, `OperationId:D`, `VerificationId:D`, and `user-registered:{EventId:D}` remain unchanged. Other command-specific string normalization is not technical key normalization. Invalid historical identity construction now short-circuits so expected invalid input maps to the existing Result error.
+
+Example: previously `request.IdempotencyKey.Trim()` and independent length checks; now `IdempotencyKey.TryCreate(request.IdempotencyKey, out var canonical)`, with `canonical.Value` used for durable lookup. Keep raw validator order/messages and raw length limit; reusable FluentValidation rule (FIX-02), remaining unrelated hardcoded constraints (FIX-03), scope/fingerprint work and broader analyzer hardening (FIX-05) are separate tasks. Do not edit historical migrations or other modules.
+
+Verification (IDEM-02-FIX-01): full Debug build 0 errors/0 warnings; 285 Unit (including 21 additional key/executor cases, original 20 golden vectors unchanged), 170 Architecture, 28 Contract, 18 focused Integration tests on disposable SQL Server, all passing without skips. The SQL fixture used SQL_Latin1_General_CP1_CI_AS; the mixed-case replay reused the original receipt and credit ledger (25 balance, exactly one ledger and receipt, zero Outbox). Oversized direct handler key returned the existing Result error. Existing tagged/untagged, ledger-history, generated event/registration and independent verification-key paths passed focused tests. No test databases remained; fixture container removed. No full concurrency/performance or RabbitMQ suite repeated for this key-only change; no changes to schema, stored keys, fingerprint or public contracts.

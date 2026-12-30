@@ -702,7 +702,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         bool useReadDatabase = false,
         Action<ConfigurationManager>? configureSettings = null,
         bool poolConnections = false,
-        bool useDedicatedReadLogin = false)
+        bool useDedicatedReadLogin = false, bool useMigrations = false)
     {
         string? database = Environment.GetEnvironmentVariable("ORDERPRO_READ_TEST_SQL");
         Assert.SkipWhen(string.IsNullOrWhiteSpace(database), "Requires SQL Server with permission to create a disposable database.");
@@ -747,7 +747,14 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         CustomersDbContext context = owner.ServiceProvider.GetRequiredService<CustomersDbContext>();
         try
         {
-            await context.Database.EnsureCreatedAsync(ct);
+            if (useMigrations)
+            {
+                await context.Database.MigrateAsync(ct);
+            }
+            else
+            {
+                await context.Database.EnsureCreatedAsync(ct);
+            }
             if (useDedicatedReadLogin)
             {
                 await context.Database.ExecuteSqlRawAsync("""

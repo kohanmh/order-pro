@@ -14,31 +14,13 @@ internal sealed class UpdateCustomerCommandHandler(
 {
     public async Task<Result> Handle(UpdateCustomerCommand request, CancellationToken cancellationToken)
     {
-        if (!idempotency.IsValidKey(request.IdempotencyKey))
+        Result keyValidation = idempotency.ValidateKey(request.IdempotencyKey);
+        if (keyValidation.IsFailure)
         {
-            return Result.Failure(idempotency.KeyRequired);
+            return Result.Failure(keyValidation.Error);
         }
 
-        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersOperations.Mutation(
-            CustomersOperations.UpdateCustomer, request.IdempotencyKey,
-            [
-                request.Id,
-                request.Code,
-                request.Name,
-                request.FirstName,
-                request.LastName,
-                request.NationalCode,
-                request.EconomicCode,
-                request.RegistrationNumber,
-                request.Phone,
-                request.Address,
-                request.PostalCode,
-                request.OutSourceID,
-                request.OutSourceStatusID,
-                request.OutSourceCompanyID,
-                request.IsActive,
-                request.RowVersion
-            ]));
+        IdempotencyExecution<CustomersWriteModule, Result> operation = CustomersOperations.UpdateCustomer(request);
 
         Task<Result> StageAsync(CancellationToken stageToken) =>
             idempotency.ExecuteAsync(operation, async token =>
@@ -85,7 +67,7 @@ internal sealed class UpdateCustomerCommandHandler(
                     request.OutSourceCompanyID,
                     request.IsActive,
                     dateTimeProvider.UtcNow);
-                return IdempotencyMutation.Completed(Result.Success(), customer.Id, dateTimeProvider.UtcNow);
+                return Result.Success();
             }, stageToken);
 
         return await CustomerWriteErrors.MapAsync(

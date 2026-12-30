@@ -374,6 +374,7 @@ public sealed class StoreMembershipConcurrencySqlTests
         private readonly AsyncServiceScope _scope;
         private readonly CustomersDbContext _context;
         private readonly int _cityId;
+        private readonly bool _ownsDatabase;
 
         private TestHost(
             ServiceProvider services,
@@ -382,7 +383,7 @@ public sealed class StoreMembershipConcurrencySqlTests
             CustomersDbContext context,
             ConcurrentInquiryStore inquiryStore,
             int cityId,
-            CancellationToken cancellation)
+            bool ownsDatabase, CancellationToken cancellation)
         {
             _services = services;
             _configuration = configuration;
@@ -390,6 +391,7 @@ public sealed class StoreMembershipConcurrencySqlTests
             _context = context;
             InquiryStore = inquiryStore;
             _cityId = cityId;
+            _ownsDatabase = ownsDatabase;
             Cancellation = cancellation;
         }
 
@@ -399,7 +401,18 @@ public sealed class StoreMembershipConcurrencySqlTests
         public static async Task<TestHost> CreateAsync()
         {
             string? database = Environment.GetEnvironmentVariable("ORDERPRO_COVERAGE_QA_SQL");
-            Assert.SkipWhen(string.IsNullOrEmpty(database), "Requires a migrated SQL Server test database.");
+            bool ownsDatabase = string.IsNullOrWhiteSpace(database);
+            if (ownsDatabase)
+            {
+                string? disposable = Environment.GetEnvironmentVariable("ORDERPRO_READ_TEST_SQL");
+                Assert.SkipWhen(string.IsNullOrWhiteSpace(disposable), "Requires a disposable SQL Server connection or a migrated test database.");
+                database = new SqlConnectionStringBuilder(disposable)
+                {
+                    InitialCatalog = $"OrderProMembershipTest_{Guid.NewGuid():N}",
+                    Pooling = false
+                }.ConnectionString;
+            }
+            Assert.NotNull(database);
             CancellationToken ct = TestContext.Current.CancellationToken;
             var configuration = new ConfigurationManager
             {
@@ -412,6 +425,7 @@ public sealed class StoreMembershipConcurrencySqlTests
                 .AddLogging()
                 .AddSingleton<IConfiguration>(configuration)
                 .AddSingleton(pricing)
+                .AddSingleton<IPricingCoverageApi>(pricing)
                 .AddSingleton<InsertOutboxMessagesInterceptor>()
                 .AddSingleton<IDateTimeProvider, TestClock>()
                 .AddApplication([Application.AssemblyReference.Assembly])
@@ -421,18 +435,42 @@ public sealed class StoreMembershipConcurrencySqlTests
                 .BuildServiceProvider();
             AsyncServiceScope scope = services.CreateAsyncScope();
             CustomersDbContext context = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
-            string code = Guid.NewGuid().ToString("N");
-            var country = Country.Create("Coverage QA", code[..3]);
-            context.Add(country);
-            await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
-            var province = Province.Create(country.Id, "Province QA", code[..3]);
-            context.Add(province);
-            await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
-            var city = City.Create(province.Id, "City QA");
-            context.Add(city);
-            await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
-            context.ChangeTracker.Clear();
-            return new TestHost(services, configuration, scope, context, inquiryStore, city.Id, ct);
+            try
+            {
+                if (ownsDatabase)
+                {
+                    await context.Database.MigrateAsync(ct);
+                }
+                string code = Guid.NewGuid().ToString("N");
+                var country = Country.Create("Coverage QA", code[..3]);
+                context.Add(country);
+                await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
+                var province = Province.Create(country.Id, "Province QA", code[..3]);
+                context.Add(province);
+                await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
+                var city = City.Create(province.Id, "City QA");
+                context.Add(city);
+                await new CustomersUnitOfWork(context).SaveChangesAsync(ct);
+                context.ChangeTracker.Clear();
+                return new TestHost(services, configuration, scope, context, inquiryStore, city.Id, ownsDatabase, ct);
+            }
+            catch
+            {
+                try
+                {
+                    if (ownsDatabase)
+                    {
+                        await context.Database.EnsureDeletedAsync(CancellationToken.None);
+                    }
+                }
+                finally
+                {
+                    await scope.DisposeAsync();
+                    await services.DisposeAsync();
+                    configuration.Dispose();
+                }
+                throw;
+            }
         }
 
         public AsyncServiceScope CreateScope() => _services.CreateAsyncScope();
@@ -569,9 +607,19 @@ public sealed class StoreMembershipConcurrencySqlTests
 
         public async ValueTask DisposeAsync()
         {
-            await _scope.DisposeAsync();
-            await _services.DisposeAsync();
-            _configuration.Dispose();
+            try
+            {
+                if (_ownsDatabase)
+                {
+                    await _context.Database.EnsureDeletedAsync(CancellationToken.None);
+                }
+            }
+            finally
+            {
+                await _scope.DisposeAsync();
+                await _services.DisposeAsync();
+                _configuration.Dispose();
+            }
         }
     }
 

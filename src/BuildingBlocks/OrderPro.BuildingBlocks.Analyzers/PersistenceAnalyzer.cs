@@ -47,10 +47,15 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(start =>
         {
-            var ownership = new PersistenceOwnership(start.Options.AnalyzerConfigOptionsProvider.GlobalOptions);
+            var ownership = new PersistenceOwnership(start.Options.AnalyzerConfigOptionsProvider.GlobalOptions, start.Compilation);
             start.RegisterOperationAction(operation => AnalyzeOperation(operation, ownership), OperationKind.Invocation, OperationKind.MethodReference,
                 OperationKind.ObjectCreation, OperationKind.PropertyReference, OperationKind.Conversion, OperationKind.VariableDeclarator,
                 OperationKind.TypeOf, OperationKind.With);
+            if (ownership.RequiresIdempotencyExecutor())
+            {
+                start.RegisterOperationAction(operation => AnalyzeOperation(operation, ownership),
+                    OperationKind.FieldReference, OperationKind.ParameterReference, OperationKind.LocalReference);
+            }
             start.RegisterSymbolAction(symbol => AnalyzeSignature(symbol, ownership),
                 SymbolKind.Field, SymbolKind.Property, SymbolKind.Method, SymbolKind.Event);
             if (ownership.IsEnabled)
@@ -144,14 +149,46 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             ITypeOfOperation typeOf => typeOf.TypeOperand,
             _ => operation.Type
         };
-        if (ownership.RequiresIdempotencyExecutor(owner) && (HasRawIdempotencyStore(type)
-            || HasRawIdempotencyStore(called?.ContainingType) || called?.TypeArguments.Any(HasRawIdempotencyStore) == true
-            || ((operation is IObjectCreationOperation or IWithOperation) && type?.ToDisplayString() == "OrderPro.BuildingBlocks.Application.Idempotency.BusinessIdempotencyRequest")
-            || (called is not null && IsFingerprintHash(called.ContainingType))))
+        ISymbol? referenced = operation switch
+        {
+            IPropertyReferenceOperation propertyReference => propertyReference.Property,
+            IFieldReferenceOperation fieldReference => fieldReference.Field,
+            _ => called
+        };
+        bool strict = ownership.RequiresIdempotencyExecutor();
+        bool definition = strict && ownership.IsIdempotencyDefinition(context.ContainingSymbol.ContainingType);
+        if (strict && !operation.IsImplicit && (HasRawIdempotencyStore(type)
+            || HasRawIdempotencyStore(referenced?.ContainingType)
+            || called?.TypeArguments.Any(HasRawIdempotencyStore) == true
+            || called?.Parameters.Any(parameter => HasRawIdempotencyStore(parameter.Type)) == true
+            || (!definition && (IsDefinitionOnlyType(type)
+                || IsDefinitionOnlyType(referenced?.ContainingType)
+                || called?.TypeArguments.Any(IsDefinitionOnlyType) == true
+                || called?.Parameters.Any(parameter => IsDefinitionOnlyType(parameter.Type)) == true))
+            || (operation is IObjectCreationOperation descriptor && descriptor.Type?.ToDisplayString() == "Microsoft.Extensions.DependencyInjection.ServiceDescriptor"
+                && descriptor.Arguments.Any(argument => argument.Value is ITypeOfOperation declared && IsExecutorContract(declared.TypeOperand)))
+            || (called is not null && (IsUnauthorizedIdempotencyRegistration(called, operation)
+                || IsDirectReceiptQuery(called, operation)))
+            || (called is not null && IsFingerprintHash(called.ContainingType)
+                && IsIdempotencyHashContext(context.ContainingSymbol))
+            || (!definition && operation is IObjectCreationOperation && type is INamedTypeSymbol plan
+                && plan.OriginalDefinition.ToDisplayString() == "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyPreflightPlan<TModule, TResult>")
+            || (referenced is IMethodSymbol invoked && !definition
+                && invoked.ContainingType.OriginalDefinition.ToDisplayString() == "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyPreparation<T>"
+                && invoked.Name == "RejectAndRecheck")))
         {
             Report(context, IdempotentMutation);
         }
+        else if (operation is ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation)
+        {
+            // New reference operations serve strict idempotency only; preserve existing diagnostic counts.
+            if (strict && ownership.HasInvalidIdempotencyStore(type))
+            {
+                Report(context, Idempotency);
+            }
+        }
         else if (ownership.IsEnabled && (ownership.HasInvalidIdempotencyStore(type)
+            || (strict && ownership.HasInvalidIdempotencyStore(referenced?.ContainingType))
             || called?.TypeArguments.Any(ownership.HasInvalidIdempotencyStore) == true))
         {
             Report(context, Idempotency);
@@ -214,8 +251,13 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeType(SymbolAnalysisContext context, PersistenceOwnership ownership)
     {
         var type = (INamedTypeSymbol)context.Symbol;
-        if (ownership.RequiresIdempotencyExecutor(type.ToDisplayString()) && (HasRawIdempotencyStore(type.BaseType)
-            || type.Interfaces.Any(contract => HasRawIdempotencyStore(contract) || Inherits(contract, IdempotencyExecutor))))
+        if (ownership.RequiresIdempotencyExecutor() && (HasRawIdempotencyStore(type.BaseType)
+            || type.AllInterfaces.Any(contract => HasRawIdempotencyStore(contract) || Inherits(contract, IdempotencyExecutor)
+                || Inherits(contract, "OrderPro.BuildingBlocks.Application.Idempotency.IIdempotencyReservationScope<TModule>")
+                || (Inherits(contract, IdempotencyPolicy) && !ownership.IsIdempotencyDefinition(type)))
+            || (type.DelegateInvokeMethod is { } invoke && (HasRawIdempotencyStore(invoke.ReturnType)
+                || invoke.Parameters.Any(parameter => HasRawIdempotencyStore(parameter.Type))))
+            || type.TypeParameters.Any(HasRawIdempotencyStore)))
         {
             context.ReportDiagnostic(Diagnostic.Create(IdempotentMutation, type.Locations.FirstOrDefault()));
         }
@@ -249,15 +291,15 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
         string owner = symbol.ContainingType.ToDisplayString();
         ITypeSymbol[] types = symbol switch
         {
-            IMethodSymbol method => [method.ReturnType, .. method.Parameters.Select(p => p.Type)],
-            IPropertySymbol property => [property.Type],
+            IMethodSymbol method => [method.ReturnType, .. method.Parameters.Select(p => p.Type), .. method.TypeParameters],
+            IPropertySymbol property => [property.Type, .. property.Parameters.Select(p => p.Type)],
             IFieldSymbol field => [field.Type],
             IEventSymbol eventSymbol => [eventSymbol.Type],
             _ => []
         };
         foreach (ITypeSymbol type in types)
         {
-            DiagnosticDescriptor? rule = SignatureRule(type, owner, ownership);
+            DiagnosticDescriptor? rule = SignatureRule(type, owner, symbol.ContainingType, ownership);
             if (rule is not null)
             {
                 context.ReportDiagnostic(Diagnostic.Create(rule, symbol.Locations.FirstOrDefault()));
@@ -266,9 +308,10 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static DiagnosticDescriptor? SignatureRule(ITypeSymbol type, string owner, PersistenceOwnership ownership)
+    private static DiagnosticDescriptor? SignatureRule(ITypeSymbol type, string owner, INamedTypeSymbol containingType, PersistenceOwnership ownership)
     {
-        if (ownership.RequiresIdempotencyExecutor(owner) && HasRawIdempotencyStore(type))
+        if (ownership.RequiresIdempotencyExecutor() && (HasRawIdempotencyStore(type)
+            || (!ownership.IsIdempotencyDefinition(containingType) && IsDefinitionOnlyType(type))))
         {
             return IdempotentMutation;
         }
@@ -359,13 +402,94 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
         Inherits(type, "System.Security.Cryptography.HashAlgorithm")
         || Inherits(type, "System.Security.Cryptography.IncrementalHash");
 
+    private static bool IsDirectReceiptQuery(IMethodSymbol method, IOperation operation) =>
+        Inherits(method.ContainingType, QueryExecutor) && operation is IInvocationOperation invocation
+        && invocation.Arguments.Any(argument => argument.Parameter?.Name == "sql"
+            && argument.Value.ConstantValue is { HasValue: true, Value: string sql }
+            && sql.IndexOf("IdempotencyRecords", System.StringComparison.OrdinalIgnoreCase) >= 0);
+
+    private static bool IsUnauthorizedIdempotencyRegistration(IMethodSymbol method, IOperation operation)
+    {
+        string ns = method.ContainingNamespace.ToDisplayString();
+        if (!ns.StartsWith("Microsoft.Extensions.DependencyInjection", System.StringComparison.Ordinal)
+            || !(method.Name.StartsWith("Add", System.StringComparison.Ordinal)
+                || method.Name.StartsWith("TryAdd", System.StringComparison.Ordinal)
+                || method.Name is "Replace" or "Describe" or "Scoped" or "Singleton" or "Transient"
+                || method.Name.StartsWith("Keyed", System.StringComparison.Ordinal)))
+        {
+            return false;
+        }
+        return method.TypeArguments.Any(IsExecutorContract)
+            || (operation is IInvocationOperation invocation && invocation.Arguments.Any(argument =>
+                argument.Value is ITypeOfOperation typeOf && IsExecutorContract(typeOf.TypeOperand)));
+    }
+
+    private static bool IsExecutorContract(ITypeSymbol? type) =>
+        type is INamedTypeSymbol named && named.OriginalDefinition.ToDisplayString() is IdempotencyExecutor or IdempotencyPolicy;
+
+    // Hash APIs also serve legitimate business/security work. Only a semantically identifiable
+    // idempotency signature or explicitly named fingerprint-producing member is targeted.
+    private static bool IsIdempotencyHashContext(ISymbol symbol)
+    {
+        for (ISymbol? current = symbol; current is not null && current is not INamespaceSymbol; current = current.ContainingSymbol)
+        {
+            if (current.Name.IndexOf("Idempotency", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || current.Name.IndexOf("Fingerprint", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || current is IMethodSymbol method && (HasRawIdempotencyStore(method.ReturnType)
+                    || method.Parameters.Any(parameter => HasRawIdempotencyStore(parameter.Type)
+                        || IsDefinitionOnlyType(parameter.Type))))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool IsDefinitionOnlyType(ITypeSymbol? type) => type switch
+    {
+        IArrayTypeSymbol array => IsDefinitionOnlyType(array.ElementType),
+        INamedTypeSymbol named => IsOperationDefinitionBuilder(named)
+            || named.TypeArguments.Any(IsDefinitionOnlyType),
+        _ => false
+    };
+
+    private static bool IsOperationDefinitionBuilder(ITypeSymbol? type) => type is INamedTypeSymbol named
+        && named.OriginalDefinition.ToDisplayString() is
+            "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyOperation<TModule>"
+            or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyOperationContext"
+            or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyIdentity"
+            or "OrderPro.BuildingBlocks.Application.Idempotency.BusinessIdempotencyFingerprint"
+            or "OrderPro.BuildingBlocks.Application.Idempotency.VersionedBusinessFingerprint"
+            or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyExecution<TModule>"
+            or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyStorage"
+            or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyStorage<TResponse>"
+            or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyResponse<TResponse>"
+            or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencySecondaryCompletion"
+            or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyReceiptStorage"
+            or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyRecheckMode";
+
     private static bool HasRawIdempotencyStore(ITypeSymbol? type) => type switch
     {
         IArrayTypeSymbol array => HasRawIdempotencyStore(array.ElementType),
         INamedTypeSymbol named => named.OriginalDefinition.ToDisplayString() is IdempotencyStore + "<TModule>"
                 or "OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified.ModuleIdempotencyStore<TDbContext>"
+                or "OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified.IdempotencyRecord"
+                or "OrderPro.BuildingBlocks.Application.Idempotency.BusinessIdempotencyRequest"
+                or "OrderPro.BuildingBlocks.Application.Idempotency.BusinessIdempotencyResult"
+                or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyCompletion"
+                or "OrderPro.BuildingBlocks.Application.Idempotency.GenericBusinessIdempotency<TModule>"
+                or "OrderPro.BuildingBlocks.Application.Idempotency.BusinessIdempotencyStatus"
+                or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyResponseSerializer"
+                or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyPayloadPolicy"
+                or "OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified.ModuleIdempotencyStore<TDbContext>.Reservation"
+                or "OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified.ModuleIdempotencyStore<TDbContext>.ReservationState"
             || named.TypeArguments.Any(HasRawIdempotencyStore)
+            || (named.ContainingType is not null && HasRawIdempotencyStore(named.ContainingType))
+            || Inherits(named, "OrderPro.BuildingBlocks.Application.Idempotency.BusinessIdempotencyResult")
             || named.AllInterfaces.Any(contract => contract.OriginalDefinition.ToDisplayString() == IdempotencyStore + "<TModule>"),
+        ITypeParameterSymbol parameter => parameter.ConstraintTypes.Any(constraint => constraint is INamedTypeSymbol named
+            && (named.OriginalDefinition.ToDisplayString() == IdempotencyStore + "<TModule>"
+                || named.AllInterfaces.Any(contract => contract.OriginalDefinition.ToDisplayString() == IdempotencyStore + "<TModule>"))),
         _ => false
     };
 
@@ -395,7 +519,7 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
     private static DiagnosticDescriptor Rule(string id, string title, string message) =>
         new(id, title, message, "Persistence", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    private sealed class PersistenceOwnership(AnalyzerConfigOptions options)
+    private sealed class PersistenceOwnership(AnalyzerConfigOptions options, Compilation compilation)
     {
         private readonly string module = Get(options, "module");
         private readonly string configuration = Get(options, "configuration_owner");
@@ -407,8 +531,16 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
         internal bool IsConfigurationOwner(string? owner) => owner == configuration;
         internal bool IsEnabled => module.Length != 0;
         private readonly bool executorRequired = Get(options, "idempotency_executor") == "true";
-        internal bool RequiresIdempotencyExecutor(string? owner) => executorRequired && IsEnabled
-            && owner?.StartsWith(module + ".Application.", System.StringComparison.Ordinal) == true;
+        private readonly string assemblyName = compilation.AssemblyName ?? "";
+        private readonly INamedTypeSymbol? writeModule = Resolve(compilation, Get(options, "idempotency_write_module"));
+        private readonly bool explicitWriteModule = Get(options, "idempotency_write_module").Length != 0;
+        private readonly ImmutableHashSet<ISymbol> definitions = Get(options, "idempotency_definition_owners").Split('|')
+            .Select(name => Resolve(compilation, name.Trim())).Where(type => type is not null)
+            .Cast<ISymbol>().ToImmutableHashSet(SymbolEqualityComparer.Default);
+        internal bool RequiresIdempotencyExecutor() => executorRequired && IsEnabled
+            && (assemblyName == module + ".Application" || assemblyName == module + ".Infrastructure");
+        internal bool IsIdempotencyDefinition(INamedTypeSymbol? owner) =>
+            owner is not null && assemblyName == module + ".Application" && definitions.Contains(owner.OriginalDefinition);
         internal bool OwnsContext(string? owner) => owner is not null && contexts.Contains(owner);
         internal bool IsInfrastructure(string owner) =>
             module.Length != 0 && owner.StartsWith(module + ".Infrastructure.", System.StringComparison.Ordinal);
@@ -430,7 +562,15 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             INamedTypeSymbol named => named.OriginalDefinition.ToDisplayString() switch
             {
                 IdempotencyStore => true,
-                IdempotencyStore + "<TModule>" or IdempotencyExecutor or IdempotencyPolicy => named.TypeArguments[0].ContainingAssembly?.Name != module + ".Application",
+                IdempotencyStore + "<TModule>" or IdempotencyExecutor or IdempotencyPolicy
+                    or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyOperation<TModule>"
+                    or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyExecution<TModule, TResult>"
+                    or "OrderPro.BuildingBlocks.Application.Idempotency.IIdempotencyReservationScope<TModule>"
+                    or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyExecution<TModule>"
+                    or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyPreflightPlan<TModule, TResult>"
+                    or "OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyReservedMutation<TModule, TResult>"
+                    => named.TypeArguments[0].ContainingAssembly?.Name != module + ".Application"
+                        || (executorRequired && explicitWriteModule && !SymbolEqualityComparer.Default.Equals(named.TypeArguments[0], writeModule)),
                 _ => named.TypeArguments.Any(HasInvalidIdempotencyStore)
             },
             _ => false
@@ -456,6 +596,9 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
                 && !assembly.EndsWith(".IntegrationEvents", System.StringComparison.Ordinal))
                 || named.TypeArguments.Any(IsForeignImplementation);
         }
+
+        private static INamedTypeSymbol? Resolve(Compilation compilation, string name) =>
+            name.Length == 0 ? null : compilation.GetTypeByMetadataName(name);
 
         private static string Get(AnalyzerConfigOptions config, string key) =>
             config.TryGetValue("orderpro_persistence_" + key, out string? value) ? value.Trim() : "";

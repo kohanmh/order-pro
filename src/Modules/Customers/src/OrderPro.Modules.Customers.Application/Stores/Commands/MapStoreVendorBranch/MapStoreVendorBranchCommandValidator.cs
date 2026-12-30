@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.MapStoreVendorBranch;
 
 internal sealed class MapStoreVendorBranchCommandValidator : AbstractValidator<MapStoreVendorBranchCommand>
@@ -8,6 +10,6 @@ internal sealed class MapStoreVendorBranchCommandValidator : AbstractValidator<M
         RuleFor(x => x.VendorId).NotEmpty();
         RuleFor(x => x.VendorBranchId).NotEmpty();
         RuleFor(x => x.ActualBranchVendorId).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(IdempotencyKey.MaxLength);
     }
 }

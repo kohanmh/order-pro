@@ -2,38 +2,22 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.BuildingBlocks.Application.Idempotency;
 
-#pragma warning disable S2326 // Marker selects the owning scoped executor.
 public interface IBusinessIdempotency<TModule>
 {
-    bool IsValidKey(string? key);
-    Error KeyRequired { get; }
-    BusinessIdempotencyRequest Prepare(IdempotencyOperation operation);
-    Task<BusinessIdempotencyResult> InspectAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken);
-    Result<Guid> ReplayResource(BusinessIdempotencyRequest request, BusinessIdempotencyResult result);
-    Result Replay(BusinessIdempotencyRequest request, BusinessIdempotencyResult result);
+    Result ValidateKey(string? key);
+    Task<IdempotencyInspection<TResult>> InspectAsync<TResult>(IdempotencyExecution<TModule, TResult> operation, CancellationToken cancellationToken) where TResult : Result;
 
-    Task<Result<Guid>?> InspectResourceReplayAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken);
-    Task<Result?> InspectReplayAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken);
-    Task<Result<Guid>> RecheckResourceAfterFailureAsync(BusinessIdempotencyRequest request, Error originalError, CancellationToken cancellationToken);
-    Task<Result> RecheckAfterFailureAsync(BusinessIdempotencyRequest request, Error originalError, CancellationToken cancellationToken);
-    Task<TResult?> InspectWithReplayAsync<TResult>(BusinessIdempotencyRequest request,
-        Func<BusinessIdempotencyResult, CancellationToken, Task<TResult?>> read, Func<Error, TResult> failure,
+    // Preflight and preparation are outside the write transaction. The supplied transaction owner invokes
+    // the bound reservation callback within its existing transaction and returns only after commit/rollback.
+    Task<TResult> ExecuteAsync<TResult, TPrepared>(IdempotencyExecution<TModule, TResult> operation,
+        IdempotencyPreflightPlan<TModule, TResult> preflight,
+        Func<IdempotencyPreparationContext, CancellationToken, Task<IdempotencyPreparation<TPrepared>>> prepare,
+        Func<TPrepared, IdempotencyReservedMutation<TModule, TResult>, CancellationToken, Task<TResult>> executeInTransaction,
         CancellationToken cancellationToken) where TResult : Result;
-    Task<bool> IsClaimedAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken);
-
-    Task<Result<TResponse>> ExecuteAsync<TResponse>(BusinessIdempotencyRequest request, IdempotencyResponse<TResponse> response,
-        Func<CancellationToken, Task<IdempotencyMutation<TResponse>>> stage, CancellationToken cancellationToken);
-    Task<Result<TResponse>> ExecuteAsync<TResponse>(BusinessIdempotencyRequest request, IdempotencyResponse<TResponse> response,
-        Func<IIdempotencyReservationScope, CancellationToken, Task<IdempotencyMutation<TResponse>>> stage, CancellationToken cancellationToken);
 
     // The caller MUST own the existing write transaction. No SaveChanges, commit, rollback or retries here.
-    Task<Result> ExecuteForResourceAsync(BusinessIdempotencyRequest request, Func<CancellationToken, Task<IdempotencyMutation>> stage,
-        CancellationToken cancellationToken, Action? onReplay = null);
-    Task<Result> ExecuteAsync(BusinessIdempotencyRequest request, Func<CancellationToken, Task<IdempotencyMutation>> stage,
-        CancellationToken cancellationToken);
-    Task<Result> ExecuteWithReplayAsync(BusinessIdempotencyRequest request,
-        Func<IIdempotencyReservationScope, CancellationToken, Task<IdempotencyMutation>> stage,
-        Func<BusinessIdempotencyResult, CancellationToken, Task<Result>> replay, Func<Error, Result> failure,
-        CancellationToken cancellationToken);
+    Task<TResult> ExecuteAsync<TResult>(IdempotencyExecution<TModule, TResult> operation,
+        Func<CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken) where TResult : Result;
+    Task<TResult> ExecuteAsync<TResult>(IdempotencyExecution<TModule, TResult> operation,
+        Func<IIdempotencyReservationScope<TModule>, CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken) where TResult : Result;
 }
-#pragma warning restore S2326

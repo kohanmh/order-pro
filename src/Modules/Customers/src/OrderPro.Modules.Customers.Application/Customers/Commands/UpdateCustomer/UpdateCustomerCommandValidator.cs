@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.UpdateCustomer;
 
 internal sealed class UpdateCustomerCommandValidator : AbstractValidator<UpdateCustomerCommand>
@@ -7,7 +9,7 @@ internal sealed class UpdateCustomerCommandValidator : AbstractValidator<UpdateC
         RuleFor(x => x.Id).NotEmpty();
         RuleFor(x => x.Name).NotEmpty().MaximumLength(300);
         RuleFor(x => x.RowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(IdempotencyKey.MaxLength);
         RuleFor(x => x.Code).MaximumLength(50);
         RuleFor(x => x.FirstName).MaximumLength(150);
         RuleFor(x => x.LastName).MaximumLength(150);

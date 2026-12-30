@@ -8,9 +8,9 @@ using OrderPro.Modules.Customers.Domain.Customers;
 
 namespace OrderPro.Modules.Customers.UnitTests;
 
-public sealed class TypedIdempotencyExecutorTests
+public sealed partial class TypedIdempotencyExecutorTests
 {
-    private static readonly DateTime Now = new(2026, 12, 30, 7, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime FixtureTime = new(2026, 12, 30, 7, 0, 0, DateTimeKind.Utc);
     private static readonly BusinessIdempotencyResult Reserved = new(BusinessIdempotencyStatus.Reserved);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -30,13 +30,13 @@ public sealed class TypedIdempotencyExecutorTests
     {
         var store = new SnapshotStore();
         GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
-        BusinessIdempotencyRequest request = Request(executor);
-        Assert.True((await executor.ExecuteAsync(request, _ => Task.FromResult(IdempotencyMutation.CompletedWithoutResponse(Result.Success(), Now)), Ct)).IsSuccess);
+        IdempotencyOperation<CustomersWriteModule> request = Request();
+        Assert.True((await executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Receipt(request, IdempotencyStorage.NoResponse()), _ => Task.FromResult(Result.Success()), Ct)).IsSuccess);
         IdempotencyCompletion completion = Assert.Single(store.Completions);
         Assert.Equal(IdempotencyCompletion.NoResponseVersion, completion.ResultVersion);
         Assert.Null(completion.ResourceId);
         Assert.Null(completion.Payload);
-        Assert.True((await executor.ExecuteAsync(request, _ => throw new InvalidOperationException("Replay cannot execute."), Ct)).IsSuccess);
+        Assert.True((await executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Receipt(request, IdempotencyStorage.NoResponse()), _ => throw new InvalidOperationException("Replay cannot execute."), Ct)).IsSuccess);
     }
 
     [Fact]
@@ -44,14 +44,14 @@ public sealed class TypedIdempotencyExecutorTests
     {
         var store = new SnapshotStore { Next = new(BusinessIdempotencyStatus.Replay, Payload: "42") { ResultVersion = 3 } };
         GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
-        BusinessIdempotencyRequest request = Request(executor);
+        IdempotencyOperation<CustomersWriteModule> request = Request();
         IdempotencyResponse<Summary> contract = new IdempotencyResponse<Summary>(4, Info<Summary>()).WithHistorical(3, Info<int>(), count => new Summary(count, []));
-        Result<Summary> result = await executor.ExecuteAsync(request, contract, _ => throw new InvalidOperationException("Replay cannot execute."), Ct);
+        Result<Summary> result = await executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(request, IdempotencyStorage.Snapshot(contract)), _ => throw new InvalidOperationException("Replay cannot execute."), Ct);
         Assert.True(result.IsSuccess);
         Assert.Equal(42, result.Value.Count);
         Assert.Empty(store.Completions);
         store.Next = store.Next with { ResultVersion = 77 };
-        Assert.Equal(CustomerErrors.IdempotencyConflict, (await executor.ExecuteAsync(request, contract, _ => throw new InvalidOperationException("Unknown version cannot execute."), Ct)).Error);
+        Assert.Equal(CustomerErrors.IdempotencyConflict, (await executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(request, IdempotencyStorage.Snapshot(contract)), _ => throw new InvalidOperationException("Unknown version cannot execute."), Ct)).Error);
     }
 
     [Theory]
@@ -64,7 +64,7 @@ public sealed class TypedIdempotencyExecutorTests
     {
         var store = new SnapshotStore { Next = new(BusinessIdempotencyStatus.Replay, Payload: payload) { ResultVersion = 3 } };
         GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
-        Result<int> result = await executor.ExecuteAsync(Request(executor), Contract<int>(), _ => throw new InvalidOperationException("Invalid receipt cannot execute."), Ct);
+        Result<int> result = await executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(Request(), IdempotencyStorage.Snapshot(Contract<int>())), _ => throw new InvalidOperationException("Invalid receipt cannot execute."), Ct);
         Assert.Equal(CustomerErrors.IdempotencyConflict, result.Error);
         Assert.Empty(store.Completions);
     }
@@ -74,7 +74,7 @@ public sealed class TypedIdempotencyExecutorTests
     {
         var store = new SnapshotStore { Next = new(BusinessIdempotencyStatus.Replay, Payload: "{}") { ResultVersion = 3 } };
         GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
-        Result<Summary> result = await executor.ExecuteAsync(Request(executor), Contract<Summary>(), _ => throw new InvalidOperationException("Replay cannot execute."), Ct);
+        Result<Summary> result = await executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(Request(), IdempotencyStorage.Snapshot(Contract<Summary>())), _ => throw new InvalidOperationException("Replay cannot execute."), Ct);
         Assert.True(result.IsFailure);
         Assert.Equal(CustomerErrors.IdempotencyConflict, result.Error);
         Assert.Empty(store.Completions);
@@ -85,7 +85,7 @@ public sealed class TypedIdempotencyExecutorTests
         var store = new SnapshotStore { Next = new(BusinessIdempotencyStatus.Replay, Payload: "{\"Count\":2}") { ResultVersion = 3 } };
         GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
         IdempotencyResponse<Summary> response = Contract<Summary>().WithValidation(value => value.Codes is not null && value.Codes.Length == value.Count);
-        Result<Summary> result = await executor.ExecuteAsync(Request(executor), response, _ => throw new InvalidOperationException("Invalid schema cannot execute."), Ct);
+        Result<Summary> result = await executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(Request(), IdempotencyStorage.Snapshot(response)), _ => throw new InvalidOperationException("Invalid schema cannot execute."), Ct);
         Assert.Equal(CustomerErrors.IdempotencyConflict, result.Error);
         Assert.Empty(store.Completions);
     }
@@ -95,10 +95,10 @@ public sealed class TypedIdempotencyExecutorTests
     {
         var store = new SnapshotStore();
         GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => executor.ExecuteAsync(Request(executor), Contract<string>(),
-            _ => Task.FromResult(IdempotencyMutation<string>.Completed(Result.Success(new string('x', 2100)), Now)), Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(Request(), IdempotencyStorage.Snapshot(Contract<string>())),
+            _ => Task.FromResult(Result.Success(new string('x', 2100))), Ct));
         Assert.Empty(store.Completions);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => executor.ExecuteAsync(Request(executor), Contract<int>(),
+        await Assert.ThrowsAsync<InvalidOperationException>(() => executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(Request(), IdempotencyStorage.Snapshot(Contract<int>())),
             _ => throw new InvalidOperationException("Fixture failure."), Ct));
         Assert.Empty(store.Completions);
     }
@@ -109,11 +109,11 @@ public sealed class TypedIdempotencyExecutorTests
         var store = new SnapshotStore();
         GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
         var resource = Guid.NewGuid();
-        Result<int> result = await executor.ExecuteAsync(Request(executor), Contract<int>(), async (scope, ct) =>
+        Result<int> result = await executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(Request(), IdempotencyStorage.Snapshot(Contract<int>())), async (scope, ct) =>
         {
-            Assert.True((await scope.ReserveAdditionalAsync(Request(executor, "secondary.resource"), IdempotencySecondaryCompletion.ForResource(resource), ct)).IsSuccess);
-            Assert.True((await scope.ReserveAdditionalAsync(Request(executor, "secondary.void"), IdempotencySecondaryCompletion.WithoutResponse(), ct)).IsSuccess);
-            return IdempotencyMutation<int>.Completed(Result.Success(2), Now);
+            Assert.True((await scope.ReserveAdditionalAsync(Request("secondary.resource"), IdempotencySecondaryCompletion.ForResource(resource), ct)).IsSuccess);
+            Assert.True((await scope.ReserveAdditionalAsync(Request("secondary.void"), IdempotencySecondaryCompletion.WithoutResponse(), ct)).IsSuccess);
+            return Result.Success(2);
         }, Ct);
         Assert.Equal(2, result.Value);
         Assert.Equal(3, store.Completions.Count);
@@ -153,7 +153,7 @@ public sealed class TypedIdempotencyExecutorTests
         const string payload = "{\"Count\":0,\"Name\":\"\",\"Codes\":[],\"Nested\":{\"Id\":0},\"Children\":[{\"Id\":0}],\"Note\":null}";
         var store = new SnapshotStore { Next = new(BusinessIdempotencyStatus.Replay, Payload: payload) { ResultVersion = 3 } };
         GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
-        Result<StrictSnapshot> result = await executor.ExecuteAsync(Request(executor), Contract<StrictSnapshot>(), _ => throw new InvalidOperationException("Replay cannot execute."), Ct);
+        Result<StrictSnapshot> result = await executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(Request(), IdempotencyStorage.Snapshot(Contract<StrictSnapshot>())), _ => throw new InvalidOperationException("Replay cannot execute."), Ct);
         Assert.True(result.IsSuccess);
         Assert.Equal(0, result.Value.Count);
         Assert.Equal("", result.Value.Name);
@@ -184,12 +184,12 @@ public sealed class TypedIdempotencyExecutorTests
     {
         var store = new SnapshotStore();
         GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => executor.ExecuteAsync(Request(executor), Contract<StrictSnapshot>(),
-            _ => Task.FromResult(IdempotencyMutation<StrictSnapshot>.Completed(Result.Success(new StrictSnapshot(0, null!, [], new Child(0), [], null)), Now)), Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(Request(), IdempotencyStorage.Snapshot(Contract<StrictSnapshot>())),
+            _ => Task.FromResult(Result.Success(new StrictSnapshot(0, null!, [], new Child(0), [], null))), Ct));
         Assert.Empty(store.Completions);
         Assert.Same(Reserved, store.Next);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => executor.ExecuteAsync(Request(executor), Contract<Child>().WithValidation(child => child.Id > 0),
-            _ => Task.FromResult(IdempotencyMutation<Child>.Completed(Result.Success(new Child(0)), Now)), Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(Request(), IdempotencyStorage.Snapshot(Contract<Child>().WithValidation(child => child.Id > 0))),
+            _ => Task.FromResult(Result.Success(new Child(0))), Ct));
         Assert.Empty(store.Completions);
     }
 
@@ -209,12 +209,12 @@ public sealed class TypedIdempotencyExecutorTests
         };
         options.MakeReadOnly();
         var contract = new IdempotencyResponse<OptionalName>(3, (JsonTypeInfo<OptionalName>)options.GetTypeInfo(typeof(OptionalName)));
-        Result<OptionalName> valid = await executor.ExecuteAsync(Request(executor), contract.WithValidation(value => value.Name == "default"), _ => throw new InvalidOperationException("Replay cannot execute."), Ct);
+        Result<OptionalName> valid = await executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(Request(), IdempotencyStorage.Snapshot(contract.WithValidation(value => value.Name == "default"))), _ => throw new InvalidOperationException("Replay cannot execute."), Ct);
         Assert.True(valid.IsSuccess);
         Assert.Equal("default", valid.Value.Name);
         store.Next = Reserved;
-        await Assert.ThrowsAsync<InvalidOperationException>(() => executor.ExecuteAsync(Request(executor), contract,
-            _ => Task.FromResult(IdempotencyMutation<OptionalName>.Completed(Result.Success(new OptionalName(null!)), Now)), Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(Request(), IdempotencyStorage.Snapshot(contract)),
+            _ => Task.FromResult(Result.Success(new OptionalName(null!))), Ct));
         Assert.Empty(store.Completions);
     }
 
@@ -232,7 +232,7 @@ public sealed class TypedIdempotencyExecutorTests
         await AssertRejected(contract, "{}");
         var store = new SnapshotStore { Next = new(BusinessIdempotencyStatus.Replay, Payload: "{\"Id\":0}") { ResultVersion = 3 } };
         GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
-        Result<Child> result = await executor.ExecuteAsync(Request(executor), contract, _ => throw new InvalidOperationException("Replay cannot execute."), Ct);
+        Result<Child> result = await executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(Request(), IdempotencyStorage.Snapshot(contract)), _ => throw new InvalidOperationException("Replay cannot execute."), Ct);
         Assert.True(result.IsSuccess);
         Assert.Equal(0, result.Value.Id);
     }
@@ -242,7 +242,7 @@ public sealed class TypedIdempotencyExecutorTests
         var store = new SnapshotStore { Next = original };
         GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
         int stages = 0;
-        Result<T> result = await executor.ExecuteAsync(Request(executor), contract, _ =>
+        Result<T> result = await executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(Request(), IdempotencyStorage.Snapshot(contract)), _ =>
         {
             stages++;
             throw new InvalidOperationException("Invalid receipt cannot execute.");
@@ -262,15 +262,15 @@ public sealed class TypedIdempotencyExecutorTests
     {
         var store = new SnapshotStore();
         GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(store);
-        BusinessIdempotencyRequest request = Request(executor);
+        IdempotencyOperation<CustomersWriteModule> request = Request();
         IdempotencyResponse<T> contract = Contract<T>();
-        Result<T> first = await executor.ExecuteAsync(request, contract, _ => Task.FromResult(IdempotencyMutation<T>.Completed(Result.Success(expected), Now)), Ct);
+        Result<T> first = await executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(request, IdempotencyStorage.Snapshot(contract)), _ => Task.FromResult(Result.Success(expected)), Ct);
         Assert.True(first.IsSuccess);
         IdempotencyCompletion completion = Assert.Single(store.Completions);
         Assert.Null(completion.ResourceId);
         Assert.Equal(3, completion.ResultVersion);
         store.Next = new(BusinessIdempotencyStatus.Replay, Payload: completion.Payload) { ResultVersion = completion.ResultVersion };
-        Result<T> replay = await executor.ExecuteAsync(request, contract, _ => throw new InvalidOperationException("Replay cannot execute."), Ct);
+        Result<T> replay = await executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(request, IdempotencyStorage.Snapshot(contract)), _ => throw new InvalidOperationException("Replay cannot execute."), Ct);
         Assert.True(replay.IsSuccess);
         Assert.Equal(JsonSerializer.Serialize(expected, Info<T>()), JsonSerializer.Serialize(replay.Value, Info<T>()));
         Assert.Single(store.Completions);
@@ -278,9 +278,15 @@ public sealed class TypedIdempotencyExecutorTests
 
     private static JsonTypeInfo<T> Info<T>() => (JsonTypeInfo<T>)JsonSerializerOptions.Default.GetTypeInfo(typeof(T));
     private static IdempotencyResponse<T> Contract<T>() => new(3, Info<T>());
-    private static GenericBusinessIdempotency<CustomersWriteModule> NewExecutor(SnapshotStore store) => new(store, new CustomersIdempotencyPolicy());
-    private static BusinessIdempotencyRequest Request(GenericBusinessIdempotency<CustomersWriteModule> executor, string operation = "customers.typed-fixture") =>
-        executor.Prepare(new IdempotencyOperation(operation, operation, BusinessIdempotencyFingerprint.UpgradeUntaggedJson("payload")));
+    private static GenericBusinessIdempotency<CustomersWriteModule> NewExecutor(SnapshotStore store) => new(store, new CustomersIdempotencyPolicy(), new FixedClock());
+
+    private sealed class FixedClock : OrderPro.BuildingBlocks.Application.Clock.IDateTimeProvider
+    {
+        public DateTime UtcNow => Now;
+        public DateTime Now => TypedIdempotencyExecutorTests.FixtureTime;
+    }
+    private static IdempotencyOperation<CustomersWriteModule> Request(string operation = "customers.typed-fixture") =>
+        new(operation, operation, BusinessIdempotencyFingerprint.UpgradeUntaggedJson("payload"));
 
     internal sealed record Summary(int Count, string[]? Codes);
 

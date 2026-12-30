@@ -357,8 +357,7 @@ public sealed class Customer : AggregateRoot<Guid>
             return Result.Failure<CustomerCreditLedger>(CustomerErrors.InsufficientCredit);
         }
 
-        string key = (idempotencyKey ?? string.Empty).Trim();
-        if (key.Length > 160)
+        if (!IdempotencyKey.TryNormalizeOptional(idempotencyKey, out string key))
         {
             return Result.Failure<CustomerCreditLedger>(CustomerErrors.IdempotencyKeyRequired);
         }

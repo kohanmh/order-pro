@@ -6,13 +6,13 @@ namespace OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
 
 internal sealed class CustomersIdempotencyPolicy : IIdempotencyPolicy<CustomersWriteModule>
 {
-    private const string Scope = "module";
+    internal const string ModuleScope = "module";
 
     public Error KeyRequired => CustomerErrors.IdempotencyKeyRequired;
 
-    public Error Conflict(string operationName) => operationName == CustomersOperations.AdjustCustomerCredit
+    public Error Conflict(string operationName) => operationName == CustomersOperations.AdjustCustomerCreditName
         ? CustomerErrors.CreditIdempotencyConflict : CustomerErrors.IdempotencyConflict;
 
-    public IdempotencyIdentity CreateIdentity(string operationName, string key) => new(operationName, Scope, key);
+    public IdempotencyIdentity CreateIdentity(string operationName, string key) => new(operationName, ModuleScope, key);
 
 }

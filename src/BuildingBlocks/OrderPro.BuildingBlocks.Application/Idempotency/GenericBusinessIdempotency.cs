@@ -1,157 +1,236 @@
 using System.Diagnostics;
+using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.BuildingBlocks.Application.Idempotency;
 
-// Composition on top of the existing scoped store. The module's transaction executor still owns the commit.
-public sealed class GenericBusinessIdempotency<TModule>(IBusinessIdempotencyStore<TModule> store, IIdempotencyPolicy<TModule> policy)
+// Composition over the existing scoped store; the owning transaction still owns the commit.
+public sealed class GenericBusinessIdempotency<TModule>(IBusinessIdempotencyStore<TModule> store, IIdempotencyPolicy<TModule> policy, IDateTimeProvider clock)
     : IBusinessIdempotency<TModule>
 {
     private static readonly string Module = typeof(TModule).Name;
 
-    public bool IsValidKey(string? key) => key?.Trim().Length is > 0 and <= IdempotencyIdentity.MaxKeyLength;
-    public Error KeyRequired => policy.KeyRequired;
+    public Result ValidateKey(string? key) => IdempotencyKey.TryCreate(key, out _)
+        ? Result.Success() : Result.Failure(policy.KeyRequired);
 
-    public BusinessIdempotencyRequest Prepare(IdempotencyOperation operation)
+    private BusinessIdempotencyRequest Prepare(IdempotencyOperation<TModule> operation, IdempotencyKey canonical)
     {
         ArgumentNullException.ThrowIfNull(operation);
-        if (!IsValidKey(operation.Key))
-        {
-            throw new ArgumentException("Idempotency key is invalid.", nameof(operation));
-        }
         if (!BusinessIdempotencyFingerprint.IsVersion2(operation.Fingerprint)
             || operation.CompatibleFingerprints?.Any(candidate => !BusinessIdempotencyFingerprint.IsPreviousDigest(candidate)) == true
             || operation.HistoricalFingerprints?.Any(candidate => !BusinessIdempotencyFingerprint.IsPreviousDigest(candidate)) == true)
         {
             throw new ArgumentException("Idempotency fingerprint is invalid.", nameof(operation));
         }
-        return new(policy.CreateIdentity(operation), operation.Fingerprint,
+        return new(policy.CreateIdentity(operation.Key == canonical.Value ? operation : operation with { Key = canonical.Value }), operation.Fingerprint,
             operation.HistoricalIdentity, operation.HistoricalFingerprints, operation.RecordId,
             CompatibleFingerprints: operation.CompatibleFingerprints);
     }
 
-    public async Task<BusinessIdempotencyResult> InspectAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken)
+    public async Task<IdempotencyInspection<TResult>> InspectAsync<TResult>(IdempotencyExecution<TModule, TResult> operation, CancellationToken cancellationToken) where TResult : Result
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!IdempotencyKey.TryCreate(operation.Operation.Key, out IdempotencyKey? canonical))
+        {
+            return new(IdempotencyInspectionStatus.Conflict, operation.Failure(policy.KeyRequired), operation.Failure, true);
+        }
+        return await InspectCoreAsync(operation, Prepare(operation.Operation, canonical), cancellationToken);
+    }
+
+    private async Task<IdempotencyInspection<TResult>> InspectCoreAsync<TResult>(IdempotencyExecution<TModule, TResult> operation,
+        BusinessIdempotencyRequest request, CancellationToken cancellationToken) where TResult : Result
     {
         cancellationToken.ThrowIfCancellationRequested();
-        BusinessIdempotencyResult result = await store.InspectAsync(request, cancellationToken);
-        RecordInspection(result);
+        Record("inspect_attempt");
+        BusinessIdempotencyResult receipt = await store.InspectAsync(request, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        RecordInspection(receipt);
+        if (receipt.Status == BusinessIdempotencyStatus.Available)
+        {
+            TResult? domainHistory = operation.Available is null ? null : await operation.Available(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (domainHistory is null)
+            {
+                return new(IdempotencyInspectionStatus.Available, null, operation.Failure);
+            }
+            Record(domainHistory.IsSuccess ? "inspect_domain_history_replay" : "inspect_domain_history_rejected");
+            return new(domainHistory.IsSuccess ? IdempotencyInspectionStatus.Replay : IdempotencyInspectionStatus.Conflict,
+                domainHistory, operation.Failure, true);
+        }
+        return await ResolveReplayAsync(operation, request.Identity.OperationName, receipt, cancellationToken);
+    }
+
+    private async Task<IdempotencyInspection<TResult>> ResolveReplayAsync<TResult>(IdempotencyExecution<TModule, TResult> operation,
+        string operationName, BusinessIdempotencyResult receipt, CancellationToken cancellationToken) where TResult : Result
+    {
+        if (receipt.Status == BusinessIdempotencyStatus.Replay)
+        {
+            TResult? restored = await operation.Replay(receipt, Record, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            return new(restored?.IsSuccess == true ? IdempotencyInspectionStatus.Replay : IdempotencyInspectionStatus.InvalidEvidence,
+                restored ?? operation.Failure(policy.Conflict(operationName)), operation.Failure, true);
+        }
+        bool conflict = receipt.Status == BusinessIdempotencyStatus.Conflict;
+        IdempotencyInspectionStatus incomplete = receipt.InvalidEvidence ? IdempotencyInspectionStatus.InvalidEvidence : IdempotencyInspectionStatus.Incomplete;
+        return new(conflict ? IdempotencyInspectionStatus.Conflict : incomplete,
+            operation.Failure(policy.Conflict(operationName)), operation.Failure, conflict);
+    }
+
+    public Task<TResult> ExecuteAsync<TResult>(IdempotencyExecution<TModule, TResult> operation,
+        Func<CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken) where TResult : Result =>
+        ExecuteAsync(operation, (_, ct) => stage(ct), cancellationToken);
+
+    public Task<TResult> ExecuteAsync<TResult>(IdempotencyExecution<TModule, TResult> operation,
+        Func<IIdempotencyReservationScope<TModule>, CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken) where TResult : Result
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(stage);
+        cancellationToken.ThrowIfCancellationRequested();
+        return IdempotencyKey.TryCreate(operation.Operation.Key, out IdempotencyKey? canonical) ? ExecuteCoreAsync(Prepare(operation.Operation, canonical), operation, stage, cancellationToken) : Task.FromResult(operation.Failure(policy.KeyRequired));
+    }
+
+    public async Task<TResult> ExecuteAsync<TResult, TPrepared>(IdempotencyExecution<TModule, TResult> operation,
+        IdempotencyPreflightPlan<TModule, TResult> preflight,
+        Func<IdempotencyPreparationContext, CancellationToken, Task<IdempotencyPreparation<TPrepared>>> prepare,
+        Func<TPrepared, IdempotencyReservedMutation<TModule, TResult>, CancellationToken, Task<TResult>> executeInTransaction,
+        CancellationToken cancellationToken) where TResult : Result
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(preflight);
+        ArgumentNullException.ThrowIfNull(prepare);
+        ArgumentNullException.ThrowIfNull(executeInTransaction);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!IdempotencyKey.TryCreate(operation.Operation.Key, out IdempotencyKey? canonical))
+        {
+            return operation.Failure(policy.KeyRequired);
+        }
+        if (preflight.Secondary is { } secondary && !IdempotencyKey.TryCreate(secondary.Operation.Key, out _))
+        {
+            return operation.Failure(policy.KeyRequired);
+        }
+        BusinessIdempotencyRequest request = Prepare(operation.Operation, canonical);
+        IdempotencyInspection<TResult> inspected = await InspectCoreAsync(operation, request, cancellationToken);
+        if (inspected.HasResult)
+        {
+            return inspected.Result;
+        }
+
+        var context = new IdempotencyPreparationContext(preflight.Secondary is null ? null : async ct =>
+            await IsSecondaryClaimedAsync(preflight.Secondary, ct)
+                ? Result.Failure(policy.Conflict(request.Identity.OperationName)) : Result.Success());
+        IdempotencyPreparation<TPrepared> prepared;
+        long started = Stopwatch.GetTimestamp();
+        try
+        {
+            prepared = await prepare(context, cancellationToken);
+            await context.SealAsync();
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        finally
+        {
+            await context.AbortAsync();
+            BusinessIdempotencyDiagnostics.RecordPreparationDuration(Module, started);
+        }
+        if (prepared.Outcome.IsFailure)
+        {
+            return await RecheckAsync(operation, request, preflight, prepared.Outcome.Error, prepared.Recheck, cancellationToken);
+        }
+
+        // All dependency work has finished; the caller owns the transaction around the bound core.
+        // The delegate may be invoked again only by the existing transaction owner's sequential deadlock retry.
+        int active = 1;
+        int running = 0;
+        int attempted = 0;
+        async Task<TResult> ReserveAsync(Func<IIdempotencyReservationScope<TModule>, CancellationToken, Task<TResult>> mutate, CancellationToken token)
+        {
+            if (Volatile.Read(ref active) != 1 || Interlocked.Exchange(ref running, 1) != 0)
+            {
+                throw new InvalidOperationException("The bound reservation must be awaited inside its transaction owner.");
+            }
+            try
+            {
+                Interlocked.Increment(ref attempted);
+                return await ExecuteCoreAsync(request, operation, mutate, token);
+            }
+            finally
+            {
+                Volatile.Write(ref running, 0);
+            }
+        }
+
+        TResult result;
+        try
+        {
+            result = await executeInTransaction(prepared.Outcome.Value, ReserveAsync, cancellationToken);
+            if (Volatile.Read(ref running) != 0 || (result.IsSuccess && Volatile.Read(ref attempted) == 0))
+            {
+                throw new InvalidOperationException("The transaction owner must await the authoritative reservation before returning success.");
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref active, 0);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        if (result.IsSuccess || preflight.AfterTransaction is null)
+        {
+            return result;
+        }
+        IdempotencyRecheckMode recheck = preflight.AfterTransaction(result);
+        return recheck == IdempotencyRecheckMode.None ? result
+            : await RecheckAsync(operation, request, preflight, result.Error, recheck, cancellationToken);
+    }
+
+    private async Task<bool> IsSecondaryClaimedAsync(IdempotencyExecution<TModule, Result> secondary, CancellationToken ct)
+    {
+        IdempotencyInspection<Result> inspection = await InspectAsync(secondary, ct);
+        if (inspection.HasResult)
+        {
+            Record("secondary_inspection_claimed");
+        }
+        return inspection.HasResult;
+    }
+
+    private async Task<TResult> RecheckAsync<TResult>(IdempotencyExecution<TModule, TResult> operation, BusinessIdempotencyRequest request,
+        IdempotencyPreflightPlan<TModule, TResult> preflight, Error originalError, IdempotencyRecheckMode recheck, CancellationToken ct) where TResult : Result
+    {
+        ct.ThrowIfCancellationRequested();
+        if (recheck == IdempotencyRecheckMode.None)
+        {
+            return operation.Failure(originalError);
+        }
+        if (recheck is not (IdempotencyRecheckMode.CommittedPrimary or IdempotencyRecheckMode.PrimaryEvidence or IdempotencyRecheckMode.PrimaryAndSecondaryEvidence))
+        {
+            throw new InvalidOperationException("Unknown failure recheck mode.");
+        }
+        Record("recheck_attempt");
+        bool secondaryClaimed = recheck == IdempotencyRecheckMode.PrimaryAndSecondaryEvidence
+            && await IsSecondaryClaimedAsync(preflight.Secondary ?? throw new InvalidOperationException("An independent secondary definition is required."), ct);
+        IdempotencyInspection<TResult> inspection = await InspectCoreAsync(operation, request, ct);
+        bool hasPrimary = recheck == IdempotencyRecheckMode.CommittedPrimary ? inspection.HasRecheckOutcome : inspection.HasResult;
+        if (!hasPrimary && !secondaryClaimed)
+        {
+            Record("recheck_miss");
+            return operation.Failure(originalError);
+        }
+        if (preflight.AuthorizeRecheck is { } authorize)
+        {
+            Result authorized = await authorize(ct);
+            ct.ThrowIfCancellationRequested();
+            if (authorized.IsFailure)
+            {
+                Record("recheck_unauthorized");
+                return operation.Failure(authorized.Error);
+            }
+        }
+
+        TResult result = hasPrimary ? inspection.Result : operation.Failure(policy.Conflict(request.Identity.OperationName));
+        Record(result.IsSuccess ? "recheck_replay" : "recheck_conflict");
         return result;
     }
-
-    private static bool IsResourceReplay(BusinessIdempotencyResult result) =>
-        result is { Status: BusinessIdempotencyStatus.Replay, ResultVersion: IdempotencyCompletion.LegacyResourceVersion, ResourceId: Guid id } && id != Guid.Empty;
-
-    private static bool IsNonSnapshotReplay(BusinessIdempotencyResult result) => IsResourceReplay(result)
-        || result is { Status: BusinessIdempotencyStatus.Replay, ResultVersion: IdempotencyCompletion.NoResponseVersion, ResourceId: null, Payload: null };
-
-    public Result<Guid> ReplayResource(BusinessIdempotencyRequest request, BusinessIdempotencyResult result) =>
-        IsResourceReplay(result) && result.ResourceId is Guid id
-            ? Result.Success(id) : Result.Failure<Guid>(policy.Conflict(request.Identity.OperationName));
-
-    public Result Replay(BusinessIdempotencyRequest request, BusinessIdempotencyResult result) =>
-        IsNonSnapshotReplay(result) ? Result.Success() : Result.Failure(policy.Conflict(request.Identity.OperationName));
-
-    public async Task<Result<Guid>?> InspectResourceReplayAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken)
-    {
-        BusinessIdempotencyResult result = await InspectAsync(request, cancellationToken);
-        return result.Status == BusinessIdempotencyStatus.Available ? null : ReplayResource(request, result);
-    }
-
-    public async Task<Result?> InspectReplayAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken)
-    {
-        BusinessIdempotencyResult result = await InspectAsync(request, cancellationToken);
-        return result.Status == BusinessIdempotencyStatus.Available ? null : Replay(request, result);
-    }
-
-    public async Task<Result<Guid>> RecheckResourceAfterFailureAsync(BusinessIdempotencyRequest request, Error originalError, CancellationToken cancellationToken)
-    {
-        BusinessIdempotencyResult result = await InspectAsync(request, cancellationToken);
-        return result.Status is BusinessIdempotencyStatus.Replay or BusinessIdempotencyStatus.Conflict
-            ? ReplayResource(request, result) : Result.Failure<Guid>(originalError);
-    }
-
-    public async Task<Result> RecheckAfterFailureAsync(BusinessIdempotencyRequest request, Error originalError, CancellationToken cancellationToken)
-    {
-        BusinessIdempotencyResult result = await InspectAsync(request, cancellationToken);
-        return result.Status is BusinessIdempotencyStatus.Replay or BusinessIdempotencyStatus.Conflict
-            ? Replay(request, result) : Result.Failure(originalError);
-    }
-
-    public async Task<TResult?> InspectWithReplayAsync<TResult>(BusinessIdempotencyRequest request,
-        Func<BusinessIdempotencyResult, CancellationToken, Task<TResult?>> read, Func<Error, TResult> failure,
-        CancellationToken cancellationToken) where TResult : Result
-    {
-        BusinessIdempotencyResult result = await InspectAsync(request, cancellationToken);
-        return result.Status == BusinessIdempotencyStatus.Available || IsNonSnapshotReplay(result)
-            ? await read(result, cancellationToken) : failure(policy.Conflict(request.Identity.OperationName));
-    }
-
-    public async Task<bool> IsClaimedAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken) =>
-        (await InspectAsync(request, cancellationToken)).Status != BusinessIdempotencyStatus.Available;
-
-    public Task<Result> ExecuteForResourceAsync(BusinessIdempotencyRequest request, Func<CancellationToken, Task<IdempotencyMutation>> stage,
-        CancellationToken cancellationToken, Action? onReplay = null) => ExecuteWithReplayAsync(request, (_, ct) => stage(ct),
-        (result, _) =>
-        {
-            onReplay?.Invoke();
-            return Task.FromResult<Result>(ReplayResource(request, result));
-        }, error => Result.Failure<Guid>(error), cancellationToken);
-
-    public Task<Result> ExecuteAsync(BusinessIdempotencyRequest request, Func<CancellationToken, Task<IdempotencyMutation>> stage,
-        CancellationToken cancellationToken) => ExecuteWithReplayAsync(request, (_, ct) => stage(ct),
-        (result, _) => Task.FromResult(Replay(request, result)), Result.Failure, cancellationToken);
-
-    public Task<Result> ExecuteWithReplayAsync(BusinessIdempotencyRequest request,
-        Func<IIdempotencyReservationScope, CancellationToken, Task<IdempotencyMutation>> stage,
-        Func<BusinessIdempotencyResult, CancellationToken, Task<Result>> replay, Func<Error, Result> failure,
-        CancellationToken cancellationToken) => ExecuteCoreAsync(request, async (scope, ct) =>
-        {
-            IdempotencyMutation mutation = await stage(scope, ct);
-            return new Staged<Result>(mutation.Result, () => mutation.Completion
-                ?? throw new InvalidOperationException("Successful idempotent mutations must provide completion evidence."));
-        }, (result, ct) => IsNonSnapshotReplay(result) ? replay(result, ct)
-            : Task.FromResult(failure(policy.Conflict(request.Identity.OperationName))), failure, cancellationToken);
-
-    public Task<Result<TResponse>> ExecuteAsync<TResponse>(BusinessIdempotencyRequest request, IdempotencyResponse<TResponse> response,
-        Func<CancellationToken, Task<IdempotencyMutation<TResponse>>> stage, CancellationToken cancellationToken) =>
-        ExecuteAsync(request, response, (_, ct) => stage(ct), cancellationToken);
-
-    public Task<Result<TResponse>> ExecuteAsync<TResponse>(BusinessIdempotencyRequest request, IdempotencyResponse<TResponse> response,
-        Func<IIdempotencyReservationScope, CancellationToken, Task<IdempotencyMutation<TResponse>>> stage, CancellationToken cancellationToken) =>
-        ExecuteCoreAsync(request, async (scope, ct) =>
-        {
-            IdempotencyMutation<TResponse> mutation = await stage(scope, ct);
-            return new Staged<Result<TResponse>>(mutation.Result, () => Serialize(response, mutation));
-        }, (result, _) => Task.FromResult(ReplaySnapshot(request, response, result)), Result.Failure<TResponse>, cancellationToken);
-
-    private static IdempotencyCompletion Serialize<TResponse>(IdempotencyResponse<TResponse> response, IdempotencyMutation<TResponse> mutation)
-    {
-        if (mutation.CompletedUtc is not DateTime completedUtc)
-        {
-            throw new InvalidOperationException("Successful typed mutations must provide completion evidence.");
-        }
-        return IdempotencyResponseSerializer.Serialize(response, mutation.Result.Value, completedUtc, mutation.ResourceId, Record);
-    }
-
-    private Result<TResponse> ReplaySnapshot<TResponse>(BusinessIdempotencyRequest request, IdempotencyResponse<TResponse> response, BusinessIdempotencyResult result)
-    {
-        string? failure = IdempotencyResponseSerializer.Deserialize(response, result, out TResponse? value);
-        if (failure is null && value is not null)
-        {
-            if (result.ResultVersion != response.Version)
-            {
-                Record("legacy_response_replay");
-            }
-            return Result.Success(value);
-        }
-        Record(failure ?? "snapshot_invalid_structure");
-        return Result.Failure<TResponse>(policy.Conflict(request.Identity.OperationName));
-    }
-
-    private async Task<TResult> ExecuteCoreAsync<TResult>(BusinessIdempotencyRequest request,
-        Func<IIdempotencyReservationScope, CancellationToken, Task<Staged<TResult>>> stage,
-        Func<BusinessIdempotencyResult, CancellationToken, Task<TResult>> replay, Func<Error, TResult> failure,
-        CancellationToken cancellationToken) where TResult : Result
+    private async Task<TResult> ExecuteCoreAsync<TResult>(BusinessIdempotencyRequest request, IdempotencyExecution<TModule, TResult> operation,
+        Func<IIdempotencyReservationScope<TModule>, CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken) where TResult : Result
     {
         long started = Stopwatch.GetTimestamp();
         try
@@ -164,44 +243,52 @@ public sealed class GenericBusinessIdempotency<TModule>(IBusinessIdempotencyStor
                 if (primary.Status != BusinessIdempotencyStatus.Replay)
                 {
                     Record(primary.Status == BusinessIdempotencyStatus.Incomplete ? "incomplete" : "conflict");
-                    return failure(policy.Conflict(request.Identity.OperationName));
                 }
-                TResult replayed = await replay(primary, cancellationToken);
-                Record(replayed.IsSuccess ? "replay" : "replay_rejected");
-                if (primary.IsLegacyReplay && replayed.IsSuccess)
+                IdempotencyInspection<TResult> resolved = await ResolveReplayAsync(operation, request.Identity.OperationName, primary, cancellationToken);
+                TResult replayed = resolved.Result;
+                if (primary.Status == BusinessIdempotencyStatus.Replay)
                 {
-                    Record("legacy_replay");
+                    Record(replayed.IsSuccess ? "replay" : "replay_rejected");
+                    if (replayed.IsSuccess)
+                    {
+                        operation.OnReplay?.Invoke();
+                        if (primary.IsLegacyReplay)
+                        {
+                            Record("legacy_replay");
+                        }
+                    }
                 }
                 return replayed;
             }
 
             Record("reserved");
-            var scope = new ReservationScope(store, policy, primary);
+            var scope = new ReservationScope(store, policy, Prepare, primary);
             try
             {
-                Staged<TResult> mutation = await stage(scope, cancellationToken);
+                TResult result = await stage(scope, cancellationToken);
                 await scope.SealAsync();
-                if (mutation.Result.IsFailure)
+                if (result.IsFailure)
                 {
-                    return mutation.Result;
+                    return result;
                 }
                 if (scope.Error is { } error)
                 {
-                    return failure(error);
+                    return operation.Failure(error);
                 }
                 cancellationToken.ThrowIfCancellationRequested();
-                IdempotencyCompletion primaryCompletion = mutation.Complete();
+                IdempotencyCompletion primaryCompletion = operation.Complete(result, scope.ResourceId, scope.CompletionTime ?? clock.UtcNow, Record);
+                (BusinessIdempotencyResult Reservation, IdempotencyCompletion Completion)[] completions = scope.Owned.Select(owned => (owned.Reservation,
+                    Completion: PrepareAdditionalCompletion(owned, primaryCompletion))).ToArray();
                 cancellationToken.ThrowIfCancellationRequested();
-                foreach (OwnedReservation owned in scope.Owned)
+                foreach ((BusinessIdempotencyResult reservation, IdempotencyCompletion completion) in completions)
                 {
-                    store.CompleteVersioned(owned.Reservation, owned.Completion?.CompleteAt(primaryCompletion.CompletedUtc) ?? primaryCompletion);
+                    store.CompleteVersioned(reservation, completion);
                 }
-                Record("completion_staged"); // The owning transaction may still roll back; not a commit metric.
-                return mutation.Result;
+                Record("completion_staged");
+                return result;
             }
             finally
             {
-                // Observe a pending reservation before allowing the transaction owner to roll back or dispose the context.
                 await scope.AbortAsync();
             }
         }
@@ -217,6 +304,9 @@ public sealed class GenericBusinessIdempotency<TModule>(IBusinessIdempotencyStor
     {
         switch (result.Status)
         {
+            case BusinessIdempotencyStatus.Available:
+                Record("inspect_miss");
+                break;
             case BusinessIdempotencyStatus.Replay:
                 Record(result.IsLegacyReplay ? "inspect_legacy_replay" : "inspect_replay");
                 break;
@@ -224,30 +314,74 @@ public sealed class GenericBusinessIdempotency<TModule>(IBusinessIdempotencyStor
                 Record("inspect_conflict");
                 break;
             case BusinessIdempotencyStatus.Incomplete:
-                Record("inspect_incomplete");
+                Record(result.InvalidEvidence ? "inspect_invalid_evidence" : "inspect_incomplete");
                 break;
         }
     }
 
-    private sealed record Staged<TResult>(TResult Result, Func<IdempotencyCompletion> Complete) where TResult : Result;
-    private sealed record OwnedReservation(BusinessIdempotencyResult Reservation, IdempotencySecondaryCompletion? Completion = null);
+    private static IdempotencyCompletion PrepareAdditionalCompletion(OwnedReservation owned, IdempotencyCompletion primary) =>
+        owned.Definition is { } definition
+            ? definition.Complete(Result.Success(), null, primary.CompletedUtc, Record)
+            : owned.Completion?.CompleteAt(primary.CompletedUtc) ?? primary;
+
+    private sealed record OwnedReservation(BusinessIdempotencyResult Reservation, IdempotencySecondaryCompletion? Completion = null,
+        IdempotencyExecution<TModule, Result>? Definition = null);
 
     private sealed class ReservationScope(IBusinessIdempotencyStore<TModule> store, IIdempotencyPolicy<TModule> policy,
-        BusinessIdempotencyResult primary) : IIdempotencyReservationScope
+        Func<IdempotencyOperation<TModule>, IdempotencyKey, BusinessIdempotencyRequest> prepare, BusinessIdempotencyResult primary) : IIdempotencyReservationScope<TModule>
     {
         private readonly object gate = new();
         private bool active = true;
         private Task<Result>? pending;
         public List<OwnedReservation> Owned { get; } = [new(primary)];
         public Error? Error { get; private set; }
+        public Guid? ResourceId { get; private set; }
+        public DateTime? CompletionTime { get; private set; }
 
-        public Task<Result> ReserveAdditionalAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken) =>
-            ReserveAsync(request, null, cancellationToken);
+        public void SetResourceReference(Guid resourceId)
+        {
+            lock (gate)
+            {
+                EnsureActive();
+                if (resourceId == Guid.Empty || ResourceId.HasValue)
+                {
+                    throw new InvalidOperationException("Set one real resource reference during staging.");
+                }
+                ResourceId = resourceId;
+            }
+        }
 
-        public Task<Result> ReserveAdditionalAsync(BusinessIdempotencyRequest request, IdempotencySecondaryCompletion completion, CancellationToken cancellationToken) =>
-            ReserveAsync(request, completion, cancellationToken);
+        public void SetCompletionTime(DateTime businessTimestamp)
+        {
+            lock (gate)
+            {
+                EnsureActive();
+                if (CompletionTime.HasValue)
+                {
+                    throw new InvalidOperationException("Set a business completion timestamp only once.");
+                }
+                CompletionTime = businessTimestamp;
+            }
+        }
 
-        private Task<Result> ReserveAsync(BusinessIdempotencyRequest request, IdempotencySecondaryCompletion? completion, CancellationToken cancellationToken)
+        private void EnsureActive()
+        {
+            if (!active || pending?.IsCompletedSuccessfully == false)
+            {
+                throw new InvalidOperationException("Execution context can only be used sequentially inside the mutation.");
+            }
+        }
+
+        public Task<Result> ReserveAdditionalAsync(IdempotencyExecution<TModule, Result> operation, CancellationToken cancellationToken) =>
+            ReserveAsync(operation.Operation, null, operation, cancellationToken);
+
+        public Task<Result> ReserveAdditionalAsync(IdempotencyOperation<TModule> operation, CancellationToken cancellationToken) =>
+            ReserveAsync(operation, null, null, cancellationToken);
+
+        public Task<Result> ReserveAdditionalAsync(IdempotencyOperation<TModule> operation, IdempotencySecondaryCompletion completion, CancellationToken cancellationToken) =>
+            ReserveAsync(operation, completion, null, cancellationToken);
+
+        private Task<Result> ReserveAsync(IdempotencyOperation<TModule> operation, IdempotencySecondaryCompletion? completion, IdempotencyExecution<TModule, Result>? definition, CancellationToken cancellationToken)
         {
             lock (gate)
             {
@@ -255,12 +389,18 @@ public sealed class GenericBusinessIdempotency<TModule>(IBusinessIdempotencyStor
                 {
                     throw new InvalidOperationException("Additional reservations must be awaited sequentially inside their owning mutation.");
                 }
-                pending = ReserveCoreAsync(request, completion, cancellationToken);
+                if (!IdempotencyKey.TryCreate(operation.Key, out IdempotencyKey? canonical))
+                {
+                    Error ??= policy.KeyRequired;
+                    pending = Task.FromResult(Result.Failure(Error));
+                    return pending;
+                }
+                pending = ReserveCoreAsync(prepare(operation, canonical), completion, definition, cancellationToken);
                 return pending;
             }
         }
 
-        private async Task<Result> ReserveCoreAsync(BusinessIdempotencyRequest request, IdempotencySecondaryCompletion? completion, CancellationToken cancellationToken)
+        private async Task<Result> ReserveCoreAsync(BusinessIdempotencyRequest request, IdempotencySecondaryCompletion? completion, IdempotencyExecution<TModule, Result>? definition, CancellationToken cancellationToken)
         {
             if (Error is { } previous)
             {
@@ -274,7 +414,7 @@ public sealed class GenericBusinessIdempotency<TModule>(IBusinessIdempotencyStor
                 Record("additional_reservation_failure");
                 return Result.Failure(Error);
             }
-            Owned.Add(new(reservation, completion));
+            Owned.Add(new(reservation, completion, definition));
             Record("additional_reserved");
             return Result.Success();
         }

@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.ImportStoreVendorBranches;
 
 internal sealed class ImportStoreVendorBranchesCommandValidator
@@ -11,7 +13,7 @@ internal sealed class ImportStoreVendorBranchesCommandValidator
         RuleForEach(x => x.Items).ChildRules(item =>
         {
             item.RuleFor(x => x.Id).NotEmpty();
-            item.RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+            item.RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(IdempotencyKey.MaxLength);
             item.RuleFor(x => x.StoreId).NotEmpty();
             item.RuleFor(x => x.VendorId).NotEmpty();
             item.RuleFor(x => x.VendorBranchId).NotEmpty();

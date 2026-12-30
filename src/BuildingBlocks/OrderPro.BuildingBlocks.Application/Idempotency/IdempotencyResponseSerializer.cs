@@ -4,7 +4,7 @@ namespace OrderPro.BuildingBlocks.Application.Idempotency;
 
 internal static class IdempotencyResponseSerializer
 {
-    internal static IdempotencyCompletion Serialize<TResponse>(IdempotencyResponse<TResponse> response, TResponse value, DateTime completedUtc, Guid? resourceId, Action<string> record)
+    internal static IdempotencyCompletion Serialize<TResponse>(IdempotencyResponse<TResponse> response, TResponse value, DateTime completedUtc, Guid? resourceId, Action<string> record, int limit, string strategy)
     {
         if (response.ValidateValue(value) is { } validationFailure)
         {
@@ -16,10 +16,11 @@ internal static class IdempotencyResponseSerializer
         try
         {
             string payload = JsonSerializer.Serialize(value, response.JsonTypeInfo);
+            IdempotencyPayloadPolicy.EnsureFits(payload, limit, strategy, record);
             completion = IdempotencyCompletion.ForSnapshot(payload, response.Version, completedUtc, resourceId);
             failure = response.ValidatePayload(payload);
         }
-        catch (Exception exception) when (exception is JsonException or NotSupportedException or InvalidOperationException)
+        catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
             record("serialization_failure");
             throw;

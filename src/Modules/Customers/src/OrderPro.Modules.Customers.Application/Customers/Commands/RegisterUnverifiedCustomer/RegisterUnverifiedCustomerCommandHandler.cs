@@ -31,12 +31,10 @@ internal sealed class RegisterUnverifiedCustomerCommandHandler(
         return result.IsFailure ? Result.Failure<Guid>(result.Error) : (Result<Guid>)result;
     }
 
-    private Task<Result> StageAsync(RegisterUnverifiedCustomerCommand request, CancellationToken cancellationToken)
+    private async Task<Result> StageAsync(RegisterUnverifiedCustomerCommand request, CancellationToken cancellationToken)
     {
-        string key = $"user-registered:{request.EventId:D}";
-        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersOperations.Mutation(
-            CustomersOperations.RegisterUnverifiedCustomer, key, [request.UserId, request.FirstName, request.LastName], eventId: request.EventId));
-        return idempotency.ExecuteForResourceAsync(operation, async token =>
+        IdempotencyExecution<CustomersWriteModule, Result<Guid>> operation = CustomersOperations.RegisterUnverifiedCustomer(request, onReplay: () => RegistrationReplays.Add(1));
+        return await idempotency.ExecuteAsync(operation, async (context, token) =>
         {
             string code = RandomNumberGenerator.GetInt32(1, 999_999).ToString(CultureInfo.InvariantCulture);
             if (await customers.IsCodeTakenAsync(code, null, token))
@@ -57,7 +55,8 @@ internal sealed class RegisterUnverifiedCustomerCommandHandler(
             customer.SetActive(false, now);
             customer.GrantMembership(request.UserId);
             customers.Add(customer);
-            return IdempotencyMutation.Completed(Result.Success(customer.Id), customer.Id, now);
-        }, cancellationToken, onReplay: () => RegistrationReplays.Add(1));
+            context.SetCompletionTime(now);
+            return Result.Success(customer.Id);
+        }, cancellationToken);
     }
 }

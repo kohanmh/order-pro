@@ -2,9 +2,12 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.BuildingBlocks.Application.Idempotency;
 
-// Additional keys must be freshly reserved; a prior replay is a conflict for a consumable secondary key.
-public interface IIdempotencyReservationScope
+// The advanced context is owned by one mutation. It never exposes a raw reservation or the store.
+public interface IIdempotencyReservationScope<TModule>
 {
-    Task<Result> ReserveAdditionalAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken);
-    Task<Result> ReserveAdditionalAsync(BusinessIdempotencyRequest request, IdempotencySecondaryCompletion completion, CancellationToken cancellationToken);
+    Task<Result> ReserveAdditionalAsync(IdempotencyExecution<TModule, Result> operation, CancellationToken cancellationToken);
+    Task<Result> ReserveAdditionalAsync(IdempotencyOperation<TModule> operation, CancellationToken cancellationToken);
+    Task<Result> ReserveAdditionalAsync(IdempotencyOperation<TModule> operation, IdempotencySecondaryCompletion completion, CancellationToken cancellationToken);
+    void SetResourceReference(Guid resourceId);
+    void SetCompletionTime(DateTime businessTimestamp);
 }

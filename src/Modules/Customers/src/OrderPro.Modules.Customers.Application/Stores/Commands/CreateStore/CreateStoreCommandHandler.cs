@@ -5,7 +5,6 @@ using OrderPro.Modules.Customers.Domain.StoreCategories;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Customers.Application.Customers.Identifiers;
 using OrderPro.Modules.Customers.Application.Integrations.Ordering;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.CreateStore;
@@ -23,115 +22,95 @@ internal sealed class CreateStoreCommandHandler(
 {
     public async Task<Result<Guid>> Handle(CreateStoreCommand request, CancellationToken cancellationToken)
     {
-        Guid[] categories = IdentifierNormalizer.Normalize(request.CategoryIds);
-        Guid[] payments = IdentifierNormalizer.Normalize(request.AllowedPaymentMethodIds);
-        Guid[] deliveries = IdentifierNormalizer.Normalize(request.AllowedDeliveryMethodIds);
-
-        if (!idempotency.IsValidKey(request.IdempotencyKey))
+        Result keyValidation = idempotency.ValidateKey(request.IdempotencyKey);
+        if (keyValidation.IsFailure)
         {
-            return Result.Failure<Guid>(idempotency.KeyRequired);
+            return Result.Failure<Guid>(keyValidation.Error);
         }
 
-        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersOperations.Mutation(
-            CustomersOperations.CreateStore, request.IdempotencyKey,
-            [
-                request.CustomerId,
-                request.Name,
-                request.Code,
-                request.Phone,
-                request.Fax,
-                request.Address,
-                request.PostalCode,
-                request.Latitude,
-                request.Longitude,
-                request.CityId,
-                request.TagCode,
-                request.NfcTagUid,
-                request.VisitQrCode,
-                request.Description,
-                request.DiscountPercent,
-                string.Join(',', categories),
-                string.Join(',', payments),
-                string.Join(',', deliveries),
-                request.IsActive
-            ], actor: request.ActorUserId));
+        (IdempotencyExecution<CustomersWriteModule, Result<Guid>> operation, Guid[] categories, Guid[] payments, Guid[] deliveries) = CustomersOperations.CreateStore(request);
 
-        Result<Guid>? existing = await idempotency.InspectResourceReplayAsync(operation, cancellationToken);
-        if (existing is not null)
+        async Task<IdempotencyPreparation<PreparedOperation>> PrepareAsync(IdempotencyPreparationContext _, CancellationToken ct)
         {
-            return existing;
-        }
-
-        if (!await customerRepository.ExistsUndeletedAsync(request.CustomerId, cancellationToken))
-        {
-            return Result.Failure<Guid>(StoreErrors.CustomerNotFound);
-        }
-
-        if (request.CityId is not null && !await cityRepository.ExistsAsync(entity => entity.Id == request.CityId.Value, cancellationToken))
-        {
-            return Result.Failure<Guid>(StoreErrors.CityNotFound);
-        }
-
-        if (!await storeCategoryRepository.ExistAllAsync(categories, cancellationToken))
-        {
-            return Result.Failure<Guid>(StoreErrors.InvalidCategories);
-        }
-
-        OrderingMethodValidationResult methods =
-            await orderingMethodsClient.ValidateAsync(payments, deliveries, cancellationToken);
-        Error? orderingError = methods switch
-        {
-            { Succeeded: false } => CustomerErrors.OrderingMethodsUnavailable,
-            { PaymentValid: false } => CustomerErrors.InvalidPaymentMethods,
-            { DeliveryValid: false } => CustomerErrors.InvalidDeliveryMethods,
-            _ => null
-        };
-
-        if (orderingError is not null)
-        {
-            return await idempotency.RecheckResourceAfterFailureAsync(operation, orderingError, cancellationToken);
-        }
-
-        Task<Result> StageAsync(CancellationToken stageToken) =>
-            idempotency.ExecuteForResourceAsync(operation, async token =>
+            if (!await customerRepository.ExistsUndeletedAsync(request.CustomerId, ct))
             {
-                Result<Store> createResult = Store.Create(
-                    request.CustomerId,
-                    request.Name,
-                    request.Code,
-                    dateTimeProvider.UtcNow,
-                    request.Phone,
-                    request.Address,
-                    request.PostalCode,
-                    request.TagCode,
-                    request.NfcTagUid,
-                    request.VisitQrCode,
-                    request.CityId,
-                    request.Fax,
-                    request.Latitude,
-                    request.Longitude,
-                    request.Description,
-                    roleCode: null,
-                    discountPercent: request.DiscountPercent,
-                    isActive: request.IsActive);
+                return IdempotencyPreparation<PreparedOperation>.Reject(StoreErrors.CustomerNotFound);
+            }
 
-                if (createResult.IsFailure)
+            if (request.CityId is not null && !await cityRepository.ExistsAsync(entity => entity.Id == request.CityId.Value, ct))
+            {
+                return IdempotencyPreparation<PreparedOperation>.Reject(StoreErrors.CityNotFound);
+            }
+
+            if (!await storeCategoryRepository.ExistAllAsync(categories, ct))
+            {
+                return IdempotencyPreparation<PreparedOperation>.Reject(StoreErrors.InvalidCategories);
+            }
+
+            OrderingMethodValidationResult methods =
+                await orderingMethodsClient.ValidateAsync(payments, deliveries, ct);
+            Error? orderingError = methods switch
+            {
+                { Succeeded: false } => CustomerErrors.OrderingMethodsUnavailable,
+                { PaymentValid: false } => CustomerErrors.InvalidPaymentMethods,
+                { DeliveryValid: false } => CustomerErrors.InvalidDeliveryMethods,
+                _ => null
+            };
+
+            if (orderingError is not null)
+            {
+                return CustomersPreflight.OrderingFailure<PreparedOperation>(orderingError);
+            }
+            return IdempotencyPreparation<PreparedOperation>.Ready(new PreparedOperation());
+        }
+
+        async Task<Result<Guid>> ExecuteTransactionAsync(PreparedOperation _,
+            IdempotencyReservedMutation<CustomersWriteModule, Result<Guid>> reserve, CancellationToken flowToken)
+        {
+            async Task<Result> StageAsync(CancellationToken stageToken) =>
+                await reserve(async (scope, token) =>
                 {
-                    return Result.Failure<Guid>(createResult.Error);
-                }
+                    Result<Store> createResult = Store.Create(
+                        request.CustomerId,
+                        request.Name,
+                        request.Code,
+                        dateTimeProvider.UtcNow,
+                        request.Phone,
+                        request.Address,
+                        request.PostalCode,
+                        request.TagCode,
+                        request.NfcTagUid,
+                        request.VisitQrCode,
+                        request.CityId,
+                        request.Fax,
+                        request.Latitude,
+                        request.Longitude,
+                        request.Description,
+                        roleCode: null,
+                        discountPercent: request.DiscountPercent,
+                        isActive: request.IsActive);
 
-                Store store = createResult.Value;
-                store.ReplaceCategories(categories);
-                storeRepository.Add(store);
-                await storeRepository.ReplaceMethodRestrictionsAsync(store.Id, payments, deliveries, token);
-                return IdempotencyMutation.Completed(Result.Success(store.Id), store.Id, dateTimeProvider.UtcNow);
-            }, stageToken);
+                    if (createResult.IsFailure)
+                    {
+                        return Result.Failure<Guid>(createResult.Error);
+                    }
 
-        Result result = await CustomerWriteErrors.MapAsync(
-            ct => transactions.ExecuteAsync(unitOfWork, StageAsync, TransactionIsolation.ReadCommitted,
-                retryOnDeadlock: true, cancellationToken: ct),
-            StoreErrors.ConcurrencyConflict,
-            cancellationToken: cancellationToken);
-        return result.IsFailure ? Result.Failure<Guid>(result.Error) : (Result<Guid>)result;
+                    Store store = createResult.Value;
+                    store.ReplaceCategories(categories);
+                    storeRepository.Add(store);
+                    await storeRepository.ReplaceMethodRestrictionsAsync(store.Id, payments, deliveries, token);
+                    return Result.Success(store.Id);
+                }, stageToken);
+
+            Result result = await CustomerWriteErrors.MapAsync(
+                ct => transactions.ExecuteAsync(unitOfWork, StageAsync, TransactionIsolation.ReadCommitted,
+                    retryOnDeadlock: true, cancellationToken: ct),
+                StoreErrors.ConcurrencyConflict,
+                cancellationToken: flowToken);
+            return result.IsFailure ? Result.Failure<Guid>(result.Error) : (Result<Guid>)result;
+        }
+
+        return await idempotency.ExecuteAsync(operation, IdempotencyPreflightPlan<CustomersWriteModule, Result<Guid>>.Primary,
+            PrepareAsync, ExecuteTransactionAsync, cancellationToken);
     }
 }

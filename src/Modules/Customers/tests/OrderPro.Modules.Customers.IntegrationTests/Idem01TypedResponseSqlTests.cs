@@ -21,7 +21,8 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         {
             Guid firstId = Guid.NewGuid(), secondId = Guid.NewGuid();
             IdempotencyResponse<Idem01Summary> contract = new IdempotencyResponse<Idem01Summary>(4, (JsonTypeInfo<Idem01Summary>)JsonSerializerOptions.Default.GetTypeInfo(typeof(Idem01Summary)))
-                .WithHistorical(3, (JsonTypeInfo<Idem01HistoricalSummary>)JsonSerializerOptions.Default.GetTypeInfo(typeof(Idem01HistoricalSummary)), old => new Idem01Summary(old.Count, old.Codes, new Idem01Nested(old.Count)));
+                .WithHistorical(3, (JsonTypeInfo<Idem01HistoricalSummary>)JsonSerializerOptions.Default.GetTypeInfo(typeof(Idem01HistoricalSummary)), old => new Idem01Summary(old.Count, old.Codes, old.Count == -2 ? null! : new Idem01Nested(old.Count)))
+                .WithValidation(summary => summary.Count >= 0);
             int stages = 0;
             async Task<Result<Idem01Summary>> Execute(string payload, bool invalid = false)
             {
@@ -31,13 +32,13 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 IBusinessIdempotency<CustomersWriteModule> executor = services.GetRequiredService<IBusinessIdempotency<CustomersWriteModule>>();
                 ICustomersUnitOfWork uow = services.GetRequiredService<ICustomersUnitOfWork>();
                 ITransactionExecutor<ICustomersUnitOfWork> tx = services.GetRequiredService<ITransactionExecutor<ICustomersUnitOfWork>>();
-                BusinessIdempotencyRequest operation = executor.Prepare(new IdempotencyOperation("customers.fixture-typed", invalid ? "invalid-new" : "typed", BusinessIdempotencyFingerprint.UpgradeUntaggedJson(payload)));
-                Result result = await tx.ExecuteAsync(uow, async token => await executor.ExecuteAsync(operation, contract, _ =>
+                IdempotencyOperation<CustomersWriteModule> operation = new("customers.fixture-typed", invalid ? "invalid-new" : "typed", BusinessIdempotencyFingerprint.UpgradeUntaggedJson(payload));
+                Result result = await tx.ExecuteAsync(uow, async token => await executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Typed(operation, IdempotencyStorage.Snapshot(contract)), _ =>
                 {
                     Interlocked.Increment(ref stages);
                     db.AddRange(NewCustomer(invalid ? Guid.NewGuid() : firstId), NewCustomer(invalid ? Guid.NewGuid() : secondId));
                     db.Add(new OutboxMessage { Id = Guid.NewGuid(), Type = "fixture", Content = "{}", OccurredOnUtc = DateTime.UtcNow });
-                    return Task.FromResult(IdempotencyMutation<Idem01Summary>.Completed(Result.Success(new Idem01Summary(2, ["one", "two"], invalid ? null! : new Idem01Nested(2))), DateTime.UtcNow));
+                    return Task.FromResult(Result.Success(new Idem01Summary(2, ["one", "two"], invalid ? null! : new Idem01Nested(2))));
                 }, token), TransactionIsolation.Serializable, retryOnDeadlock: true, cancellationToken: ct);
                 return result.IsSuccess ? (Result<Idem01Summary>)result : Result.Failure<Idem01Summary>(result.Error);
             }
@@ -72,6 +73,10 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 (4, "{}"), (4, "{\"Codes\":[],\"Nested\":{\"Count\":0}}"),
                 (4, "{\"Count\":0,\"Codes\":null,\"Nested\":{\"Count\":0}}"),
                 (4, "{\"Count\":0,\"Codes\":[],\"Nested\":{}}"),
+                (4, "{\"Count\":0,\"Nested\":{\"Count\":0}}"),
+                (4, "{\"Count\":1,\"Codes\":[null],\"Nested\":{\"Count\":1}}"),
+                (4, "{\"Count\":-1,\"Codes\":[],\"Nested\":{\"Count\":0}}"),
+                (3, "{\"Count\":-2,\"Codes\":[]}"),
                 (3, "{}"), (77, receipt.Result), (4, "{"), (4, null)
             })
             {
@@ -106,15 +111,15 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 IBusinessIdempotency<CustomersWriteModule> executor = services.GetRequiredService<IBusinessIdempotency<CustomersWriteModule>>();
                 ICustomersUnitOfWork uow = services.GetRequiredService<ICustomersUnitOfWork>();
                 ITransactionExecutor<ICustomersUnitOfWork> tx = services.GetRequiredService<ITransactionExecutor<ICustomersUnitOfWork>>();
-                BusinessIdempotencyRequest primary = executor.Prepare(new IdempotencyOperation("customers.fixture-void", key, BusinessIdempotencyFingerprint.UpgradeUntaggedJson(resource)));
-                BusinessIdempotencyRequest secondary = executor.Prepare(new IdempotencyOperation("customers.fixture-secondary", key, BusinessIdempotencyFingerprint.UpgradeUntaggedJson(resource)));
-                return await tx.ExecuteAsync(uow, token => executor.ExecuteWithReplayAsync(primary, async (reservations, inner) =>
+                IdempotencyOperation<CustomersWriteModule> primary = new("customers.fixture-void", key, BusinessIdempotencyFingerprint.UpgradeUntaggedJson(resource));
+                IdempotencyOperation<CustomersWriteModule> secondary = new("customers.fixture-secondary", key, BusinessIdempotencyFingerprint.UpgradeUntaggedJson(resource));
+                return await tx.ExecuteAsync(uow, token => executor.ExecuteAsync(IdempotencyExecution<CustomersWriteModule>.Receipt(primary, IdempotencyStorage.NoResponse()), async (reservations, inner) =>
                 {
                     Result acquired = await reservations.ReserveAdditionalAsync(secondary, IdempotencySecondaryCompletion.ForResource(resource), inner);
                     if (acquired.IsFailure) { return acquired; }
                     db.Add(NewCustomer(resource));
-                    return fail ? (IdempotencyMutation)Result.Failure(CustomerErrors.IdempotencyConflict) : IdempotencyMutation.CompletedWithoutResponse(Result.Success(), DateTime.UtcNow);
-                }, (_, _) => Task.FromResult(Result.Success()), Result.Failure, token), TransactionIsolation.Serializable, cancellationToken: ct);
+                    return fail ? Result.Failure(CustomerErrors.IdempotencyConflict) : Result.Success();
+                }, token), TransactionIsolation.Serializable, cancellationToken: ct);
             }
             Assert.True((await Execute("committed", committedResource, false)).IsSuccess);
             Assert.True((await Execute("committed", committedResource, true)).IsSuccess);

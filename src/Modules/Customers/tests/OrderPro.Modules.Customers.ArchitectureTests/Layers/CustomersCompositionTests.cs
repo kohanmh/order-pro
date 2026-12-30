@@ -56,6 +56,25 @@ public sealed class CustomersCompositionTests : BaseTest
         ServiceDescriptor registration = Assert.Single(services,
             descriptor => descriptor.ServiceType == typeof(IBusinessIdempotencyStore<CustomersWriteModule>));
         Assert.Equal(ServiceLifetime.Scoped, registration.Lifetime);
+        Type expectedPolicy = ApplicationAssembly.GetType(Customers + "Application.Abstractions.Idempotency.CustomersIdempotencyPolicy", throwOnError: true)!;
+        Type executorType = typeof(IBusinessIdempotency<CustomersWriteModule>);
+        Type policyType = typeof(IIdempotencyPolicy<CustomersWriteModule>);
+        Type storeType = typeof(IBusinessIdempotencyStore<CustomersWriteModule>);
+        Type concreteStoreType = typeof(ModuleIdempotencyStore<CustomersDbContext>);
+        foreach (Type contract in new[] { executorType, policyType, storeType, concreteStoreType })
+        {
+            ServiceDescriptor descriptor = Assert.Single(services, item => item.ServiceType == contract);
+            Assert.False(descriptor.IsKeyedService);
+            Assert.Equal(ServiceLifetime.Scoped, descriptor.Lifetime);
+        }
+        Assert.Equal(expectedPolicy, Assert.Single(services, item => item.ServiceType == policyType).ImplementationType);
+        Assert.Equal(typeof(GenericBusinessIdempotency<CustomersWriteModule>),
+            Assert.Single(services, item => item.ServiceType == executorType).ImplementationType);
+        Assert.Equal(typeof(CustomersDbContext), registration.ImplementationType!.GetGenericArguments()[1]);
+        Assert.Single(ApplicationAssembly.GetTypes(), type => policyType.IsAssignableFrom(type) && !type.IsAbstract);
+        Assert.DoesNotContain(ApplicationAssembly.GetTypes().Concat(InfrastructureAssembly.GetTypes()),
+            type => !type.IsAbstract && (executorType.IsAssignableFrom(type) || storeType.IsAssignableFrom(type)
+                || typeof(IIdempotencyReservationScope<CustomersWriteModule>).IsAssignableFrom(type)));
         Assert.Throws<InvalidOperationException>(() =>
             services.AddModuleBusinessIdempotency<CustomersWriteModule, OtherModuleDbContext>());
 
@@ -67,6 +86,14 @@ public sealed class CustomersCompositionTests : BaseTest
         Assert.Same(customerStore, first.ServiceProvider.GetRequiredService<IBusinessIdempotencyStore<CustomersWriteModule>>());
         Assert.NotSame(customerStore, second.ServiceProvider.GetRequiredService<IBusinessIdempotencyStore<CustomersWriteModule>>());
         Assert.NotSame(customerStore, first.ServiceProvider.GetRequiredService<IBusinessIdempotencyStore<OtherWriteModule>>());
+        foreach (Type contract in new[] { executorType, policyType, storeType, concreteStoreType })
+        {
+            object resolved = first.ServiceProvider.GetRequiredService(contract);
+            Assert.Same(resolved, Assert.Single(first.ServiceProvider.GetServices(contract)));
+            Assert.NotSame(resolved, second.ServiceProvider.GetRequiredService(contract));
+        }
+        Assert.IsType<GenericBusinessIdempotency<CustomersWriteModule>>(first.ServiceProvider.GetRequiredService(executorType));
+        Assert.IsType(expectedPolicy, first.ServiceProvider.GetRequiredService(policyType));
 
         Type[] storeDependencies = [.. ApplicationAssembly.GetTypes().SelectMany(type => type.GetConstructors())
             .SelectMany(constructor => constructor.GetParameters())
@@ -80,6 +107,23 @@ public sealed class CustomersCompositionTests : BaseTest
         Assert.All(executorDependencies, type => Assert.Equal(typeof(IBusinessIdempotency<CustomersWriteModule>), type));
         Assert.Null(first.ServiceProvider.GetService<IBusinessIdempotency<OtherWriteModule>>());
         Assert.Throws<InvalidOperationException>(() => services.AddModuleIdempotentExecutor<CustomersWriteModule, ProbePolicy>());
+    }
+
+    [Fact]
+    public void Strict_composition_rejects_existing_keyed_and_concrete_store_overrides()
+    {
+        IServiceCollection keyed = new ServiceCollection()
+            .AddKeyedScoped<IBusinessIdempotency<CustomersWriteModule>>("alternate", (_, _) => throw new InvalidOperationException());
+        Assert.Throws<InvalidOperationException>(() =>
+            keyed.AddModuleBusinessIdempotency<CustomersWriteModule, CustomersDbContext, ProbePolicy>());
+        IServiceCollection store = new ServiceCollection()
+            .AddScoped<ModuleIdempotencyStore<CustomersDbContext>>(_ => throw new InvalidOperationException());
+        Assert.Throws<InvalidOperationException>(() =>
+            store.AddModuleBusinessIdempotency<CustomersWriteModule, CustomersDbContext, ProbePolicy>());
+        IServiceCollection policy = new ServiceCollection()
+            .AddKeyedScoped<IIdempotencyPolicy<CustomersWriteModule>>("alternate", (_, _) => new ProbePolicy());
+        Assert.Throws<InvalidOperationException>(() =>
+            policy.AddModuleIdempotentExecutor<CustomersWriteModule, ProbePolicy>());
     }
 
     private sealed class ProbePolicy : IIdempotencyPolicy<CustomersWriteModule>
@@ -103,6 +147,20 @@ public sealed class CustomersCompositionTests : BaseTest
         }
 
         Assert.NotNull(root);
+        string configPath = Path.Combine(root.FullName, "src", "Modules", "Customers", "src", "CustomersPersistence.globalconfig");
+        string[] settings = File.ReadAllLines(configPath);
+        Assert.Contains("orderpro_persistence_idempotency_executor = true", settings);
+        Assert.Contains("orderpro_persistence_idempotency_write_module = " + typeof(CustomersWriteModule).FullName, settings);
+        string ownerSetting = Assert.Single(settings, entry => entry.StartsWith("orderpro_persistence_idempotency_definition_owners = ", StringComparison.Ordinal));
+        string[] owners = ownerSetting[(ownerSetting.IndexOf('=') + 1)..].Trim().Split('|');
+        Assert.Equal(4, owners.Length);
+        Assert.All(owners, owner =>
+        {
+            Type definition = ApplicationAssembly.GetType(owner, throwOnError: true)!;
+            Assert.False(definition.IsPublic);
+            Assert.DoesNotContain("Handler", definition.Name, StringComparison.Ordinal);
+        });
+
         var expected = new Dictionary<string, string[]>
         {
             ["Domain"] = [BuildingBlocks + "Domain"],

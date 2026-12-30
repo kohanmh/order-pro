@@ -154,12 +154,31 @@ internal sealed class IdempotencySnapshotStructure
                 }
                 NullabilityInfo? elementAnnotation = annotation?.ElementType ?? annotation?.GenericTypeArguments.LastOrDefault();
                 bool elementNullable = ElementNullable || elementAnnotation?.ReadState == NullabilityState.Nullable;
-                IEnumerable<JsonElement> values = kind == JsonTypeInfoKind.Enumerable ? json.EnumerateArray() : json.EnumerateObject().Select(property => property.Value);
-                foreach (JsonElement value in values)
+                if (kind == JsonTypeInfoKind.Dictionary)
                 {
-                    if (Element.Validate(value, elementNullable, elementAnnotation) is { } failure)
+                    // STJ otherwise silently uses the last occurrence of a duplicate dictionary key.
+                    // A stored snapshot must have one unambiguous original value per wire key.
+                    var keys = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (JsonProperty property in json.EnumerateObject())
                     {
-                        return failure;
+                        if (!keys.Add(property.Name))
+                        {
+                            return "snapshot_invalid_structure";
+                        }
+                        if (Element.Validate(property.Value, elementNullable, elementAnnotation) is { } failure)
+                        {
+                            return failure;
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (JsonElement value in json.EnumerateArray())
+                    {
+                        if (Element.Validate(value, elementNullable, elementAnnotation) is { } failure)
+                        {
+                            return failure;
+                        }
                     }
                 }
             }

@@ -84,6 +84,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             services.AddSingleton<IIdentityApi>(postal)
                 .AddSingleton<IMyStorePostalInquiryStore>(cache)
                 .AddSingleton<IStoreAddressLookup>(address)
+                .AddSingleton<IPricingCoverageApi>(pricing)
                 .AddSingleton(pricing);
             registrations = [.. services];
         }, useDedicatedReadLogin: true);

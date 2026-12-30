@@ -83,3 +83,11 @@ Use the [command](../tests/command-persistence-coverage.md), [query](../tests/qu
 - Deployment verification includes SQL principals, correct environment targets, migration history, broker configuration and any outstanding reconciliation. Local test acceptance is not evidence of production deployment.
 
 For another module use the [migration checklist](module-migration-checklist.md) after explicit authorization.
+
+### Strict business idempotency enforcement
+
+See [business idempotency enforcement matrix](business-idempotency.md#idem-01-fix-06-enforcement-matrix) for OPP013/OPP010, exact module opt-in, actual scoped DI, and remaining runtime/integration responsibilities.
+
+## Final Idempotency reference acceptance
+
+The [FIX-08 final architecture audit](idem-01-fix-08-reference-audit.md) supersedes preliminary acceptance/inventory counts. It records exact evidence, 44-command classification, module readiness, verified developer guide and constraints; the nine protected Customers mutations are the reference, not blanket production deployment approval.
