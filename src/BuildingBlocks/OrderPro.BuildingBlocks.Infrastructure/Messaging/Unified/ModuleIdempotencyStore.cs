@@ -20,7 +20,8 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
         IdempotencyRecord? record = await FindAsync(request.Identity, cancellationToken);
         return record is null
             ? new(BusinessIdempotencyStatus.Available)
-            : Inspect(record, MatchesFingerprint(record.Fingerprint, request.Fingerprint, request.CompatibleFingerprints), request.RecordId);
+            : Inspect(record, MatchesFingerprint(record.Fingerprint, request.Fingerprint, request.CompatibleFingerprints), request.RecordId,
+                legacyReplay: !string.Equals(record.Fingerprint, request.Fingerprint, StringComparison.Ordinal));
     }
 
     public async Task<BusinessIdempotencyResult> ReserveAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken)
@@ -36,7 +37,8 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
         return reservation.IsNew
             ? new OwnedBusinessReservation(reservation)
             : Inspect(reservation.Record, !reservation.Conflict, request.RecordId,
-                incomplete: reservation.State == ReservationState.Incomplete);
+                incomplete: reservation.State == ReservationState.Incomplete,
+                legacyReplay: !string.Equals(reservation.Record.Fingerprint, request.Fingerprint, StringComparison.Ordinal));
     }
 
     public void Complete(BusinessIdempotencyResult reservation, Guid resourceId, DateTime completedUtc, string? payload = null)
@@ -48,6 +50,22 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
 
         Complete(owned.Reservation, resourceId, completedUtc);
         owned.Reservation.Record.Result = payload;
+    }
+
+    public void CompleteVersioned(BusinessIdempotencyResult reservation, IdempotencyCompletion completion)
+    {
+        ArgumentNullException.ThrowIfNull(completion);
+        if (reservation is not OwnedBusinessReservation owned)
+        {
+            throw new InvalidOperationException("Only a new reservation may be completed.");
+        }
+        RequireNewReservation(owned.Reservation);
+        IdempotencyRecord record = owned.Reservation.Record;
+        record.ResourceId = completion.ResourceId;
+        record.Result = completion.Payload;
+        record.ResultVersion = completion.ResultVersion;
+        record.CompletedAtUtc = completion.CompletedUtc;
+        record.ExpiresAtUtc = null;
     }
 
     private async Task<BusinessIdempotencyResult?> InspectHistoricalAsync(BusinessIdempotencyRequest request, CancellationToken ct)
@@ -72,20 +90,21 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
             return new(BusinessIdempotencyStatus.Conflict);
         }
 
-        return Inspect(record, fingerprintMatches: true, request.RecordId);
+        return Inspect(record, fingerprintMatches: true, request.RecordId, legacyReplay: true);
     }
 
     private static BusinessIdempotencyResult Inspect(IdempotencyRecord record, bool fingerprintMatches, Guid? expectedId,
-        bool incomplete = false)
+        bool incomplete = false, bool legacyReplay = false)
     {
         if (!fingerprintMatches || (expectedId is Guid id && id != record.Id))
         {
             return new(BusinessIdempotencyStatus.Conflict);
         }
 
-        return incomplete || record.CompletedAtUtc is null || record.ResourceId is null
+        return incomplete || record.CompletedAtUtc is null || !IdempotencyCompletion.HasEvidence(record.ResourceId, record.Result, record.ResultVersion)
             ? new(BusinessIdempotencyStatus.Incomplete)
-            : new(BusinessIdempotencyStatus.Replay, record.ResourceId, record.Result);
+            : new(BusinessIdempotencyStatus.Replay, record.ResourceId, record.Result)
+            { ResultVersion = record.ResultVersion, IsLegacyReplay = legacyReplay };
     }
 
     public Task<IdempotencyRecord?> FindAsync(Guid id, string operationName, string scopeKey, CancellationToken ct) =>
@@ -168,6 +187,12 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
 
     public void Complete(Reservation reservation, Guid resourceId, DateTime completedUtc, DateTime? expiresUtc = null)
     {
+        RequireNewReservation(reservation);
+        CompleteRecord(reservation.Record, resourceId, completedUtc, expiresUtc);
+    }
+
+    private void RequireNewReservation(Reservation reservation)
+    {
         ArgumentNullException.ThrowIfNull(reservation);
         if (reservation.State != ReservationState.New || reservation.Record.CompletedAtUtc is not null
             || db.Database.CurrentTransaction?.TransactionId != reservation.TransactionId
@@ -175,8 +200,6 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
         {
             throw new InvalidOperationException("Only a new reservation may be completed in its owning transaction.");
         }
-
-        CompleteRecord(reservation.Record, resourceId, completedUtc, expiresUtc);
     }
 
     public void StageCompleted(Guid id, IdempotencyIdentity identity, string fingerprint, Guid resourceId, DateTime timestamp)
@@ -203,7 +226,7 @@ public sealed class ModuleIdempotencyStore<TDbContext>(TDbContext db) where TDbC
     private static void ValidateFingerprint(string fingerprint)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fingerprint);
-        if (fingerprint.Length > 64)
+        if (fingerprint.Length > BusinessIdempotencyFingerprint.MaxLength)
         {
             throw new ArgumentOutOfRangeException(nameof(fingerprint));
         }

@@ -7,6 +7,8 @@ namespace OrderPro.BuildingBlocks.Application.Idempotency;
 
 public static class BusinessIdempotencyFingerprint
 {
+    public const int MaxLength = 64;
+
     // Existing untagged JSON/SHA-256 representation, retained for Customers and existing callers.
     public static string Compute(params object?[] values) =>
         Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(values)));
@@ -20,7 +22,7 @@ public static class BusinessIdempotencyFingerprint
         && Convert.TryFromBase64String(fingerprint[3..], new byte[32], out int bytesWritten) && bytesWritten == 32;
 
     public static bool IsPreviousDigest(string? fingerprint) =>
-        fingerprint is { Length: 64 } && fingerprint.All(Uri.IsHexDigit) || IsVersion2(fingerprint);
+        fingerprint is { Length: MaxLength } && fingerprint.All(Uri.IsHexDigit) || IsVersion2(fingerprint);
 
     // Existing Customers JSON digests used the same algorithm with an untagged hex representation.
     public static VersionedBusinessFingerprint UpgradeUntaggedJson(params object?[] values)
@@ -46,12 +48,17 @@ public static class BusinessIdempotencyFingerprint
         return upperCase ? Convert.ToHexString(hash) : Convert.ToHexStringLower(hash);
     }
 
+    public static object? NormalizePreservingNull(object? value) => value switch
+    {
+        string text => text.Trim(),
+        decimal amount => decimal.Parse(amount.ToString("G29", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture),
+        _ => value
+    };
+
     private static object? Normalize(object? value) => value switch
     {
         null => string.Empty,
-        string text => text.Trim(),
-        decimal amount => decimal.Parse(amount.ToString("G29", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture),
         object?[] items => items.Select(Normalize).ToArray(),
-        _ => value
+        _ => NormalizePreservingNull(value)
     };
 }

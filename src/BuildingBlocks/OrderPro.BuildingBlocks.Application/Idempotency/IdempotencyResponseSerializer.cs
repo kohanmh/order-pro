@@ -1,0 +1,46 @@
+using System.Text.Json;
+
+namespace OrderPro.BuildingBlocks.Application.Idempotency;
+
+internal static class IdempotencyResponseSerializer
+{
+    internal static IdempotencyCompletion Serialize<TResponse>(IdempotencyResponse<TResponse> response, TResponse value, DateTime completedUtc, Guid? resourceId, Action<string> record)
+    {
+        if (response.ValidateValue(value) is { } validationFailure)
+        {
+            record(validationFailure);
+            throw new InvalidOperationException("A completed snapshot must contain a valid response.");
+        }
+        IdempotencyCompletion completion;
+        string? failure;
+        try
+        {
+            string payload = JsonSerializer.Serialize(value, response.JsonTypeInfo);
+            completion = IdempotencyCompletion.ForSnapshot(payload, response.Version, completedUtc, resourceId);
+            failure = response.ValidatePayload(payload);
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException or InvalidOperationException)
+        {
+            record("serialization_failure");
+            throw;
+        }
+        if (failure is not null)
+        {
+            record(failure);
+            throw new InvalidOperationException("A completed snapshot does not match its declared response contract.");
+        }
+        return completion;
+    }
+
+    internal static string? Deserialize<TResponse>(IdempotencyResponse<TResponse> response, BusinessIdempotencyResult result, out TResponse? value)
+    {
+        value = default;
+        if (result.Status != BusinessIdempotencyStatus.Replay
+            || !IdempotencyCompletion.HasEvidence(result.ResourceId, result.Payload, result.ResultVersion)
+            || result.ResultVersion < IdempotencyCompletion.FirstSnapshotVersion || result.Payload is null)
+        {
+            return "snapshot_invalid_structure";
+        }
+        return response.ReadSnapshot(result.ResultVersion, result.Payload, out value);
+    }
+}

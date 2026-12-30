@@ -23,8 +23,8 @@ internal sealed class MapStoreVendorBranchCommandHandler(
             return Result.Failure<Guid>(idempotency.KeyRequired);
         }
 
-        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersIdempotencyPolicy.Mutation(
-            "customers.map-store-vendor-branch", request.IdempotencyKey,
+        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersOperations.Mutation(
+            CustomersOperations.MapStoreVendorBranch, request.IdempotencyKey,
             [
                 request.StoreId,
                 request.VendorId,
@@ -32,10 +32,10 @@ internal sealed class MapStoreVendorBranchCommandHandler(
                 request.ActualBranchVendorId
             ]));
 
-        BusinessIdempotencyResult existing = await idempotency.InspectAsync(operation, cancellationToken);
-        if (existing.Status != BusinessIdempotencyStatus.Available)
+        Result<Guid>? existing = await idempotency.InspectResourceReplayAsync(operation, cancellationToken);
+        if (existing is not null)
         {
-            return idempotency.ReplayResource(operation, existing);
+            return existing;
         }
 
         if (!await storeRepository.ExistsAsync(entity => entity.Id == request.StoreId, cancellationToken))
@@ -47,10 +47,7 @@ internal sealed class MapStoreVendorBranchCommandHandler(
             [request.VendorBranchId], cancellationToken)).SingleOrDefault();
         if (actualBranch is null || actualBranch.VendorId != request.VendorId)
         {
-            BusinessIdempotencyResult committed = await idempotency.InspectAsync(operation, cancellationToken);
-            return committed.Status is BusinessIdempotencyStatus.Replay or BusinessIdempotencyStatus.Conflict
-                ? idempotency.ReplayResource(operation, committed)
-                : Result.Failure<Guid>(StoreErrors.VendorBranchMismatch);
+            return await idempotency.RecheckResourceAfterFailureAsync(operation, StoreErrors.VendorBranchMismatch, cancellationToken);
         }
 
         Task<Result> StageAsync(CancellationToken stageToken) =>

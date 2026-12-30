@@ -9,5 +9,15 @@ public interface IBusinessIdempotencyStore<TModule>
     Task<BusinessIdempotencyResult> ReserveAsync(BusinessIdempotencyRequest request, CancellationToken cancellationToken);
 
     void Complete(BusinessIdempotencyResult reservation, Guid resourceId, DateTime completedUtc, string? payload = null);
+
+    // Existing Store implementations remain source compatible; versioned completions require explicit support.
+    void CompleteVersioned(BusinessIdempotencyResult reservation, IdempotencyCompletion completion)
+    {
+        if (completion.ResultVersion != IdempotencyCompletion.LegacyResourceVersion || completion.ResourceId is not Guid resourceId)
+        {
+            throw new NotSupportedException("This store does not support versioned completion evidence.");
+        }
+        Complete(reservation, resourceId, completion.CompletedUtc, completion.Payload);
+    }
 }
 #pragma warning restore S2326

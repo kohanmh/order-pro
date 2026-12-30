@@ -19,7 +19,7 @@ public sealed class GenericIdempotencyExecutorTests
     {
         GenericBusinessIdempotency<CustomersWriteModule> executor = NewExecutor(new Store());
         var actor = Guid.NewGuid();
-        BusinessIdempotencyRequest request = executor.Prepare(CustomersIdempotencyPolicy.Mutation("customers.create-customer", " key ", [" name "], actor));
+        BusinessIdempotencyRequest request = executor.Prepare(CustomersOperations.Mutation("customers.create-customer", " key ", [" name "], actor));
         Assert.Equal(new IdempotencyIdentity("customers.create-customer", "module", "key"), request.Identity);
         Assert.Equal(new IdempotencyIdentity("customers-mutation", "module", "key"), request.HistoricalIdentity);
         Assert.Null(request.HistoricalFingerprints);

@@ -32,8 +32,8 @@ internal sealed class CreateStoreCommandHandler(
             return Result.Failure<Guid>(idempotency.KeyRequired);
         }
 
-        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersIdempotencyPolicy.Mutation(
-            "customers.create-store", request.IdempotencyKey,
+        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersOperations.Mutation(
+            CustomersOperations.CreateStore, request.IdempotencyKey,
             [
                 request.CustomerId,
                 request.Name,
@@ -56,10 +56,10 @@ internal sealed class CreateStoreCommandHandler(
                 request.IsActive
             ], actor: request.ActorUserId));
 
-        BusinessIdempotencyResult existing = await idempotency.InspectAsync(operation, cancellationToken);
-        if (existing.Status != BusinessIdempotencyStatus.Available)
+        Result<Guid>? existing = await idempotency.InspectResourceReplayAsync(operation, cancellationToken);
+        if (existing is not null)
         {
-            return idempotency.ReplayResource(operation, existing);
+            return existing;
         }
 
         if (!await customerRepository.ExistsUndeletedAsync(request.CustomerId, cancellationToken))
@@ -89,10 +89,7 @@ internal sealed class CreateStoreCommandHandler(
 
         if (orderingError is not null)
         {
-            BusinessIdempotencyResult committed = await idempotency.InspectAsync(operation, cancellationToken);
-            return committed.Status is BusinessIdempotencyStatus.Replay or BusinessIdempotencyStatus.Conflict
-                ? idempotency.ReplayResource(operation, committed)
-                : Result.Failure<Guid>(orderingError);
+            return await idempotency.RecheckResourceAfterFailureAsync(operation, orderingError, cancellationToken);
         }
 
         Task<Result> StageAsync(CancellationToken stageToken) =>

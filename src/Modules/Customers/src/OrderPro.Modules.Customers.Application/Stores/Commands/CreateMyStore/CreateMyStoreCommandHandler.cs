@@ -53,37 +53,35 @@ internal sealed class CreateMyStoreCommandHandler(
             Fax = fax
         });
         VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeUntaggedJson(normalizedPayload);
-        string historicalFingerprint = CustomersIdempotencyPolicy.HistoricalStoreFingerprint(normalizedPayload);
-        BusinessIdempotencyRequest operation = idempotency.Prepare(new IdempotencyOperation("customers.create-my-store", request.OperationId.ToString("D"), fingerprint));
-        BusinessIdempotencyRequest verificationUse = idempotency.Prepare(new IdempotencyOperation("customers.consume-store-verification", request.VerificationId.ToString("D"), fingerprint));
+        string historicalFingerprint = CustomersOperations.HistoricalStoreFingerprint(normalizedPayload);
+        BusinessIdempotencyRequest operation = idempotency.Prepare(new IdempotencyOperation(CustomersOperations.CreateMyStore, request.OperationId.ToString("D"), fingerprint));
+        BusinessIdempotencyRequest verificationUse = idempotency.Prepare(new IdempotencyOperation(CustomersOperations.ConsumeStoreVerification, request.VerificationId.ToString("D"), fingerprint));
 
-        async Task<Result<CreateMyStoreResponse>?> ReadReplayAsync()
-        {
-            BusinessIdempotencyResult receipt = await idempotency.InspectAsync(operation, cancellationToken);
-            if (receipt.Status != BusinessIdempotencyStatus.Available
-                && (receipt.Status != BusinessIdempotencyStatus.Replay || receipt.ResourceId != request.OperationId))
+        Task<Result<CreateMyStoreResponse>?> ReadReplayAsync() =>
+            idempotency.InspectWithReplayAsync<Result<CreateMyStoreResponse>>(operation, async (receipt, token) =>
             {
-                return Result.Failure<CreateMyStoreResponse>(CustomerErrors.IdempotencyConflict);
-            }
+                if (receipt.Status == BusinessIdempotencyStatus.Replay && receipt.ResourceId != request.OperationId)
+                {
+                    return Result.Failure<CreateMyStoreResponse>(CustomerErrors.IdempotencyConflict);
+                }
 
-            Store? previous = await stores.GetByIdAsync(request.OperationId, cancellationToken);
-            if (previous is not null)
-            {
-                return Replay(previous, request.CustomerId, fingerprint, historicalFingerprint);
-            }
+                Store? previous = await stores.GetByIdAsync(request.OperationId, token);
+                if (previous is not null)
+                {
+                    return Replay(previous, request.CustomerId, fingerprint, historicalFingerprint);
+                }
 
-            return receipt.Status == BusinessIdempotencyStatus.Replay
-                ? Result.Failure<CreateMyStoreResponse>(CustomerErrors.IdempotencyConflict)
-                : null;
-        }
+                return receipt.Status == BusinessIdempotencyStatus.Replay
+                    ? Result.Failure<CreateMyStoreResponse>(CustomerErrors.IdempotencyConflict)
+                    : null;
+            }, Result.Failure<CreateMyStoreResponse>, cancellationToken);
 
         if (await ReadReplayAsync() is { } recorded)
         {
             return recorded;
         }
 
-        async Task<bool> IsVerificationClaimedAsync() =>
-            (await idempotency.InspectAsync(verificationUse, cancellationToken)).Status != BusinessIdempotencyStatus.Available;
+        Task<bool> IsVerificationClaimedAsync() => idempotency.IsClaimedAsync(verificationUse, cancellationToken);
 
         async Task<Result<CreateMyStoreResponse>> ReplayAfterFailureAsync(Error error, bool checkVerificationUse = false)
         {

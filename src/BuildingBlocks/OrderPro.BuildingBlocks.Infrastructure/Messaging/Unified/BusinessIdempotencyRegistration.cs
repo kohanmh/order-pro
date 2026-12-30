@@ -22,11 +22,24 @@ public static class BusinessIdempotencyRegistration
         return services;
     }
 
+    public static IServiceCollection AddModuleBusinessIdempotency<TModule, TDbContext, TPolicy>(this IServiceCollection services)
+        where TDbContext : DbContext where TPolicy : class, IIdempotencyPolicy<TModule>
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        if (services.Any(descriptor => !descriptor.IsKeyedService &&
+            (descriptor.ServiceType == typeof(IBusinessIdempotencyStore<TModule>) || descriptor.ServiceType == typeof(IBusinessIdempotency<TModule>)
+                || descriptor.ServiceType == typeof(IIdempotencyPolicy<TModule>))))
+        {
+            throw new InvalidOperationException($"Business idempotency is already registered for {typeof(TModule).Name}.");
+        }
+        return services.AddModuleBusinessIdempotency<TModule, TDbContext>().AddModuleIdempotentExecutor<TModule, TPolicy>();
+    }
+
     public static IServiceCollection AddModuleIdempotentExecutor<TModule, TPolicy>(this IServiceCollection services)
         where TPolicy : class, IIdempotencyPolicy<TModule>
     {
         ArgumentNullException.ThrowIfNull(services);
-        if (services.Any(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(IBusinessIdempotency<TModule>)))
+        if (services.Any(descriptor => !descriptor.IsKeyedService && (descriptor.ServiceType == typeof(IBusinessIdempotency<TModule>) || descriptor.ServiceType == typeof(IIdempotencyPolicy<TModule>))))
         {
             throw new InvalidOperationException($"Business idempotency executor is already registered for {typeof(TModule).Name}.");
         }
@@ -46,5 +59,8 @@ public static class BusinessIdempotencyRegistration
 
         public void Complete(BusinessIdempotencyResult reservation, Guid resourceId, DateTime completedUtc, string? payload = null) =>
             store.Complete(reservation, resourceId, completedUtc, payload);
+
+        public void CompleteVersioned(BusinessIdempotencyResult reservation, IdempotencyCompletion completion) =>
+            store.CompleteVersioned(reservation, completion);
     }
 }

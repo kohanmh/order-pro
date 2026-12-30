@@ -32,8 +32,8 @@ internal sealed class UpdateStoreCommandHandler(
             return Result.Failure(idempotency.KeyRequired);
         }
 
-        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersIdempotencyPolicy.Mutation(
-            "customers.update-store", request.IdempotencyKey,
+        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersOperations.Mutation(
+            CustomersOperations.UpdateStore, request.IdempotencyKey,
             [
                 request.Id,
                 request.CustomerId,
@@ -58,10 +58,10 @@ internal sealed class UpdateStoreCommandHandler(
                 request.RowVersion
             ]));
 
-        BusinessIdempotencyResult existing = await idempotency.InspectAsync(operation, cancellationToken);
-        if (existing.Status != BusinessIdempotencyStatus.Available)
+        Result? existing = await idempotency.InspectReplayAsync(operation, cancellationToken);
+        if (existing is not null)
         {
-            return idempotency.Replay(operation, existing);
+            return existing;
         }
 
         if (request.CustomerId is Guid customerId &&
@@ -92,12 +92,7 @@ internal sealed class UpdateStoreCommandHandler(
 
         if (orderingError is not null)
         {
-            BusinessIdempotencyResult committed = await idempotency.InspectAsync(operation, cancellationToken);
-            return committed.Status switch
-            {
-                BusinessIdempotencyStatus.Replay or BusinessIdempotencyStatus.Conflict => idempotency.Replay(operation, committed),
-                _ => Result.Failure(orderingError)
-            };
+            return await idempotency.RecheckAfterFailureAsync(operation, orderingError, cancellationToken);
         }
 
         Task<Result> StageAsync(CancellationToken stageToken) =>

@@ -319,7 +319,7 @@ public sealed class PersistenceEnforcementTests
                 public sealed class Marker {}
                 public sealed class Probe
                 {
-                    public void Bad(IBusinessIdempotencyStore<Marker> raw) { raw.Complete(); _ = new BusinessIdempotencyRequest(); }
+                    public void Bad(IBusinessIdempotencyStore<Marker> raw, BusinessIdempotencyRequest prior) { raw.Complete(); _ = new BusinessIdempotencyRequest(); _ = prior with { }; _ = System.Security.Cryptography.SHA256.HashData(new byte[] { 1 }); }
                     public void Good(IBusinessIdempotency<Marker> executor) { executor.Execute(); }
                 }
             }
@@ -334,7 +334,7 @@ public sealed class PersistenceEnforcementTests
             {
                 public interface IBusinessIdempotencyStore<TModule> { void Complete(); }
                 public interface IBusinessIdempotency<TModule> { void Execute(); }
-                public sealed class BusinessIdempotencyRequest {}
+                public sealed record BusinessIdempotencyRequest;
             }
             """;
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -343,7 +343,9 @@ public sealed class PersistenceEnforcementTests
         var enabled = new AnalyzerOptions([], new PilotConfig(true, true));
         ImmutableArray<Diagnostic> errors = await compilation.WithAnalyzers([new PersistenceAnalyzer()], enabled).GetAnalyzerDiagnosticsAsync(ct);
         Diagnostic[] bypasses = [.. errors.Where(diagnostic => diagnostic.Id == "OPP013")];
-        Assert.True(bypasses.Length >= 3);
+        Assert.True(bypasses.Length >= 5);
+        Assert.Contains(bypasses, d => d.Location.SourceTree!.GetText(ct).ToString(d.Location.SourceSpan).Contains("HashData", StringComparison.Ordinal));
+        Assert.Contains(bypasses, d => d.Location.SourceTree!.GetText(ct).ToString(d.Location.SourceSpan).Contains("with", StringComparison.Ordinal));
         Assert.All(bypasses, diagnostic =>
         {
             string line = diagnostic.Location.SourceTree!.GetText(ct).Lines.GetLineFromPosition(diagnostic.Location.SourceSpan.Start).ToString();

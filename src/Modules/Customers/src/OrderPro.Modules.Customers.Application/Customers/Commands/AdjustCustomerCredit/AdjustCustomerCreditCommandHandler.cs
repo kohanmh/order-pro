@@ -26,8 +26,8 @@ internal sealed class AdjustCustomerCreditCommandHandler(
     {
         string key = request.IdempotencyKey.Trim();
         VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeUntaggedJson(request.CustomerId,
-            CustomersIdempotencyPolicy.Normalize(Customer.NormalizeCredit(request.TargetBalance)), request.ActorUserId, request.Description.Trim());
-        BusinessIdempotencyRequest operation = idempotency.Prepare(new IdempotencyOperation("customers.adjust-credit", key, fingerprint));
+            CustomersOperations.Normalize(Customer.NormalizeCredit(request.TargetBalance)), request.ActorUserId, request.Description.Trim());
+        BusinessIdempotencyRequest operation = idempotency.Prepare(new IdempotencyOperation(CustomersOperations.AdjustCustomerCredit, key, fingerprint));
         return idempotency.ExecuteAsync(operation, async token =>
         {
             CustomerCreditLedger? replay = await customerRepository.GetLedgerByIdempotencyKeyAsync(key, token);

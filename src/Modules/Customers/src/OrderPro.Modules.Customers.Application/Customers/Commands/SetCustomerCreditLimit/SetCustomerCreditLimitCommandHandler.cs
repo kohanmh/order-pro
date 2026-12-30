@@ -19,8 +19,8 @@ internal sealed class SetCustomerCreditLimitCommandHandler(
             return Result.Failure(idempotency.KeyRequired);
         }
 
-        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersIdempotencyPolicy.Mutation(
-            "customers.set-credit-limit", request.IdempotencyKey,
+        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersOperations.Mutation(
+            CustomersOperations.SetCustomerCreditLimit, request.IdempotencyKey,
             [
                 request.CustomerId, request.CreditLimit, request.RowVersion
             ]));

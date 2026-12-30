@@ -94,8 +94,7 @@ public static class DependencyInjection
             useKeyedReadConnection: true,
             readTransactionQuery: ("Customers.CheckoutStoreEligibility", CheckoutStoreLease.EligibilitySql));
         services.AddCustomersCommandRepositories();
-        services.AddModuleBusinessIdempotency<CustomersWriteModule, CustomersDbContext>();
-        services.AddModuleIdempotentExecutor<CustomersWriteModule, CustomersIdempotencyPolicy>();
+        services.AddModuleBusinessIdempotency<CustomersWriteModule, CustomersDbContext, CustomersIdempotencyPolicy>();
         services.AddScoped<IStoreDelegationScope, VisitorStoreDelegationScope>();
         services.AddScoped<ICustomerCaller, CustomerSearchAuthorization>();
         services.AddScoped<ICustomerSearchScope, CustomerSearchAuthorization>();

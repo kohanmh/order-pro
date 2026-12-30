@@ -24,8 +24,8 @@ internal sealed class CreateCustomerCommandHandler(
             return Result.Failure<Guid>(idempotency.KeyRequired);
         }
 
-        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersIdempotencyPolicy.Mutation(
-            "customers.create-customer", request.IdempotencyKey,
+        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersOperations.Mutation(
+            CustomersOperations.CreateCustomer, request.IdempotencyKey,
             [
                 request.Code?.ToUpperInvariant(),
                 request.Name,

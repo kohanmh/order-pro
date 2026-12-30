@@ -19,8 +19,8 @@ internal sealed class UpdateCustomerCommandHandler(
             return Result.Failure(idempotency.KeyRequired);
         }
 
-        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersIdempotencyPolicy.Mutation(
-            "customers.update-customer", request.IdempotencyKey,
+        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersOperations.Mutation(
+            CustomersOperations.UpdateCustomer, request.IdempotencyKey,
             [
                 request.Id,
                 request.Code,

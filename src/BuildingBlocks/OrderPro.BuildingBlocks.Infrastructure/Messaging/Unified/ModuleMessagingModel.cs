@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 
@@ -104,11 +105,11 @@ public static class ModuleMessagingModel
         {
             record.ToTable("IdempotencyRecords", schema);
             record.HasKey(row => row.Id);
-            record.Property(row => row.OperationName).HasMaxLength(100);
-            record.Property(row => row.ScopeKey).HasMaxLength(160);
-            record.Property(row => row.IdempotencyKey).HasMaxLength(160);
-            record.Property(row => row.Fingerprint).HasMaxLength(64).IsUnicode(false);
-            record.Property(row => row.Result).HasMaxLength(2_000);
+            record.Property(row => row.OperationName).HasMaxLength(IdempotencyIdentity.MaxOperationLength);
+            record.Property(row => row.ScopeKey).HasMaxLength(IdempotencyIdentity.MaxScopeLength);
+            record.Property(row => row.IdempotencyKey).HasMaxLength(IdempotencyIdentity.MaxKeyLength);
+            record.Property(row => row.Fingerprint).HasMaxLength(BusinessIdempotencyFingerprint.MaxLength).IsUnicode(false);
+            record.Property(row => row.Result).HasMaxLength(IdempotencyCompletion.MaxPayloadLength);
             record.Property(row => row.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
             record.HasIndex(row => new { row.OperationName, row.ScopeKey, row.IdempotencyKey }).IsUnique();
             record.HasIndex(row => row.ExpiresAtUtc).HasFilter("[ExpiresAtUtc] IS NOT NULL");

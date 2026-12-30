@@ -34,8 +34,8 @@ internal sealed class RegisterUnverifiedCustomerCommandHandler(
     private Task<Result> StageAsync(RegisterUnverifiedCustomerCommand request, CancellationToken cancellationToken)
     {
         string key = $"user-registered:{request.EventId:D}";
-        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersIdempotencyPolicy.Mutation(
-            "customers.register-unverified-customer", key, [request.UserId, request.FirstName, request.LastName], eventId: request.EventId));
+        BusinessIdempotencyRequest operation = idempotency.Prepare(CustomersOperations.Mutation(
+            CustomersOperations.RegisterUnverifiedCustomer, key, [request.UserId, request.FirstName, request.LastName], eventId: request.EventId));
         return idempotency.ExecuteForResourceAsync(operation, async token =>
         {
             string code = RandomNumberGenerator.GetInt32(1, 999_999).ToString(CultureInfo.InvariantCulture);

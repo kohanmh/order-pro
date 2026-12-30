@@ -2,32 +2,38 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.BuildingBlocks.Application.Idempotency;
 
-// A successful staged mutation must carry completion evidence. The executor alone completes its reservations.
+// A successful staged mutation must carry explicit completion evidence. The executor alone completes reservations.
 public sealed class IdempotencyMutation
 {
-    private IdempotencyMutation(Result result, Guid resourceId, DateTime completedUtc, string? payload)
+    private IdempotencyMutation(Result result, IdempotencyCompletion? completion)
     {
         Result = result;
-        ResourceId = resourceId;
-        CompletedUtc = completedUtc;
-        Payload = payload;
+        Completion = completion;
     }
 
     public Result Result { get; }
-    internal Guid ResourceId { get; }
-    internal DateTime CompletedUtc { get; }
-    internal string? Payload { get; }
+    internal IdempotencyCompletion? Completion { get; }
 
     public static IdempotencyMutation Completed(Result result, Guid resourceId, DateTime completedUtc, string? payload = null)
     {
         ArgumentNullException.ThrowIfNull(result);
-        if (result.IsFailure || resourceId == Guid.Empty)
+        if (result.IsFailure)
         {
-            throw new InvalidOperationException("A completed idempotent mutation requires a successful result and resource ID.");
+            throw new InvalidOperationException("A completed idempotent mutation requires a successful result.");
         }
-        return new(result, resourceId, completedUtc, payload);
+        return new(result, IdempotencyCompletion.ForResource(resourceId, completedUtc, payload));
+    }
+
+    public static IdempotencyMutation CompletedWithoutResponse(Result result, DateTime completedUtc)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (result.IsFailure)
+        {
+            throw new InvalidOperationException("A completed idempotent mutation requires a successful result.");
+        }
+        return new(result, IdempotencyCompletion.WithoutResponse(completedUtc));
     }
 
     // Plain results carry no completion evidence; the executor rejects successful ones.
-    public static implicit operator IdempotencyMutation(Result result) => new(result, Guid.Empty, default, null);
+    public static implicit operator IdempotencyMutation(Result result) => new(result, null);
 }

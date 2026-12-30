@@ -50,7 +50,7 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
             var ownership = new PersistenceOwnership(start.Options.AnalyzerConfigOptionsProvider.GlobalOptions);
             start.RegisterOperationAction(operation => AnalyzeOperation(operation, ownership), OperationKind.Invocation, OperationKind.MethodReference,
                 OperationKind.ObjectCreation, OperationKind.PropertyReference, OperationKind.Conversion, OperationKind.VariableDeclarator,
-                OperationKind.TypeOf);
+                OperationKind.TypeOf, OperationKind.With);
             start.RegisterSymbolAction(symbol => AnalyzeSignature(symbol, ownership),
                 SymbolKind.Field, SymbolKind.Property, SymbolKind.Method, SymbolKind.Event);
             if (ownership.IsEnabled)
@@ -146,7 +146,8 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
         };
         if (ownership.RequiresIdempotencyExecutor(owner) && (HasRawIdempotencyStore(type)
             || HasRawIdempotencyStore(called?.ContainingType) || called?.TypeArguments.Any(HasRawIdempotencyStore) == true
-            || (operation is IObjectCreationOperation && type?.ToDisplayString() == "OrderPro.BuildingBlocks.Application.Idempotency.BusinessIdempotencyRequest")))
+            || ((operation is IObjectCreationOperation or IWithOperation) && type?.ToDisplayString() == "OrderPro.BuildingBlocks.Application.Idempotency.BusinessIdempotencyRequest")
+            || (called is not null && IsFingerprintHash(called.ContainingType))))
         {
             Report(context, IdempotentMutation);
         }
@@ -353,6 +354,10 @@ public sealed class PersistenceAnalyzer : DiagnosticAnalyzer
 
     private static bool IsConnectionFactory(ITypeSymbol? type) => Contains(type, ConnectionFactory)
         || type is INamedTypeSymbol named && named.AllInterfaces.Any(contract => Inherits(contract, ConnectionFactory));
+
+    private static bool IsFingerprintHash(ITypeSymbol? type) =>
+        Inherits(type, "System.Security.Cryptography.HashAlgorithm")
+        || Inherits(type, "System.Security.Cryptography.IncrementalHash");
 
     private static bool HasRawIdempotencyStore(ITypeSymbol? type) => type switch
     {
