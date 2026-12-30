@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Application.Idempotency;
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 
@@ -107,8 +108,8 @@ public static class ModuleMessagingModel
             record.HasKey(row => row.Id);
             record.Property(row => row.OperationName).HasMaxLength(IdempotencyIdentity.MaxOperationLength);
             record.Property(row => row.ScopeKey).HasMaxLength(IdempotencyIdentity.MaxScopeLength);
-            record.Property(row => row.IdempotencyKey).HasMaxLength(IdempotencyIdentity.MaxKeyLength);
-            record.Property(row => row.Fingerprint).HasMaxLength(BusinessIdempotencyFingerprint.MaxLength).IsUnicode(false);
+            record.Property(row => row.IdempotencyKey).HasMaxLength(IdempotencyKey.MaxLength);
+            record.Property(row => row.Fingerprint).HasMaxLength(IdempotencyFingerprintCapacity.MaxLength).IsUnicode(false);
             record.Property(row => row.Result).HasMaxLength(IdempotencyCompletion.MaxPayloadLength);
             record.Property(row => row.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
             record.HasIndex(row => new { row.OperationName, row.ScopeKey, row.IdempotencyKey }).IsUnique();

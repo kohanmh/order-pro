@@ -1,4 +1,10 @@
 using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using OrderPro.BuildingBlocks.Application;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Customers.Commands.AdjustCustomerCredit;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Asp.Versioning;
@@ -87,6 +93,59 @@ public sealed class CustomersEndpointSurfaceTests
         }
     }
 
+    [Fact]
+    public async Task Credit_endpoint_preserves_validation_problem_and_does_not_invoke_handler_for_invalid_key()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddEndpoints(typeof(NeshanStoreMap).Assembly);
+        builder.Services.AddApiVersioning();
+        builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, SurfaceAuthentication>("Test", null);
+        builder.Services.AddAuthorization(options => options.AddPolicy("customers-credit", policy => policy.RequireClaim("permission", "customers-credit")));
+        builder.Services.AddApplication([typeof(AdjustCustomerCreditCommand).Assembly]);
+        builder.Services.RemoveAll<IRequestHandler<AdjustCustomerCreditCommand, Result>>();
+        var handler = new CreditHandler();
+        builder.Services.AddSingleton<IRequestHandler<AdjustCustomerCreditCommand, Result>>(handler);
+        builder.Services.AddSingleton<ICacheService>(_ => throw new InvalidOperationException("Not needed for credit."));
+        await using WebApplication app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        ApiVersionSet versions = app.NewApiVersionSet().HasApiVersion(new ApiVersion(1, 0)).ReportApiVersions().Build();
+        app.MapEndpoints(app.MapGroup("/v{version:apiVersion}").WithApiVersionSet(versions));
+        await app.StartAsync(ct);
+        using HttpClient client = app.GetTestClient();
+        client.DefaultRequestHeaders.Add("X-Customers-Test-User", "credit");
+        const string path = "/v1/customers/11111111-2222-3333-4444-555555555555/credit-adjustments";
+        foreach ((string? key, string code) in new (string?, string)[] { (null, "NotEmptyValidator"), ("  ", "NotEmptyValidator"), (new string('x', 161), "MaximumLengthValidator") })
+        {
+            using HttpResponseMessage response = await client.PostAsJsonAsync(path, new { TargetBalance = 25, Description = "fixture", IdempotencyKey = key }, ct);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            Assert.Equal("General.Validation", body.RootElement.GetProperty("title").GetString());
+            JsonElement error = Assert.Single(body.RootElement.GetProperty("errors").EnumerateArray());
+            Assert.Equal(code, error.GetProperty("code").GetString());
+            Assert.Equal(0, handler.Calls);
+        }
+        using HttpResponseMessage success = await client.PostAsJsonAsync(path, new { TargetBalance = 25, Description = "fixture", IdempotencyKey = "  Key  " }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, success.StatusCode);
+        Assert.Equal(1, handler.Calls);
+        Assert.Equal("  Key  ", handler.LastKey);
+    }
+
+    private sealed class CreditHandler : IRequestHandler<AdjustCustomerCreditCommand, Result>
+    {
+        public int Calls { get; private set; }
+        public string? LastKey { get; private set; }
+        public Task<Result> Handle(AdjustCustomerCreditCommand request, CancellationToken cancellationToken)
+        {
+            Calls++;
+            LastKey = request.IdempotencyKey;
+            return Task.FromResult(Result.Success());
+        }
+    }
+
     private static string Describe(RouteEndpoint endpoint)
     {
         string methods = string.Join(",", endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Order(StringComparer.Ordinal));
@@ -125,12 +184,16 @@ public sealed class CustomersEndpointSurfaceTests
     {
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            if (!Request.Headers.ContainsKey("X-Customers-Test-User"))
+            if (!Request.Headers.TryGetValue("X-Customers-Test-User", out Microsoft.Extensions.Primitives.StringValues user))
             {
                 return Task.FromResult(AuthenticateResult.NoResult());
             }
 
             var identity = new ClaimsIdentity([new Claim("sub", "11111111-2222-3333-4444-555555555555")], Scheme.Name);
+            if (user == "credit")
+            {
+                identity.AddClaim(new Claim("permission", "customers-credit"));
+            }
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name)));
         }
     }

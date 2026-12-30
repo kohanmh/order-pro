@@ -228,6 +228,10 @@ public sealed class GenericIdempotencyExecutorTests
         Assert.Empty(store.Completed);
     }
 
+    [Fact]
+    public Task Oversized_technical_key_never_inspects_reserves_or_prepares() =>
+        Invalid_key_never_inspects_reserves_or_prepares(new string('x', IdempotencyKey.MaxLength + 1));
+
     private static GenericBusinessIdempotency<CustomersWriteModule> NewExecutor(Store store) => new(store, new CustomersIdempotencyPolicy(), new FixedClock());
     private static IdempotencyOperation<CustomersWriteModule> Request(string operation = "customers.fixture") =>
         new(operation, operation, BusinessIdempotencyFingerprint.UpgradeUntaggedJson("payload"));

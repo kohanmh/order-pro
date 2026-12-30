@@ -11,9 +11,11 @@ public sealed record IdempotencyKey
 
     public string Value { get; }
 
+    public static bool IsPresent(string? input) => !string.IsNullOrWhiteSpace(input);
+
     public static bool TryCreate(string? input, [NotNullWhen(true)] out IdempotencyKey? key)
     {
-        if (TryNormalizeOptional(input, out string normalized) && normalized.Length != 0)
+        if (TryNormalizeOptional(input, out string normalized) && IsPresent(normalized))
         {
             key = new(normalized);
             return true;

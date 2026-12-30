@@ -1,4 +1,4 @@
-using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Application.Validation;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.UpdateStore;
 
@@ -8,7 +8,7 @@ internal sealed class UpdateStoreCommandValidator : AbstractValidator<UpdateStor
     {
         RuleFor(x => x.Id).NotEmpty();
         RuleFor(x => x.RowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(IdempotencyKey.MaxLength);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
         RuleFor(x => x.DiscountPercent).InclusiveBetween(0, 100);
         RuleFor(x => x.CustomerId)
             .NotEqual(Guid.Empty)

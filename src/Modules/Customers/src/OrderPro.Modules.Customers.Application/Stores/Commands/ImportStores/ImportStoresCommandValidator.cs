@@ -1,4 +1,4 @@
-using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Application.Validation;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.ImportStores;
 
@@ -12,7 +12,7 @@ internal sealed class ImportStoresCommandValidator : AbstractValidator<ImportSto
         RuleForEach(x => x.Items).ChildRules(item =>
         {
             item.RuleFor(x => x.Id).NotEmpty();
-            item.RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(IdempotencyKey.MaxLength);
+            item.RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
             item.RuleFor(x => x.CustomerId).NotEmpty();
             item.RuleFor(x => x.Action)
                 .Must(action => action is ImportStoreActions.Upsert

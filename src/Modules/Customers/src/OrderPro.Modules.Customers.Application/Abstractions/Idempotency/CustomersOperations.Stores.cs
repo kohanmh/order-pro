@@ -87,7 +87,7 @@ internal sealed class StoreRegistrationDefinition
     internal string HistoricalFingerprint { get; }
 
     public bool MatchesFingerprint(string? persisted) =>
-        Fingerprint.Matches(persisted ?? string.Empty) || persisted == HistoricalFingerprint;
+        Fingerprint.Matches(persisted ?? string.Empty) || BusinessIdempotencyFingerprint.MatchesExact(persisted, HistoricalFingerprint);
 
     public void RecordRegistration(Store store, string coverage) => store.RecordRegistration(Fingerprint.Current, coverage);
 

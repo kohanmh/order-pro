@@ -1,4 +1,4 @@
-using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Application.Validation;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.AdjustCustomerCredit;
 
@@ -9,6 +9,6 @@ internal sealed class AdjustCustomerCreditCommandValidator : AbstractValidator<A
         RuleFor(x => x.ActorUserId).NotEmpty();
         RuleFor(x => x.CustomerId).NotEmpty();
         RuleFor(x => x.Description).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(IdempotencyKey.MaxLength);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

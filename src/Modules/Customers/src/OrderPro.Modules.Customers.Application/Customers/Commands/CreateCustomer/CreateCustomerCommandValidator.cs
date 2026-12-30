@@ -1,4 +1,4 @@
-using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Application.Validation;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.CreateCustomer;
 
@@ -8,7 +8,7 @@ internal sealed class CreateCustomerCommandValidator : AbstractValidator<CreateC
     {
         RuleFor(c => c.ActorUserId).NotEmpty();
         RuleFor(c => c.Name).NotEmpty().MaximumLength(300);
-        RuleFor(c => c.IdempotencyKey).NotEmpty().MaximumLength(IdempotencyKey.MaxLength);
+        RuleFor(c => c.IdempotencyKey).ValidIdempotencyKey();
         RuleFor(c => c.Code).MaximumLength(50);
         RuleFor(c => c.FirstName).MaximumLength(150);
         RuleFor(c => c.LastName).MaximumLength(150);

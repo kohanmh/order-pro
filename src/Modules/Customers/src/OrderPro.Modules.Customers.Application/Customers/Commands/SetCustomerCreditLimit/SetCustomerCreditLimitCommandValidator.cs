@@ -1,4 +1,4 @@
-using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Application.Validation;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Commands.SetCustomerCreditLimit;
 
@@ -9,6 +9,6 @@ internal sealed class SetCustomerCreditLimitCommandValidator : AbstractValidator
         RuleFor(x => x.CustomerId).NotEmpty();
         RuleFor(x => x.CreditLimit).GreaterThanOrEqualTo(0);
         RuleFor(x => x.RowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(IdempotencyKey.MaxLength);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }
