@@ -16,9 +16,25 @@ internal sealed class DiscountAudienceDirectory(ISender sender) : IDiscountAudie
             return new Dictionary<Guid, int>();
         }
 
-        Result<IReadOnlyList<AudienceDirectoryRow>> result = await sender.Send(new AudienceDirectoryQuery(
-            JsonSerializer.Serialize(scopes), exactCode, "", 0, 0), cancellationToken);
-        return result.Value.ToDictionary(x => x.Id, x => x.Total);
+        // Keep small lookups on indexed seeks. A page may mix direct and grouped plans.
+        const int bulkThreshold = 50_000;
+        static bool IsDirect(DiscountScope scope) =>
+            scope.Customers.Length > 0 && scope.Vendors.Length == 1 &&
+            scope.Groups.Length == 0 && scope.StoreGroups.Length == 0;
+
+        bool bulk = exactCode is null && scopes.Where(IsDirect).Sum(s => (long)s.Customers.Length) >= bulkThreshold;
+        Dictionary<Guid, int> counts = [];
+        foreach (IGrouping<bool, DiscountScope> batch in scopes.GroupBy(scope => bulk && IsDirect(scope)))
+        {
+            Result<IReadOnlyList<AudienceDirectoryRow>> result = await sender.Send(new AudienceDirectoryQuery(
+                JsonSerializer.Serialize(batch), exactCode, "", 0, 0, DirectVendorCount: batch.Key), cancellationToken);
+            foreach (AudienceDirectoryRow row in result.Value)
+            {
+                counts.Add(row.Id, row.Total);
+            }
+        }
+
+        return counts;
     }
 
     public async Task<IReadOnlyList<AudienceMember>> SearchAsync(

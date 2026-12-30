@@ -139,21 +139,19 @@ internal sealed class GetAdminDiscountsQueryHandler(
         var items = rows.Select(DiscountAdminMapping.ToResponse).ToList();
         if (volume && rows.Count > 0)
         {
-            DiscountScope[] scopes = await AdminDiscountScopes.LoadAsync(connection, rows.Select(x => x.Id), cancellationToken);
-            Dictionary<Guid, DiscountScope> byId = scopes.ToDictionary(x => x.Id);
+            AdminDiscountScopes.Summary[] scopes = await AdminDiscountScopes.LoadSummariesAsync(
+                connection, rows.Select(x => x.Id), cancellationToken);
+            Dictionary<Guid, AdminDiscountScopes.Summary> byId = scopes.ToDictionary(x => x.Id);
             IReadOnlyList<VendorLookupDto> vendors = await pricing.GetVendorsAsync(scopes.SelectMany(x => x.Vendors).Distinct().ToArray(), cancellationToken);
             var names = vendors.ToDictionary(x => x.Id, x => x.Name);
-            // Never reuse the exact-code match count as the audience size.
-            IReadOnlyDictionary<Guid, int> counts = await directory.CountAsync(scopes.Where(x => !x.IsPublic).ToArray(), null, cancellationToken);
             items = items.Select((item, index) =>
             {
-                DiscountScope scope = byId[item.Id];
+                AdminDiscountScopes.Summary scope = byId[item.Id];
                 return item with
                 {
                     VendorName = scope.Vendors.Length == 0 ? null :
                         string.Join("، ", scope.Vendors.Select(id => names.GetValueOrDefault(id) ?? "—")),
                     IsPublic = scope.IsPublic,
-                    CustomerCount = scope.IsPublic ? null : counts.GetValueOrDefault(item.Id),
                     PlanStatus = rows[index].PlanStatus
                 };
             }).ToList();
