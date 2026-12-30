@@ -30,19 +30,63 @@ internal sealed class GetStoreVendorBranchesQueryHandler(
 
         const string sql =
             """
-            SELECT Id, StoreId, VendorId, VendorBranchId
-            FROM [customers].StoreVendorBranches
-            WHERE StoreId = @StoreId
-            ORDER BY VendorId;
+            SELECT b.Id, b.StoreId, b.VendorId, b.VendorBranchId,
+                   c.OutSourceCompanyID AS OwnerCompanyId, c.OutSourceStatusID AS OwnerStatus,
+                   c.NationalCode, s.TagCode, s.PostalCode
+            FROM [customers].StoreVendorBranches AS b
+            LEFT JOIN [customers].Stores AS s ON s.Id = b.StoreId
+            LEFT JOIN [customers].Customers AS c ON c.Id = s.CustomerId AND c.IsDeleted = 0
+            WHERE b.StoreId = @StoreId
+            ORDER BY b.VendorId;
             """;
 
-        List<StoreVendorBranchSqlRow> rows =
-            (await connection.QueryAsync<StoreVendorBranchSqlRow>(new CommandDefinition(sql, new { request.StoreId }, cancellationToken: cancellationToken))).AsList();
+        List<StoreBranchStatusRow> rows =
+            (await connection.QueryAsync<StoreBranchStatusRow>(new CommandDefinition(sql, new { request.StoreId }, cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyDictionary<Guid, VendorBranchLookup> names = await StoreVendorBranchNameComposer.LoadAsync(
             pricingClient,
             rows.Select(item => item.VendorBranchId),
             cancellationToken);
+
+        var ambiguousCodes = names.Values
+            .GroupBy(branch => StoreBranchStatusRow.CompanyCode(branch.Code))
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key)
+            .ToHashSet();
+
+        Dictionary<int, string?> statuses = [];
+        if (rows.Count > 0)
+        {
+            StoreBranchStatusRow source = rows[0];
+            string[] nationalCodes = source.NationalCodeVariants();
+            int[] companies = [.. names.Values
+                .Select(branch => StoreBranchStatusRow.CompanyCode(branch.Code))
+                .OfType<int>()
+                .Where(code => code != source.OwnerCompanyId && !ambiguousCodes.Contains(code))];
+
+            if (companies.Length > 0 && nationalCodes.Length > 0 &&
+                !string.IsNullOrWhiteSpace(source.TagCode) && !string.IsNullOrWhiteSpace(source.PostalCode))
+            {
+                const string candidatesSql =
+                    """
+                    SELECT c.OutSourceCompanyID AS CompanyId, c.OutSourceStatusID AS StatusId
+                    FROM [customers].Customers AS c
+                    INNER JOIN [customers].Stores AS s ON s.CustomerId = c.Id
+                    WHERE c.IsDeleted = 0 AND c.OutSourceCompanyID IN @Companies
+                      AND c.NationalCode IN @NationalCodes
+                      AND s.TagCode = @TagCode AND s.PostalCode = @PostalCode;
+                    """;
+                IEnumerable<BranchCustomerStatus> matches = await connection.QueryAsync<BranchCustomerStatus>(
+                    new CommandDefinition(candidatesSql, new
+                    {
+                        Companies = companies,
+                        NationalCodes = nationalCodes,
+                        source.TagCode,
+                        source.PostalCode
+                    }, cancellationToken: cancellationToken));
+                statuses = StoreBranchStatusRow.UniqueStatuses(matches);
+            }
+        }
 
         (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
         StoreVendorBranchResponse[] items =
@@ -58,7 +102,8 @@ internal sealed class GetStoreVendorBranchesQueryHandler(
                     item.VendorBranchId,
                     vendorName,
                     vendorBranchName,
-                    vendorBranchCode);
+                    vendorBranchCode,
+                    item.Resolve(names.GetValueOrDefault(item.VendorBranchId), ambiguousCodes, statuses));
             })
         ];
 
