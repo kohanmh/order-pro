@@ -102,9 +102,8 @@ public sealed class IndependentVolumeTierTests
     public void Empty_tier_products_are_rejected_for_active_volume()
     {
         Discount discount = Scheme();
-        DiscountTier tier = DiscountTier.Create(
-            discount.Id, 12, null, VolumeTierRewardKind.Percent, 2, null, [], 1, VolumeCalculationBasis.Unit, []).Value;
-        Assert.True(discount.ReplaceTiers([tier]).IsFailure);
+        Assert.True(VolumeTierFixtures.Create(
+            discount.Id, 12, null, VolumeTierRewardKind.Percent, 2, null, [], 1, VolumeCalculationBasis.Unit, []).IsFailure);
         Assert.Empty(discount.Tiers);
     }
 
@@ -116,7 +115,7 @@ public sealed class IndependentVolumeTierTests
             Tier(discount.Id, 1, VolumeCalculationBasis.Unit, 12, null, VolumeTierRewardKind.Percent, 2, null, [ProductA, ProductB]),
             Tier(discount.Id, 2, VolumeCalculationBasis.Carton, 3, null, VolumeTierRewardKind.Percent, 5, null, [ProductA, ProductB, ProductC]),
             Tier(discount.Id, 3, VolumeCalculationBasis.Amount, 50_000_000, null, VolumeTierRewardKind.FixedAmount, null, 3_000_000, [ProductB, ProductC, ProductD]),
-            DiscountTier.Create(discount.Id, 10, null, VolumeTierRewardKind.GiftChoice, null, null, [gift], 4, VolumeCalculationBasis.Carton, [ProductA, ProductD, ProductE]).Value
+            VolumeTierFixtures.Create(discount.Id, 10, null, VolumeTierRewardKind.GiftChoice, null, null, [gift], 4, VolumeCalculationBasis.Carton, [ProductA, ProductD, ProductE]).Value
         ]).IsSuccess);
         return discount;
     }
@@ -131,7 +130,7 @@ public sealed class IndependentVolumeTierTests
         decimal? percent,
         decimal? fixedAmount,
         Guid[] products) =>
-        DiscountTier.Create(discountId, min, max, kind, percent, fixedAmount, [], order, basis, products).Value;
+        VolumeTierFixtures.Create(discountId, min, max, kind, percent, fixedAmount, [], order, basis, products).Value;
 
     private static Discount Scheme()
     {

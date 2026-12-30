@@ -82,7 +82,7 @@ internal static class DiscountSchemeLoader
         IReadOnlyList<DiscountTierProductDataRow> products)
     {
         if (!VolumeTierRewardKinds.TryParse(row.RewardKind, out VolumeTierRewardKind kind)
-            || !VolumeCalculationBases.TryParse(row.CalculationBasis, out VolumeCalculationBasis basis))
+            || row.RewardScope is not (0 or 1))
         {
             return null;
         }
@@ -107,23 +107,39 @@ internal static class DiscountSchemeLoader
         DiscountTierProduct[] tierProducts =
         [
             .. products.Where(product => product.DiscountTierId == row.Id)
-                .Select(product => DiscountTierProduct.Rehydrate(product.Id, product.DiscountTierId, product.ProductId))
+                .Select(product => DiscountTierProduct.Rehydrate(
+                    product.Id,
+                    product.DiscountTierId,
+                    product.ProductId,
+                    product.MinQuantity,
+                    product.MaxQuantity,
+                    product.IsRequired))
         ];
-        return DiscountTier.Rehydrate(
+        var tier = DiscountTier.Rehydrate(
             row.Id,
             row.DiscountId,
-            row.ThresholdFrom,
-            row.ThresholdTo,
+            row.TierOrder,
             kind,
             row.PercentValue,
             row.FixedAmount,
             gifts,
-            row.TierOrder,
-            basis,
             tierProducts,
+            row.MinQuantity,
+            row.MaxQuantity,
+            row.MinCartons,
+            row.MaxCartons,
+            row.MinAmount,
+            row.MaxAmount,
             row.MinDistinctProducts,
-            row.MaxDistinctProducts);
+            row.MaxDistinctProducts,
+            (VolumeRewardScope)row.RewardScope);
+        return HasEffectiveCondition(tier) ? tier : null;
     }
+
+    private static bool HasEffectiveCondition(DiscountTier tier) =>
+        tier.HasTierLevelCondition
+        || tier.Products.Any(product =>
+            product.IsRequired || product.MinQuantity is not null || product.MaxQuantity is not null);
 
     public static async Task<IReadOnlyList<DiscountCandidate>> LoadRunningAsync(
         DbConnection connection,
@@ -650,7 +666,7 @@ internal static class DiscountSchemeLoader
         List<DiscountTierProductDataRow> tierProductRows = await QueryBatchesAsync<DiscountTierProductDataRow>(
             connection,
             """
-            SELECT p.Id, p.DiscountTierId, p.ProductId
+            SELECT p.Id, p.DiscountTierId, p.ProductId, p.MinQuantity, p.MaxQuantity, p.IsRequired
             FROM [engagement].DiscountTierProducts AS p
             INNER JOIN [engagement].DiscountTiers AS t ON t.Id = p.DiscountTierId
             WHERE t.DiscountId IN @Ids
@@ -766,8 +782,9 @@ internal static class DiscountSchemeLoader
     {
         const string sql =
             """
-            SELECT t.Id, t.DiscountId, t.ThresholdFrom, t.ThresholdTo, t.RewardKind, t.PercentValue, t.FixedAmount,
-                   t.TierOrder, t.CalculationBasis, t.MinDistinctProducts, t.MaxDistinctProducts
+            SELECT t.Id, t.DiscountId, t.MinQuantity, t.MaxQuantity, t.MinCartons, t.MaxCartons,
+                   t.MinAmount, t.MaxAmount, t.RewardKind, t.PercentValue, t.FixedAmount,
+                   t.TierOrder, t.RewardScope, t.MinDistinctProducts, t.MaxDistinctProducts
             FROM [engagement].DiscountTiers AS t
             WHERE t.DiscountId IN @Ids
             ORDER BY t.TierOrder, t.Id;

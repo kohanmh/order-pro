@@ -104,8 +104,7 @@ public static class DiscountEngine
                 ? qualificationScope.Sum(x => x.TotalMinorUnits)
                 : scopeSubtotal;
             if (scope.Length == 0
-                || discount.Category != DiscountCategory.Volume
-                    && discount.MinimumCartAmount > qualificationSubtotal
+                || discount.MinimumCartAmount > qualificationSubtotal
                 || !DiscountAudiencePolicy.Matches(candidate, audience)
                 || PaymentCondition.Excludes(discount, audience))
             {
@@ -370,12 +369,18 @@ public static class DiscountEngine
         IReadOnlyList<DiscountLine> scope,
         int reservedQuantity)
     {
+        long scopedCartAmount = scope.Sum(line => line.TotalMinorUnits);
         VolumeTierEligibility[] evaluations =
         [
             .. tiers
                 .OrderBy(tier => tier.TierOrder)
                 .ThenBy(tier => tier.Id)
-                .Select(tier => VolumeTierEligibilityEvaluator.Evaluate(discount.Id, tier, scope))
+                .Select(tier => VolumeTierEligibilityEvaluator.Evaluate(
+                    discount.Id,
+                    tier,
+                    scope,
+                    discount.MinimumCartAmount,
+                    scopedCartAmount))
         ];
         VolumeTierEligibility? winner = VolumeTierSelector.SelectWinner(evaluations);
         if (winner is null)
@@ -384,9 +389,15 @@ public static class DiscountEngine
         }
 
         DiscountTier tier = tiers.Single(item => item.Id == winner.TierId);
-        DiscountLine[] eligible = [.. scope.Where(line => winner.EligibleLineIds.Contains(line.ItemId))];
-        long eligibleTotal = eligible.Sum(line => line.TotalMinorUnits);
-        return ApplyTierReward(discount, tier, all, eligible, eligibleTotal, reservedQuantity, vendorId: null);
+        TierRewardResult reward = TierRewardCalculator.Calculate(discount, tier, scope, winner);
+        return ApplyTierReward(
+            discount,
+            tier,
+            all,
+            reward.RewardLines,
+            reward.RewardLinesTotal,
+            reservedQuantity,
+            vendorId: null);
     }
 
     private static Calculated ApplyTierReward(
@@ -470,7 +481,7 @@ file static class VolumeRewardSnapshot
             discount.Id,
             vendorId,
             tier.Id,
-            VolumeCalculationBases.ToWire(tier.CalculationBasis),
+            "Stepped",
             tier.RewardKind.ToString(),
             tier.Percent,
             tier.RewardKind == VolumeTierRewardKind.FixedAmount

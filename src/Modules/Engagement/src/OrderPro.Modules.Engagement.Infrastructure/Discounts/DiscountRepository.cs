@@ -359,17 +359,21 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
             context.DiscountTiers.Add(DiscountTier.Rehydrate(
                 tier.Id,
                 discountId,
-                tier.ThresholdFrom,
-                tier.ThresholdTo,
+                tier.TierOrder,
                 tier.RewardKind,
                 tier.Percent,
                 tier.FixedAmount,
                 tier.GiftOptions.ToArray(),
-                tier.TierOrder,
-                tier.CalculationBasis,
                 tier.Products.ToArray(),
+                tier.MinQuantity,
+                tier.MaxQuantity,
+                tier.MinCartons,
+                tier.MaxCartons,
+                tier.MinAmount,
+                tier.MaxAmount,
                 tier.MinDistinctProducts,
-                tier.MaxDistinctProducts));
+                tier.MaxDistinctProducts,
+                tier.RewardScope));
         }
     }
 

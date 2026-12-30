@@ -113,7 +113,18 @@ public sealed record DiscountCartonVolumeTier(
     string? RewardKind = null,
     Guid TierId = default,
     int? MinDistinctProducts = null,
-    int? MaxDistinctProducts = null);
+    int? MaxDistinctProducts = null,
+    decimal? MinCartons = null,
+    decimal? MaxCartons = null,
+    decimal? MaxAmount = null,
+    byte RewardScope = 0,
+    IReadOnlyList<DiscountCartonVolumeTierProduct>? Products = null);
+
+public sealed record DiscountCartonVolumeTierProduct(
+    Guid ProductId,
+    int? MinQuantity,
+    int? MaxQuantity,
+    bool IsRequired);
 
 public sealed record DiscountCartonVolumeCandidate(
     Guid DiscountId,

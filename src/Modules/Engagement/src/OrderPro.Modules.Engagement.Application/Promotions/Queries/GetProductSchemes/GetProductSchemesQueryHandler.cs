@@ -9,6 +9,7 @@ using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotions;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.Shared;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Ordering.PublicApi;
 
@@ -196,30 +197,7 @@ internal sealed class GetProductSchemesQueryHandler(
                         .. VolumeIndependentProgressPolicy.Evaluate(
                             x,
                             BuildSchemeLines(x, request.ProductId, Math.Max(0, request.Quantity), piecesPerCarton, cart))
-                            .Select(tier => new VolumeTierProgressResponse(
-                                tier.TierId,
-                                tier.TierOrder,
-                                tier.CalculationBasis,
-                                tier.MinValue,
-                                tier.MaxValue,
-                                tier.CurrentValue,
-                                tier.RemainingValue,
-                                tier.ProgressPercent,
-                                tier.IsEligible,
-                                tier.IsSelected,
-                                tier.ExceededMaximum,
-                                tier.RewardText,
-                                tier.Status,
-                                tier.EligibleProductIds,
-                                tier.DistinctProductCount,
-                                tier.MinDistinctProducts,
-                                tier.MaxDistinctProducts,
-                                tier.MissingDistinctProducts,
-                                tier.ExcessDistinctProducts,
-                                tier.DistinctSatisfied,
-                                tier.PurchaseSatisfied,
-                                tier.DistinctProgressPercent,
-                                tier.PurchaseProgressPercent))
+                            .Select(VolumeTierProgressMapper.ToResponse)
                     ]
                 };
             })

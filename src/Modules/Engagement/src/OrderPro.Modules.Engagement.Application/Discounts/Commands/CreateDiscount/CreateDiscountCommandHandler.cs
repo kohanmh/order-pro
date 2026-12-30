@@ -316,46 +316,47 @@ internal sealed class CreateDiscountCommandHandler(
         DiscountCategory category)
     {
         if (category != DiscountCategory.Volume
-            || !VolumeCalculationBases.TryParse(tier.CalculationBasis, out VolumeCalculationBasis basis)
             || tier.TierOrder is not int tierOrder
             || tierOrder <= 0)
         {
             return Result.Failure<DiscountTier>(DiscountErrors.InvalidTier);
         }
 
-        bool carton = basis == VolumeCalculationBasis.Carton;
-        string? minText = tier.MinValue ?? tier.MinQuantity;
-        string? maxText = tier.MaxValue ?? tier.MaxQuantity;
-        if (!DiscountQuantityText.TryParse(minText, carton, out decimal? min)
-            || !DiscountQuantityText.TryParse(maxText, carton, out decimal? max)
-            || !VolumeTierRewardKinds.TryParse(tier.RewardKind, out VolumeTierRewardKind rewardKind))
+        if (!string.IsNullOrWhiteSpace(tier.CalculationBasis)
+            && tier.Products is not { Count: > 0 })
+        {
+            return Result.Failure<DiscountTier>(DiscountErrors.LegacyTierContractRejected);
+        }
+
+        if (!DiscountTierInputRules.TryReadProducts(tier, out IReadOnlyList<DiscountTierProductCondition> products)
+            || !VolumeTierRewardKinds.TryParse(tier.RewardKind, out VolumeTierRewardKind rewardKind)
+            || !VolumeRewardScopes.TryParse(tier.RewardScope, out VolumeRewardScope rewardScope)
+            || !DiscountQuantityText.TryParse(tier.MinQuantity ?? tier.MinValue, carton: false, out decimal? minQuantityValue)
+            || !DiscountQuantityText.TryParse(tier.MaxQuantity ?? tier.MaxValue, carton: false, out decimal? maxQuantityValue)
+            || !DiscountQuantityText.TryParse(tier.MinCartons, carton: true, out decimal? minCartons)
+            || !DiscountQuantityText.TryParse(tier.MaxCartons, carton: true, out decimal? maxCartons)
+            || !DiscountQuantityText.TryParse(tier.MinAmount, carton: false, out decimal? minAmountValue)
+            || !DiscountQuantityText.TryParse(tier.MaxAmount, carton: false, out decimal? maxAmountValue))
         {
             return Result.Failure<DiscountTier>(DiscountErrors.InvalidTier);
         }
 
-        decimal? from = basis == VolumeCalculationBasis.None ? null : min;
-        if (basis != VolumeCalculationBasis.None && from is null)
+        int? minQuantity = ToWhole(minQuantityValue);
+        int? maxQuantity = ToWhole(maxQuantityValue);
+        long? minAmount = ToAmount(minAmountValue);
+        long? maxAmount = ToAmount(maxAmountValue);
+        if (minQuantityValue is not null && minQuantity is null
+            || maxQuantityValue is not null && maxQuantity is null
+            || minAmountValue is not null && minAmount is null
+            || maxAmountValue is not null && maxAmount is null)
         {
-            return Result.Failure<DiscountTier>(DiscountErrors.PurchaseBoundsRequired);
+            return Result.Failure<DiscountTier>(DiscountErrors.QuantityMustBeWhole);
         }
 
-        if (basis != VolumeCalculationBasis.None)
-        {
-            Result scale = DiscountTier.ValidateWholeNumberBasis(basis, from!.Value, max);
-            if (scale.IsFailure)
-            {
-                return Result.Failure<DiscountTier>(scale.Error);
-            }
-        }
-        else if (!string.IsNullOrWhiteSpace(minText) || !string.IsNullOrWhiteSpace(maxText))
-        {
-            return Result.Failure<DiscountTier>(DiscountErrors.NoneBasisMustOmitPurchaseBounds);
-        }
-
-        IReadOnlyList<Guid> productIds = tier.ProductIds ?? [];
+        IReadOnlyList<DiscountTierGiftOption> options = [];
         if (rewardKind == VolumeTierRewardKind.GiftChoice)
         {
-            var options = new List<DiscountTierGiftOption>();
+            var createdOptions = new List<DiscountTierGiftOption>();
             int sort = 0;
             foreach (DiscountTierGiftOptionInput option in tier.GiftOptions ?? [])
             {
@@ -371,37 +372,39 @@ internal sealed class CreateDiscountCommandHandler(
                     return Result.Failure<DiscountTier>(created.Error);
                 }
 
-                options.Add(created.Value);
+                createdOptions.Add(created.Value);
                 sort++;
             }
 
-            return DiscountTier.Create(
-                discountId,
-                from,
-                basis == VolumeCalculationBasis.None ? null : max,
-                VolumeTierRewardKind.GiftChoice,
-                null,
-                null,
-                options,
-                tierOrder,
-                basis,
-                productIds,
-                tier.MinDistinctProducts,
-                tier.MaxDistinctProducts);
+            options = createdOptions;
         }
 
         return DiscountTier.Create(
             discountId,
-            from,
-            basis == VolumeCalculationBasis.None ? null : max,
+            tierOrder,
             rewardKind,
             rewardKind == VolumeTierRewardKind.Percent ? tier.Percent : null,
             rewardKind == VolumeTierRewardKind.FixedAmount ? tier.FixedAmount : null,
-            [],
-            tierOrder,
-            basis,
-            productIds,
+            rewardKind == VolumeTierRewardKind.GiftChoice ? options : [],
+            products,
+            minQuantity,
+            maxQuantity,
+            minCartons,
+            maxCartons,
+            minAmount,
+            maxAmount,
             tier.MinDistinctProducts,
-            tier.MaxDistinctProducts);
+            tier.MaxDistinctProducts,
+            rewardScope);
     }
+
+    private static int? ToWhole(decimal? value) =>
+        value is decimal parsed && parsed == decimal.Truncate(parsed) && parsed <= int.MaxValue
+            ? (int)parsed
+            : null;
+
+    private static long? ToAmount(decimal? value) =>
+        value is decimal parsed && parsed == decimal.Truncate(parsed) && parsed <= long.MaxValue
+            ? (long)parsed
+            : null;
 }

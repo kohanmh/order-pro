@@ -83,7 +83,7 @@ internal sealed class PromotionStatusEvaluator(
         [
             .. loaded
                 .Where(candidate => candidate.Scheme.Category == DiscountCategory.Volume
-                    && candidate.Tiers.Any(tier => tier.CalculationBasis == VolumeCalculationBasis.Carton)
+                    && candidate.Tiers.Any(tier => tier.HasCartonCondition)
                     && candidate.ProductIds.Count > 0)
                 .SelectMany(candidate => offerScope.Value.OfferedByPromotion.GetValueOrDefault(candidate.Scheme.Id) ?? [])
                 .Distinct()
@@ -239,7 +239,7 @@ internal sealed class PromotionStatusEvaluator(
             cart?.CouponCodes ?? [],
             comboPurchaseMet);
         bool amountDependsOnPricing = candidate.Scheme.MinimumCartAmount > 0
-            || candidate.Tiers.Any(tier => tier.CalculationBasis == VolumeCalculationBasis.Amount);
+            || candidate.Tiers.Any(tier => tier.HasAmountCondition);
         if (cart is { PricingComplete: false } && amountDependsOnPricing)
         {
             statusCode = MobilePromotionStatusCodes.Unavailable;
@@ -303,30 +303,7 @@ internal sealed class PromotionStatusEvaluator(
                                 line.CategoryIds.ToHashSet(),
                                 line.VendorBranchId))
                         ])
-                        .Select(tier => new VolumeTierProgressResponse(
-                            tier.TierId,
-                            tier.TierOrder,
-                            tier.CalculationBasis,
-                            tier.MinValue,
-                            tier.MaxValue,
-                            tier.CurrentValue,
-                            tier.RemainingValue,
-                            tier.ProgressPercent,
-                            tier.IsEligible,
-                            tier.IsSelected,
-                            tier.ExceededMaximum,
-                            tier.RewardText,
-                            tier.Status,
-                            tier.EligibleProductIds,
-                            tier.DistinctProductCount,
-                            tier.MinDistinctProducts,
-                            tier.MaxDistinctProducts,
-                            tier.MissingDistinctProducts,
-                            tier.ExcessDistinctProducts,
-                            tier.DistinctSatisfied,
-                            tier.PurchaseSatisfied,
-                            tier.DistinctProgressPercent,
-                            tier.PurchaseProgressPercent))
+                        .Select(VolumeTierProgressMapper.ToResponse)
                 ]
                 : null);
     }

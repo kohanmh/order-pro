@@ -1,6 +1,7 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
+using OrderPro.Modules.Engagement.UnitTests.Discounts;
 namespace OrderPro.Modules.Engagement.UnitTests.CommerceBaseline;
 
 public sealed class CommerceBaselineAllowedBehaviorTests
@@ -110,7 +111,7 @@ public sealed class CommerceBaselineAllowedBehaviorTests
     public void Carton_volume_tier_reads_pieces_per_carton_from_the_line()
     {
         Discount scheme = Scheme("CARTON", DiscountCategory.Volume, PromotionValueKind.Percent, 10m);
-        DiscountTier tier = DiscountTier.Create(
+        DiscountTier tier = VolumeTierFixtures.Create(
             scheme.Id,
             1,
             null,
@@ -242,7 +243,7 @@ public sealed class CommerceBaselineAllowedBehaviorTests
             Guid.Parse("73000000-0000-4000-8000-000000000002"),
             1,
             [(CommerceBaselineFixtures.Product2, 1, "Piece")]).Value;
-        DiscountTier gift = DiscountTier.Create(
+        DiscountTier gift = VolumeTierFixtures.Create(
             scheme.Id,
             1,
             null,

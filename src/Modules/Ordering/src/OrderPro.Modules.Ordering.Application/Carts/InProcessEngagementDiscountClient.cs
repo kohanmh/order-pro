@@ -216,7 +216,18 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
                     tier.RewardKind,
                     tier.TierId,
                     tier.MinDistinctProducts,
-                    tier.MaxDistinctProducts))
+                    tier.MaxDistinctProducts,
+                    tier.MinCartons,
+                    tier.MaxCartons,
+                    tier.MaxAmount,
+                    tier.RewardScope,
+                    tier.Products is null
+                        ? null
+                        : [.. tier.Products.Select(product => new DiscountCartonVolumeTierProduct(
+                            product.ProductId,
+                            product.MinQuantity,
+                            product.MaxQuantity,
+                            product.IsRequired))]))
             ],
             candidate.IsPercentReward);
 

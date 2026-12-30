@@ -54,7 +54,7 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
         Assert.Equal(3.5m, tier.Percent);
         Assert.Equal("Percent", tier.RewardKind);
         Assert.Equal(1, tier.TierOrder);
-        Assert.Equal("Unit", tier.CalculationBasis);
+        Assert.Equal("Stepped", tier.CalculationBasis);
         Assert.NotNull(tier.Products);
         Assert.NotEmpty(tier.Products);
         Assert.Null(tier.FixedAmount);
@@ -263,13 +263,13 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
                 connection,
                 $"""
                 INSERT INTO [engagement].DiscountTiers
-                    (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount, TierOrder, CalculationBasis)
+                    (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount, TierOrder, CalculationBasis, MinQuantity, MaxQuantity, RewardScope)
                 VALUES
                     ('{id}', '{discountId}', {from.ToString(System.Globalization.CultureInfo.InvariantCulture)}, {(to is null ? "NULL" : to.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))},
                      N'{rewardKind}',
                      {(percent is null ? "NULL" : percent.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))},
                      {(fixedAmount is null ? "NULL" : fixedAmount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))},
-                     1, N'Unit');
+                     1, N'Unit', {(int)from}, {(to is null ? "NULL" : ((int)to.Value).ToString(System.Globalization.CultureInfo.InvariantCulture))}, 0);
                 INSERT INTO [engagement].DiscountTierProducts (Id, DiscountTierId, ProductId)
                 VALUES ('{Guid.NewGuid()}', '{id}', '{Guid.NewGuid()}');
                 """));
@@ -358,11 +358,21 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
                     TierOrder int NOT NULL,
                     CalculationBasis nvarchar(10) NOT NULL,
                     MinDistinctProducts int NULL,
-                    MaxDistinctProducts int NULL);
+                    MaxDistinctProducts int NULL,
+                    MinQuantity int NULL,
+                    MaxQuantity int NULL,
+                    MinCartons decimal(18,6) NULL,
+                    MaxCartons decimal(18,6) NULL,
+                    MinAmount bigint NULL,
+                    MaxAmount bigint NULL,
+                    RewardScope tinyint NOT NULL DEFAULT 0);
                 CREATE TABLE [engagement].DiscountTierProducts (
                     Id uniqueidentifier NOT NULL PRIMARY KEY,
                     DiscountTierId uniqueidentifier NOT NULL,
-                    ProductId uniqueidentifier NOT NULL);
+                    ProductId uniqueidentifier NOT NULL,
+                    MinQuantity int NULL,
+                    MaxQuantity int NULL,
+                    IsRequired bit NOT NULL DEFAULT 0);
                 CREATE TABLE [engagement].DiscountTierGiftOptions (
                     Id uniqueidentifier NOT NULL PRIMARY KEY,
                     TierId uniqueidentifier NOT NULL,

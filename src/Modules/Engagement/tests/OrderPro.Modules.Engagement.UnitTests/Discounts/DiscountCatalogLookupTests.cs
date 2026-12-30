@@ -149,15 +149,15 @@ public sealed class DiscountCatalogLookupTests
 
     private static DiscountTierInput CartonTier(int order, IReadOnlyList<Guid> productIds) =>
         new(
-            "1",
+            null,
             null,
             "Percent",
             10m,
             null,
             null,
             order,
-            "Carton",
-            productIds);
+            MinCartons: "1",
+            Products: [.. productIds.Select(id => new DiscountTierProductInput(id))]);
 
     private static DiscountTierInput UnitTier(
         int order,
@@ -174,8 +174,7 @@ public sealed class DiscountCatalogLookupTests
                     [.. giftIds.Select(id => new DiscountTierGiftItemInput(id, 1, "Piece"))])
             ],
             order,
-            "Unit",
-            productIds);
+            Products: [.. productIds.Select(id => new DiscountTierProductInput(id))]);
 
     private static CatalogProductLookupItem Item(
         Guid id,

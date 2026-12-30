@@ -592,7 +592,16 @@ public sealed class DiscountEngineTests
         DiscountLine inTier = Line(productId: productId, quantity: 5, unitPrice: 1_000);
 
         Assert.Equal(0, Evaluate(scheme, Audience(), [belowTier]).DiscountMinorUnits);
-        Assert.Equal(500, Evaluate(scheme, Audience(), [inTier]).DiscountMinorUnits);
+        Assert.Equal(0, Evaluate(scheme, Audience(), [inTier]).DiscountMinorUnits);
+
+        Discount withoutCartMinimum = VolumeWithTier(
+            headerValue: 50m,
+            minCart: 0m,
+            minQty: 2,
+            maxQty: 10,
+            tierValue: 10m,
+            productId: productId);
+        Assert.Equal(500, Evaluate(withoutCartMinimum, Audience(), [inTier]).DiscountMinorUnits);
     }
 
     [Fact]

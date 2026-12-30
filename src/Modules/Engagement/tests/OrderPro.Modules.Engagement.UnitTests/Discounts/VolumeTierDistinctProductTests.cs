@@ -56,7 +56,7 @@ public sealed class VolumeTierDistinctProductTests
     public void Empty_eligible_set_does_not_satisfy_an_open_maximum()
     {
         Discount discount = Scheme();
-        DiscountTier tier = Percent(discount.Id, 10m, null, 5m, 1, VolumeCalculationBasis.Carton, [ProductA, ProductB], null, 6);
+        DiscountTier tier = Percent(discount.Id, 10m, null, 5m, 1, VolumeCalculationBasis.Carton, [ProductA, ProductB, ProductC, ProductD, ProductE, ProductF], null, 6);
         Assert.True(discount.ReplaceTiers([tier]).IsSuccess);
         DiscountEvaluation evaluation = Evaluate(discount, []);
         Assert.Equal(0, evaluation.DiscountMinorUnits);
@@ -117,7 +117,7 @@ public sealed class VolumeTierDistinctProductTests
         Discount discount = Scheme();
         var extra = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb8");
         Guid[] products = [ProductA, ProductB, ProductC, ProductD, ProductE, ProductF, extra];
-        DiscountTier tier = DiscountTier.Create(
+        DiscountTier tier = VolumeTierFixtures.Create(
             discount.Id, null, null, VolumeTierRewardKind.Percent, 3m, null, [], 1,
             VolumeCalculationBasis.None, products, 4, 6).Value;
         Assert.True(discount.ReplaceTiers([tier]).IsSuccess);
@@ -185,7 +185,7 @@ public sealed class VolumeTierDistinctProductTests
     {
         Discount discount = Scheme();
         Guid[] products = [ProductA, ProductB, ProductC, ProductD];
-        DiscountTier tier = DiscountTier.Create(
+        DiscountTier tier = VolumeTierFixtures.Create(
             discount.Id, 1m, null, VolumeTierRewardKind.FixedAmount, null, 100_000m, [], 1,
             VolumeCalculationBasis.Unit, products, 2, null).Value;
         Assert.True(discount.ReplaceTiers([tier]).IsSuccess);
@@ -213,12 +213,12 @@ public sealed class VolumeTierDistinctProductTests
     public void Invalid_distinct_bounds_are_rejected()
     {
         Guid[] products = [ProductA, ProductB, ProductC, ProductD, ProductE];
-        Assert.True(DiscountTier.Create(Guid.NewGuid(), 1m, null, VolumeTierRewardKind.Percent, 3m, null, [], 1, VolumeCalculationBasis.Unit, products, 0, null).IsFailure);
-        Assert.True(DiscountTier.Create(Guid.NewGuid(), 1m, null, VolumeTierRewardKind.Percent, 3m, null, [], 1, VolumeCalculationBasis.Unit, products, -1, null).IsFailure);
-        Assert.True(DiscountTier.Create(Guid.NewGuid(), 1m, null, VolumeTierRewardKind.Percent, 3m, null, [], 1, VolumeCalculationBasis.Unit, products, 7, 4).IsFailure);
-        Assert.True(DiscountTier.Create(Guid.NewGuid(), 1m, null, VolumeTierRewardKind.Percent, 3m, null, [], 1, VolumeCalculationBasis.Unit, products, 6, null).IsFailure);
-        Assert.True(DiscountTier.Create(Guid.NewGuid(), null, null, VolumeTierRewardKind.Percent, 3m, null, [], 1, VolumeCalculationBasis.None, products, null, null).IsFailure);
-        Assert.True(DiscountTier.Create(Guid.NewGuid(), 1m, null, VolumeTierRewardKind.Percent, 3m, null, [], 1, VolumeCalculationBasis.None, products, 4, 6).IsFailure);
+        Assert.True(VolumeTierFixtures.Create(Guid.NewGuid(), 1m, null, VolumeTierRewardKind.Percent, 3m, null, [], 1, VolumeCalculationBasis.Unit, products, 0, null).IsFailure);
+        Assert.True(VolumeTierFixtures.Create(Guid.NewGuid(), 1m, null, VolumeTierRewardKind.Percent, 3m, null, [], 1, VolumeCalculationBasis.Unit, products, -1, null).IsFailure);
+        Assert.True(VolumeTierFixtures.Create(Guid.NewGuid(), 1m, null, VolumeTierRewardKind.Percent, 3m, null, [], 1, VolumeCalculationBasis.Unit, products, 7, 4).IsFailure);
+        Assert.True(VolumeTierFixtures.Create(Guid.NewGuid(), 1m, null, VolumeTierRewardKind.Percent, 3m, null, [], 1, VolumeCalculationBasis.Unit, products, 6, null).IsFailure);
+        Assert.True(VolumeTierFixtures.Create(Guid.NewGuid(), null, null, VolumeTierRewardKind.Percent, 3m, null, [], 1, VolumeCalculationBasis.None, products, null, null).IsFailure);
+        Assert.True(VolumeTierFixtures.Create(Guid.NewGuid(), 1m, null, VolumeTierRewardKind.Percent, 3m, null, [], 1, VolumeCalculationBasis.None, products, 4, 6).IsFailure);
         Assert.False(VolumeCalculationBases.TryParse("Unknown", out _));
         Assert.False(VolumeCalculationBases.TryParse("", out VolumeCalculationBasis fallback) && fallback == VolumeCalculationBasis.None);
     }
@@ -229,7 +229,7 @@ public sealed class VolumeTierDistinctProductTests
         Discount discount = Scheme();
         Guid[] products = [ProductA, ProductB, ProductC, ProductD];
         DiscountTierGiftOption gift = DiscountTierGiftOption.Create(Guid.NewGuid(), 0, [(ProductA, 1, "Piece")]).Value;
-        DiscountTier tier = DiscountTier.Create(
+        DiscountTier tier = VolumeTierFixtures.Create(
             discount.Id, 1m, null, VolumeTierRewardKind.GiftChoice, null, null, [gift], 1,
             VolumeCalculationBasis.Unit, products, 2, 4).Value;
         Assert.True(discount.ReplaceTiers([tier]).IsSuccess);
@@ -251,7 +251,7 @@ public sealed class VolumeTierDistinctProductTests
         Guid[] products,
         int? minDistinct,
         int? maxDistinct) =>
-        DiscountTier.Create(
+        VolumeTierFixtures.Create(
             discountId, from, to, VolumeTierRewardKind.Percent, percent, null, [], order, basis, products, minDistinct, maxDistinct).Value;
 
     private static DiscountLine[] Spread(Guid[] products, int distinct, int totalQuantity)
