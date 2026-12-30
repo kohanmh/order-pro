@@ -1,9 +1,15 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <EmbeddedResource Include="Database\Sql\*.sql" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.Ordering.Application\OrderPro.Modules.Ordering.Application.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.Ordering.Presentation\OrderPro.Modules.Ordering.Presentation.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Infrastructure\OrderPro.BuildingBlocks.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\Inventory\src\OrderPro.Modules.Inventory.PublicApi\OrderPro.Modules.Inventory.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\Catalog\src\OrderPro.Modules.Catalog.PublicApi\OrderPro.Modules.Catalog.PublicApi.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="MassTransit.EntityFrameworkCore" />

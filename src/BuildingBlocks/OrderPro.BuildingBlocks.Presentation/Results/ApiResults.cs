@@ -28,6 +28,7 @@ public static class ApiResults
                 ErrorType.Conflict => error.Code,
                 ErrorType.Unauthorized => error.Code,
                 ErrorType.Forbidden => error.Code,
+                ErrorType.Unavailable => error.Code,
                 _ => "Internal Server Error"
             };
 
@@ -40,6 +41,7 @@ public static class ApiResults
                 ErrorType.Conflict => error.Description,
                 ErrorType.Unauthorized => error.Description,
                 ErrorType.Forbidden => error.Description,
+                ErrorType.Unavailable => error.Description,
                 _ => "An unexpected error occurred"
             };
 
@@ -52,6 +54,7 @@ public static class ApiResults
                 ErrorType.Conflict => "https://tools.ietf.org/html/rfc7231#section-6.5.8",
                 ErrorType.Unauthorized => "https://tools.ietf.org/html/rfc7235#section-3.1",
                 ErrorType.Forbidden => "https://tools.ietf.org/html/rfc7231#section-6.5.3",
+                ErrorType.Unavailable => "https://tools.ietf.org/html/rfc7231#section-6.6.4",
                 _ => "https://tools.ietf.org/html/rfc7231#section-6.6.1"
             };
 
@@ -64,6 +67,7 @@ public static class ApiResults
                 ErrorType.Conflict => StatusCodes.Status409Conflict,
                 ErrorType.Unauthorized => StatusCodes.Status401Unauthorized,
                 ErrorType.Forbidden => StatusCodes.Status403Forbidden,
+                ErrorType.Unavailable => StatusCodes.Status503ServiceUnavailable,
                 _ => StatusCodes.Status500InternalServerError
             };
 

@@ -12,6 +12,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.ToTable("Orders");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Status).HasConversion<int>();
+        builder.Property(x => x.InventoryReservationMode).HasConversion<byte>().HasDefaultValue(InventoryReservationMode.LegacyAsync);
         builder.Property(x => x.Currency).HasMaxLength(3).IsRequired();
         builder.Property(x => x.CreatedByUserId);
         builder.Property(x => x.VisitId);

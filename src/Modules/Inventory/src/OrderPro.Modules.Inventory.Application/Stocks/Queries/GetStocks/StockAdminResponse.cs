@@ -13,4 +13,10 @@ public sealed record StockAdminResponse(
     bool IsActive,
     string RowVersion,
     StockProductRef Product,
-    StockNamedRef Warehouse);
+    StockNamedRef Warehouse,
+    decimal DistributorReserved = 0,
+    decimal OtherReserved = 0,
+    decimal Shortage = 0,
+    DateTime? LastSuccessfulSyncAtUtc = null,
+    string? VendorBranchName = null,
+    string? SyncStatus = null);

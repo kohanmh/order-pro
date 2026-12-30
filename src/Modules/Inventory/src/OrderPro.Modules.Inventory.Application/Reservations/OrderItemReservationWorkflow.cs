@@ -15,9 +15,16 @@ internal static class OrderItemReservationWorkflow
         IUnitOfWork unitOfWork,
         Guid orderItemId,
         bool commit,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        IDistributorReservationLookup? distributorReservations = null) =>
         unitOfWork.ExecuteSerializableAsync(async ct =>
         {
+            if (distributorReservations is not null
+                && await distributorReservations.ExistsForOrderLineAsync(orderItemId, ct))
+            {
+                return Result.Failure<int>(StockErrors.DistributorManagedStock);
+            }
+
             DateTime now = clock.UtcNow;
             IReadOnlyList<StockReservation> rows = await reservations.GetActiveByOrderItemAsync(orderItemId, ct);
             foreach (StockReservation reservation in rows)
@@ -64,9 +71,16 @@ internal static class OrderItemReservationWorkflow
         IDateTimeProvider clock,
         IUnitOfWork unitOfWork,
         Guid orderItemId,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        IDistributorReservationLookup? distributorReservations = null) =>
         unitOfWork.ExecuteSerializableAsync(async ct =>
         {
+            if (distributorReservations is not null
+                && await distributorReservations.ExistsForOrderLineAsync(orderItemId, ct))
+            {
+                return Result.Failure(StockErrors.DistributorManagedStock);
+            }
+
             DateTime now = clock.UtcNow;
             IReadOnlyList<StockReservation> rows = await reservations.GetCommittedByOrderItemAsync(orderItemId, ct);
             foreach (StockReservation reservation in rows)

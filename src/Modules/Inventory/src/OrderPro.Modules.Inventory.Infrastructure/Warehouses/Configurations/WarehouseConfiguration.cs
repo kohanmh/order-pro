@@ -13,6 +13,7 @@ internal sealed class WarehouseConfiguration : IEntityTypeConfiguration<Warehous
         builder.Property(x => x.Name).HasMaxLength(120).IsRequired();
         builder.Property(x => x.Code).HasMaxLength(32).IsRequired();
         builder.Property(x => x.VendorBranchId);
+        builder.Property(x => x.IsDistributorManaged).HasDefaultValue(false);
 
         builder.HasData(WarehouseSeedData.All);
     }

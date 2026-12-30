@@ -11,10 +11,11 @@ internal sealed class ReverseCommittedOrderItemCommandHandler(
     IStockReservationLotAllocationRepository allocations,
     IStockMovementRepository movements,
     IDateTimeProvider clock,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IDistributorReservationLookup distributorReservations)
     : ICommandHandler<ReverseCommittedOrderItemCommand>
 {
     public Task<Result> Handle(ReverseCommittedOrderItemCommand request, CancellationToken cancellationToken) =>
         OrderItemReservationWorkflow.ReverseAsync(
-            stocks, lots, reservations, allocations, movements, clock, unitOfWork, request.OrderItemId, cancellationToken);
+            stocks, lots, reservations, allocations, movements, clock, unitOfWork, request.OrderItemId, cancellationToken, distributorReservations);
 }

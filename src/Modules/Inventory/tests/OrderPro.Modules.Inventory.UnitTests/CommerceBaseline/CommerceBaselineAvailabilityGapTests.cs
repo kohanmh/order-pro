@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductAvailability;
+using OrderPro.Modules.Inventory.Application.Stocks.Queries.Shared;
 
 namespace OrderPro.Modules.Inventory.UnitTests.CommerceBaseline;
 
@@ -15,7 +16,8 @@ public sealed class CommerceBaselineDesiredRuleGapAvailabilityTests
         var handler = new GetStoreProductAvailabilityQueryHandler(
             new UnusedConnections(),
             new StoreBranches([CommerceBaselineFixtures.BranchA1]),
-            new UnusedCatalog());
+            new UnusedCatalog(),
+            new SellableStockRequestCache());
 
         Result<StoreProductAvailabilityResponse> result = await handler.Handle(
             new GetStoreProductAvailabilityQuery(

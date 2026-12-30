@@ -7,6 +7,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Carts;
 
 namespace OrderPro.Modules.Ordering.Application.Orders.Commands.TransitionOrder;
@@ -15,7 +16,8 @@ internal sealed class TransitionOrderCommandHandler(
     IOrderRepository orders,
     IRoutingOperationRepository operations,
     IUnitOfWork unitOfWork,
-    IDateTimeProvider dateTimeProvider) : ICommandHandler<TransitionOrderCommand, OrderStateResponse>
+    IDateTimeProvider dateTimeProvider,
+    IOrderStockReservationCoordinator stockReservation) : ICommandHandler<TransitionOrderCommand, OrderStateResponse>
 {
     public async Task<Result<OrderStateResponse>> Handle(
         TransitionOrderCommand request,
@@ -83,6 +85,21 @@ internal sealed class TransitionOrderCommandHandler(
                 if (version.IsFailure)
                 {
                     return Result.Failure<OrderStateResponse>(version.Error);
+                }
+
+                if (next is OrderStatus.Cancelled or OrderStatus.Rejected
+                    && order.InventoryReservationMode == InventoryReservationMode.DistributorAtomic)
+                {
+                    Result released = await stockReservation.CancelBeforeDispatchAsync(
+                        order.Id,
+                        null,
+                        request.Reason ?? "order-cancelled",
+                        key.Value,
+                        ct);
+                    if (released.IsFailure)
+                    {
+                        return Result.Failure<OrderStateResponse>(released.Error);
+                    }
                 }
 
                 OrderStatus from = order.Status;

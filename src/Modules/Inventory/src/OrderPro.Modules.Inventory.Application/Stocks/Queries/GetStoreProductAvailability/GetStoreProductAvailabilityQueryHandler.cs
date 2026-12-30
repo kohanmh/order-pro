@@ -8,7 +8,8 @@ namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductA
 internal sealed class GetStoreProductAvailabilityQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICustomerApi customerApi,
-    ICatalogApi catalogApi)
+    ICatalogApi catalogApi,
+    SellableStockRequestCache cache)
     : IQueryHandler<GetStoreProductAvailabilityQuery, StoreProductAvailabilityResponse>
 {
     public async Task<Result<StoreProductAvailabilityResponse>> Handle(
@@ -42,11 +43,26 @@ internal sealed class GetStoreProductAvailabilityQueryHandler(
             return Result.Failure<StoreProductAvailabilityResponse>(StockErrors.BranchRequired);
         }
 
+        if (cache.TryGet(request.ProductId, vendorBranchId, out decimal cached))
+        {
+            return new StoreProductAvailabilityResponse(
+                request.ProductId,
+                request.StoreId,
+                cached,
+                1,
+                vendorBranchId);
+        }
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<Guid> warehouseIds = await StoreAvailabilityScope.LoadWarehouseIdsAsync(
             connection,
             [vendorBranchId],
             cancellationToken);
+        if (warehouseIds.Count > 1)
+        {
+            return Result.Failure<StoreProductAvailabilityResponse>(StockErrors.DistributorWarehouseAmbiguous);
+        }
+
         if (warehouseIds.Count == 0)
         {
             return Result.Failure<StoreProductAvailabilityResponse>(StockErrors.WarehouseScopeUnknown);
@@ -55,23 +71,25 @@ internal sealed class GetStoreProductAvailabilityQueryHandler(
         string stockSql =
             $"""
             SELECT
-                SUM({SellableStockSql.RowAvailableS})
+                {SellableStockSql.RowAvailableS}
             FROM [inventory].Stocks AS s
             WHERE s.IsActive = 1
               AND s.ProductId = @ProductId
-              AND s.WarehouseId IN @WarehouseIds;
+              AND s.WarehouseId = @WarehouseId;
             """;
 
         decimal? available = await connection.QuerySingleOrDefaultAsync<decimal?>(
             new CommandDefinition(
                 stockSql,
-                new { request.ProductId, WarehouseIds = warehouseIds },
+                new { request.ProductId, WarehouseId = warehouseIds[0] },
                 cancellationToken: cancellationToken));
 
+        decimal quantity = available ?? 0;
+        cache.Set(request.ProductId, vendorBranchId, quantity);
         return new StoreProductAvailabilityResponse(
             request.ProductId,
             request.StoreId,
-            available ?? 0,
+            quantity,
             warehouseIds.Count,
             vendorBranchId);
     }

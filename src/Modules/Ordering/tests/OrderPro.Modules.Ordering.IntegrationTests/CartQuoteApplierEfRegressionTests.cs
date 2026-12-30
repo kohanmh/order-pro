@@ -12,7 +12,9 @@ using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.ChooseCartVolumeGift;
+using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
+using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
 using OrderPro.Modules.Ordering.Application.Deliveries;
 using OrderPro.Modules.Ordering.Application.Deliveries.Queries.GetDriverDeliveries;
@@ -153,7 +155,8 @@ public sealed class CartQuoteApplierEfRegressionTests
             var checkoutHandler = new CheckoutCartCommandHandler(repository, new OrderRepository(context),
                 new VendorOrderRepository(context), new RoutingOperationRepository(context),
                 payments, deliveries, customer, catalog, pricing, stock, engagement, context,
-                clock, NullLogger<CheckoutCartCommandHandler>.Instance);
+                clock, NullLogger<CheckoutCartCommandHandler>.Instance,
+                new DisabledStockReservationCoordinator());
             var checkout = new CheckoutCartCommand(UserId, UserId, null, "token", cart.Id, payment.Id,
                 delivery.Id, VendorId, VendorBranchId, null, updated.Value.CartRowVersion, "gift-checkout-integration");
             context.ChangeTracker.Clear();
@@ -1141,5 +1144,14 @@ public sealed class CartQuoteApplierEfRegressionTests
     {
         public DateTime UtcNow => At;
         public DateTime Now => At;
+    }
+
+    private sealed class DisabledStockReservationCoordinator : IOrderStockReservationCoordinator
+    {
+        public bool IsDistributorAtomicReservationEnabled => false;
+        public Task<Result> ReserveAsync(Order order, IReadOnlyList<OrderPro.Modules.Ordering.Domain.VendorOrders.VendorOrder> vendorOrders, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
+        public Task<Result> CancelBeforeDispatchAsync(Guid orderId, Guid? vendorOrderId, string reasonCode, string idempotencyKey, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
+        public Task<Result> MarkReadyToSendAsync(Guid orderId, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
+        public Task<bool> HasDistributorReservationAsync(Guid orderId, CancellationToken cancellationToken) => Task.FromResult(false);
     }
 }

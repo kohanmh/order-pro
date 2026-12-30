@@ -14,6 +14,7 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Catalog.PublicApi;
@@ -40,7 +41,8 @@ internal sealed class CheckoutCartCommandHandler(
     IEngagementApi engagement,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
-    ILogger<CheckoutCartCommandHandler> logger) : ICommandHandler<CheckoutCartCommand, CheckoutResponse>
+    ILogger<CheckoutCartCommandHandler> logger,
+    IOrderStockReservationCoordinator stockReservation) : ICommandHandler<CheckoutCartCommand, CheckoutResponse>
 {
     public async Task<Result<CheckoutResponse>> Handle(
         CheckoutCartCommand request,
@@ -256,8 +258,38 @@ internal sealed class CheckoutCartCommandHandler(
         Result<CheckoutResponse> persisted;
         try
         {
-            persisted = await PersistWithActiveStoreAsync(
-                request, fingerprint, notes, payment.Value, delivery.Value, context.Value, order, reservation, cancellationToken);
+            persisted = Result.Failure<CheckoutResponse>(CartErrors.ConcurrencyConflict);
+            for (int attempt = 1; attempt <= 3; attempt++)
+            {
+                if (attempt > 1)
+                {
+                    await Task.Delay(attempt == 2 ? 50 : 150, cancellationToken);
+                    Result<Order> retryOrder = Order.Create(
+                        request.OrderUserId,
+                        previewCart.CustomerId,
+                        now,
+                        previewCart.StoreId,
+                        request.OrderUserId,
+                        request.VisitId,
+                        CheckoutOrderIdentity.FromCheckoutKey(request.ActorUserId, request.CartId, request.IdempotencyKey));
+                    if (retryOrder.IsFailure)
+                    {
+                        persisted = Result.Failure<CheckoutResponse>(retryOrder.Error);
+                        break;
+                    }
+
+                    order = retryOrder.Value;
+                }
+
+                persisted = await PersistWithActiveStoreAsync(
+                    request, fingerprint, notes, payment.Value, delivery.Value, context.Value, order, reservation, cancellationToken);
+                if (persisted.IsSuccess
+                    || persisted.Error.Code != "Inventory.ConcurrencyConflict"
+                    || attempt == 3)
+                {
+                    break;
+                }
+            }
         }
         catch (Exception exception)
         {
@@ -623,6 +655,11 @@ internal sealed class CheckoutCartCommandHandler(
             audience.StoreAddress);
 
         order.AttachDiscountReservation(reservation.ReservationId);
+        if (stockReservation.IsDistributorAtomicReservationEnabled)
+        {
+            order.SetInventoryReservationMode(InventoryReservationMode.DistributorAtomic);
+        }
+
         Result submitted = order.Submit();
         if (submitted.IsFailure)
         {
@@ -631,6 +668,7 @@ internal sealed class CheckoutCartCommandHandler(
 
         orders.Insert(order);
 
+        var createdVendorOrders = new List<VendorOrder>();
         foreach (IGrouping<Guid?, OrderLine> group in order.Lines.GroupBy(x => x.VendorBranchId))
         {
             if (!group.Key.HasValue)
@@ -663,6 +701,7 @@ internal sealed class CheckoutCartCommandHandler(
             }
 
             vendorOrders.Insert(vendorOrder.Value);
+            createdVendorOrders.Add(vendorOrder.Value);
         }
 
         Result claimed = CartIdempotency.Claim(
@@ -700,6 +739,18 @@ internal sealed class CheckoutCartCommandHandler(
         }
 
         cart.Touch(now);
+
+        if (order.InventoryReservationMode == InventoryReservationMode.DistributorAtomic)
+        {
+            Result reservedStock = await stockReservation.ReserveAsync(order, createdVendorOrders, cancellationToken);
+            if (reservedStock.IsFailure)
+            {
+                return Result.Failure<CheckoutResponse>(reservedStock.Error);
+            }
+
+            return CheckoutResponse.Submitted(order.Id);
+        }
+
         return CheckoutResponse.PendingReservation(order.Id);
     }
 

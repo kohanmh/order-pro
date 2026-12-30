@@ -19,9 +19,8 @@ internal sealed class WarehouseRepository(InventoryDbContext context) : IWarehou
         Guid vendorBranchId,
         CancellationToken cancellationToken = default) =>
         context.Warehouses
-            .Where(x => x.IsActive && x.VendorBranchId == vendorBranchId)
-            .OrderBy(x => x.Code)
-            .ThenBy(x => x.Id)
+            .Where(x => x.IsActive && x.VendorBranchId == vendorBranchId && x.IsDistributorManaged)
+            .OrderBy(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
     public Task<bool> IsActiveAsync(Guid id, CancellationToken cancellationToken = default) =>

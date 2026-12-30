@@ -137,8 +137,9 @@ internal static class StoreAvailabilityScope
                 w.Id
             FROM [inventory].Warehouses AS w
             WHERE w.IsActive = 1
+              AND w.IsDistributorManaged = 1
               AND w.VendorBranchId IN @VendorBranchIds
-            ORDER BY w.Code, w.Id;
+            ORDER BY w.Id;
             """;
 
         return (await connection.QueryAsync<Guid>(

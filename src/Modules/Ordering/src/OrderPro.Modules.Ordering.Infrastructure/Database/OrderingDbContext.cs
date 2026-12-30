@@ -28,6 +28,7 @@ using OrderPro.Modules.Ordering.Domain.Shipments;
 using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentAllocations;
 using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentItems;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
+using OrderPro.Modules.Ordering.Infrastructure.Orders;
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -51,6 +52,8 @@ public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> option
     internal DbSet<PaymentMethod> PaymentMethods { get; set; }
     internal DbSet<DeliveryMethod> DeliveryMethods { get; set; }
     internal DbSet<VendorOrder> VendorOrders { get; set; }
+    internal DbSet<DistributorVendorOrderStatus> DistributorVendorOrderStatuses { get; set; }
+    internal DbSet<DistributorTransferInboxEntry> DistributorTransferInbox { get; set; }
     internal DbSet<DeliveryAssignment> DeliveryAssignments { get; set; }
     internal DbSet<DeliveryStatusHistory> DeliveryStatusHistory { get; set; }
     internal DbSet<DeliverySlot> DeliverySlots { get; set; }
@@ -145,6 +148,7 @@ public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> option
             Result<T> result = await action(cancellationToken);
             if (result.IsFailure)
             {
+                ChangeTracker.Clear();
                 return result;
             }
 
@@ -154,18 +158,63 @@ public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> option
         }
         catch (DbUpdateConcurrencyException)
         {
+            ChangeTracker.Clear();
             return Result.Failure<T>(concurrencyError);
+        }
+        catch (DbUpdateException exception) when (FindSqlException(exception) is Microsoft.Data.SqlClient.SqlException sql)
+        {
+            ChangeTracker.Clear();
+            return Result.Failure<T>(MapSqlException(sql, concurrencyError, conflictError));
         }
         catch (DbUpdateException)
         {
+            ChangeTracker.Clear();
             return Result.Failure<T>(conflictError);
         }
-        catch (Microsoft.Data.SqlClient.SqlException)
+        catch (InvalidOperationException exception) when (FindSqlException(exception) is Microsoft.Data.SqlClient.SqlException sql)
         {
-            // Serializable deadlocks / lock timeouts must not become unhandled HTTP 500.
-            return Result.Failure<T>(concurrencyError);
+            ChangeTracker.Clear();
+            return Result.Failure<T>(MapSqlException(sql, concurrencyError, conflictError));
+        }
+        catch (Microsoft.Data.SqlClient.SqlException exception)
+        {
+            ChangeTracker.Clear();
+            return Result.Failure<T>(MapSqlException(exception, concurrencyError, conflictError));
         }
     }
+
+    private static Microsoft.Data.SqlClient.SqlException? FindSqlException(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is Microsoft.Data.SqlClient.SqlException sql)
+            {
+                return sql;
+            }
+        }
+
+        return null;
+    }
+
+    private static Error MapSqlException(
+        Microsoft.Data.SqlClient.SqlException exception,
+        Error concurrencyError,
+        Error conflictError) =>
+        exception.Number switch
+        {
+            1205 => Error.Conflict("Inventory.ConcurrencyConflict", "تضاد همزمانی موجودی."),
+            2601 or 2627 => conflictError,
+            -2 => Error.Conflict("Orders.CommitUnknown", "نتیجه ثبت سفارش در حال بررسی است."),
+            51005 => Error.Unavailable("Inventory.ReservationBusy", "قفل موجودی پس از تلاش های محدود دریافت نشد."),
+            51006 => Error.Conflict("Inventory.InvalidWarehouse", "انبار معتبر وجود ندارد."),
+            51007 => Error.Conflict("Inventory.StockNotFound", "موجودی معتبر کالا وجود ندارد."),
+            51008 => Error.Conflict("Inventory.InsufficientStock", "موجودی بعضی کالاها برای ثبت سفارش کافی نیست."),
+            51009 or 51010 => Error.Conflict("Inventory.ReservationConflict", "تضاد رزرو موجودی."),
+            51016 => Error.Conflict(
+                "Orders.DistributorConfirmationRequired",
+                "سفارش وارد فرایند ارسال به شرکت پخش شده است و لغو آن نیاز به تعیین وضعیت شرکت پخش دارد."),
+            _ => concurrencyError
+        };
 
     private void MarkNewStatusHistoryAsAdded()
     {

@@ -138,7 +138,7 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                     b.ToTable("OutboxMessageConsumers", "inventory");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Documents.CycleCount", b =>
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.CycleCounts.CycleCount", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -179,7 +179,7 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                     b.ToTable("CycleCounts", "inventory");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Documents.CycleCountLine", b =>
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.CycleCounts.CycleCountLine", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -217,61 +217,72 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                     b.ToTable("CycleCountLines", "inventory");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Documents.InventoryOperation", b =>
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Distributor.DistributorDispatchBatch", b =>
                 {
-                    b.Property<Guid>("Id")
+                    b.Property<Guid>("DispatchToken")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("BatchSize")
+                        .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
-                    b.Property<string>("IdempotencyKey")
-                        .IsRequired()
-                        .HasMaxLength(160)
-                        .HasColumnType("nvarchar(160)");
-
-                    b.Property<string>("Operation")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("RequestFingerprint")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("nchar(64)")
-                        .IsFixedLength();
-
-                    b.Property<Guid>("ResourceId")
+                    b.Property<Guid>("VendorBranchId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.HasKey("Id");
+                    b.HasKey("DispatchToken");
 
-                    b.ToTable("InventoryOperations", "inventory");
+                    b.ToTable("DistributorDispatchBatches", "inventory");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Documents.PurchaseReceipt", b =>
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Distributor.DistributorDispatchBatchItem", b =>
                 {
-                    b.Property<Guid>("Id")
+                    b.Property<Guid>("DispatchToken")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("VendorOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("DispatchToken", "VendorOrderId");
+
+                    b.HasIndex("VendorOrderId");
+
+                    b.ToTable("DistributorDispatchBatchItems", "inventory");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Distributor.DistributorOrderReservation", b =>
+                {
+                    b.Property<Guid>("OrderLineId")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CloseReason")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ClosedBatchId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
-                    b.Property<Guid>("CreatedBy")
+                    b.Property<Guid>("OrderId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<DateTime?>("PostedAtUtc")
-                        .HasColumnType("datetime2");
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("ReceiptNumber")
-                        .IsRequired()
-                        .HasMaxLength(60)
-                        .HasColumnType("nvarchar(60)");
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
 
-                    b.Property<DateTime>("ReceivedAtUtc")
-                        .HasColumnType("datetime2");
+                    b.Property<byte>("ReservationState")
+                        .HasColumnType("tinyint");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -279,86 +290,171 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
-
-                    b.Property<string>("SupplierDocumentNumber")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
+                    b.Property<Guid>("StockId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("VendorBranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("VendorOrderId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("WarehouseId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.HasKey("Id");
+                    b.HasKey("OrderLineId");
 
-                    b.HasIndex("WarehouseId");
+                    b.HasIndex("StockId");
 
-                    b.ToTable("PurchaseReceipts", "inventory");
+                    b.HasIndex("VendorOrderId");
+
+                    b.ToTable("DistributorOrderReservations", "inventory");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Documents.PurchaseReceiptLine", b =>
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Distributor.DistributorOrderTransfer", b =>
                 {
-                    b.Property<Guid>("Id")
+                    b.Property<Guid>("VendorOrderId")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<DateOnly?>("ExpiresAt")
-                        .HasColumnType("date");
-
-                    b.Property<string>("LotNumber")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<DateOnly?>("ManufacturedAt")
-                        .HasColumnType("date");
-
-                    b.Property<Guid>("ProductId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<decimal>("Quantity")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("decimal(12,2)");
-
-                    b.Property<Guid>("ReceiptId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<decimal>("UnitCost")
-                        .HasPrecision(15, 2)
-                        .HasColumnType("decimal(15,2)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ReceiptId");
-
-                    b.ToTable("PurchaseReceiptLines", "inventory");
-                });
-
-            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Documents.StockTransfer", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
+                    b.Property<DateTime?>("ClaimedAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
-                    b.Property<Guid>("CreatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("DestinationWarehouseId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTime?>("DispatchedAtUtc")
+                    b.Property<DateTime?>("DecidedAtUtc")
                         .HasColumnType("datetime2");
 
-                    b.Property<DateTime?>("ReceivedAtUtc")
+                    b.Property<int>("DispatchAttempt")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("DispatchToken")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ExternalInvoiceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ExternalInvoiceNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ExternalOrderId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ExternalStatusCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ExternalStatusDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ReconciledBatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("SentAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte>("TransferState")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("VendorBranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("VendorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("VendorOrderId");
+
+                    b.ToTable("DistributorOrderTransfers", "inventory");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Distributor.DistributorStockSyncBatch", b =>
+                {
+                    b.Property<Guid>("BatchId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AcceptedOrderCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("AppliedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varbinary(32)");
+
+                    b.Property<int>("PendingOrderCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RejectedOrderCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ShortageCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SourceCapturedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("SourceSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("StockCount")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("VendorBranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("BatchId");
+
+                    b.HasIndex("VendorBranchId", "SourceSequence")
+                        .IsUnique();
+
+                    b.ToTable("DistributorStockSyncBatches", "inventory");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Distributor.DistributorStockSyncState", b =>
+                {
+                    b.Property<Guid>("VendorBranchId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("LastAppliedBatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("LastAppliedSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("LastPendingReservationCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("LastSourceCapturedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("LastStockCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("LastSuccessfulSyncAtUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<byte[]>("RowVersion")
@@ -367,54 +463,66 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
-                    b.Property<Guid>("SourceWarehouseId")
+                    b.Property<Guid>("WarehouseId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
+                    b.HasKey("VendorBranchId");
 
-                    b.Property<string>("TransferNumber")
+                    b.ToTable("DistributorStockSyncState", "inventory");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Distributor.DistributorTransferEvent", b =>
+                {
+                    b.Property<Guid>("EventId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("EventType")
                         .IsRequired()
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
 
-                    b.HasKey("Id");
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
-                    b.HasIndex("DestinationWarehouseId");
+                    b.Property<DateTime?>("NextAttemptAtUtc")
+                        .HasColumnType("datetime2");
 
-                    b.HasIndex("SourceWarehouseId");
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
 
-                    b.ToTable("StockTransfers", "inventory");
-                });
-
-            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Documents.StockTransferLine", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
+                    b.Property<Guid>("OrderId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid?>("LotId")
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("ProcessedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("VendorOrderId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("ProductId")
-                        .HasColumnType("uniqueidentifier");
+                    b.HasKey("EventId");
 
-                    b.Property<decimal>("Quantity")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("decimal(12,2)");
+                    b.HasIndex("BatchId", "VendorOrderId", "EventType")
+                        .IsUnique();
 
-                    b.Property<Guid>("TransferId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("LotId");
-
-                    b.HasIndex("TransferId");
-
-                    b.ToTable("StockTransferLines", "inventory");
+                    b.ToTable("DistributorTransferEvents", "inventory");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Lots.InventoryLot", b =>
@@ -492,6 +600,129 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                     b.ToTable("InventoryLots", "inventory");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Operations.InventoryOperation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nchar(64)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("ResourceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("InventoryOperations", "inventory");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.PurchaseReceipts.PurchaseReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("PostedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReceiptNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime>("ReceivedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("SupplierDocumentNumber")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("VendorBranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WarehouseId");
+
+                    b.ToTable("PurchaseReceipts", "inventory");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.PurchaseReceipts.PurchaseReceiptLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("ExpiresAt")
+                        .HasColumnType("date");
+
+                    b.Property<string>("LotNumber")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateOnly?>("ManufacturedAt")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<Guid>("ReceiptId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(15, 2)
+                        .HasColumnType("decimal(15,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReceiptId");
+
+                    b.ToTable("PurchaseReceiptLines", "inventory");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.RouteReturns.RouteReturnReceipt", b =>
                 {
                     b.Property<Guid>("Id")
@@ -549,6 +780,12 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("DistributorReservedQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)")
+                        .HasDefaultValue(0m);
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -708,6 +945,83 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                     b.ToTable("StockReservationLotAllocations", "inventory");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Transfers.StockTransfer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DestinationWarehouseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DispatchedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ReceivedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("SourceWarehouseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("TransferNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DestinationWarehouseId");
+
+                    b.HasIndex("SourceWarehouseId");
+
+                    b.ToTable("StockTransfers", "inventory");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Transfers.StockTransferLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("LotId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<Guid>("TransferId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LotId");
+
+                    b.HasIndex("TransferId");
+
+                    b.ToTable("StockTransferLines", "inventory");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Warehouses.Warehouse", b =>
                 {
                     b.Property<Guid>("Id")
@@ -721,6 +1035,11 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
+
+                    b.Property<bool>("IsDistributorManaged")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1617,7 +1936,7 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                         });
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Documents.CycleCount", b =>
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.CycleCounts.CycleCount", b =>
                 {
                     b.HasOne("OrderPro.Modules.Inventory.Domain.Warehouses.Warehouse", "Warehouse")
                         .WithMany()
@@ -1628,9 +1947,9 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                     b.Navigation("Warehouse");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Documents.CycleCountLine", b =>
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.CycleCounts.CycleCountLine", b =>
                 {
-                    b.HasOne("OrderPro.Modules.Inventory.Domain.Documents.CycleCount", "CycleCount")
+                    b.HasOne("OrderPro.Modules.Inventory.Domain.CycleCounts.CycleCount", "CycleCount")
                         .WithMany("Lines")
                         .HasForeignKey("CycleCountId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -1647,63 +1966,34 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                     b.Navigation("Lot");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Documents.PurchaseReceipt", b =>
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Distributor.DistributorDispatchBatchItem", b =>
                 {
-                    b.HasOne("OrderPro.Modules.Inventory.Domain.Warehouses.Warehouse", "Warehouse")
+                    b.HasOne("OrderPro.Modules.Inventory.Domain.Distributor.DistributorDispatchBatch", null)
                         .WithMany()
-                        .HasForeignKey("WarehouseId")
+                        .HasForeignKey("DispatchToken")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.Navigation("Warehouse");
+                    b.HasOne("OrderPro.Modules.Inventory.Domain.Distributor.DistributorOrderTransfer", null)
+                        .WithMany()
+                        .HasForeignKey("VendorOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Documents.PurchaseReceiptLine", b =>
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Distributor.DistributorOrderReservation", b =>
                 {
-                    b.HasOne("OrderPro.Modules.Inventory.Domain.Documents.PurchaseReceipt", "Receipt")
-                        .WithMany("Lines")
-                        .HasForeignKey("ReceiptId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Receipt");
-                });
-
-            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Documents.StockTransfer", b =>
-                {
-                    b.HasOne("OrderPro.Modules.Inventory.Domain.Warehouses.Warehouse", "DestinationWarehouse")
+                    b.HasOne("OrderPro.Modules.Inventory.Domain.Stock.Stock", null)
                         .WithMany()
-                        .HasForeignKey("DestinationWarehouseId")
+                        .HasForeignKey("StockId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("OrderPro.Modules.Inventory.Domain.Warehouses.Warehouse", "SourceWarehouse")
+                    b.HasOne("OrderPro.Modules.Inventory.Domain.Distributor.DistributorOrderTransfer", null)
                         .WithMany()
-                        .HasForeignKey("SourceWarehouseId")
+                        .HasForeignKey("VendorOrderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.Navigation("DestinationWarehouse");
-
-                    b.Navigation("SourceWarehouse");
-                });
-
-            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Documents.StockTransferLine", b =>
-                {
-                    b.HasOne("OrderPro.Modules.Inventory.Domain.Lots.InventoryLot", "Lot")
-                        .WithMany()
-                        .HasForeignKey("LotId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("OrderPro.Modules.Inventory.Domain.Documents.StockTransfer", "Transfer")
-                        .WithMany("Lines")
-                        .HasForeignKey("TransferId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Lot");
-
-                    b.Navigation("Transfer");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Lots.InventoryLot", b =>
@@ -1715,6 +2005,28 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                         .IsRequired();
 
                     b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.PurchaseReceipts.PurchaseReceipt", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Inventory.Domain.Warehouses.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.PurchaseReceipts.PurchaseReceiptLine", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Inventory.Domain.PurchaseReceipts.PurchaseReceipt", "Receipt")
+                        .WithMany("Lines")
+                        .HasForeignKey("ReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Receipt");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.RouteReturns.RouteReturnReceipt", b =>
@@ -1780,17 +2092,54 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Documents.CycleCount", b =>
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Transfers.StockTransfer", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Inventory.Domain.Warehouses.Warehouse", "DestinationWarehouse")
+                        .WithMany()
+                        .HasForeignKey("DestinationWarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OrderPro.Modules.Inventory.Domain.Warehouses.Warehouse", "SourceWarehouse")
+                        .WithMany()
+                        .HasForeignKey("SourceWarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DestinationWarehouse");
+
+                    b.Navigation("SourceWarehouse");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Transfers.StockTransferLine", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Inventory.Domain.Lots.InventoryLot", "Lot")
+                        .WithMany()
+                        .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OrderPro.Modules.Inventory.Domain.Transfers.StockTransfer", "Transfer")
+                        .WithMany("Lines")
+                        .HasForeignKey("TransferId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Lot");
+
+                    b.Navigation("Transfer");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.CycleCounts.CycleCount", b =>
                 {
                     b.Navigation("Lines");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Documents.PurchaseReceipt", b =>
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.PurchaseReceipts.PurchaseReceipt", b =>
                 {
                     b.Navigation("Lines");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Documents.StockTransfer", b =>
+            modelBuilder.Entity("OrderPro.Modules.Inventory.Domain.Transfers.StockTransfer", b =>
                 {
                     b.Navigation("Lines");
                 });

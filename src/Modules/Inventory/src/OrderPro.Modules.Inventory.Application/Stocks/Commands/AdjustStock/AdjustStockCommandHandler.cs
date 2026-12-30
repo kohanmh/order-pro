@@ -1,11 +1,13 @@
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Domain.Stock;
+using OrderPro.Modules.Inventory.Domain.Warehouses;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Commands.AdjustStock;
 
 internal sealed class AdjustStockCommandHandler(
     IStockRepository stocks,
     IStockMovementRepository movements,
+    IWarehouseRepository warehouses,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<AdjustStockCommand, InventoryOperationResponse>
 {
@@ -15,6 +17,7 @@ internal sealed class AdjustStockCommandHandler(
         StockLedger.ChangeAsync(
             stocks,
             movements,
+            warehouses,
             unitOfWork,
             clock,
             request.ProductId,

@@ -11,7 +11,8 @@ internal sealed class ExpireReservationsMaintenanceCommandHandler(
     IStockReservationLotAllocationRepository allocations,
     IStockMovementRepository movements,
     IDateTimeProvider clock,
-    IUnitOfWork unitOfWork) : ICommandHandler<ExpireReservationsMaintenanceCommand, MaintenanceCountResponse>
+    IUnitOfWork unitOfWork,
+    IDistributorReservationLookup distributorReservations) : ICommandHandler<ExpireReservationsMaintenanceCommand, MaintenanceCountResponse>
 {
     public async Task<Result<MaintenanceCountResponse>> Handle(
         ExpireReservationsMaintenanceCommand request,
@@ -31,6 +32,11 @@ internal sealed class ExpireReservationsMaintenanceCommandHandler(
                 await reservations.GetExpiredActiveAsync(now, limit, ct);
             foreach (StockReservation reservation in toExpire)
             {
+                if (await distributorReservations.ExistsForOrderLineAsync(reservation.OrderItemId, ct))
+                {
+                    continue;
+                }
+
                 Stock? stock = await stocks.GetAsync(reservation.StockId, ct);
                 if (stock is null)
                 {
