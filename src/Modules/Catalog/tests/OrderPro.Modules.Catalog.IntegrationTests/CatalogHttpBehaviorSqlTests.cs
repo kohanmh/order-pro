@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using System.Net;
 using OrderPro.BuildingBlocks.Application.Authentication;
 using Microsoft.AspNetCore.Http;
@@ -359,10 +360,21 @@ public sealed partial class CatalogProductFlowsSqlTests
             new { Items = Array.Empty<object>(), IdempotencyKey = "bulk" });
         Assert.Equal(HttpStatusCode.BadRequest, invalidBulk.StatusCode);
         string bulkVersion = Convert.ToBase64String((await ReadProductAsync(bulkId)).RowVersion);
-        using HttpResponseMessage bulk = await SendCatalogAsync(client, HttpMethod.Post, bulkPath, "products-delete", ct,
-            new { Items = new[] { new { Id = bulkId, RowVersion = bulkVersion } }, IdempotencyKey = "bulk" });
+        var bulkBody = new { Items = new[] { new { Id = bulkId, RowVersion = bulkVersion } }, IdempotencyKey = "bulk" };
+        using HttpResponseMessage bulk = await SendCatalogAsync(client, HttpMethod.Post, bulkPath, "products-delete", ct, bulkBody);
         Assert.Equal(HttpStatusCode.NoContent, bulk.StatusCode);
-        Assert.False((await ReadProductAsync(bulkId)).IsActive);
+        Product archivedBulk = await ReadProductAsync(bulkId);
+        Assert.False(archivedBulk.IsActive);
+        using HttpResponseMessage bulkReplay = await SendCatalogAsync(client, HttpMethod.Post, bulkPath, "products-delete", ct, bulkBody);
+        Assert.Equal(HttpStatusCode.NoContent, bulkReplay.StatusCode);
+        Assert.Equal(archivedBulk.RowVersion, (await ReadProductAsync(bulkId)).RowVersion);
+        await catalog.ReadAsync(async db =>
+        {
+            IdempotencyRecord receipt = await db.Set<IdempotencyRecord>()
+                .AsNoTracking().SingleAsync(row => row.IdempotencyKey == "bulk", ct);
+            Assert.Equal((1, (Guid?)bulkId), (receipt.ResultVersion, receipt.ResourceId));
+            Assert.Null(receipt.Result);
+        });
 
         async Task<Product> ReadProductAsync(Guid productId)
         {
@@ -610,6 +622,7 @@ public sealed partial class CatalogProductFlowsSqlTests
         const string csv = """
             name,slug,sku,barcode,brand_name,description,unit,min_order_quantity,max_order_quantity,pack_size,pieces_per_carton,price,is_active,is_featured,sort_order
             Milk,milk,IMPORT-1,,,,piece,1,0,1,0,12,0,0,0
+            Bread,bread,IMPORT-2,,,,piece,1,0,1,0,10,0,0,0
             """;
         var body = new { Csv = csv, IdempotencyKey = "import-valid" };
         using HttpResponseMessage imported = await SendCatalogAsync(client, HttpMethod.Post, path, "products-import", ct, body);
@@ -621,9 +634,12 @@ public sealed partial class CatalogProductFlowsSqlTests
         Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
         await catalog.ReadAsync(async db =>
         {
-            Product importedProduct = await db.Set<Product>().SingleAsync(ct);
-            Assert.Equal("IMPORT-1", importedProduct.Sku);
-            Assert.False(importedProduct.IsActive);
+            Product[] products = await db.Set<Product>().OrderBy(product => product.Sku).ToArrayAsync(ct);
+            Assert.Collection(products, product => Assert.Equal("IMPORT-1", product.Sku), product => Assert.Equal("IMPORT-2", product.Sku));
+            Assert.All(products, product => Assert.False(product.IsActive));
+            IdempotencyRecord receipt = await db.Set<IdempotencyRecord>().SingleAsync(ct);
+            Assert.Equal((1, (Guid?)products[0].Id), (receipt.ResultVersion, receipt.ResourceId));
+            Assert.Null(receipt.Result);
         });
     }
 

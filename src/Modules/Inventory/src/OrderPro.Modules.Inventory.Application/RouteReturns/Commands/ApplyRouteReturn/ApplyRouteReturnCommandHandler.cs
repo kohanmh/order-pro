@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
@@ -30,20 +29,17 @@ internal sealed class ApplyRouteReturnCommandHandler(
                 return Result.Failure<RouteReturnReceiptResponse>(RouteReturnErrors.InvalidQuantity);
             }
 
-            string key = request.IdempotencyKey.Trim();
+            if (!IdempotencyKey.TryNormalizeOptional(request.IdempotencyKey, out string key))
+            {
+                return Result.Failure<RouteReturnReceiptResponse>(RouteReturnErrors.InvalidText);
+            }
             string lotNumber = request.LotNumberSnapshot.Trim();
-            VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true,
-                request.RouteId,
-                request.ShipmentItemId,
-                request.ReservationId,
-                lotNumber,
-                request.SellableQuantity,
-                request.DamagedQuantity);
+            InventoryOperations.RouteReturnEvidence fingerprint = InventoryOperations.RouteReturn(request, lotNumber);
 
             RouteReturnReceipt? prior = await receipts.GetByIdempotencyKeyAsync(key, ct);
             if (prior is not null)
             {
-                if (!fingerprint.Matches(prior.RequestFingerprint.TrimEnd(' ')))
+                if (!fingerprint.Matches(prior.RequestFingerprint))
                 {
                     return Result.Failure<RouteReturnReceiptResponse>(InventoryErrors.IdempotencyConflict);
                 }

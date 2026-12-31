@@ -11,7 +11,7 @@ public sealed class StockTransferWorkflow(
     IInventoryLotCommandRepository lots,
     IStockCommandRepository stocks,
     IStockMovementCommandRepository movements,
-    IBusinessIdempotencyStore<InventoryWriteModule> operations,
+    IBusinessIdempotency<InventoryWriteModule> operations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork)
 {
@@ -20,27 +20,25 @@ public sealed class StockTransferWorkflow(
         string rowVersion,
         string idempotencyKey,
         bool dispatch,
-        CancellationToken cancellationToken) =>
-        unitOfWork.ExecuteSerializableAsync(async ct =>
+        CancellationToken cancellationToken)
+    {
+        string operationName = dispatch ? InventoryOperations.DispatchTransfer : InventoryOperations.ReceiveTransfer;
+        Result<IdempotencyExecution<InventoryWriteModule, Result<Guid>>> operation = InventoryOperations.TransferTransition(operationName, id, idempotencyKey);
+        if (operation.IsFailure)
         {
-            string operation = dispatch ? "dispatch_transfer" : "receive_transfer";
-            VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true, id);
-            IdempotencyDecision replay = await InventoryOperationGuard.ReserveAsync(
-                operations, operation, idempotencyKey, fingerprint, ct);
-            if (replay.Error is not null)
-            {
-                return Result.Failure<StockTransferResponse>(replay.Error);
-            }
+            return Task.FromResult(Result.Failure<StockTransferResponse>(operation.Error));
+        }
 
+        return unitOfWork.ExecuteSerializableAsync(
+            ct => InventoryResourceReplay.ResolveAsync(operations, operation.Value, StageAsync, response => response.Id, ReplayAsync, ct),
+            InventoryErrors.ConcurrencyConflict, InventoryErrors.IdempotencyConflict, cancellationToken);
+
+        async Task<Result<StockTransferResponse>> StageAsync(IIdempotencyReservationScope<InventoryWriteModule> scope, CancellationToken ct)
+        {
             StockTransfer? doc = await transfers.GetWithLinesAsync(id, ct);
             if (doc is null)
             {
                 return Result.Failure<StockTransferResponse>(InventoryDocumentErrors.TransferNotFound(id));
-            }
-
-            if (replay.ShouldReplay)
-            {
-                return StockTransferMapping.Map(doc, doc.Lines.Count, true);
             }
 
             Result<byte[]> version = RowVersionParser.Parse(rowVersion);
@@ -83,7 +81,7 @@ public sealed class StockTransferWorkflow(
                     stock,
                     line.Quantity,
                     dispatch ? "transfer_out" : "transfer_in",
-                    operation + ":" + id + ":" + line.Id,
+                    operationName + ":" + id + ":" + line.Id,
                     id,
                     now);
 
@@ -166,15 +164,17 @@ public sealed class StockTransferWorkflow(
                 return Result.Failure<StockTransferResponse>(state.Error);
             }
 
-            Result claim = InventoryOperationGuard.Complete(operations, replay, id, now);
-            if (claim.IsFailure)
-            {
-                return Result.Failure<StockTransferResponse>(claim.Error);
-            }
+            scope.SetCompletionTime(now);
 
             return StockTransferMapping.Map(doc, doc.Lines.Count, false);
-        },
-        InventoryErrors.ConcurrencyConflict,
-        InventoryErrors.IdempotencyConflict,
-        cancellationToken);
+        }
+
+        async Task<Result<StockTransferResponse>> ReplayAsync(Guid _, CancellationToken ct)
+        {
+            StockTransfer? doc = await transfers.GetWithLinesAsync(id, ct);
+            return doc is null
+                ? Result.Failure<StockTransferResponse>(InventoryDocumentErrors.TransferNotFound(id))
+                : Result.Success(StockTransferMapping.Map(doc, doc.Lines.Count, true));
+        }
+    }
 }

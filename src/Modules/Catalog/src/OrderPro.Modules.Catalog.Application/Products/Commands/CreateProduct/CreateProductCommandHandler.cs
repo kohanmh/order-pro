@@ -1,5 +1,4 @@
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
-using OrderPro.Modules.Catalog.Domain;
 using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Products.ProductImages;
@@ -16,7 +15,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Commands.CreateProduct;
 
 internal sealed class CreateProductCommandHandler(
     IProductCommandRepository productRepository,
-    IBusinessIdempotencyStore<CatalogWriteModule> idempotency,
+    IBusinessIdempotency<CatalogWriteModule> idempotency,
     ICatalogMutationActor actor,
     IStorageProvider storage,
     IPricingVendorDirectoryApi pricingApi,
@@ -30,30 +29,7 @@ internal sealed class CreateProductCommandHandler(
         Guid[] storeCategoryIds = IdentifierNormalizer.Normalize(request.StoreCategoryIds);
         IReadOnlyList<CreateProductImageItem> images = request.Images ?? [];
 
-        string fingerprint = CatalogIdempotency.Fingerprint(nameof(CreateProductCommandHandler),
-            request.Name,
-            request.Slug,
-            request.Sku,
-            request.Unit,
-            request.Barcode,
-            request.BrandId,
-            request.TaxRateId,
-            request.Description,
-            request.MinOrderQuantity,
-            request.MaxOrderQuantity,
-            request.PackSize,
-            request.PiecesPerCarton,
-            request.Price,
-            request.IsFeatured,
-            request.SortOrder,
-            request.OutsourceId,
-            request.VendorId,
-            categoryIds,
-            customerCategoryIds,
-            storeCategoryIds,
-            images);
-
-        Result<BusinessIdempotencyRequest> operation = CatalogIdempotency.CreateRequest(actor.GetActor(), request.IdempotencyKey, fingerprint);
+        Result<IdempotencyExecution<CatalogWriteModule, Result<Guid>>> operation = CatalogOperations.CreateProduct(request, actor, categoryIds, customerCategoryIds, storeCategoryIds, images);
         if (operation.IsFailure)
         {
             return Result.Failure<Guid>(operation.Error);
@@ -61,16 +37,8 @@ internal sealed class CreateProductCommandHandler(
 
         List<string> tempSources = [];
 
-        async Task<Result> StageAsync(CancellationToken token)
+        async Task<Result<Guid>> StageAsync(IIdempotencyReservationScope<CatalogWriteModule> receipt, CancellationToken token)
         {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: Guid resourceId }
-                    ? Result.Success(resourceId)
-                    : Result.Failure<Guid>(CatalogErrors.IdempotencyConflict);
-            }
-
             if (request.VendorId is null || request.VendorId == Guid.Empty)
             {
                 return Result.Failure<Guid>(request.VendorId is null
@@ -181,12 +149,13 @@ internal sealed class CreateProductCommandHandler(
             }
 
             productRepository.Add(product);
-            idempotency.Complete(reservation, product.Id, dateTimeProvider.UtcNow);
+            receipt.SetCompletionTime(dateTimeProvider.UtcNow);
 
             return Result.Success(product.Id);
         }
 
-        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+        Result result = await unitOfWork.ExecuteInTransactionAsync(
+            async token => await idempotency.ExecuteAsync(operation.Value, StageAsync, token),
             ProductErrors.ConcurrencyConflict, ProductErrors.SlugAlreadyExists, cancellationToken);
 
         if (result.IsFailure)

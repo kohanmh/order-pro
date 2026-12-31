@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Catalog.Application.Categories.Commands.ArchiveCategory;
@@ -8,6 +9,6 @@ internal sealed class ArchiveCategoryCommandValidator : AbstractValidator<Archiv
     {
         RuleFor(x => x.Id).NotEmpty();
         RuleFor(x => x.RowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

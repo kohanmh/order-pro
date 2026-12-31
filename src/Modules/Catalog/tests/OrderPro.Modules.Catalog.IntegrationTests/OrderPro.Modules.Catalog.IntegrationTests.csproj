@@ -19,4 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\OrderPro.Modules.Catalog.Bootstrapper\OrderPro.Modules.Catalog.Bootstrapper.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/CatalogReceiptVectors.cs" Link="Fixtures/CatalogReceiptVectors.cs" />
+  </ItemGroup>
 </Project>

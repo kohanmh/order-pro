@@ -14,7 +14,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Commands.Activation;
 
 internal sealed class ProductActivationCommandHandler(
     IProductCommandRepository productRepository,
-    IBusinessIdempotencyStore<CatalogWriteModule> idempotency,
+    IBusinessIdempotency<CatalogWriteModule> idempotency,
     ICatalogMutationActor actor,
     IPricingQueryApi pricingApi,
     IDateTimeProvider dateTimeProvider,
@@ -22,27 +22,14 @@ internal sealed class ProductActivationCommandHandler(
 {
     public async Task<Result> Handle(ProductActivationCommand request, CancellationToken cancellationToken)
     {
-        string fingerprint = CatalogIdempotency.Fingerprint(nameof(ProductActivationCommandHandler),
-            "product-activation",
-            request.Id,
-            request.IsActive);
-
-        Result<BusinessIdempotencyRequest> operation = CatalogIdempotency.CreateRequest(actor.GetActor(), request.IdempotencyKey, fingerprint);
+        Result<IdempotencyExecution<CatalogWriteModule, Result>> operation = CatalogOperations.ProductActivation(request, actor);
         if (operation.IsFailure)
         {
             return Result.Failure(operation.Error);
         }
 
-        async Task<Result> StageAsync(CancellationToken token)
+        async Task<Result> StageAsync(IIdempotencyReservationScope<CatalogWriteModule> receipt, CancellationToken token)
         {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: not null }
-                    ? Result.Success()
-                    : Result.Failure(CatalogErrors.IdempotencyConflict);
-            }
-
             Product? product = await productRepository.GetForUpdateAsync(request.Id, token);
             if (product is null)
             {
@@ -65,12 +52,14 @@ internal sealed class ProductActivationCommandHandler(
                 return activation;
             }
 
-            idempotency.Complete(reservation, product.Id, dateTimeProvider.UtcNow);
+            receipt.SetResourceReference(product.Id);
+            receipt.SetCompletionTime(dateTimeProvider.UtcNow);
 
             return Result.Success();
         }
 
-        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+        Result result = await unitOfWork.ExecuteInTransactionAsync(
+            token => idempotency.ExecuteAsync(operation.Value, StageAsync, token),
             ProductErrors.ConcurrencyConflict, CatalogErrors.IdempotencyConflict, cancellationToken);
 
         return result;

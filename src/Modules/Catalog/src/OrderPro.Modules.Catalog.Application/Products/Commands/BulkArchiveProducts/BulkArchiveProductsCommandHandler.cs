@@ -1,5 +1,4 @@
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
-using OrderPro.Modules.Catalog.Domain;
 using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -12,7 +11,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Commands.BulkArchiveProd
 
 internal sealed class BulkArchiveProductsCommandHandler(
     IProductCommandRepository productRepository,
-    IBusinessIdempotencyStore<CatalogWriteModule> idempotency,
+    IBusinessIdempotency<CatalogWriteModule> idempotency,
     ICatalogMutationActor actor,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<BulkArchiveProductsCommand>
@@ -28,25 +27,14 @@ internal sealed class BulkArchiveProductsCommandHandler(
             return Result.Failure(ProductErrors.EmptySelection);
         }
 
-        string fingerprint = CatalogIdempotency.Fingerprint(nameof(BulkArchiveProductsCommandHandler),
-            "product-bulk-archive",
-            string.Join(',', items.Select(item => item.Id).OrderBy(id => id)));
-        Result<BusinessIdempotencyRequest> operation = CatalogIdempotency.CreateRequest(actor.GetActor(), request.IdempotencyKey, fingerprint);
+        Result<IdempotencyExecution<CatalogWriteModule, Result>> operation = CatalogOperations.BulkArchiveProducts(request, actor, items);
         if (operation.IsFailure)
         {
             return Result.Failure(operation.Error);
         }
 
-        async Task<Result> StageAsync(CancellationToken token)
+        async Task<Result> StageAsync(IIdempotencyReservationScope<CatalogWriteModule> receipt, CancellationToken token)
         {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: not null }
-                    ? Result.Success()
-                    : Result.Failure(CatalogErrors.IdempotencyConflict);
-            }
-
             var loaded = new List<(Product Product, byte[] RowVersion)>();
             foreach (BulkArchiveProductItem item in items)
             {
@@ -71,12 +59,14 @@ internal sealed class BulkArchiveProductsCommandHandler(
                 productRepository.SetOriginalRowVersion(product, rowVersion);
                 product.Archive(now);
             }
-            idempotency.Complete(reservation, loaded[0].Product.Id, now);
+            receipt.SetResourceReference(loaded[0].Product.Id);
+            receipt.SetCompletionTime(now);
 
             return Result.Success();
         }
 
-        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+        Result result = await unitOfWork.ExecuteInTransactionAsync(
+            token => idempotency.ExecuteAsync(operation.Value, StageAsync, token),
             ProductErrors.ConcurrencyConflict, ProductErrors.SlugAlreadyExists, cancellationToken);
 
         return result;

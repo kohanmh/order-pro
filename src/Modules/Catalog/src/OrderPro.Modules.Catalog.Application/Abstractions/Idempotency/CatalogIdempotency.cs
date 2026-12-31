@@ -1,35 +1,6 @@
-using OrderPro.Modules.Catalog.Domain;
-using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
-
-// Catalog owns only key scope and compatibility policy. Persistence and hashing are shared.
-internal static class CatalogIdempotency
-{
-    internal static string Fingerprint(string operation, params object?[] values) =>
-        BusinessIdempotencyFingerprint.Compute(operation, values);
-
-    internal static Result<BusinessIdempotencyRequest> CreateRequest(string? actor, string key, string fingerprint)
-    {
-        string normalized = key.Trim();
-        if (normalized.Length is 0 or > 160)
-        {
-            return Result.Failure<BusinessIdempotencyRequest>(CatalogErrors.IdempotencyKeyRequired);
-        }
-
-        if (actor is null)
-        {
-            return Result.Failure<BusinessIdempotencyRequest>(CatalogErrors.IdempotencyConflict);
-        }
-
-        // Preserve the module-wide key and current actor-bound V2 representation.
-        // Legacy rows without an actor remain conflicts, not executable mutations.
-        string boundFingerprint = BusinessIdempotencyFingerprint.ComputeVersion2("catalog-mutation-v2", actor, fingerprint);
-        return Result.Success(new BusinessIdempotencyRequest(
-            new IdempotencyIdentity("catalog-mutation", "global", normalized), boundFingerprint));
-    }
-}
 
 internal static class IdentifierNormalizer
 {

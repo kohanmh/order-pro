@@ -1,5 +1,4 @@
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
-using OrderPro.Modules.Catalog.Domain;
 using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Catalog.Domain.HomepageSections;
 using OrderPro.Modules.Catalog.Domain.Products;
@@ -15,7 +14,7 @@ namespace OrderPro.Modules.Catalog.Application.Homepage.Commands.CreateHomepageS
 internal sealed class CreateHomepageSectionCommandHandler(
     IHomepageSectionCommandRepository homepageSectionRepository,
     IProductCommandRepository productRepository,
-    IBusinessIdempotencyStore<CatalogWriteModule> idempotency,
+    IBusinessIdempotency<CatalogWriteModule> idempotency,
     ICatalogMutationActor actor,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateHomepageSectionCommand, Guid>
@@ -27,36 +26,14 @@ internal sealed class CreateHomepageSectionCommandHandler(
         Guid[] customerCategoryIds = IdentifierNormalizer.Normalize(request.CustomerCategoryIds);
         Guid[] storeCategoryIds = IdentifierNormalizer.Normalize(request.StoreCategoryIds);
 
-        string fingerprint = CatalogIdempotency.Fingerprint(nameof(CreateHomepageSectionCommandHandler),
-            request.Title,
-            request.DisplayType,
-            request.MaxProducts,
-            request.CategoryId,
-            request.SortOrder,
-            request.IsActive,
-            request.StartsAtUtc,
-            request.EndsAtUtc,
-            productIds,
-            customerIds,
-            customerCategoryIds,
-            storeCategoryIds);
-
-        Result<BusinessIdempotencyRequest> operation = CatalogIdempotency.CreateRequest(actor.GetActor(), request.IdempotencyKey, fingerprint);
+        Result<IdempotencyExecution<CatalogWriteModule, Result<Guid>>> operation = CatalogOperations.CreateHomepageSection(request, actor, customerCategoryIds, storeCategoryIds, productIds, customerIds);
         if (operation.IsFailure)
         {
             return Result.Failure<Guid>(operation.Error);
         }
 
-        async Task<Result> StageAsync(CancellationToken token)
+        async Task<Result<Guid>> StageAsync(IIdempotencyReservationScope<CatalogWriteModule> receipt, CancellationToken token)
         {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: Guid resourceId }
-                    ? Result.Success(resourceId)
-                    : Result.Failure<Guid>(CatalogErrors.IdempotencyConflict);
-            }
-
             if (!Enum.TryParse(request.DisplayType, true, out HomepageDisplayType displayType))
             {
                 return Result.Failure<Guid>(HomepageSectionErrors.InvalidDisplayType);
@@ -96,12 +73,13 @@ internal sealed class CreateHomepageSectionCommandHandler(
 
             HomepageSectionComposer.ApplyCollections(section, productIds, customerIds, customerCategoryIds, storeCategoryIds);
             homepageSectionRepository.Add(section);
-            idempotency.Complete(reservation, section.Id, dateTimeProvider.UtcNow);
+            receipt.SetCompletionTime(dateTimeProvider.UtcNow);
 
             return Result.Success(section.Id);
         }
 
-        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+        Result result = await unitOfWork.ExecuteInTransactionAsync(
+            async token => await idempotency.ExecuteAsync(operation.Value, StageAsync, token),
             HomepageSectionErrors.ConcurrencyConflict, HomepageSectionErrors.ConcurrencyConflict, cancellationToken);
 
         return result.IsFailure ? Result.Failure<Guid>(result.Error) : (Result<Guid>)result;

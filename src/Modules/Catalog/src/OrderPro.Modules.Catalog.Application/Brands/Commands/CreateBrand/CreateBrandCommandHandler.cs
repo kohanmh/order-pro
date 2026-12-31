@@ -1,5 +1,4 @@
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
-using OrderPro.Modules.Catalog.Domain;
 using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Catalog.Domain.Brands;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -13,7 +12,7 @@ namespace OrderPro.Modules.Catalog.Application.Brands.Commands.CreateBrand;
 
 internal sealed class CreateBrandCommandHandler(
     IBrandCommandRepository brandRepository,
-    IBusinessIdempotencyStore<CatalogWriteModule> idempotency,
+    IBusinessIdempotency<CatalogWriteModule> idempotency,
     ICatalogMutationActor actor,
     IStorageProvider storage,
     IDateTimeProvider dateTimeProvider,
@@ -21,16 +20,7 @@ internal sealed class CreateBrandCommandHandler(
 {
     public async Task<Result<Guid>> Handle(CreateBrandCommand request, CancellationToken cancellationToken)
     {
-        string fingerprint = CatalogIdempotency.Fingerprint(nameof(CreateBrandCommandHandler),
-            request.Name,
-            request.Slug,
-            request.LatinName,
-            request.ImagePath,
-            request.Priority,
-            request.IsActive,
-            request.IsFavourite);
-
-        Result<BusinessIdempotencyRequest> operation = CatalogIdempotency.CreateRequest(actor.GetActor(), request.IdempotencyKey, fingerprint);
+        Result<IdempotencyExecution<CatalogWriteModule, Result<Guid>>> operation = CatalogOperations.CreateBrand(request, actor);
         if (operation.IsFailure)
         {
             return Result.Failure<Guid>(operation.Error);
@@ -38,16 +28,8 @@ internal sealed class CreateBrandCommandHandler(
 
         string? tempSource = null;
 
-        async Task<Result> StageAsync(CancellationToken token)
+        async Task<Result<Guid>> StageAsync(IIdempotencyReservationScope<CatalogWriteModule> receipt, CancellationToken token)
         {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: Guid resourceId }
-                    ? Result.Success(resourceId)
-                    : Result.Failure<Guid>(CatalogErrors.IdempotencyConflict);
-            }
-
             Result<BrandImagePlan> imagePlan = await BrandImagePlanner.PlanAsync(
                 storage,
                 request.ImagePath,
@@ -82,12 +64,13 @@ internal sealed class CreateBrandCommandHandler(
 
             brandRepository.Add(brand);
             tempSource = imagePlan.Value.TempSource;
-            idempotency.Complete(reservation, brand.Id, dateTimeProvider.UtcNow);
+            receipt.SetCompletionTime(dateTimeProvider.UtcNow);
 
             return Result.Success(brand.Id);
         }
 
-        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+        Result result = await unitOfWork.ExecuteInTransactionAsync(
+            async token => await idempotency.ExecuteAsync(operation.Value, StageAsync, token),
             BrandErrors.ConcurrencyConflict, BrandErrors.SlugAlreadyExists, cancellationToken);
 
         if (result.IsFailure)

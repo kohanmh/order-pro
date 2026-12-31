@@ -12,7 +12,7 @@ namespace OrderPro.Modules.Catalog.Application.Homepage.Commands.Activation;
 
 internal sealed class HomepageSectionActivationCommandHandler(
     IHomepageSectionCommandRepository homepageSectionRepository,
-    IBusinessIdempotencyStore<CatalogWriteModule> idempotency,
+    IBusinessIdempotency<CatalogWriteModule> idempotency,
     ICatalogMutationActor actor,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<HomepageSectionActivationCommand>
@@ -21,27 +21,14 @@ internal sealed class HomepageSectionActivationCommandHandler(
         HomepageSectionActivationCommand request,
         CancellationToken cancellationToken)
     {
-        string fingerprint = CatalogIdempotency.Fingerprint(nameof(HomepageSectionActivationCommandHandler),
-            "homepage-section-activation",
-            request.Id,
-            request.IsActive);
-
-        Result<BusinessIdempotencyRequest> operation = CatalogIdempotency.CreateRequest(actor.GetActor(), request.IdempotencyKey, fingerprint);
+        Result<IdempotencyExecution<CatalogWriteModule, Result>> operation = CatalogOperations.HomepageSectionActivation(request, actor);
         if (operation.IsFailure)
         {
             return Result.Failure(operation.Error);
         }
 
-        async Task<Result> StageAsync(CancellationToken token)
+        async Task<Result> StageAsync(IIdempotencyReservationScope<CatalogWriteModule> receipt, CancellationToken token)
         {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: not null }
-                    ? Result.Success()
-                    : Result.Failure(CatalogErrors.IdempotencyConflict);
-            }
-
             HomepageSection? section = await homepageSectionRepository.GetByIdAsync(request.Id, token);
             if (section is null)
             {
@@ -54,12 +41,14 @@ internal sealed class HomepageSectionActivationCommandHandler(
                 return activation;
             }
 
-            idempotency.Complete(reservation, section.Id, dateTimeProvider.UtcNow);
+            receipt.SetResourceReference(section.Id);
+            receipt.SetCompletionTime(dateTimeProvider.UtcNow);
 
             return Result.Success();
         }
 
-        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+        Result result = await unitOfWork.ExecuteInTransactionAsync(
+            token => idempotency.ExecuteAsync(operation.Value, StageAsync, token),
             HomepageSectionErrors.ConcurrencyConflict, CatalogErrors.IdempotencyConflict, cancellationToken);
 
         return result;

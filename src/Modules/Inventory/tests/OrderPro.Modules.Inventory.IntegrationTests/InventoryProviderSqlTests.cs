@@ -5,6 +5,7 @@ using MassTransit;
 using MediatR;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,6 +13,7 @@ using Microsoft.Extensions.Hosting;
 using OrderPro.BuildingBlocks.Application;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Finance.IntegrationEvents;
 using OrderPro.Modules.Inventory.Application.Assistant.Queries;
@@ -21,11 +23,13 @@ using OrderPro.Modules.Inventory.Application.CycleCounts.Commands.PostCycleCount
 using OrderPro.Modules.Inventory.Application.CycleCounts.Queries;
 using OrderPro.Modules.Inventory.Application.Intelligence.Queries;
 using OrderPro.Modules.Inventory.Application.Lots.Commands.CreateLot;
+using OrderPro.Modules.Inventory.Application.Lots.Commands.ReleaseReturnLot;
 using OrderPro.Modules.Inventory.Application.Lots.Commands.SetLotQuality;
 using OrderPro.Modules.Inventory.Application.Lots.Queries;
 using OrderPro.Modules.Inventory.Application.Lots.Queries.GetLots;
 using OrderPro.Modules.Inventory.Application.Maintenance.Queries;
 using OrderPro.Modules.Inventory.Application.Movements.Queries;
+using OrderPro.Modules.Inventory.Application.Movements.Queries.GetInventoryOperations;
 using OrderPro.Modules.Inventory.Application.PurchaseReceipts;
 using OrderPro.Modules.Inventory.Application.PurchaseReceipts.Commands.CreatePurchaseReceipt;
 using OrderPro.Modules.Inventory.Application.PurchaseReceipts.Commands.PostPurchaseReceipt;
@@ -48,7 +52,10 @@ using OrderPro.Modules.Inventory.Application.Warehouses.Queries;
 using OrderPro.Modules.Inventory.Bootstrapper;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Reservations.Commands.CommitReservation;
+using OrderPro.Modules.Inventory.Application.Reservations.Commands.ReleaseOrderStock;
+using OrderPro.Modules.Inventory.Application.Reservations.Commands.ReserveOrderStock;
 using OrderPro.Modules.Inventory.Application.RouteReturns.Commands.ApplyRouteReturn;
+using OrderPro.Modules.Inventory.Domain;
 using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.Stock;
 using OrderPro.Modules.Ordering.PublicApi;
@@ -116,6 +123,8 @@ public sealed class InventoryProviderSqlTests
         builder.Services.AddSingleton<IDateTimeProvider, Clock>();
         builder.Services.AddSingleton<Outcomes>();
         builder.Services.AddInventoryModule(builder.Configuration);
+        var interruption = new ReceiptPostInterruption();
+        builder.Services.AddDbContext<InventoryDbContext>(options => options.AddInterceptors(interruption));
         builder.Services.AddSingleton(Stub<ICatalogProductDirectoryApi>((method, args) => method.Name == nameof(ICatalogProductDirectoryApi.LookupProductsAsync)
             ? Task.FromResult<IReadOnlyList<CatalogProductLookupItem>>([.. ((IEnumerable<Guid>)args[0]!).Select(id => new CatalogProductLookupItem(id, "Product", "sku", 1, 100, 1, 25m))])
             : throw new NotSupportedException(method.Name)));
@@ -137,10 +146,10 @@ public sealed class InventoryProviderSqlTests
         using IHost host = builder.Build();
         await using var sql = new SqlConnection(fixture.Connection);
         await sql.OpenAsync(ct);
-        async Task<T> Send<T>(IRequest<T> request)
+        async Task<T> Send<T>(IRequest<T> request, CancellationToken? requestToken = null)
         {
             await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
-            return await scope.ServiceProvider.GetRequiredService<ISender>().Send(request, ct);
+            return await scope.ServiceProvider.GetRequiredService<ISender>().Send(request, requestToken ?? ct);
         }
         async Task<int> Count(string statement, object? parameters = null) => await sql.ExecuteScalarAsync<int>(new CommandDefinition(statement, parameters, cancellationToken: ct));
         async Task<decimal> Quantity(string statement, object? parameters = null) => await sql.ExecuteScalarAsync<decimal>(new CommandDefinition(statement, parameters, cancellationToken: ct));
@@ -164,8 +173,29 @@ public sealed class InventoryProviderSqlTests
             Assert.StartsWith("v2:", current, StringComparison.Ordinal);
             // Fixture-only reconstruction of a pre-upgrade receipt; no production rewrite or rehash.
             Assert.Equal(1, await sql.ExecuteAsync(new CommandDefinition(
-                "UPDATE inventory.IdempotencyRecords SET Fingerprint=@legacy WHERE OperationName=@operation AND IdempotencyKey=@key;",
+                "UPDATE inventory.IdempotencyRecords SET Fingerprint=@legacy, Result=N'{\"historical\":true}' WHERE OperationName=@operation AND IdempotencyKey=@key;",
                 new { operation, key, legacy }, cancellationToken: ct)));
+        }
+        async Task VerifyLegacyReceipt<T>(IRequest<T> request, string operation, string key, string legacy,
+            Guid resource, Action<T> assertReplay) where T : Result
+        {
+            await SeedLegacyReceipt(operation, key, legacy);
+            const string statement = """
+                SELECT Id, Fingerprint, ResourceId, Result, ResultVersion, CreatedAtUtc, CompletedAtUtc, ExpiresAtUtc
+                FROM inventory.IdempotencyRecords WHERE OperationName=@operation AND ScopeKey=N'global' AND IdempotencyKey=@key;
+                """;
+            var parameters = new { operation, key };
+            IdempotencyRecord before = await sql.QuerySingleAsync<IdempotencyRecord>(new CommandDefinition(statement, parameters, cancellationToken: ct));
+            Assert.Equal(resource, before.ResourceId);
+            Assert.Equal(1, before.ResultVersion);
+            Assert.NotNull(before.CompletedAtUtc);
+            T replay = await Send(request);
+            Assert.True(replay.IsSuccess, replay.Error.Code);
+            assertReplay(replay);
+            IdempotencyRecord after = await sql.QuerySingleAsync<IdempotencyRecord>(new CommandDefinition(statement, parameters, cancellationToken: ct));
+            Assert.Equal((before.Id, legacy, before.ResourceId, before.Result, before.ResultVersion, before.CreatedAtUtc,
+                before.CompletedAtUtc, before.ExpiresAtUtc), (after.Id, after.Fingerprint, after.ResourceId, after.Result,
+                after.ResultVersion, after.CreatedAtUtc, after.CompletedAtUtc, after.ExpiresAtUtc));
         }
         await host.StartAsync(ct);
         try
@@ -213,7 +243,45 @@ public sealed class InventoryProviderSqlTests
             Assert.True((await Send(receiptCommand)).Value.Replayed);
             Assert.True((await Send(receiptCommand with { ReceiptNumber = "CONFLICT-LEGACY" })).IsFailure);
             Assert.Equal(1, await Count("SELECT COUNT(*) FROM inventory.IdempotencyRecords WHERE OperationName=N'create_receipt' AND IdempotencyKey=N'receipt-create' AND Fingerprint=@legacyReceipt;", new { legacyReceipt }));
-            Assert.True((await Send(new PostPurchaseReceiptCommand(actor, receipt.Id, receipt.RowVersion, "receipt-post"))).IsSuccess);
+            var postReceipt = new PostPurchaseReceiptCommand(actor, receipt.Id, receipt.RowVersion, "receipt-post");
+            interruption.Fail = true;
+            try
+            {
+                Assert.True((await Send(postReceipt)).IsFailure);
+                Assert.Equal(1, interruption.Attempts);
+                await CheckPostRollback();
+            }
+            finally
+            {
+                interruption.Fail = false;
+            }
+            using (var canceled = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                interruption.Cancel = canceled;
+                try
+                {
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Send(postReceipt, canceled.Token));
+                    Assert.Equal(2, interruption.Attempts);
+                    await CheckPostRollback();
+                }
+                finally
+                {
+                    interruption.Cancel = null;
+                }
+            }
+            Assert.True((await Send(postReceipt)).IsSuccess);
+            await VerifyLegacyReceipt(postReceipt with { ActorUserId = Guid.NewGuid() }, "post_receipt", "receipt-post",
+                LegacyHash(receipt.Id), receipt.Id, replay => Assert.True(replay.Value.Replayed));
+            Assert.True((await Send(postReceipt with { ReceiptId = Guid.NewGuid() })).IsFailure);
+
+            async Task CheckPostRollback()
+            {
+                Assert.Equal(0, await Count("SELECT COUNT(*) FROM inventory.IdempotencyRecords WHERE IdempotencyKey=N'receipt-post';"));
+                Assert.Equal(0, await Count("SELECT COUNT(*) FROM inventory.InventoryLots WHERE LotNumber=N'RECEIPT-LOT';"));
+                Assert.Equal(0, await Count("SELECT COUNT(*) FROM inventory.Stocks WHERE ProductId=@lotProductId;", new { lotProductId }));
+                Assert.Equal(0, await Count("SELECT COUNT(*) FROM inventory.StockMovements WHERE CorrelationId=@id;", new { receipt.Id }));
+                Assert.Equal(receipt.RowVersion, await Version("PurchaseReceipts", receipt.Id));
+            }
             Result<InventoryLotResponse> quality = await Send(changeQuality);
             Assert.True(quality.IsSuccess, quality.Error.Code);
             string legacyQuality = LegacyHash(changeQuality.LotId, Enum.Parse<InventoryLotStatus>(changeQuality.Status, true).ToString(), changeQuality.Reason);
@@ -222,13 +290,38 @@ public sealed class InventoryProviderSqlTests
             Assert.True((await Send(changeQuality with { Reason = "CONFLICT-LEGACY" })).IsFailure);
             Assert.Equal(1, await Count("SELECT COUNT(*) FROM inventory.IdempotencyRecords WHERE OperationName=N'lot_quality' AND IdempotencyKey=N'lot-quality' AND Fingerprint=@legacyQuality;", new { legacyQuality }));
             Guid lotId = await sql.ExecuteScalarAsync<Guid>(new CommandDefinition("SELECT Id FROM inventory.InventoryLots WHERE LotNumber=N'RECEIPT-LOT';", cancellationToken: ct));
-            StockTransferResponse transfer = (await Send(new CreateStockTransferCommand(actor, "TRANSFER-1", warehouse, destination,
-                [new(lotProductId, lotId, 2m)], "transfer-create"))).Value;
-            Assert.True((await Send(new DispatchStockTransferCommand(transfer.Id, transfer.RowVersion, "transfer-dispatch"))).IsSuccess);
-            Assert.True((await Send(new ReceiveStockTransferCommand(transfer.Id, await Version("StockTransfers", transfer.Id), "transfer-receive"))).IsSuccess);
-            CycleCountResponse count = (await Send(new CreateCycleCountCommand(actor, "COUNT-1", warehouse, now,
-                [new(lotId, 7m, "fixture")], "count-create"))).Value;
-            Assert.True((await Send(new PostCycleCountCommand(count.Id, count.RowVersion, "count-post"))).IsSuccess);
+            var createTransfer = new CreateStockTransferCommand(actor, "TRANSFER-1", warehouse, destination,
+                [new(lotProductId, lotId, 2m)], "transfer-create");
+            StockTransferResponse transfer = (await Send(createTransfer)).Value;
+            var dispatch = new DispatchStockTransferCommand(transfer.Id, transfer.RowVersion, "transfer-dispatch");
+            Assert.True((await Send(dispatch)).IsSuccess);
+            var receive = new ReceiveStockTransferCommand(transfer.Id, await Version("StockTransfers", transfer.Id), "transfer-receive");
+            Assert.True((await Send(receive)).IsSuccess);
+            string transferVersion = await Version("StockTransfers", transfer.Id);
+            await VerifyLegacyReceipt(createTransfer, "create_transfer", "transfer-create",
+                LegacyHash("v1", createTransfer.TransferNumber, warehouse, destination, $"{lotProductId:N}:{lotId:N}:{createTransfer.Lines[0].Quantity}"),
+                transfer.Id, replay => Assert.True(replay.Value.Replayed));
+            await VerifyLegacyReceipt(dispatch, "dispatch_transfer", "transfer-dispatch",
+                LegacyHash(transfer.Id), transfer.Id, replay => Assert.True(replay.Value.Replayed));
+            await VerifyLegacyReceipt(receive, "receive_transfer", "transfer-receive",
+                LegacyHash(transfer.Id), transfer.Id, replay => Assert.True(replay.Value.Replayed));
+            Assert.True((await Send(createTransfer with { TransferNumber = "UNEXPECTED" })).IsFailure);
+            Assert.True((await Send(dispatch with { TransferId = Guid.NewGuid() })).IsFailure);
+            Assert.True((await Send(receive with { TransferId = Guid.NewGuid() })).IsFailure);
+            Assert.Equal(transferVersion, await Version("StockTransfers", transfer.Id));
+            Assert.Equal(2, await Count("SELECT COUNT(*) FROM inventory.StockMovements WHERE CorrelationId=@id;", new { transfer.Id }));
+
+            var createCount = new CreateCycleCountCommand(actor, "COUNT-1", warehouse, now, [new(lotId, 7m, "fixture")], "count-create");
+            CycleCountResponse count = (await Send(createCount)).Value;
+            var postCount = new PostCycleCountCommand(count.Id, count.RowVersion, "count-post");
+            Assert.True((await Send(postCount)).IsSuccess);
+            await VerifyLegacyReceipt(createCount, "create_count", "count-create",
+                LegacyHash("v1", createCount.CountNumber, warehouse, now, $"{lotId:N}:{createCount.Lines[0].CountedQuantity}:fixture"),
+                count.Id, replay => Assert.True(replay.Value.Replayed));
+            await VerifyLegacyReceipt(postCount, "post_count", "count-post",
+                LegacyHash(count.Id), count.Id, replay => Assert.True(replay.Value.Replayed));
+            Assert.True((await Send(createCount with { CountNumber = "UNEXPECTED" })).IsFailure);
+            Assert.True((await Send(postCount with { CycleCountId = Guid.NewGuid() })).IsFailure);
             Assert.Equal(7m, await Quantity("SELECT Quantity FROM inventory.InventoryLots WHERE Id=@lotId;", new { lotId }));
 
             IBus bus = host.Services.GetRequiredService<IBus>();
@@ -300,6 +393,62 @@ public sealed class InventoryProviderSqlTests
             Assert.Equal(2, await Count("SELECT COUNT(*) FROM inventory.RouteReturnReceipts WHERE ReservationId=@allocatedReservationId;", new { allocatedReservationId }));
             Assert.Equal(1, await Count("SELECT COUNT(*) FROM inventory.StockReservationLotAllocations WHERE ReservationId=@allocatedReservationId AND Status=N'committed';", new { allocatedReservationId }));
             Assert.Equal(1m, await Quantity("SELECT Quantity FROM inventory.InventoryLots WHERE LotNumber=N'RECEIPT-LOT-DMG';"));
+            Guid damagedLot = await sql.QuerySingleAsync<Guid>(new CommandDefinition(
+                "SELECT Id FROM inventory.InventoryLots WHERE LotNumber=N'RECEIPT-LOT-DMG';", cancellationToken: ct));
+            var release = new ReleaseReturnLotCommand(actor, damagedLot, "inspection-fixture", "sellable",
+                await Version("InventoryLots", damagedLot), "release-fixture");
+            Assert.True((await Send(release)).IsSuccess);
+            string releaseVersion = await Version("InventoryLots", damagedLot);
+            await VerifyLegacyReceipt(release with { ActorUserId = Guid.NewGuid(), IdempotencyKey = " RELEASE-FIXTURE " },
+                "release_return_lot", "release-fixture", LegacyHash("v1", damagedLot, release.InspectionReference, release.InspectionOutcome),
+                damagedLot, _ => { });
+            Assert.True((await Send(release with { InspectionReference = "changed" })).IsFailure);
+            Assert.True((await Send(release with { IdempotencyKey = "release-already-done" })).IsSuccess);
+            Assert.Equal(0, await Count("SELECT COUNT(*) FROM inventory.IdempotencyRecords WHERE IdempotencyKey=N'release-already-done';"));
+            Assert.Equal(releaseVersion, await Version("InventoryLots", damagedLot));
+            Assert.Equal(1, await Count("SELECT COUNT(*) FROM inventory.StockMovements WHERE IdempotencyKey=@key;",
+                new { key = $"return-lot:{damagedLot:N}:quality-release" }));
+            await using (AsyncServiceScope scope = host.Services.CreateAsyncScope())
+            {
+                IMovementsQueryRepository history = scope.ServiceProvider.GetRequiredService<IMovementsQueryRepository>();
+                Assert.Equal(1, await history.GetInventoryOperationsCountAsync("release-fixture", ct));
+                InventoryOperationItemResponse released = Assert.Single(await history.GetInventoryOperationsRowsAsync("release-fixture", 0, 1, ct));
+                Assert.Equal(("release_return_lot", damagedLot), (released.Operation, released.ResourceId));
+                Assert.Contains(await history.GetStockMovementsRowsAsync(null, lotProductId, warehouse, "release", null, null,
+                    null, 0, 0, [Guid.Empty], 0, 100, ct), row => row.CorrelationId == damagedLot);
+            }
+
+            var firstLine = Guid.NewGuid();
+            var secondLine = Guid.NewGuid();
+            var firstOrder = new ReserveOrderStockCommand(Guid.NewGuid(), [new(productId, 4, firstLine, branchId)]);
+            var secondOrder = new ReserveOrderStockCommand(Guid.NewGuid(), [new(productId, 4, secondLine, branchId)]);
+            bool[] deadlockVictims = await Task.WhenAll(ReserveWithContention(firstOrder), ReserveWithContention(secondOrder));
+            Assert.InRange(deadlockVictims.Count(victim => victim), 0, 1);
+            Guid reservedLine = await sql.QuerySingleAsync<Guid>(new CommandDefinition(
+                "SELECT OrderItemId FROM inventory.StockReservations WHERE OrderItemId IN (@firstLine, @secondLine);",
+                new { firstLine, secondLine }, cancellationToken: ct));
+            Assert.Equal(4m, await Quantity("SELECT ReservedQuantity FROM inventory.Stocks WHERE Id=@id;", new { stock.Id }));
+            ReserveOrderStockCommand winner = reservedLine == firstLine ? firstOrder : secondOrder;
+            Assert.True((await Send(new ReleaseOrderStockCommand(winner.OrderId, [reservedLine]))).IsSuccess);
+            Assert.Equal(0m, await Quantity("SELECT ReservedQuantity FROM inventory.Stocks WHERE Id=@id;", new { stock.Id }));
+            Assert.True((await Send(reservedLine == firstLine ? secondOrder : firstOrder)).IsSuccess);
+            Assert.Equal(4m, await Quantity("SELECT ReservedQuantity FROM inventory.Stocks WHERE Id=@id;", new { stock.Id }));
+
+            async Task<bool> ReserveWithContention(ReserveOrderStockCommand command)
+            {
+                try
+                {
+                    Result outcome = await Send(command);
+                    Assert.True(outcome.IsSuccess || outcome.Error == InventoryErrors.ConcurrencyConflict, outcome.Error.Code);
+                    return false;
+                }
+                catch (InvalidOperationException exception)
+                    when (exception.InnerException is DbUpdateException { InnerException: SqlException { Number: 1205 } })
+                {
+                    // A serializable stock reservation can lose a lock race. Check durable state and retry after release.
+                    return true;
+                }
+            }
             await using var reader = new SqlConnection(fixture.Read);
             Assert.Equal(1, await reader.ExecuteScalarAsync<int>(new CommandDefinition("SELECT COUNT(*) FROM inventory.Warehouses WHERE Id=@warehouse;", new { warehouse }, cancellationToken: ct)));
             foreach (string mutation in new[] { "INSERT INTO inventory.Warehouses(Id,Name,Code,IsActive) VALUES(NEWID(),N'denied',N'denied',1);", "UPDATE inventory.Warehouses SET Name=N'denied' WHERE Id=@warehouse;", "DELETE FROM inventory.Warehouses WHERE Id=@warehouse;" })
@@ -311,6 +460,30 @@ public sealed class InventoryProviderSqlTests
         {
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             await host.StopAsync(stop.Token);
+        }
+    }
+
+    private sealed class ReceiptPostInterruption : SaveChangesInterceptor
+    {
+        public bool Fail { get; set; }
+        public CancellationTokenSource? Cancel { get; set; }
+        public int Attempts { get; private set; }
+
+        public override async ValueTask<int> SavedChangesAsync(
+            SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+        {
+            if (result == 0 || (Cancel is null && !Fail)
+                || !eventData.Context!.ChangeTracker.Entries<IdempotencyRecord>().Any(entry => entry.Entity.IdempotencyKey == "receipt-post"))
+            {
+                return result;
+            }
+            Attempts++;
+            if (Cancel is { } cancellation)
+            {
+                await cancellation.CancelAsync();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            throw new DbUpdateException("Injected failure after posting the receipt and movement rows.");
         }
     }
 

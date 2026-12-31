@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Validation;
+
 namespace OrderPro.Modules.Inventory.Application.Lots.Commands.CreateLot;
 
 internal sealed class CreateLotCommandValidator : AbstractValidator<CreateLotCommand>
@@ -11,6 +13,6 @@ internal sealed class CreateLotCommandValidator : AbstractValidator<CreateLotCom
         RuleFor(x => x.OpeningQuantity).GreaterThanOrEqualTo(0);
         RuleFor(x => x.UnitCost).GreaterThanOrEqualTo(0);
         RuleFor(x => x.SupplierReference).MaximumLength(100);
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

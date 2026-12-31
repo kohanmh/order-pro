@@ -19,7 +19,11 @@ internal sealed class TransferStockCommandHandler(
                 return Result.Failure<InventoryOperationResponse>(StockErrors.InvalidTransfer);
             }
 
-            string outKey = "transfer-out:" + request.IdempotencyKey.Trim();
+            if (!IdempotencyKey.TryNormalizeOptional(request.IdempotencyKey, out string canonical))
+            {
+                return Result.Failure<InventoryOperationResponse>(StockErrors.InvalidIdempotencyKey);
+            }
+            string outKey = "transfer-out:" + canonical;
             StockMovement? replay = await movements.GetByIdempotencyKeyAsync(outKey, ct);
             if (replay is not null)
             {
@@ -64,7 +68,7 @@ internal sealed class TransferStockCommandHandler(
                 target,
                 request.Quantity,
                 "transfer_in",
-                "transfer-in:" + request.IdempotencyKey.Trim(),
+                "transfer-in:" + canonical,
                 request.CorrelationId,
                 now);
 

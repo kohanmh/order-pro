@@ -55,7 +55,8 @@ public sealed partial class PersistenceAnalyzer : DiagnosticAnalyzer
             {
                 start.RegisterOperationAction(operation => AnalyzeOperation(operation, ownership),
                     OperationKind.FieldReference, OperationKind.ParameterReference, OperationKind.LocalReference);
-                var technical = new TechnicalIdempotencyEnforcement(start.Compilation, ownership.GetModuleName());
+                var technical = new TechnicalIdempotencyEnforcement(start.Compilation, ownership.GetModuleName(),
+                    ownership.LedgerKeyCapacity);
                 start.RegisterOperationAction(technical.Analyze, OperationKind.Invocation, OperationKind.PropertyReference,
                     OperationKind.ImplicitIndexerReference, OperationKind.Binary, OperationKind.InterpolatedString);
                 start.RegisterSymbolAction(technical.AnalyzeProperty, SymbolKind.Property);
@@ -546,6 +547,21 @@ public sealed partial class PersistenceAnalyzer : DiagnosticAnalyzer
             && (assemblyName == module + ".Application" || assemblyName == module + ".Infrastructure");
         internal bool IsIdempotencyDefinition(INamedTypeSymbol? owner) =>
             owner is not null && assemblyName == module + ".Application" && definitions.Contains(owner.OriginalDefinition);
+
+        internal IFieldSymbol? LedgerKeyCapacity { get; } = ResolveLedgerKeyCapacity(options, compilation);
+
+        private static IFieldSymbol? ResolveLedgerKeyCapacity(AnalyzerConfigOptions options, Compilation compilation)
+        {
+            string name = Get(options, "idempotency_ledger_key_capacity");
+            int separator = name.LastIndexOf('.');
+            if (separator < 0 || Resolve(compilation, name.Substring(0, separator)) is not { } type
+                || type.ContainingAssembly?.Name != Get(options, "module") + ".Domain")
+            {
+                return null;
+            }
+            return type.GetMembers(name.Substring(separator + 1)).OfType<IFieldSymbol>()
+                .SingleOrDefault(field => field.IsConst && field.Type.SpecialType == SpecialType.System_Int32);
+        }
         internal bool OwnsContext(string? owner) => owner is not null && contexts.Contains(owner);
         internal bool IsInfrastructure(string owner) =>
             module.Length != 0 && owner.StartsWith(module + ".Infrastructure.", System.StringComparison.Ordinal);

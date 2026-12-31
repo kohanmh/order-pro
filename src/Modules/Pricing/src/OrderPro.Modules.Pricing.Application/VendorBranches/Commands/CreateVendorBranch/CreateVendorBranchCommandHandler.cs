@@ -9,7 +9,7 @@ namespace OrderPro.Modules.Pricing.Application.VendorBranches.Commands.CreateVen
 internal sealed class CreateVendorBranchCommandHandler(
     IVendorCommandRepository vendorRepository,
     IVendorBranchCommandRepository vendorBranchRepository,
-    IBusinessIdempotencyStore<PricingWriteModule> idempotency,
+    IBusinessIdempotency<PricingWriteModule> idempotency,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateVendorBranchCommand, Guid>
 {
@@ -17,32 +17,14 @@ internal sealed class CreateVendorBranchCommandHandler(
     {
         Guid[] payments = IdentifierNormalizer.Normalize(request.SupportedPaymentMethodIds);
         Guid[] deliveries = IdentifierNormalizer.Normalize(request.SupportedDeliveryMethodIds);
-        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(false,
-            request.VendorId,
-            request.Name,
-            request.Code,
-            request.Phone,
-            request.Address,
-            request.IsActive,
-            string.Join(',', payments),
-            string.Join(',', deliveries));
-
-        Result<BusinessIdempotencyRequest> operation = PricingIdempotency.CreateRequest(request.IdempotencyKey, fingerprint);
+        Result<IdempotencyExecution<PricingWriteModule, Result<Guid>>> operation = PricingOperations.CreateVendorBranch(request, payments, deliveries);
         if (operation.IsFailure)
         {
             return Result.Failure<Guid>(operation.Error);
         }
 
-
-        async Task<Result> StageAsync(CancellationToken token)
+        async Task<Result<Guid>> StageAsync(IIdempotencyReservationScope<PricingWriteModule> receipt, CancellationToken token)
         {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: Guid resourceId }
-                    ? Result.Success(resourceId) : Result.Failure<Guid>(PricingErrors.IdempotencyConflict);
-            }
-
             if (!await vendorRepository.ExistsAsync(request.VendorId, token))
             {
                 return Result.Failure<Guid>(VendorErrors.NotFound(request.VendorId));
@@ -64,13 +46,13 @@ internal sealed class CreateVendorBranchCommandHandler(
             }
 
             vendorBranchRepository.Add(branch);
-            idempotency.Complete(reservation, branch.Id, dateTimeProvider.UtcNow);
+            receipt.SetCompletionTime(dateTimeProvider.UtcNow);
             return Result.Success(branch.Id);
         }
 
-        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+        Result result = await unitOfWork.ExecuteInTransactionAsync(
+            async token => await idempotency.ExecuteAsync(operation.Value, StageAsync, token),
             VendorBranchErrors.ConcurrencyConflict, VendorBranchErrors.CodeAlreadyExists, cancellationToken);
-
 
         return result.IsFailure ? Result.Failure<Guid>(result.Error) : (Result<Guid>)result;
     }

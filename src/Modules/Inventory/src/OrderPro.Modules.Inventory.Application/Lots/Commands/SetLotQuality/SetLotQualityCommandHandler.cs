@@ -14,7 +14,7 @@ internal sealed class SetLotQualityCommandHandler(
     IStockCommandRepository stocks,
     IStockMovementCommandRepository movements,
     IWarehouseCommandRepository warehouses,
-    IBusinessIdempotencyStore<InventoryWriteModule> operations,
+    IBusinessIdempotency<InventoryWriteModule> operations,
     ICatalogProductDirectoryApi catalog,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<SetLotQualityCommand, InventoryLotResponse>
@@ -26,17 +26,15 @@ internal sealed class SetLotQualityCommandHandler(
             return Result.Failure<InventoryLotResponse>(InventoryLotErrors.InvalidStatus);
         }
 
-        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true, request.LotId, status.ToString(), request.Reason);
-        IdempotencyDecision replay = await InventoryOperationGuard.EvaluateAsync(
-            operations,
-            "lot_quality",
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-
-        if (replay.Error is not null)
+        Result<IdempotencyExecution<InventoryWriteModule, Result<Guid>>> operation = InventoryOperations.SetLotQuality(request, status);
+        if (operation.IsFailure)
         {
-            return Result.Failure<InventoryLotResponse>(replay.Error);
+            return Result.Failure<InventoryLotResponse>(operation.Error);
+        }
+        IdempotencyInspection<Result<Guid>> replay = await operations.InspectAsync(operation.Value, cancellationToken);
+        if (replay.HasResult && replay.Result.IsFailure)
+        {
+            return Result.Failure<InventoryLotResponse>(replay.Result.Error);
         }
 
         InventoryLot? lot = await lots.GetByIdAsync(request.LotId, cancellationToken);
@@ -45,7 +43,7 @@ internal sealed class SetLotQualityCommandHandler(
             return Result.Failure<InventoryLotResponse>(InventoryLotErrors.NotFound(request.LotId));
         }
 
-        if (replay.ShouldReplay)
+        if (replay.HasResult)
         {
             return await InventoryLotMapping.MapAsync(lot, warehouses, catalog, cancellationToken);
         }
@@ -56,23 +54,18 @@ internal sealed class SetLotQualityCommandHandler(
             return Result.Failure<InventoryLotResponse>(version.Error);
         }
 
-        return await unitOfWork.ExecuteSerializableAsync(async ct =>
+        return await unitOfWork.ExecuteSerializableAsync(
+            ct => InventoryResourceReplay.ResolveAsync(operations, operation.Value, StageAsync, response => response.Id, ReplayAsync, ct),
+            InventoryErrors.ConcurrencyConflict, InventoryErrors.IdempotencyConflict, cancellationToken);
+
+        async Task<Result<InventoryLotResponse>> StageAsync(IIdempotencyReservationScope<InventoryWriteModule> scope, CancellationToken ct)
         {
-            IdempotencyDecision claimDecision = await InventoryOperationGuard.ReserveAsync(operations, "lot_quality", request.IdempotencyKey, fingerprint, ct);
-            if (claimDecision.Error is not null)
-            {
-                return Result.Failure<InventoryLotResponse>(claimDecision.Error);
-            }
             InventoryLot? locked = await lots.GetByIdAsync(request.LotId, ct);
             if (locked is null)
             {
                 return Result.Failure<InventoryLotResponse>(InventoryLotErrors.NotFound(request.LotId));
             }
 
-            if (claimDecision.ShouldReplay)
-            {
-                return await InventoryLotMapping.MapAsync(locked, warehouses, catalog, ct);
-            }
             lots.SetOriginalRowVersion(locked, version.Value);
             DateTime now = clock.UtcNow;
             InventoryLotStatus from = locked.Status;
@@ -106,18 +99,17 @@ internal sealed class SetLotQualityCommandHandler(
                 }
             }
 
-            Result claim = InventoryOperationGuard.Complete(operations, claimDecision, request.LotId, now);
-
-            if (claim.IsFailure)
-            {
-                return Result.Failure<InventoryLotResponse>(claim.Error);
-            }
-
+            scope.SetCompletionTime(now);
             return await InventoryLotMapping.MapAsync(locked, warehouses, catalog, ct);
-        },
-        InventoryErrors.ConcurrencyConflict,
-        InventoryErrors.IdempotencyConflict,
-        cancellationToken);
+        }
+
+        async Task<Result<InventoryLotResponse>> ReplayAsync(Guid _, CancellationToken ct)
+        {
+            InventoryLot? current = await lots.GetByIdAsync(request.LotId, ct);
+            return current is null
+                ? Result.Failure<InventoryLotResponse>(InventoryLotErrors.NotFound(request.LotId))
+                : Result.Success(await InventoryLotMapping.MapAsync(current, warehouses, catalog, ct));
+        }
     }
 
     private static string MovementType(InventoryLotStatus status) => status switch

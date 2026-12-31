@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Validation;
+
 namespace OrderPro.Modules.Inventory.Application.PurchaseReceipts.Commands.CreatePurchaseReceipt;
 
 internal sealed class CreatePurchaseReceiptCommandValidator : AbstractValidator<CreatePurchaseReceiptCommand>
@@ -9,6 +11,6 @@ internal sealed class CreatePurchaseReceiptCommandValidator : AbstractValidator<
         RuleFor(x => x.WarehouseId).NotEmpty();
         RuleFor(x => x.VendorBranchId).NotEmpty();
         RuleFor(x => x.Lines).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

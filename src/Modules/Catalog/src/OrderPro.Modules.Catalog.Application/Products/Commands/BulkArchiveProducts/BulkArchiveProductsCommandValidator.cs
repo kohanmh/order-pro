@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Commands.BulkArchiveProducts;
@@ -6,7 +7,7 @@ internal sealed class BulkArchiveProductsCommandValidator : AbstractValidator<Bu
 {
     public BulkArchiveProductsCommandValidator()
     {
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
         RuleFor(x => x.Items).NotEmpty();
         RuleForEach(x => x.Items).ChildRules(item =>
         {

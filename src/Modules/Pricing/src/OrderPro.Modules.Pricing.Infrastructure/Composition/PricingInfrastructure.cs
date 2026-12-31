@@ -16,6 +16,7 @@ using OrderPro.Modules.Pricing.Application.VendorProducts.Commands.CreateVendorP
 using OrderPro.Modules.Pricing.Application.VendorProducts.Commands.UpdateVendorProduct;
 using OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ArchiveVendorProduct;
 using OrderPro.Modules.Pricing.Application.Abstractions.Data;
+using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Pricing.Infrastructure.Database;
 using OrderPro.Modules.Pricing.Infrastructure.Database.Commands;
 using OrderPro.Modules.Pricing.Infrastructure.Identity;
@@ -61,7 +62,7 @@ public static class PricingInfrastructure
         services.AddScoped<IVendorProductCommandRepository, VendorProductRepository>();
         services.AddScoped<IVendorPriceCommandRepository, VendorPriceRepository>();
         services.AddScoped<IVendorPriceHistoryCommandRepository, VendorPriceHistoryRepository>();
-        services.AddModuleBusinessIdempotency<PricingWriteModule, PricingDbContext>();
+        services.AddModuleBusinessIdempotency<PricingWriteModule, PricingDbContext, PricingIdempotencyPolicy>();
         services.AddScoped<IPricingCaller, PricingCaller>();
 
         services.AddHttpContextAccessor();

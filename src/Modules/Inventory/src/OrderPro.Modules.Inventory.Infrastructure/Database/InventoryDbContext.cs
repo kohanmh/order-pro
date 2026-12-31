@@ -23,8 +23,7 @@ public sealed class InventoryDbContext : ModuleDbContext
     private void EnsureAppendOnlyRecords()
     {
         if (ChangeTracker.Entries<StockMovement>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
-            || ChangeTracker.Entries<IdempotencyRecord>().Any(x => x.State == EntityState.Deleted
-                || (x.State == EntityState.Modified && x.Property(row => row.CompletedAtUtc).OriginalValue is not null))
+            || IdempotencyHistoryIntegrity.HasDestructiveChanges(this)
             || ChangeTracker.Entries<RouteReturnReceipt>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
         {
             throw new InvalidOperationException("Inventory ledger, operation and route-return records are append-only.");

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Catalog.Application.Brands.Commands.ArchiveBrand;
@@ -8,6 +9,6 @@ internal sealed class ArchiveBrandCommandValidator : AbstractValidator<ArchiveBr
     {
         RuleFor(x => x.Id).NotEmpty();
         RuleFor(x => x.RowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 namespace OrderPro.Modules.Pricing.Application.Vendors.Commands.CreateVendor;
 
 internal sealed class CreateVendorCommandValidator : AbstractValidator<CreateVendorCommand>
@@ -6,7 +7,7 @@ internal sealed class CreateVendorCommandValidator : AbstractValidator<CreateVen
     {
         RuleFor(x => x.Name).NotEmpty().MaximumLength(300);
         RuleFor(x => x.Code).NotEmpty().MaximumLength(50);
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
         RuleFor(x => x.Phone).MaximumLength(50);
         RuleFor(x => x.Address).MaximumLength(4000);
         RuleFor(x => x.EconomicCode).MaximumLength(50);

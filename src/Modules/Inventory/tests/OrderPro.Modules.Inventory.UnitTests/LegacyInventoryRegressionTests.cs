@@ -1,5 +1,8 @@
+using FluentValidation.Results;
 using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Inventory.Application.Abstractions.Data;
+using OrderPro.Modules.Inventory.Application.RouteReturns.Commands.ApplyRouteReturn;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.Stock;
@@ -8,6 +11,27 @@ namespace OrderPro.Modules.Inventory.UnitTests;
 
 public sealed class LegacyInventoryRegressionTests
 {
+    [Theory]
+    [InlineData(140, false, true)]
+    [InlineData(141, false, false)]
+    [InlineData(140, true, false)]
+    public void Route_return_retains_its_original_raw_key_length(int length, bool padded, bool valid)
+    {
+        string raw = new('k', length);
+        string key = padded ? $" {raw} " : raw;
+        var request = new ApplyRouteReturnCommand(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "LOT", 1m, 0m, key);
+        ValidationFailure[] errors = new ApplyRouteReturnCommandValidator().Validate(request).Errors
+            .Where(error => error.PropertyName == nameof(ApplyRouteReturnCommand.IdempotencyKey)).ToArray();
+        if (valid)
+        {
+            Assert.Empty(errors);
+        }
+        else
+        {
+            Assert.Equal("MaximumLengthValidator", Assert.Single(errors).ErrorCode);
+        }
+    }
+
     [Fact]
     public void LotExpiryIsInclusiveAndQualityStateAlwaysWins()
     {
@@ -54,7 +78,8 @@ public sealed class LegacyInventoryRegressionTests
     [InlineData(65)]
     public void WorkflowReceiptRejectsMalformedVersionedFingerprint(int length)
     {
-        Result<BusinessIdempotencyRequest> result = InventoryOperationGuard.CreateRequest("receive", "key", new VersionedBusinessFingerprint(new string('a', length), new string('A', 64)));
+        Result<IdempotencyExecution<InventoryWriteModule, Result<Guid>>> result = InventoryOperations.Resource(
+            InventoryOperations.ReceiveTransfer, "key", new VersionedBusinessFingerprint(new string('a', length), new string('A', 64)));
 
         Assert.True(result.IsFailure);
         Assert.Equal(InventoryDocumentErrors.InvalidFingerprint, result.Error);

@@ -10,7 +10,7 @@ internal sealed class CreateStockTransferCommandHandler(
     IWarehouseCommandRepository warehouses,
     IInventoryLotCommandRepository lots,
     IStockTransferCommandRepository transfers,
-    IBusinessIdempotencyStore<InventoryWriteModule> operations,
+    IBusinessIdempotency<InventoryWriteModule> operations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateStockTransferCommand, StockTransferResponse>
 {
@@ -23,31 +23,16 @@ internal sealed class CreateStockTransferCommandHandler(
             return Result.Failure<StockTransferResponse>(InventoryDocumentErrors.InvalidLineCount);
         }
 
-        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true,
-            [request.TransferNumber, request.SourceWarehouseId, request.DestinationWarehouseId,
-                request.Lines.OrderBy(x => x.ProductId).ThenBy(x => x.LotId)
-                    .Select(x => new object?[] { x.ProductId, x.LotId, x.Quantity }).ToArray()],
-            ["v1", request.TransferNumber, request.SourceWarehouseId, request.DestinationWarehouseId,
-                string.Join(';', request.Lines.OrderBy(x => x.ProductId).ThenBy(x => x.LotId)
-                    .Select(x => $"{x.ProductId:N}:{x.LotId:N}:{x.Quantity}"))]);
+        Result<IdempotencyExecution<InventoryWriteModule, Result<Guid>>> operation = InventoryOperations.CreateStockTransfer(request);
+        if (operation.IsFailure)
+        {
+            return Result.Failure<StockTransferResponse>(operation.Error);
+        }
 
         bool replayed = false;
-        Result<StockTransfer> result = await unitOfWork.ExecuteSerializableAsync<StockTransfer>(async ct =>
+
+        async Task<Result<StockTransfer>> StageAsync(IIdempotencyReservationScope<InventoryWriteModule> scope, CancellationToken ct)
         {
-            IdempotencyDecision replay = await InventoryOperationGuard.ReserveAsync(
-                operations, "create_transfer", request.IdempotencyKey, fingerprint, ct);
-            if (replay.Error is not null)
-            {
-                return Result.Failure<StockTransfer>(replay.Error);
-            }
-
-            if (replay.ShouldReplay)
-            {
-                replayed = true;
-                StockTransfer? existing = await transfers.GetWithLinesAsync(replay.ResourceId, ct);
-                return existing is null ? Result.Failure<StockTransfer>(InventoryDocumentErrors.TransferNotFound(replay.ResourceId)) : Result.Success(existing);
-            }
-
             if (!await warehouses.IsActiveAsync(request.SourceWarehouseId, ct)
                 || !await warehouses.IsActiveAsync(request.DestinationWarehouseId, ct))
             {
@@ -106,13 +91,20 @@ internal sealed class CreateStockTransferCommandHandler(
 
             transfers.Add(create.Value);
 
-            Result claim = InventoryOperationGuard.Complete(operations, replay, create.Value.Id, now);
-            if (claim.IsFailure)
-            {
-                return Result.Failure<StockTransfer>(claim.Error);
-            }
+            scope.SetCompletionTime(now);
             return create;
-        }, InventoryErrors.ConcurrencyConflict, InventoryErrors.IdempotencyConflict, cancellationToken);
+        }
+
+        async Task<Result<StockTransfer>> ReplayAsync(Guid resourceId, CancellationToken ct)
+        {
+            replayed = true;
+            StockTransfer? existing = await transfers.GetWithLinesAsync(resourceId, ct);
+            return existing is null ? Result.Failure<StockTransfer>(InventoryDocumentErrors.TransferNotFound(resourceId)) : Result.Success(existing);
+        }
+
+        Result<StockTransfer> result = await unitOfWork.ExecuteSerializableAsync(
+            ct => InventoryResourceReplay.ResolveAsync(operations, operation.Value, StageAsync, entity => entity.Id, ReplayAsync, ct),
+            InventoryErrors.ConcurrencyConflict, InventoryErrors.IdempotencyConflict, cancellationToken);
         if (result.IsFailure)
         {
             return Result.Failure<StockTransferResponse>(result.Error);

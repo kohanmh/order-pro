@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Commands.UpdateVendorProduct;
 
 internal sealed class UpdateVendorProductCommandValidator : AbstractValidator<UpdateVendorProductCommand>
@@ -11,7 +12,7 @@ internal sealed class UpdateVendorProductCommandValidator : AbstractValidator<Up
             .GreaterThanOrEqualTo(1)
             .When(x => x.MinimumQuantity.HasValue);
         RuleFor(x => x.RowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
         RuleFor(x => x.VendorSku).MaximumLength(100);
     }
 }

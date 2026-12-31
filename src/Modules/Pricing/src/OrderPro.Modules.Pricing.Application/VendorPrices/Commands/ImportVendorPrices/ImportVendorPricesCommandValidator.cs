@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ImportVendorPrices;
 
 internal sealed class ImportVendorPricesCommandValidator : AbstractValidator<ImportVendorPricesCommand>
@@ -10,7 +11,7 @@ internal sealed class ImportVendorPricesCommandValidator : AbstractValidator<Imp
         RuleForEach(x => x.Items).ChildRules(item =>
         {
             item.RuleFor(x => x.Id).NotEmpty();
-            item.RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+            item.RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
             item.RuleFor(x => x.VendorProductId).NotEmpty();
             item.RuleFor(x => x.Action)
                 .Must(action => action is ImportVendorPriceActions.Upsert

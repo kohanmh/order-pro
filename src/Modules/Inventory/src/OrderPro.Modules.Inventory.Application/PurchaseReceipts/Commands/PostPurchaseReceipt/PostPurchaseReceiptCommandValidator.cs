@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Validation;
+
 namespace OrderPro.Modules.Inventory.Application.PurchaseReceipts.Commands.PostPurchaseReceipt;
 
 internal sealed class PostPurchaseReceiptCommandValidator : AbstractValidator<PostPurchaseReceiptCommand>
@@ -7,6 +9,6 @@ internal sealed class PostPurchaseReceiptCommandValidator : AbstractValidator<Po
         RuleFor(x => x.ActorUserId).NotEmpty();
         RuleFor(x => x.ReceiptId).NotEmpty();
         RuleFor(x => x.RowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

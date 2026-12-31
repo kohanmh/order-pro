@@ -4,6 +4,7 @@ using MassTransit;
 using MediatR;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,6 +33,7 @@ using OrderPro.Modules.Pricing.Application.VendorPrices.Commands.CreateVendorPri
 using OrderPro.Modules.Pricing.Application.VendorPrices.Commands.UpdateVendorPrice;
 using OrderPro.Modules.Pricing.Application.VendorPrices.Commands.SetVendorPriceActivation;
 using OrderPro.Modules.Pricing.Bootstrapper;
+using OrderPro.Modules.Pricing.Domain;
 using OrderPro.Modules.Pricing.Infrastructure.Database;
 using OrderPro.Modules.Pricing.PublicApi;
 using OrderPro.Modules.Pricing.Application.Vendors.Queries;
@@ -45,7 +47,7 @@ using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveProductOffers;
 
 namespace OrderPro.Modules.Pricing.IntegrationTests;
 
-public sealed class PricingProviderSqlTests
+public sealed partial class PricingProviderSqlTests
 {
     [Fact]
     public async Task Legacy_cutover_preserves_history_and_rejects_pending_outbox_and_duplicate_keys()
@@ -101,6 +103,7 @@ public sealed class PricingProviderSqlTests
         await fixture.CreatePrincipalsAsync(ct);
         var productId = Guid.NewGuid();
         Guid vendorId = Guid.Empty;
+        var interruption = new PricingWriteInterruption();
         HostApplicationBuilder builder = Host.CreateApplicationBuilder();
         builder.Configuration["ConnectionStrings:WriteDatabase"] = fixture.Write;
         builder.Configuration["ConnectionStrings:ReadDatabase"] = fixture.Read;
@@ -109,6 +112,7 @@ public sealed class PricingProviderSqlTests
         builder.Services.AddApplication([PricingModule.ApplicationAssembly, CatalogModule.ApplicationAssembly]);
         builder.Services.AddSingleton<IDateTimeProvider, Clock>();
         builder.Services.AddPricingModule(builder.Configuration);
+        builder.Services.AddDbContext<PricingDbContext>(options => options.AddInterceptors(interruption));
         builder.Services.AddCatalogModule(builder.Configuration);
         builder.Services.AddSingleton(Stub<ICatalogProductDirectoryApi>((method, _) =>
             method.Name == nameof(ICatalogProductDirectoryApi.LookupProductsAsync)
@@ -130,10 +134,10 @@ public sealed class PricingProviderSqlTests
         using IHost host = builder.Build();
         await using var sql = new SqlConnection(fixture.Connection);
         await sql.OpenAsync(ct);
-        async Task<T> Send<T>(IRequest<T> request)
+        async Task<T> Send<T>(IRequest<T> request, CancellationToken? requestToken = null)
         {
             await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
-            return await scope.ServiceProvider.GetRequiredService<ISender>().Send(request, ct);
+            return await scope.ServiceProvider.GetRequiredService<ISender>().Send(request, requestToken ?? ct);
         }
         async Task<string> Version(string table, Guid id) =>
             Convert.ToBase64String((await sql.ExecuteScalarAsync<byte[]>(new CommandDefinition(
@@ -183,16 +187,59 @@ public sealed class PricingProviderSqlTests
             Assert.Equal(1, await Count("SELECT COUNT(*) FROM pricing.VendorBranches WHERE Id=@branchId AND Name=N'Updated branch';", new { branchId }));
 
             var createOffer = new CreateVendorProductCommand(vendorId, branchId, productId, "offer-create", "sku-1", 1);
+            interruption.FailAfterWrite = true;
+            try
+            {
+                Assert.True((await Send(createOffer)).IsFailure);
+                Assert.Equal(1, interruption.InterruptedWrites);
+                await AssertOfferWriteRolledBack();
+            }
+            finally
+            {
+                interruption.FailAfterWrite = false;
+            }
+
+            using (var canceled = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                interruption.CancelAfterWrite = canceled;
+                try
+                {
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Send(createOffer, canceled.Token));
+                    Assert.Equal(2, interruption.InterruptedWrites);
+                    await AssertOfferWriteRolledBack();
+                }
+                finally
+                {
+                    interruption.CancelAfterWrite = null;
+                }
+            }
+
             Guid offerId = (await Send(createOffer)).Value;
             Assert.Equal(offerId, (await Send(createOffer)).Value);
             await WaitProjectionAsync(sql, offerId, "sku-1", true, ct);
+            Assert.Equal(1, await Count("SELECT COUNT(*) FROM pricing.IdempotencyRecords WHERE IdempotencyKey=N'offer-create' AND ResourceId=@offerId AND ResultVersion=1 AND CompletedAtUtc IS NOT NULL;", new { offerId }));
+            Assert.Equal(1, await Count("SELECT COUNT(*) FROM pricing.OutboxMessages WHERE EventKind=1;"));
+
+            async Task AssertOfferWriteRolledBack()
+            {
+                Assert.Equal(0, await Count("SELECT COUNT(*) FROM pricing.VendorProducts WHERE ProductId=@productId;", new { productId }));
+                Assert.Equal(0, await Count("SELECT COUNT(*) FROM pricing.IdempotencyRecords WHERE IdempotencyKey=N'offer-create';"));
+                Assert.Equal(0, await Count("SELECT COUNT(*) FROM pricing.OutboxMessages WHERE EventKind=1;"));
+                Assert.Equal(0, await Count("SELECT COUNT(*) FROM catalog.InboxMessages;"));
+            }
             Assert.True((await Send(new UpdateVendorProductCommand(offerId, branchId, productId, true, 2,
                 await Version("VendorProducts", offerId), "offer-update", "sku-2"))).IsSuccess);
             await WaitProjectionAsync(sql, offerId, "sku-2", true, ct);
 
             var actor = Guid.NewGuid();
             DateTime effective = DateTime.UtcNow.AddDays(-1);
-            Guid priceId = (await Send(new CreateVendorPriceCommand(offerId, 1, 100m, 60m, effective, "price-create", actor))).Value;
+            var createPrice = new CreateVendorPriceCommand(offerId, 1, 100m, 60m, effective, "price-create", actor, CreatedByUserId: actor);
+            Guid priceId = (await Send(createPrice)).Value;
+            Assert.Equal(priceId, (await Send(createPrice)).Value);
+            var otherActor = Guid.NewGuid();
+            Result<Guid> priceActorConflict = await Send(createPrice with { UserId = otherActor, CreatedByUserId = otherActor });
+            Assert.True(priceActorConflict.IsFailure);
+            Assert.Equal(PricingErrors.IdempotencyConflict, priceActorConflict.Error);
             Assert.True((await Send(new UpdateVendorPriceCommand(priceId, offerId, 1, 110m, 65m, effective, true,
                 await Version("VendorPrices", priceId), "price-update", actor))).IsSuccess);
             Assert.Equal(1, await Count("SELECT COUNT(*) FROM pricing.VendorPrices WHERE Id=@priceId AND Price=110;", new { priceId }));
@@ -255,6 +302,15 @@ public sealed class PricingProviderSqlTests
             Assert.Equal(6, await Count("SELECT COUNT(*) FROM pricing.OutboxMessages WHERE EventKind=1 AND Status IN (2,4);"));
             Assert.Equal(0, await Count("SELECT COUNT(*) FROM pricing.OutboxMessages WHERE Status IN (0,1,3,5,6);"));
             Assert.Equal(0, await Count("SELECT COUNT(*) FROM catalog.InboxMessages WHERE Status<>3;"));
+
+            var first = new CreateVendorCommand("Race first", "race-first", "race-vendor");
+            var second = new CreateVendorCommand("Race second", "race-second", " RACE-VENDOR ");
+            Result<Guid>[] raced = await Task.WhenAll(Send(first), Send(second));
+            Result<Guid> winner = Assert.Single(raced, item => item.IsSuccess);
+            Assert.Equal(PricingErrors.IdempotencyConflict, Assert.Single(raced, item => item.IsFailure).Error);
+            Assert.Equal(1, await Count("SELECT COUNT(*) FROM pricing.Vendors WHERE Code IN (N'RACE-FIRST', N'RACE-SECOND');"));
+            Assert.Equal(1, await Count("SELECT COUNT(*) FROM pricing.IdempotencyRecords WHERE IdempotencyKey=N'race-vendor' AND ResourceId=@winnerId AND CompletedAtUtc IS NOT NULL;", new { winnerId = winner.Value }));
+            Assert.Equal(winner.Value, (await Send(raced[0].IsSuccess ? first : second)).Value);
 
             await using var reader = new SqlConnection(fixture.Read);
             Assert.Equal(1, await reader.ExecuteScalarAsync<int>(new CommandDefinition("SELECT COUNT(*) FROM pricing.Vendors WHERE Id=@vendorId;", new { vendorId }, cancellationToken: ct)));
@@ -380,17 +436,25 @@ public sealed class PricingProviderSqlTests
             Assert.StartsWith("127.0.0.1,", admin.DataSource, StringComparison.Ordinal);
             return Task.FromResult(new DatabaseFixture(admin));
         }
-        public async Task CreatePrincipalsAsync(CancellationToken ct)
+        public async Task CreatePrincipalsAsync(CancellationToken ct, bool includeCatalog = true)
         {
             await using var master = new SqlConnection(admin.ConnectionString);
             await master.ExecuteAsync(new CommandDefinition($"CREATE LOGIN [{reader}] WITH PASSWORD=N'{password}'; CREATE LOGIN [{writer}] WITH PASSWORD=N'{password}';", cancellationToken: ct));
             await using var database = new SqlConnection(Connection);
             await database.ExecuteAsync(new CommandDefinition($"""
                 CREATE USER [{reader}] FOR LOGIN [{reader}]; CREATE USER [{writer}] FOR LOGIN [{writer}];
-                GRANT SELECT ON SCHEMA::pricing TO [{reader}]; GRANT SELECT ON SCHEMA::catalog TO [{reader}];
-                DENY INSERT, UPDATE, DELETE ON SCHEMA::pricing TO [{reader}]; DENY INSERT, UPDATE, DELETE ON SCHEMA::catalog TO [{reader}];
-                GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::pricing TO [{writer}]; GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::catalog TO [{writer}];
+                GRANT SELECT ON SCHEMA::pricing TO [{reader}];
+                DENY INSERT, UPDATE, DELETE ON SCHEMA::pricing TO [{reader}];
+                GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::pricing TO [{writer}];
                 """, cancellationToken: ct));
+            if (includeCatalog)
+            {
+                await database.ExecuteAsync(new CommandDefinition($"""
+                    GRANT SELECT ON SCHEMA::catalog TO [{reader}];
+                    DENY INSERT, UPDATE, DELETE ON SCHEMA::catalog TO [{reader}];
+                    GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::catalog TO [{writer}];
+                    """, cancellationToken: ct));
+            }
         }
         public async ValueTask DisposeAsync()
         {

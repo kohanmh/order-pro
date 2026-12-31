@@ -13,41 +13,21 @@ internal sealed class CreateVendorPriceCommandHandler(
     IVendorProductCommandRepository vendorProductRepository,
     IVendorPriceCommandRepository vendorPriceRepository,
     IVendorPriceHistoryCommandRepository historyRepository,
-    IBusinessIdempotencyStore<PricingWriteModule> idempotency,
+    IBusinessIdempotency<PricingWriteModule> idempotency,
     ICustomerStoreAccessApi customerApi,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateVendorPriceCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateVendorPriceCommand request, CancellationToken cancellationToken)
     {
-        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(false,
-            request.VendorProductId,
-            request.CustomerId,
-            request.StoreId,
-            request.MinimumQuantity,
-            request.Price,
-            request.UnitCost,
-            request.ValidFromUtc,
-            request.ValidUntilUtc,
-            request.IsActive,
-            request.CreatedByUserId);
-
-        Result<BusinessIdempotencyRequest> operation = PricingIdempotency.CreateRequest(request.IdempotencyKey, fingerprint);
+        Result<IdempotencyExecution<PricingWriteModule, Result<Guid>>> operation = PricingOperations.CreateVendorPrice(request);
         if (operation.IsFailure)
         {
             return Result.Failure<Guid>(operation.Error);
         }
 
-
-        async Task<Result> StageAsync(CancellationToken token)
+        async Task<Result<Guid>> StageAsync(IIdempotencyReservationScope<PricingWriteModule> receipt, CancellationToken token)
         {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: Guid resourceId }
-                    ? Result.Success(resourceId) : Result.Failure<Guid>(PricingErrors.IdempotencyConflict);
-            }
-
             Result scope = await customerApi.EnsurePricingScopeAsync(
                 request.CustomerId,
                 request.StoreId,
@@ -104,13 +84,13 @@ internal sealed class CreateVendorPriceCommandHandler(
 
             vendorPriceRepository.Add(price);
             historyRepository.Add(VendorPriceHistory.Capture(price, "created", now, request.CreatedByUserId));
-            idempotency.Complete(reservation, price.Id, now);
+            receipt.SetCompletionTime(now);
             return Result.Success(price.Id);
         }
 
-        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+        Result result = await unitOfWork.ExecuteInTransactionAsync(
+            async token => await idempotency.ExecuteAsync(operation.Value, StageAsync, token),
             VendorPriceErrors.ConcurrencyConflict, VendorPriceErrors.VendorProductRequired, cancellationToken);
-
 
         return result.IsFailure ? Result.Failure<Guid>(result.Error) : (Result<Guid>)result;
     }

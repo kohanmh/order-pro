@@ -11,7 +11,7 @@ internal sealed class StockReservationConfiguration : IEntityTypeConfiguration<S
         builder.ToTable("StockReservations");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Quantity).HasPrecision(12, 2);
-        builder.Property(x => x.IdempotencyKey).HasMaxLength(160).IsRequired();
+        builder.Property(x => x.IdempotencyKey).HasMaxLength(OrderPro.BuildingBlocks.Domain.IdempotencyKey.MaxLength).IsRequired();
         builder.Property(x => x.Status).HasMaxLength(20).IsRequired();
         builder.Property(x => x.RowVersion).IsRowVersion();
 

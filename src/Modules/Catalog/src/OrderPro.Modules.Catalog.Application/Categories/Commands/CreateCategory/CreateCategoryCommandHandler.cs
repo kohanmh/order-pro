@@ -1,5 +1,4 @@
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
-using OrderPro.Modules.Catalog.Domain;
 using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Catalog.Domain.Categories;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -12,7 +11,7 @@ namespace OrderPro.Modules.Catalog.Application.Categories.Commands.CreateCategor
 
 internal sealed class CreateCategoryCommandHandler(
     ICategoryCommandRepository categoryRepository,
-    IBusinessIdempotencyStore<CatalogWriteModule> idempotency,
+    IBusinessIdempotency<CatalogWriteModule> idempotency,
     ICatalogMutationActor actor,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateCategoryCommand, Guid>
@@ -21,33 +20,14 @@ internal sealed class CreateCategoryCommandHandler(
     {
         Guid[] paymentMethodIds = IdentifierNormalizer.Normalize(request.PaymentMethodIds);
         Guid[] deliveryMethodIds = IdentifierNormalizer.Normalize(request.DeliveryMethodIds);
-        string fingerprint = CatalogIdempotency.Fingerprint(nameof(CreateCategoryCommandHandler),
-            request.Name,
-            request.Slug,
-            request.ParentId,
-            request.ImagePath,
-            request.SortOrder,
-            request.TaxRateId,
-            request.IsActive,
-            paymentMethodIds,
-            deliveryMethodIds);
-
-        Result<BusinessIdempotencyRequest> operation = CatalogIdempotency.CreateRequest(actor.GetActor(), request.IdempotencyKey, fingerprint);
+        Result<IdempotencyExecution<CatalogWriteModule, Result<Guid>>> operation = CatalogOperations.CreateCategory(request, actor, paymentMethodIds, deliveryMethodIds);
         if (operation.IsFailure)
         {
             return Result.Failure<Guid>(operation.Error);
         }
 
-        async Task<Result> StageAsync(CancellationToken token)
+        async Task<Result<Guid>> StageAsync(IIdempotencyReservationScope<CatalogWriteModule> receipt, CancellationToken token)
         {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: Guid resourceId }
-                    ? Result.Success(resourceId)
-                    : Result.Failure<Guid>(CatalogErrors.IdempotencyConflict);
-            }
-
             if (request.ParentId.HasValue
                 && !await categoryRepository.ExistsAsync(request.ParentId.Value, token))
             {
@@ -89,12 +69,13 @@ internal sealed class CreateCategoryCommandHandler(
             }
 
             categoryRepository.Add(category);
-            idempotency.Complete(reservation, category.Id, dateTimeProvider.UtcNow);
+            receipt.SetCompletionTime(dateTimeProvider.UtcNow);
 
             return Result.Success(category.Id);
         }
 
-        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+        Result result = await unitOfWork.ExecuteInTransactionAsync(
+            async token => await idempotency.ExecuteAsync(operation.Value, StageAsync, token),
             CategoryErrors.ConcurrencyConflict, CategoryErrors.SlugAlreadyExists, cancellationToken);
 
         return result.IsFailure ? Result.Failure<Guid>(result.Error) : (Result<Guid>)result;

@@ -1,7 +1,15 @@
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.BuildingBlocks.Application.Idempotency;
+using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
+using OrderPro.Modules.Pricing.Application.Abstractions.Data;
+using OrderPro.Modules.Pricing.Bootstrapper;
 using OrderPro.Modules.Pricing.Infrastructure.Database;
 
 namespace OrderPro.Modules.Pricing.ArchitectureTests.Layers;
@@ -22,6 +30,39 @@ public sealed class PricingPersistenceBoundaryTests
         Assert.Contains("IdempotencyRecords", tables);
         Assert.DoesNotContain("MutationReceipts", tables);
         Assert.DoesNotContain("OutboxMessageConsumers", tables);
+
+        IEntityType receipt = context.Model.FindEntityType(typeof(IdempotencyRecord))!;
+        Assert.Equal(100, receipt.FindProperty(nameof(IdempotencyRecord.OperationName))!.GetMaxLength());
+        Assert.Equal(160, receipt.FindProperty(nameof(IdempotencyRecord.ScopeKey))!.GetMaxLength());
+        Assert.Equal(160, receipt.FindProperty(nameof(IdempotencyRecord.IdempotencyKey))!.GetMaxLength());
+        Assert.Equal(64, receipt.FindProperty(nameof(IdempotencyRecord.Fingerprint))!.GetMaxLength());
+        Assert.Equal(2000, receipt.FindProperty(nameof(IdempotencyRecord.Result))!.GetMaxLength());
+    }
+
+    [Fact]
+    public void Commands_use_the_scoped_pricing_executor_and_no_raw_store()
+    {
+        Type[] handlers = [.. PricingModule.ApplicationAssembly.GetTypes().Where(type => type.GetInterfaces().Any(contract =>
+            contract.IsGenericType && (contract.GetGenericTypeDefinition() == typeof(ICommandHandler<>)
+                || contract.GetGenericTypeDefinition() == typeof(ICommandHandler<,>))))];
+        Assert.Equal(17, handlers.Length);
+        Type[] dependencies = [.. handlers.SelectMany(type => type.GetConstructors())
+            .SelectMany(constructor => constructor.GetParameters()).Select(parameter => parameter.ParameterType)];
+        Assert.Equal(12, dependencies.Count(type => type == typeof(IBusinessIdempotency<PricingWriteModule>)));
+        Assert.DoesNotContain(dependencies, type => type.IsGenericType
+            && type.GetGenericTypeDefinition() == typeof(IBusinessIdempotencyStore<>));
+
+        using var configuration = new ConfigurationManager
+        {
+            ["ConnectionStrings:WriteDatabase"] = "Server=unused;Database=fixture;User ID=test_writer;Password=unused",
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=fixture;User ID=test_reader;Password=unused"
+        };
+        IServiceCollection services = new ServiceCollection().AddPricingModule(configuration);
+        ServiceDescriptor executor = Assert.Single(services, item => item.ServiceType == typeof(IBusinessIdempotency<PricingWriteModule>));
+        Assert.Equal(ServiceLifetime.Scoped, executor.Lifetime);
+        Assert.Equal(typeof(GenericBusinessIdempotency<PricingWriteModule>), executor.ImplementationType);
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(services, item => item.ServiceType == typeof(IIdempotencyPolicy<PricingWriteModule>)).Lifetime);
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(services, item => item.ServiceType == typeof(IBusinessIdempotencyStore<PricingWriteModule>)).Lifetime);
     }
 
     [Fact]

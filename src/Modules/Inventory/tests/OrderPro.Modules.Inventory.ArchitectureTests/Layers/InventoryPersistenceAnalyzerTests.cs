@@ -3,12 +3,41 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Analyzers;
+using OrderPro.BuildingBlocks.Application.Idempotency;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.Modules.Inventory.Application.Abstractions.Data;
+using OrderPro.Modules.Inventory.Bootstrapper;
 
 namespace OrderPro.Modules.Inventory.ArchitectureTests.Layers;
 
 public sealed class InventoryPersistenceAnalyzerTests
 {
+    [Fact]
+    public void Shared_executor_owns_the_eight_handlers_and_transfer_workflow()
+    {
+        Type[] types = InventoryModule.ApplicationAssembly.GetTypes();
+        Assert.Equal(31, types.Count(type => type.GetInterfaces().Any(contract => contract.IsGenericType
+            && (contract.GetGenericTypeDefinition() == typeof(ICommandHandler<>)
+                || contract.GetGenericTypeDefinition() == typeof(ICommandHandler<,>)))));
+        Type[] parameters = [.. types.SelectMany(type => type.GetConstructors())
+            .SelectMany(constructor => constructor.GetParameters()).Select(parameter => parameter.ParameterType)];
+        Assert.Equal(9, parameters.Count(type => type == typeof(IBusinessIdempotency<InventoryWriteModule>)));
+        Assert.DoesNotContain(parameters, type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IBusinessIdempotencyStore<>));
+
+        using var configuration = new ConfigurationManager
+        {
+            ["ConnectionStrings:WriteDatabase"] = "Server=unused;Database=fixture;User ID=test_writer;Password=unused",
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=fixture;User ID=test_reader;Password=unused"
+        };
+        IServiceCollection services = new ServiceCollection().AddInventoryModule(configuration);
+        ServiceDescriptor executor = Assert.Single(services, registration => registration.ServiceType == typeof(IBusinessIdempotency<InventoryWriteModule>));
+        Assert.Equal(ServiceLifetime.Scoped, executor.Lifetime);
+        Assert.Equal(typeof(GenericBusinessIdempotency<InventoryWriteModule>), executor.ImplementationType);
+    }
+
     [Fact]
     public async Task Resolved_direct_save_context_connection_and_messaging_bypasses_are_errors()
     {
@@ -153,13 +182,111 @@ public sealed class InventoryPersistenceAnalyzerTests
         Assert.DoesNotMatch(@"(?i)<(?:RunAnalyzers|RunAnalyzersDuringBuild|EnableNETAnalyzers)>\s*false\s*<", registration);
     }
 
-    private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source)
+    [Fact]
+    public async Task Idempotency_opt_in_rejects_wrong_marker_raw_store_and_local_technical_policies()
+    {
+        const string source = """
+            using Microsoft.EntityFrameworkCore.Metadata.Builders;
+            using FluentValidation;
+            using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
+            using OrderPro.BuildingBlocks.Application.Idempotency;
+            using OrderPro.Modules.Inventory.Application.Abstractions.Data;
+
+            namespace OrderPro.Modules.Inventory.Application;
+
+            public sealed class BadIdempotency
+            {
+                public IBusinessIdempotency<string> WrongMarker => null!;
+                public object Reserve(IBusinessIdempotencyStore<InventoryWriteModule> store) => store.ReserveAsync(null!, default);
+                public string Normalize(Request request) => request.IdempotencyKey.Trim();
+                public object Map(EntityTypeBuilder<IdempotencyRecord> model) => model.Property(row => row.Fingerprint).HasMaxLength(64);
+                public bool IsVersionedFingerprint(string value) => value.StartsWith("v2:", System.StringComparison.Ordinal);
+            }
+
+            public sealed record Request(string IdempotencyKey);
+            public sealed class BadValidator : AbstractValidator<Request>
+            {
+                public BadValidator() => RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(source, "OrderPro.Modules.Inventory.Application");
+        foreach (string code in new[] { "OPP010", "OPP013", "OPP014", "OPP015", "OPP016", "OPP017" })
+        {
+            Assert.True(diagnostics.Any(diagnostic => diagnostic.Id == code && diagnostic.Severity == DiagnosticSeverity.Error),
+                $"Expected {code}. Actual: {string.Join(", ", diagnostics.Select(diagnostic => diagnostic.Id))}");
+        }
+    }
+
+    [Fact]
+    public async Task Approved_definition_validator_and_typed_executor_compile_cleanly()
+    {
+        const string source = """
+            using System.Threading;
+            using System.Threading.Tasks;
+            using FluentValidation;
+            using OrderPro.BuildingBlocks.Application.Idempotency;
+            using OrderPro.BuildingBlocks.Application.Validation;
+            using OrderPro.BuildingBlocks.Domain;
+            using OrderPro.Modules.Inventory.Application.Abstractions.Data;
+
+            namespace OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
+
+            public static class InventoryOperations
+            {
+                public static IdempotencyExecution<InventoryWriteModule, Result> Define(string key) =>
+                    IdempotencyExecution<InventoryWriteModule>.Receipt(
+                        new("create_lot", IdempotencyKey.Create(key).Value,
+                            BusinessIdempotencyFingerprint.UpgradeDelimitedV1(false, "fixture")),
+                        IdempotencyStorage.NoResponse());
+            }
+
+            public sealed record Request(string IdempotencyKey);
+            public sealed class GoodValidator : AbstractValidator<Request>
+            {
+                public GoodValidator() => RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey(140);
+            }
+
+            public sealed class Good
+            {
+                public Task<Result> Run(IBusinessIdempotency<InventoryWriteModule> executor, Request request, CancellationToken token) =>
+                    executor.ExecuteAsync(InventoryOperations.Define(request.IdempotencyKey), _ => Task.FromResult(Result.Success()), token);
+            }
+            """;
+
+        Assert.Empty(await AnalyzeAsync(source, "OrderPro.Modules.Inventory.Application"));
+    }
+
+    [Fact]
+    public async Task Ledger_capacity_applies_only_to_the_exact_movement_property()
+    {
+        const string source = """
+            using Microsoft.EntityFrameworkCore.Metadata.Builders;
+            using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
+            using OrderPro.Modules.Inventory.Domain.Stock;
+            namespace OrderPro.Modules.Inventory.Infrastructure;
+            public sealed class Probe
+            {
+                public void Movement(EntityTypeBuilder<StockMovement> model)
+                {
+                    model.Property(row => row.IdempotencyKey).HasMaxLength(StockMovement.MaxLedgerKeyLength);
+                    model.Property(row => row.IdempotencyKey).HasMaxLength(180);
+                }
+                public void Receipt(EntityTypeBuilder<IdempotencyRecord> model) =>
+                    model.Property(row => row.IdempotencyKey).HasMaxLength(StockMovement.MaxLedgerKeyLength);
+            }
+            """;
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(source);
+        Assert.Equal(2, diagnostics.Count(diagnostic => diagnostic.Id == "OPP016"));
+    }
+
+    private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source, string assemblyName = "OrderPro.Modules.Inventory.Infrastructure")
     {
         CancellationToken token = TestContext.Current.CancellationToken;
         string assemblies = (string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!;
         IEnumerable<MetadataReference> references = assemblies.Split(Path.PathSeparator)
             .Select(path => MetadataReference.CreateFromFile(path));
-        var compilation = CSharpCompilation.Create("OrderPro.Modules.Inventory.Infrastructure",
+        var compilation = CSharpCompilation.Create(assemblyName,
             [CSharpSyntaxTree.ParseText(source, cancellationToken: token)], references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 

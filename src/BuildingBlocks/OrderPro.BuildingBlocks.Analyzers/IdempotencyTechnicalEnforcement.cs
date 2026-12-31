@@ -19,7 +19,7 @@ public sealed partial class PersistenceAnalyzer
 
     // Bounded, intraprocedural provenance. Only known property roles and real library symbols
     // are used as roots; an unrelated local called key or scope is not a technical key.
-    private sealed class TechnicalIdempotencyEnforcement(Compilation compilation, string module)
+    private sealed class TechnicalIdempotencyEnforcement(Compilation compilation, string module, IFieldSymbol? ledgerKeyCapacity)
     {
         private const int MaxOperations = 512;
         private const int MaxDepth = 5;
@@ -66,8 +66,13 @@ public sealed partial class PersistenceAnalyzer
                 }
                 if (method.Name == "HasMaxLength" && (SameType(method.ContainingType, propertyBuilder) || SameType(method.ContainingType, untypedPropertyBuilder)))
                 {
-                    Role role = MappingSelection(call);
-                    if (role != Role.None && !HasCapacity(call, role))
+                    Role role = MappingSelection(call, out ITypeSymbol? entityType);
+                    // A prefixed business-ledger key has its own physical limit. The approved
+                    // symbol applies only to its owning entity, never to a shared receipt.
+                    IFieldSymbol? expected = role == Role.Key && ledgerKeyCapacity is not null
+                        && SymbolEqualityComparer.Default.Equals(entityType, ledgerKeyCapacity.ContainingType)
+                            ? ledgerKeyCapacity : ExpectedCapacity(role);
+                    if (role != Role.None && !HasCapacity(call, expected))
                     {
                         Report(context, TechnicalCapacity);
                     }
@@ -316,13 +321,15 @@ public sealed partial class PersistenceAnalyzer
             return Role.None;
         }
 
-        private Role MappingSelection(IInvocationOperation call)
+        private Role MappingSelection(IInvocationOperation call, out ITypeSymbol? entityType)
         {
+            entityType = null;
             IOperation? receiver = Receiver(call);
             for (int i = 0; i < MaxDepth && Unwrap(receiver) is IInvocationOperation prior; i++)
             {
                 if (prior.TargetMethod.Name == "Property" && SameType(prior.TargetMethod.ContainingType, entityBuilder))
                 {
+                    entityType = prior.TargetMethod.ContainingType.TypeArguments[0];
                     return Selection(prior);
                 }
                 receiver = Receiver(prior);
@@ -330,12 +337,9 @@ public sealed partial class PersistenceAnalyzer
             return Role.None;
         }
 
-        private bool HasCapacity(IInvocationOperation call, Role role)
-        {
-            IFieldSymbol? expected = ExpectedCapacity(role);
-            return expected is not null && call.Arguments.Any(a => Unwrap(a.Value) is IFieldReferenceOperation field
+        private static bool HasCapacity(IInvocationOperation call, IFieldSymbol? expected) =>
+            expected is not null && call.Arguments.Any(a => Unwrap(a.Value) is IFieldReferenceOperation field
                 && SymbolEqualityComparer.Default.Equals(field.Field, expected));
-        }
 
         private IFieldSymbol? ExpectedCapacity(Role role) => role switch
         {

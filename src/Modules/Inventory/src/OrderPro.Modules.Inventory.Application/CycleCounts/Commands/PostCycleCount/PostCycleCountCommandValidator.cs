@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Validation;
+
 namespace OrderPro.Modules.Inventory.Application.CycleCounts.Commands.PostCycleCount;
 
 internal sealed class PostCycleCountCommandValidator : AbstractValidator<PostCycleCountCommand>
@@ -6,6 +8,6 @@ internal sealed class PostCycleCountCommandValidator : AbstractValidator<PostCyc
     {
         RuleFor(x => x.CycleCountId).NotEmpty();
         RuleFor(x => x.RowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

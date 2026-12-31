@@ -12,8 +12,8 @@ internal sealed class RouteReturnReceiptConfiguration : IEntityTypeConfiguration
         builder.HasKey(x => x.Id);
         builder.Property(x => x.SellableQuantity).HasPrecision(12, 2);
         builder.Property(x => x.DamagedQuantity).HasPrecision(12, 2);
-        builder.Property(x => x.IdempotencyKey).HasMaxLength(160).IsRequired();
-        builder.Property(x => x.RequestFingerprint).HasMaxLength(64).IsFixedLength().IsRequired();
+        builder.Property(x => x.IdempotencyKey).HasMaxLength(OrderPro.BuildingBlocks.Domain.IdempotencyKey.MaxLength).IsRequired();
+        builder.Property(x => x.RequestFingerprint).HasMaxLength(OrderPro.BuildingBlocks.Application.Idempotency.IdempotencyFingerprintCapacity.MaxLength).IsFixedLength().IsRequired();
 
         builder.HasOne(x => x.Reservation)
             .WithMany()

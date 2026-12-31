@@ -39,12 +39,15 @@ public sealed class AdminOperationsSearchSqlTests
     {
         string source = Source("Movements", "Queries", "GetInventoryOperations", "GetInventoryOperationsQueryHandler.cs");
         Assert.Contains("PagingNormalizer.Normalize", source, StringComparison.Ordinal);
-        Assert.Contains("o.[OperationName] LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
-        Assert.Contains("o.[IdempotencyKey] LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
-        Assert.Contains("CONVERT(nvarchar(36), o.[Id]) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
-        Assert.Contains("CONVERT(nvarchar(36), o.[ResourceId]) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
-        Assert.Contains("SELECT COUNT(*) {baseSql}", source, StringComparison.Ordinal);
-        Assert.Contains("ORDER BY o.[CompletedAtUtc] DESC", source, StringComparison.Ordinal);
+        Assert.Contains("CompletedIdempotencyHistory.CountAsync(executor, Schemas.Inventory, \"global\"", source, StringComparison.Ordinal);
+        Assert.Contains("CompletedIdempotencyHistory.ReadAsync(executor, Schemas.Inventory, \"global\"", source, StringComparison.Ordinal);
+        string history = ReadSharedHistory();
+        Assert.Contains("o.[OperationName] LIKE N'%' + @Search + N'%'", history, StringComparison.Ordinal);
+        Assert.Contains("o.[IdempotencyKey] LIKE N'%' + @Search + N'%'", history, StringComparison.Ordinal);
+        Assert.Contains("CONVERT(nvarchar(36), o.[Id]) LIKE N'%' + @Search + N'%'", history, StringComparison.Ordinal);
+        Assert.Contains("CONVERT(nvarchar(36), o.[ResourceId]) LIKE N'%' + @Search + N'%'", history, StringComparison.Ordinal);
+        Assert.Contains("SELECT COUNT(*) {Source(schema)}", history, StringComparison.Ordinal);
+        Assert.Contains("ORDER BY o.[CompletedAtUtc] DESC", history, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -89,6 +92,20 @@ public sealed class AdminOperationsSearchSqlTests
 
     private static IEnumerable<string> Names<T>() =>
         typeof(T).GetProperties().Select(property => property.Name);
+
+    private static string ReadSharedHistory()
+    {
+        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            string path = Path.Combine(directory.FullName, "src", "BuildingBlocks", "OrderPro.BuildingBlocks.Infrastructure",
+                "Messaging", "Unified", "CompletedIdempotencyHistory.cs");
+            if (File.Exists(path))
+            {
+                return File.ReadAllText(path);
+            }
+        }
+        throw new InvalidOperationException("CompletedIdempotencyHistory.cs not found from test output directory.");
+    }
 
     private static string Source(params string[] relativeParts)
     {

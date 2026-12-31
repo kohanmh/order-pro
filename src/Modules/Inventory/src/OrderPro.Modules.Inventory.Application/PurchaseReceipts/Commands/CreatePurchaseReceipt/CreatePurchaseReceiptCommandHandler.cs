@@ -8,7 +8,7 @@ namespace OrderPro.Modules.Inventory.Application.PurchaseReceipts.Commands.Creat
 internal sealed class CreatePurchaseReceiptCommandHandler(
     IWarehouseCommandRepository warehouses,
     IPurchaseReceiptCommandRepository receipts,
-    IBusinessIdempotencyStore<InventoryWriteModule> operations,
+    IBusinessIdempotency<InventoryWriteModule> operations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<CreatePurchaseReceiptCommand, PurchaseReceiptResponse>
 {
@@ -21,31 +21,16 @@ internal sealed class CreatePurchaseReceiptCommandHandler(
             return Result.Failure<PurchaseReceiptResponse>(InventoryDocumentErrors.InvalidLineCount);
         }
 
-        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true,
-            [request.ReceiptNumber, request.WarehouseId, request.VendorBranchId, request.SupplierDocumentNumber, request.ReceivedAtUtc,
-                request.Lines.OrderBy(x => x.ProductId).ThenBy(x => x.LotNumber, StringComparer.Ordinal)
-                    .Select(x => new object?[] { x.ProductId, x.LotNumber, x.Quantity, x.ManufacturedAt, x.ExpiresAt, x.UnitCost }).ToArray()],
-            ["v1", request.ReceiptNumber, request.WarehouseId, request.VendorBranchId, request.SupplierDocumentNumber, request.ReceivedAtUtc,
-                string.Join(';', request.Lines.OrderBy(x => x.ProductId).ThenBy(x => x.LotNumber, StringComparer.Ordinal)
-                    .Select(x => $"{x.ProductId:N}:{x.LotNumber}:{x.Quantity}:{x.ManufacturedAt}:{x.ExpiresAt}:{x.UnitCost}"))]);
+        Result<IdempotencyExecution<InventoryWriteModule, Result<Guid>>> operation = InventoryOperations.CreatePurchaseReceipt(request);
+        if (operation.IsFailure)
+        {
+            return Result.Failure<PurchaseReceiptResponse>(operation.Error);
+        }
 
         bool replayed = false;
-        Result<PurchaseReceipt> result = await unitOfWork.ExecuteSerializableAsync<PurchaseReceipt>(async ct =>
+
+        async Task<Result<PurchaseReceipt>> StageAsync(IIdempotencyReservationScope<InventoryWriteModule> scope, CancellationToken ct)
         {
-            IdempotencyDecision replay = await InventoryOperationGuard.ReserveAsync(
-                operations, "create_receipt", request.IdempotencyKey, fingerprint, ct);
-            if (replay.Error is not null)
-            {
-                return Result.Failure<PurchaseReceipt>(replay.Error);
-            }
-
-            if (replay.ShouldReplay)
-            {
-                replayed = true;
-                PurchaseReceipt? existing = await receipts.GetWithLinesAsync(replay.ResourceId, ct);
-                return existing is null ? Result.Failure<PurchaseReceipt>(InventoryDocumentErrors.ReceiptNotFound(replay.ResourceId)) : Result.Success(existing);
-            }
-
             Warehouse? warehouse = await warehouses.GetByIdAsync(request.WarehouseId, ct);
             if (warehouse is null || !warehouse.IsActive)
             {
@@ -91,14 +76,20 @@ internal sealed class CreatePurchaseReceiptCommandHandler(
             }
 
             DateTime now = clock.UtcNow;
-            Result claim = InventoryOperationGuard.Complete(operations, replay, create.Value.Id, now);
-
-            if (claim.IsFailure)
-            {
-                return Result.Failure<PurchaseReceipt>(claim.Error);
-            }
+            scope.SetCompletionTime(now);
             return create;
-        }, InventoryErrors.ConcurrencyConflict, InventoryErrors.IdempotencyConflict, cancellationToken);
+        }
+
+        async Task<Result<PurchaseReceipt>> ReplayAsync(Guid resourceId, CancellationToken ct)
+        {
+            replayed = true;
+            PurchaseReceipt? existing = await receipts.GetWithLinesAsync(resourceId, ct);
+            return existing is null ? Result.Failure<PurchaseReceipt>(InventoryDocumentErrors.ReceiptNotFound(resourceId)) : Result.Success(existing);
+        }
+
+        Result<PurchaseReceipt> result = await unitOfWork.ExecuteSerializableAsync(
+            ct => InventoryResourceReplay.ResolveAsync(operations, operation.Value, StageAsync, entity => entity.Id, ReplayAsync, ct),
+            InventoryErrors.ConcurrencyConflict, InventoryErrors.IdempotencyConflict, cancellationToken);
         if (result.IsFailure)
         {
             return Result.Failure<PurchaseReceiptResponse>(result.Error);

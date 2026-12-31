@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Validation;
+
 namespace OrderPro.Modules.Inventory.Application.Transfers.Commands.CreateStockTransfer;
 
 internal sealed class CreateStockTransferCommandValidator : AbstractValidator<CreateStockTransferCommand>
@@ -9,6 +11,6 @@ internal sealed class CreateStockTransferCommandValidator : AbstractValidator<Cr
         RuleFor(x => x.SourceWarehouseId).NotEmpty();
         RuleFor(x => x.DestinationWarehouseId).NotEmpty();
         RuleFor(x => x.Lines).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

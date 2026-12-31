@@ -1,5 +1,4 @@
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
-using OrderPro.Modules.Catalog.Domain;
 using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Catalog.Domain.Categories;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -12,7 +11,7 @@ namespace OrderPro.Modules.Catalog.Application.Categories.Commands.UpdateCategor
 
 internal sealed class UpdateCategoryCommandHandler(
     ICategoryCommandRepository categoryRepository,
-    IBusinessIdempotencyStore<CatalogWriteModule> idempotency,
+    IBusinessIdempotency<CatalogWriteModule> idempotency,
     ICatalogMutationActor actor,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateCategoryCommand>
@@ -21,35 +20,14 @@ internal sealed class UpdateCategoryCommandHandler(
     {
         Guid[] paymentMethodIds = IdentifierNormalizer.Normalize(request.PaymentMethodIds);
         Guid[] deliveryMethodIds = IdentifierNormalizer.Normalize(request.DeliveryMethodIds);
-        string fingerprint = CatalogIdempotency.Fingerprint(nameof(UpdateCategoryCommandHandler),
-            request.Id,
-            request.Name,
-            request.Slug,
-            request.ParentId,
-            request.ImagePath,
-            request.SortOrder,
-            request.TaxRateId,
-            request.IsActive,
-            paymentMethodIds,
-            deliveryMethodIds,
-            request.RowVersion);
-
-        Result<BusinessIdempotencyRequest> operation = CatalogIdempotency.CreateRequest(actor.GetActor(), request.IdempotencyKey, fingerprint);
+        Result<IdempotencyExecution<CatalogWriteModule, Result>> operation = CatalogOperations.UpdateCategory(request, actor, paymentMethodIds, deliveryMethodIds);
         if (operation.IsFailure)
         {
             return Result.Failure(operation.Error);
         }
 
-        async Task<Result> StageAsync(CancellationToken token)
+        async Task<Result> StageAsync(IIdempotencyReservationScope<CatalogWriteModule> receipt, CancellationToken token)
         {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: not null }
-                    ? Result.Success()
-                    : Result.Failure(CatalogErrors.IdempotencyConflict);
-            }
-
             Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, CategoryErrors.InvalidRowVersion);
             if (rowVersion.IsFailure)
             {
@@ -98,7 +76,8 @@ internal sealed class UpdateCategoryCommandHandler(
                 return Result.Failure(CategoryErrors.SlugAlreadyExists);
             }
 
-            idempotency.Complete(reservation, category.Id, dateTimeProvider.UtcNow);
+            receipt.SetResourceReference(category.Id);
+            receipt.SetCompletionTime(dateTimeProvider.UtcNow);
 
             categoryRepository.SetOriginalRowVersion(
                 category,
@@ -107,7 +86,8 @@ internal sealed class UpdateCategoryCommandHandler(
             return Result.Success();
         }
 
-        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+        Result result = await unitOfWork.ExecuteInTransactionAsync(
+            token => idempotency.ExecuteAsync(operation.Value, StageAsync, token),
             CategoryErrors.ConcurrencyConflict, CategoryErrors.SlugAlreadyExists, cancellationToken);
 
         return result;

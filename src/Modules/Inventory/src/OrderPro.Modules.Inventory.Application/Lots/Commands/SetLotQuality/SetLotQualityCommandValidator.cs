@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Validation;
+
 namespace OrderPro.Modules.Inventory.Application.Lots.Commands.SetLotQuality;
 
 internal sealed class SetLotQualityCommandValidator : AbstractValidator<SetLotQualityCommand>
@@ -9,6 +11,6 @@ internal sealed class SetLotQualityCommandValidator : AbstractValidator<SetLotQu
         RuleFor(x => x.Status).NotEmpty();
         RuleFor(x => x.Reason).MaximumLength(255);
         RuleFor(x => x.RowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

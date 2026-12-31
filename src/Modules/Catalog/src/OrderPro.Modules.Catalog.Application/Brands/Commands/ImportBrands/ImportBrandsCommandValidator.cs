@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Catalog.Application.Brands.Commands.ImportBrands;
@@ -12,7 +13,7 @@ internal sealed class ImportBrandsCommandValidator : AbstractValidator<ImportBra
         RuleForEach(x => x.Items).ChildRules(item =>
         {
             item.RuleFor(x => x.Id).NotEmpty();
-            item.RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+            item.RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
             item.RuleFor(x => x.Action)
                 .Must(action => action is ImportBrandActions.Upsert
                     or ImportBrandActions.Update

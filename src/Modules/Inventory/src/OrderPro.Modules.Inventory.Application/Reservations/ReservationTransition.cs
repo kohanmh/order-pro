@@ -23,7 +23,11 @@ internal static class ReservationTransition
         CancellationToken cancellationToken) =>
         unitOfWork.ExecuteSerializableAsync(async ct =>
         {
-            string key = type + ":" + idempotencyKey.Trim();
+            if (!IdempotencyKey.TryNormalizeOptional(idempotencyKey, out string canonical))
+            {
+                return Result.Failure<InventoryOperationResponse>(StockErrors.InvalidIdempotencyKey);
+            }
+            string key = type + ":" + canonical;
             StockReservation? reservation = await reservations.GetByIdAsync(reservationId, ct);
             if (reservation is null)
             {

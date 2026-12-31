@@ -27,7 +27,11 @@ internal static class StockLedger
                 return Result.Failure<InventoryOperationResponse>(StockErrors.InvalidOperation);
             }
 
-            string key = type + ":" + idempotencyKey.Trim();
+            if (!IdempotencyKey.TryNormalizeOptional(idempotencyKey, out string canonical))
+            {
+                return Result.Failure<InventoryOperationResponse>(StockErrors.InvalidIdempotencyKey);
+            }
+            string key = type + ":" + canonical;
             Stock? stock = await stocks.GetByProductWarehouseAsync(productId, warehouseId, ct);
             if (stock is null)
             {

@@ -1,5 +1,4 @@
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
-using OrderPro.Modules.Catalog.Domain;
 using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Products.ProductImages;
@@ -14,38 +13,21 @@ namespace OrderPro.Modules.Catalog.Application.ProductImages.Commands.UpdateGlob
 internal sealed class UpdateGlobalProductImageCommandHandler(
     IProductCommandRepository productRepository,
     IProductImageCommandRepository productImageRepository,
-    IBusinessIdempotencyStore<CatalogWriteModule> idempotency,
+    IBusinessIdempotency<CatalogWriteModule> idempotency,
     ICatalogMutationActor actor,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateGlobalProductImageCommand>
 {
     public async Task<Result> Handle(UpdateGlobalProductImageCommand request, CancellationToken cancellationToken)
     {
-        string fingerprint = CatalogIdempotency.Fingerprint(nameof(UpdateGlobalProductImageCommandHandler),
-            request.Id,
-            request.ProductId,
-            request.ImagePath,
-            request.AltText,
-            request.IsPrimary,
-            request.SortOrder,
-            request.RowVersion);
-
-        Result<BusinessIdempotencyRequest> operation = CatalogIdempotency.CreateRequest(actor.GetActor(), request.IdempotencyKey, fingerprint);
+        Result<IdempotencyExecution<CatalogWriteModule, Result>> operation = CatalogOperations.UpdateGlobalProductImage(request, actor);
         if (operation.IsFailure)
         {
             return Result.Failure(operation.Error);
         }
 
-        async Task<Result> StageAsync(CancellationToken token)
+        async Task<Result> StageAsync(IIdempotencyReservationScope<CatalogWriteModule> receipt, CancellationToken token)
         {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: not null }
-                    ? Result.Success()
-                    : Result.Failure(CatalogErrors.IdempotencyConflict);
-            }
-
             Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, ProductImageErrors.InvalidRowVersion);
             if (rowVersion.IsFailure)
             {
@@ -73,12 +55,14 @@ internal sealed class UpdateGlobalProductImageCommandHandler(
 
             image.Update(request.ImagePath, request.AltText, request.IsPrimary, request.SortOrder);
 
-            idempotency.Complete(reservation, image.Id, dateTimeProvider.UtcNow);
+            receipt.SetResourceReference(image.Id);
+            receipt.SetCompletionTime(dateTimeProvider.UtcNow);
 
             return Result.Success();
         }
 
-        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+        Result result = await unitOfWork.ExecuteInTransactionAsync(
+            token => idempotency.ExecuteAsync(operation.Value, StageAsync, token),
             ProductImageErrors.ConcurrencyConflict, ProductImageErrors.ProductRequired, cancellationToken);
 
         return result;

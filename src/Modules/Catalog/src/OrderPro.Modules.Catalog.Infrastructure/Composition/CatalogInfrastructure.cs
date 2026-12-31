@@ -13,6 +13,7 @@ using OrderPro.Modules.Catalog.Domain.TaxRates;
 using OrderPro.Modules.Catalog.Domain.VendorProductReadModels;
 using OrderPro.Modules.Catalog.Domain.WishlistItems;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
+using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Infrastructure.Database;
 using OrderPro.Modules.Catalog.Infrastructure.Database.Commands;
 using Microsoft.EntityFrameworkCore;
@@ -101,7 +102,7 @@ public static class CatalogInfrastructure
         services.AddHttpContextAccessor();
         services.AddScoped<ICatalogStorefrontCaller, CatalogStorefrontCaller>();
         services.AddScoped<ICatalogMutationActor, CatalogMutationActor>();
-        services.AddModuleBusinessIdempotency<CatalogWriteModule, CatalogDbContext>();
+        services.AddModuleBusinessIdempotency<CatalogWriteModule, CatalogDbContext, CatalogIdempotencyPolicy>();
         services.AddScoped<IVendorProductReadModelRepository, VendorProductReadModelRepository>();
 
         services.AddScoped<IStorefrontProductPricing, StorefrontProductPricing>();

@@ -134,6 +134,13 @@ public sealed class CatalogPersistenceTests : BaseTest
             && worker.GetType().GenericTypeArguments.Contains(typeof(CatalogDbContext)));
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<ITransactionalEventPublisher<CatalogWriteModule>>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IBusinessIdempotencyStore<CatalogWriteModule>>());
+        IBusinessIdempotency<CatalogWriteModule> executor = scope.ServiceProvider.GetRequiredService<IBusinessIdempotency<CatalogWriteModule>>();
+        Assert.IsType<GenericBusinessIdempotency<CatalogWriteModule>>(executor);
+        Assert.Same(executor, scope.ServiceProvider.GetRequiredService<IBusinessIdempotency<CatalogWriteModule>>());
+        using IServiceScope secondScope = provider.CreateScope();
+        Assert.NotSame(executor, secondScope.ServiceProvider.GetRequiredService<IBusinessIdempotency<CatalogWriteModule>>());
+        IIdempotencyPolicy<CatalogWriteModule> policy = scope.ServiceProvider.GetRequiredService<IIdempotencyPolicy<CatalogWriteModule>>();
+        Assert.Equal(new IdempotencyIdentity("catalog-mutation", "global", "fixture"), policy.CreateIdentity("catalog-mutation", "fixture"));
         Assert.IsType<DbConnectionFactory>(scope.ServiceProvider.GetRequiredKeyedService<IDbConnectionFactory>(typeof(CatalogWriteModule)));
 
         Assert.Equal("catalog", db.Model.FindEntityType(typeof(InboxMessage))!.GetSchema());
@@ -145,7 +152,7 @@ public sealed class CatalogPersistenceTests : BaseTest
     }
 
     [Fact]
-    public void Idempotent_command_handlers_use_the_shared_business_store()
+    public void Idempotent_command_handlers_only_use_the_typed_executor()
     {
         Type[] handlers = ApplicationAssembly.GetTypes().Where(type => type.GetInterfaces().Any(contract =>
             contract.IsGenericType && (contract.GetGenericTypeDefinition() == typeof(ICommandHandler<>)
@@ -155,9 +162,14 @@ public sealed class CatalogPersistenceTests : BaseTest
                 || contract.GetGenericTypeDefinition() == typeof(ICommandHandler<,>)))
             .Any(contract => contract.GenericTypeArguments[0].GetProperty("IdempotencyKey") is not null)).ToArray();
 
-        Assert.NotEmpty(idempotentHandlers);
-        Assert.All(idempotentHandlers, handler => Assert.Contains(typeof(IBusinessIdempotencyStore<CatalogWriteModule>),
+        Assert.Equal(40, handlers.Length);
+        Assert.Equal(24, idempotentHandlers.Length);
+        Assert.All(idempotentHandlers, handler => Assert.Contains(typeof(IBusinessIdempotency<CatalogWriteModule>),
             Assert.Single(handler.GetConstructors()).GetParameters().Select(parameter => parameter.ParameterType)));
+        Types.InAssembly(ApplicationAssembly).ShouldNot().HaveDependencyOnAny(
+            typeof(IBusinessIdempotencyStore<>).FullName!, typeof(BusinessIdempotencyRequest).FullName!,
+            typeof(BusinessIdempotencyResult).FullName!, typeof(IdempotencyRecord).FullName!)
+            .GetResult().ShouldBeSuccessful();
         Assert.DoesNotContain(ApplicationAssembly.GetTypes(), type => type.Name == "ICatalogMutationIdempotency");
         Assert.DoesNotContain(InfrastructureAssembly.GetTypes(), type => type.Name == "CatalogMutationIdempotency");
     }

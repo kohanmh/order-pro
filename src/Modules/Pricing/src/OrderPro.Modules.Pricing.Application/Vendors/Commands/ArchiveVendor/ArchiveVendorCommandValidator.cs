@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 namespace OrderPro.Modules.Pricing.Application.Vendors.Commands.ArchiveVendor;
 
 internal sealed class ArchiveVendorCommandValidator : AbstractValidator<ArchiveVendorCommand>
@@ -6,6 +7,6 @@ internal sealed class ArchiveVendorCommandValidator : AbstractValidator<ArchiveV
     {
         RuleFor(x => x.Id).NotEmpty();
         RuleFor(x => x.RowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

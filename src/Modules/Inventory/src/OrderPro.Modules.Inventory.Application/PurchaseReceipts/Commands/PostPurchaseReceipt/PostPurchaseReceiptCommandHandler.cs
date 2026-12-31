@@ -13,32 +13,30 @@ internal sealed class PostPurchaseReceiptCommandHandler(
     IInventoryLotCommandRepository lots,
     IStockCommandRepository stocks,
     IStockMovementCommandRepository movements,
-    IBusinessIdempotencyStore<InventoryWriteModule> operations,
+    IBusinessIdempotency<InventoryWriteModule> operations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<PostPurchaseReceiptCommand, PurchaseReceiptResponse>
 {
     public Task<Result<PurchaseReceiptResponse>> Handle(
         PostPurchaseReceiptCommand request,
-        CancellationToken cancellationToken) =>
-        unitOfWork.ExecuteSerializableAsync(async ct =>
+        CancellationToken cancellationToken)
+    {
+        Result<IdempotencyExecution<InventoryWriteModule, Result<Guid>>> operation = InventoryOperations.PostPurchaseReceipt(request);
+        if (operation.IsFailure)
         {
-            VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true, request.ReceiptId);
-            IdempotencyDecision replay = await InventoryOperationGuard.ReserveAsync(
-                operations, "post_receipt", request.IdempotencyKey, fingerprint, ct);
-            if (replay.Error is not null)
-            {
-                return Result.Failure<PurchaseReceiptResponse>(replay.Error);
-            }
+            return Task.FromResult(Result.Failure<PurchaseReceiptResponse>(operation.Error));
+        }
 
+        return unitOfWork.ExecuteSerializableAsync(
+            ct => InventoryResourceReplay.ResolveAsync(operations, operation.Value, StageAsync, response => response.Id, ReplayAsync, ct),
+            InventoryErrors.ConcurrencyConflict, InventoryErrors.IdempotencyConflict, cancellationToken);
+
+        async Task<Result<PurchaseReceiptResponse>> StageAsync(IIdempotencyReservationScope<InventoryWriteModule> scope, CancellationToken ct)
+        {
             PurchaseReceipt? receipt = await receipts.GetWithLinesAsync(request.ReceiptId, ct);
             if (receipt is null)
             {
                 return Result.Failure<PurchaseReceiptResponse>(InventoryDocumentErrors.ReceiptNotFound(request.ReceiptId));
-            }
-
-            if (replay.ShouldReplay)
-            {
-                return PurchaseReceiptMapping.Map(receipt, receipt.Lines.Count, true);
             }
 
             Warehouse? warehouse = await warehouses.GetByIdAsync(receipt.WarehouseId, ct);
@@ -137,16 +135,17 @@ internal sealed class PostPurchaseReceiptCommandHandler(
                 return Result.Failure<PurchaseReceiptResponse>(post.Error);
             }
 
-            Result claim = InventoryOperationGuard.Complete(operations, replay, request.ReceiptId, now);
-
-            if (claim.IsFailure)
-            {
-                return Result.Failure<PurchaseReceiptResponse>(claim.Error);
-            }
+            scope.SetCompletionTime(now);
 
             return PurchaseReceiptMapping.Map(receipt, receipt.Lines.Count, false);
-        },
-        InventoryErrors.ConcurrencyConflict,
-        InventoryErrors.IdempotencyConflict,
-        cancellationToken);
+        }
+
+        async Task<Result<PurchaseReceiptResponse>> ReplayAsync(Guid _, CancellationToken ct)
+        {
+            PurchaseReceipt? receipt = await receipts.GetWithLinesAsync(request.ReceiptId, ct);
+            return receipt is null
+                ? Result.Failure<PurchaseReceiptResponse>(InventoryDocumentErrors.ReceiptNotFound(request.ReceiptId))
+                : Result.Success(PurchaseReceiptMapping.Map(receipt, receipt.Lines.Count, true));
+        }
+    }
 }

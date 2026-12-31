@@ -27,9 +27,11 @@ internal sealed class ReserveStockCommandHandler(
                 return new StockReservationResponse(request.OrderItemId, request.Quantity, request.ExpiresAtUtc, true);
             }
 
-            StockReservation? existing = await reservations.GetByIdempotencyKeyAsync(
-                request.IdempotencyKey.Trim(),
-                ct);
+            if (!IdempotencyKey.TryNormalizeOptional(request.IdempotencyKey, out string canonical))
+            {
+                return Result.Failure<StockReservationResponse>(StockErrors.InvalidIdempotencyKey);
+            }
+            StockReservation? existing = await reservations.GetByIdempotencyKeyAsync(canonical, ct);
 
             if (existing is not null)
             {
@@ -100,7 +102,7 @@ internal sealed class ReserveStockCommandHandler(
             Result<StockMovement> movement = StockMovement.Reservation(
                 stock,
                 request.Quantity,
-                "reservation:" + request.IdempotencyKey.Trim(),
+                "reservation:" + canonical,
                 request.CorrelationId,
                 now);
 

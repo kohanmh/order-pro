@@ -2,6 +2,8 @@ namespace OrderPro.Modules.Inventory.Domain.Stock;
 
 public sealed class StockMovement : AggregateRoot<Guid>
 {
+    public const int MaxLedgerKeyLength = 180;
+
     private StockMovement()
     {
     }
@@ -51,7 +53,7 @@ public sealed class StockMovement : AggregateRoot<Guid>
             return Result.Failure<StockMovement>(amount.Error);
         }
 
-        Result<string> idempotencyKey = InventoryText.Required(key, 180, StockErrors.InvalidIdempotencyKey);
+        Result<string> idempotencyKey = InventoryText.Required(key, MaxLedgerKeyLength, StockErrors.InvalidIdempotencyKey);
         if (idempotencyKey.IsFailure)
         {
             return Result.Failure<StockMovement>(idempotencyKey.Error);

@@ -11,37 +11,21 @@ namespace OrderPro.Modules.Pricing.Application.VendorProducts.Commands.UpdateVen
 internal sealed class UpdateVendorProductCommandHandler(
     IVendorBranchCommandRepository vendorBranchRepository,
     IVendorProductCommandRepository vendorProductRepository,
-    IBusinessIdempotencyStore<PricingWriteModule> idempotency,
+    IBusinessIdempotency<PricingWriteModule> idempotency,
     ICatalogProductDirectoryApi catalogClient,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateVendorProductCommand>
 {
     public async Task<Result> Handle(UpdateVendorProductCommand request, CancellationToken cancellationToken)
     {
-        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(false,
-            request.Id,
-            request.VendorBranchId,
-            request.ProductId,
-            request.VendorSku,
-            request.MinimumQuantity,
-            request.IsActive,
-            request.RowVersion);
-
-        Result<BusinessIdempotencyRequest> operation = PricingIdempotency.CreateRequest(request.IdempotencyKey, fingerprint);
+        Result<IdempotencyExecution<PricingWriteModule, Result>> operation = PricingOperations.UpdateVendorProduct(request);
         if (operation.IsFailure)
         {
             return Result.Failure(operation.Error);
         }
 
-
-        async Task<Result> StageAsync(CancellationToken token)
+        async Task<Result> StageAsync(IIdempotencyReservationScope<PricingWriteModule> receipt, CancellationToken token)
         {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return reservation.Status == BusinessIdempotencyStatus.Replay ? Result.Success() : Result.Failure(PricingErrors.IdempotencyConflict);
-            }
-
             Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, PricingErrors.InvalidRowVersion);
             if (rowVersion.IsFailure)
             {
@@ -95,13 +79,14 @@ internal sealed class UpdateVendorProductCommandHandler(
             {
                 return Result.Failure(configureResult.Error);
             }
-            idempotency.Complete(reservation, offer.Id, dateTimeProvider.UtcNow);
+            receipt.SetResourceReference(offer.Id);
+            receipt.SetCompletionTime(dateTimeProvider.UtcNow);
             return Result.Success();
         }
 
-        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+        Result result = await unitOfWork.ExecuteInTransactionAsync(
+            token => idempotency.ExecuteAsync(operation.Value, StageAsync, token),
             VendorProductErrors.ConcurrencyConflict, VendorProductErrors.AlreadyExists, cancellationToken);
-
 
         return result;
     }

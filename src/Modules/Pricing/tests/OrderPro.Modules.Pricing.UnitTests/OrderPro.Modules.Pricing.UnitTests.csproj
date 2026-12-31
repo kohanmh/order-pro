@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="..\Shared\PricingReceiptVectors.cs" Link="PricingReceiptVectors.cs" />
   </ItemGroup>
 
   <ItemGroup>

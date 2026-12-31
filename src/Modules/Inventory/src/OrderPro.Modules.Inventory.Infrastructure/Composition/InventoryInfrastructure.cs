@@ -52,7 +52,7 @@ public static class InventoryInfrastructure
         services.AddScoped<IPurchaseReceiptCommandRepository, PurchaseReceiptRepository>();
         services.AddScoped<IStockTransferCommandRepository, StockTransferRepository>();
         services.AddScoped<ICycleCountCommandRepository, CycleCountRepository>();
-        services.AddModuleBusinessIdempotency<InventoryWriteModule, InventoryDbContext>();
+        services.AddModuleBusinessIdempotency<InventoryWriteModule, InventoryDbContext, OrderPro.Modules.Inventory.Application.Abstractions.Idempotency.InventoryIdempotencyPolicy>();
         services.AddScoped<IRouteReturnReceiptCommandRepository, RouteReturnReceiptRepository>();
         services.AddScoped<StockTransferWorkflow>();
         services.AddScoped<IInventoryCaller, InventoryCaller>();

@@ -11,32 +11,30 @@ internal sealed class PostCycleCountCommandHandler(
     IInventoryLotCommandRepository lots,
     IStockCommandRepository stocks,
     IStockMovementCommandRepository movements,
-    IBusinessIdempotencyStore<InventoryWriteModule> operations,
+    IBusinessIdempotency<InventoryWriteModule> operations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<PostCycleCountCommand, CycleCountResponse>
 {
     public Task<Result<CycleCountResponse>> Handle(
         PostCycleCountCommand request,
-        CancellationToken cancellationToken) =>
-        unitOfWork.ExecuteSerializableAsync(async ct =>
+        CancellationToken cancellationToken)
+    {
+        Result<IdempotencyExecution<InventoryWriteModule, Result<Guid>>> operation = InventoryOperations.PostCycleCount(request);
+        if (operation.IsFailure)
         {
-            VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true, request.CycleCountId);
-            IdempotencyDecision replay = await InventoryOperationGuard.ReserveAsync(
-                operations, "post_count", request.IdempotencyKey, fingerprint, ct);
-            if (replay.Error is not null)
-            {
-                return Result.Failure<CycleCountResponse>(replay.Error);
-            }
+            return Task.FromResult(Result.Failure<CycleCountResponse>(operation.Error));
+        }
 
+        return unitOfWork.ExecuteSerializableAsync(
+            ct => InventoryResourceReplay.ResolveAsync(operations, operation.Value, StageAsync, response => response.Id, ReplayAsync, ct),
+            InventoryErrors.ConcurrencyConflict, InventoryErrors.IdempotencyConflict, cancellationToken);
+
+        async Task<Result<CycleCountResponse>> StageAsync(IIdempotencyReservationScope<InventoryWriteModule> scope, CancellationToken ct)
+        {
             CycleCount? doc = await counts.GetWithLinesAsync(request.CycleCountId, ct);
             if (doc is null)
             {
                 return Result.Failure<CycleCountResponse>(InventoryDocumentErrors.CycleCountNotFound(request.CycleCountId));
-            }
-
-            if (replay.ShouldReplay)
-            {
-                return CycleCountMapping.Map(doc, doc.Lines.Count, true);
             }
 
             Result<byte[]> version = RowVersionParser.Parse(request.RowVersion);
@@ -119,15 +117,17 @@ internal sealed class PostCycleCountCommandHandler(
                 return Result.Failure<CycleCountResponse>(post.Error);
             }
 
-            Result claim = InventoryOperationGuard.Complete(operations, replay, request.CycleCountId, now);
-            if (claim.IsFailure)
-            {
-                return Result.Failure<CycleCountResponse>(claim.Error);
-            }
+            scope.SetCompletionTime(now);
 
             return CycleCountMapping.Map(doc, doc.Lines.Count, false);
-        },
-        InventoryErrors.ConcurrencyConflict,
-        InventoryErrors.IdempotencyConflict,
-        cancellationToken);
+        }
+
+        async Task<Result<CycleCountResponse>> ReplayAsync(Guid _, CancellationToken ct)
+        {
+            CycleCount? doc = await counts.GetWithLinesAsync(request.CycleCountId, ct);
+            return doc is null
+                ? Result.Failure<CycleCountResponse>(InventoryDocumentErrors.CycleCountNotFound(request.CycleCountId))
+                : Result.Success(CycleCountMapping.Map(doc, doc.Lines.Count, true));
+        }
+    }
 }

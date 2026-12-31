@@ -30,7 +30,10 @@ public sealed class PersistenceModelTests
         IEntityType reservation = context.Model.FindEntityType(typeof(StockReservation))!;
         Assert.DoesNotContain(reservation.GetIndexes(), x => x.IsUnique);
         Assert.True(reservation.FindProperty(nameof(StockReservation.RowVersion))!.IsConcurrencyToken);
-        Assert.NotNull(context.Model.FindEntityType(typeof(StockMovement)));
+        IEntityType movement = context.Model.FindEntityType(typeof(StockMovement))!;
+        Assert.NotNull(movement);
+        Assert.Equal(180, movement.FindProperty(nameof(StockMovement.IdempotencyKey))!.GetMaxLength());
+        Assert.Equal(160, reservation.FindProperty(nameof(StockReservation.IdempotencyKey))!.GetMaxLength());
 
         IEntityType lot = context.Model.FindEntityType(typeof(InventoryLot))!;
         Assert.NotNull(lot);
@@ -42,7 +45,10 @@ public sealed class PersistenceModelTests
             .FindProperty(nameof(StockTransfer.RowVersion))!.IsConcurrencyToken);
         Assert.True(context.Model.FindEntityType(typeof(CycleCount))!
             .FindProperty(nameof(CycleCount.RowVersion))!.IsConcurrencyToken);
-        Assert.Contains(context.Model.FindEntityType(typeof(IdempotencyRecord))!.GetIndexes(), x => x.IsUnique);
+        IEntityType receipt = context.Model.FindEntityType(typeof(IdempotencyRecord))!;
+        Assert.Contains(receipt.GetIndexes(), x => x.IsUnique);
+        Assert.Equal(160, receipt.FindProperty(nameof(IdempotencyRecord.IdempotencyKey))!.GetMaxLength());
+        Assert.Equal(64, receipt.FindProperty(nameof(IdempotencyRecord.Fingerprint))!.GetMaxLength());
         Assert.DoesNotContain(context.Model.GetEntityTypes(), entity => entity.GetTableName() == "InventoryOperations");
         Assert.Contains(context.Model.GetEntityTypes(), entity => entity.GetTableName() == "InboxMessages");
         Assert.Contains(context.Model.GetEntityTypes(), entity => entity.GetTableName() == "OutboxMessages");

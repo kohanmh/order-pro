@@ -7,28 +7,20 @@ namespace OrderPro.Modules.Pricing.Application.Vendors.Commands.ArchiveVendor;
 
 internal sealed class ArchiveVendorCommandHandler(
     IVendorCommandRepository vendorRepository,
-    IBusinessIdempotencyStore<PricingWriteModule> idempotency,
+    IBusinessIdempotency<PricingWriteModule> idempotency,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ArchiveVendorCommand>
 {
     public async Task<Result> Handle(ArchiveVendorCommand request, CancellationToken cancellationToken)
     {
-        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(false, "vendors", request.Id);
-        Result<BusinessIdempotencyRequest> operation = PricingIdempotency.CreateRequest(request.IdempotencyKey, fingerprint);
+        Result<IdempotencyExecution<PricingWriteModule, Result>> operation = PricingOperations.ArchiveVendor(request);
         if (operation.IsFailure)
         {
             return Result.Failure(operation.Error);
         }
 
-
-        async Task<Result> StageAsync(CancellationToken token)
+        async Task<Result> StageAsync(IIdempotencyReservationScope<PricingWriteModule> receipt, CancellationToken token)
         {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return reservation.Status == BusinessIdempotencyStatus.Replay ? Result.Success() : Result.Failure(PricingErrors.IdempotencyConflict);
-            }
-
             Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, PricingErrors.InvalidRowVersion);
             if (rowVersion.IsFailure)
             {
@@ -44,13 +36,14 @@ internal sealed class ArchiveVendorCommandHandler(
             vendorRepository.SetOriginalRowVersion(vendor, rowVersion.Value);
 
             vendor.Archive();
-            idempotency.Complete(reservation, vendor.Id, dateTimeProvider.UtcNow);
+            receipt.SetResourceReference(vendor.Id);
+            receipt.SetCompletionTime(dateTimeProvider.UtcNow);
             return Result.Success();
         }
 
-        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+        Result result = await unitOfWork.ExecuteInTransactionAsync(
+            token => idempotency.ExecuteAsync(operation.Value, StageAsync, token),
             VendorErrors.ConcurrencyConflict, VendorErrors.CodeAlreadyExists, cancellationToken);
-
 
         return result;
     }

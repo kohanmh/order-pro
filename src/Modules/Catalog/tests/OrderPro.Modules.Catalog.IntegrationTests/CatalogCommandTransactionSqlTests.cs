@@ -32,11 +32,11 @@ public sealed class CatalogCommandTransactionSqlTests
     [Fact]
     public void Structured_fingerprint_preserves_field_boundaries_and_command_identity()
     {
-        string first = CatalogIdempotency.Fingerprint("create", "a|b", "c");
-        string second = CatalogIdempotency.Fingerprint("create", "a", "b|c");
+        string first = CatalogOperations.Fingerprint("create", "a|b", "c");
+        string second = CatalogOperations.Fingerprint("create", "a", "b|c");
 
         Assert.NotEqual(first, second);
-        Assert.NotEqual(first, CatalogIdempotency.Fingerprint("update", "a|b", "c"));
+        Assert.NotEqual(first, CatalogOperations.Fingerprint("update", "a|b", "c"));
     }
 
     [Fact]
@@ -150,6 +150,29 @@ public sealed class CatalogCommandTransactionSqlTests
             OutboxMessage message = Assert.Single(await reader.Set<OutboxMessage>().AsNoTracking().ToListAsync(token));
             Assert.Equal(retried.Value, message.Id);
 
+            var canceled = new CreateHomepageSectionCommand("Canceled", "Standard", 1, "canceled");
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+            interceptor.CancelAfterWrite = cancellation;
+            try
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SendAsync(canceled, requestToken: cancellation.Token));
+                Assert.True(cancellation.IsCancellationRequested);
+            }
+            finally
+            {
+                interceptor.CancelAfterWrite = null;
+            }
+
+            Assert.False(await reader.Set<HomepageSection>().AnyAsync(row => row.Title == "Canceled", token));
+            Assert.False(await reader.Set<IdempotencyRecord>().AnyAsync(row => row.IdempotencyKey == "canceled", token));
+            Assert.Equal(1, await reader.Set<OutboxMessage>().CountAsync(token));
+            Result<Guid> afterCancellation = await SendAsync(canceled);
+            Assert.True(afterCancellation.IsSuccess);
+            Assert.Equal(afterCancellation.Value, (await SendAsync(canceled)).Value);
+            Assert.Equal(1, await reader.Set<HomepageSection>().CountAsync(row => row.Title == "Canceled", token));
+            Assert.Equal(1, await reader.Set<IdempotencyRecord>().CountAsync(row => row.IdempotencyKey == "canceled", token));
+            Assert.Equal(1, await reader.Set<OutboxMessage>().CountAsync(row => row.Id == afterCancellation.Value, token));
+
             var tax = new CreateTaxRateCommand("VAT", 9, false, true, "tax");
             Result<Guid> taxCreated = await SendAsync(tax);
             Assert.True(taxCreated.IsSuccess);
@@ -202,7 +225,8 @@ public sealed class CatalogCommandTransactionSqlTests
 
         Assert.False(await database.Database.CanConnectAsync(token));
 
-        async Task<Result<Guid>> SendAsync(IRequest<Result<Guid>> command, Guid? actorOverride = null)
+        async Task<Result<Guid>> SendAsync(IRequest<Result<Guid>> command, Guid? actorOverride = null,
+            CancellationToken? requestToken = null)
         {
             await using AsyncServiceScope scope = provider.CreateAsyncScope();
             IHttpContextAccessor accessor = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
@@ -213,7 +237,7 @@ public sealed class CatalogCommandTransactionSqlTests
             };
             try
             {
-                return await scope.ServiceProvider.GetRequiredService<ISender>().Send(command, token);
+                return await scope.ServiceProvider.GetRequiredService<ISender>().Send(command, requestToken ?? token);
             }
             finally
             {
@@ -238,7 +262,7 @@ public sealed class CatalogCommandTransactionSqlTests
         {
             var db = (CatalogDbContext)eventData.Context!;
             IdempotencyRecord? rollbackReceipt = db.ChangeTracker.Entries<IdempotencyRecord>()
-                .Where(entry => entry.State == EntityState.Modified && entry.Entity.IdempotencyKey == "rollback")
+                .Where(entry => entry.State == EntityState.Modified && entry.Entity.IdempotencyKey is "rollback" or "canceled")
                 .Select(entry => entry.Entity).SingleOrDefault();
             if (rollbackReceipt?.ResourceId is Guid resourceId)
             {
@@ -263,9 +287,10 @@ public sealed class CatalogCommandTransactionSqlTests
         }
 
         public bool FailAfterWrite { get; set; }
+        public CancellationTokenSource? CancelAfterWrite { get; set; }
         public int RejectedWrites { get; private set; }
 
-        public override ValueTask<int> SavedChangesAsync(
+        public override async ValueTask<int> SavedChangesAsync(
             SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
         {
             if (FailAfterWrite && result > 0)
@@ -274,7 +299,13 @@ public sealed class CatalogCommandTransactionSqlTests
                 throw new DbUpdateException("Injected failure after the database write.");
             }
 
-            return ValueTask.FromResult(result);
+            if (result > 0 && CancelAfterWrite is { } cancellation)
+            {
+                await cancellation.CancelAsync();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            return result;
         }
     }
 }

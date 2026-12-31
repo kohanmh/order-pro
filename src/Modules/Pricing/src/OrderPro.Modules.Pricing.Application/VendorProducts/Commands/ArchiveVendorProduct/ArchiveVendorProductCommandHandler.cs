@@ -10,28 +10,20 @@ namespace OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ArchiveVe
 internal sealed class ArchiveVendorProductCommandHandler(
     IVendorBranchCommandRepository vendorBranchRepository,
     IVendorProductCommandRepository vendorProductRepository,
-    IBusinessIdempotencyStore<PricingWriteModule> idempotency,
+    IBusinessIdempotency<PricingWriteModule> idempotency,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ArchiveVendorProductCommand>
 {
     public async Task<Result> Handle(ArchiveVendorProductCommand request, CancellationToken cancellationToken)
     {
-        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(false, "vendor-products", request.Id);
-        Result<BusinessIdempotencyRequest> operation = PricingIdempotency.CreateRequest(request.IdempotencyKey, fingerprint);
+        Result<IdempotencyExecution<PricingWriteModule, Result>> operation = PricingOperations.ArchiveVendorProduct(request);
         if (operation.IsFailure)
         {
             return Result.Failure(operation.Error);
         }
 
-
-        async Task<Result> StageAsync(CancellationToken token)
+        async Task<Result> StageAsync(IIdempotencyReservationScope<PricingWriteModule> receipt, CancellationToken token)
         {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return reservation.Status == BusinessIdempotencyStatus.Replay ? Result.Success() : Result.Failure(PricingErrors.IdempotencyConflict);
-            }
-
             Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, PricingErrors.InvalidRowVersion);
             if (rowVersion.IsFailure)
             {
@@ -53,13 +45,14 @@ internal sealed class ArchiveVendorProductCommandHandler(
             vendorProductRepository.SetOriginalRowVersion(offer, rowVersion.Value);
 
             offer.Archive(branch.VendorId, dateTimeProvider.UtcNow);
-            idempotency.Complete(reservation, offer.Id, dateTimeProvider.UtcNow);
+            receipt.SetResourceReference(offer.Id);
+            receipt.SetCompletionTime(dateTimeProvider.UtcNow);
             return Result.Success();
         }
 
-        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+        Result result = await unitOfWork.ExecuteInTransactionAsync(
+            token => idempotency.ExecuteAsync(operation.Value, StageAsync, token),
             VendorProductErrors.ConcurrencyConflict, VendorProductErrors.AlreadyExists, cancellationToken);
-
 
         return result;
     }

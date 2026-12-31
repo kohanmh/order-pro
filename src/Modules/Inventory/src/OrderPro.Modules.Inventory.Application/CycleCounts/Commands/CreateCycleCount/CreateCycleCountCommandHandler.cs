@@ -8,7 +8,7 @@ namespace OrderPro.Modules.Inventory.Application.CycleCounts.Commands.CreateCycl
 internal sealed class CreateCycleCountCommandHandler(
     IWarehouseCommandRepository warehouses,
     ICycleCountCommandRepository counts,
-    IBusinessIdempotencyStore<InventoryWriteModule> operations,
+    IBusinessIdempotency<InventoryWriteModule> operations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateCycleCountCommand, CycleCountResponse>
 {
@@ -21,31 +21,16 @@ internal sealed class CreateCycleCountCommandHandler(
             return Result.Failure<CycleCountResponse>(InventoryDocumentErrors.InvalidLineCount);
         }
 
-        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true,
-            [request.CountNumber, request.WarehouseId, request.CountedAtUtc,
-                request.Lines.OrderBy(x => x.LotId)
-                    .Select(x => new object?[] { x.LotId, x.CountedQuantity, x.Reason }).ToArray()],
-            ["v1", request.CountNumber, request.WarehouseId, request.CountedAtUtc,
-                string.Join(';', request.Lines.OrderBy(x => x.LotId)
-                    .Select(x => $"{x.LotId:N}:{x.CountedQuantity}:{x.Reason}"))]);
+        Result<IdempotencyExecution<InventoryWriteModule, Result<Guid>>> operation = InventoryOperations.CreateCycleCount(request);
+        if (operation.IsFailure)
+        {
+            return Result.Failure<CycleCountResponse>(operation.Error);
+        }
 
         bool replayed = false;
-        Result<CycleCount> result = await unitOfWork.ExecuteSerializableAsync<CycleCount>(async ct =>
+
+        async Task<Result<CycleCount>> StageAsync(IIdempotencyReservationScope<InventoryWriteModule> scope, CancellationToken ct)
         {
-            IdempotencyDecision replay = await InventoryOperationGuard.ReserveAsync(
-                operations, "create_count", request.IdempotencyKey, fingerprint, ct);
-            if (replay.Error is not null)
-            {
-                return Result.Failure<CycleCount>(replay.Error);
-            }
-
-            if (replay.ShouldReplay)
-            {
-                replayed = true;
-                CycleCount? existing = await counts.GetWithLinesAsync(replay.ResourceId, ct);
-                return existing is null ? Result.Failure<CycleCount>(InventoryDocumentErrors.CycleCountNotFound(replay.ResourceId)) : Result.Success(existing);
-            }
-
             if (!await warehouses.IsActiveAsync(request.WarehouseId, ct))
             {
                 return Result.Failure<CycleCount>(WarehouseErrors.NotFound(request.WarehouseId));
@@ -69,13 +54,20 @@ internal sealed class CreateCycleCountCommandHandler(
 
             counts.Add(create.Value);
 
-            Result claim = InventoryOperationGuard.Complete(operations, replay, create.Value.Id, clock.UtcNow);
-            if (claim.IsFailure)
-            {
-                return Result.Failure<CycleCount>(claim.Error);
-            }
+            scope.SetCompletionTime(clock.UtcNow);
             return create;
-        }, InventoryErrors.ConcurrencyConflict, InventoryErrors.IdempotencyConflict, cancellationToken);
+        }
+
+        async Task<Result<CycleCount>> ReplayAsync(Guid resourceId, CancellationToken ct)
+        {
+            replayed = true;
+            CycleCount? existing = await counts.GetWithLinesAsync(resourceId, ct);
+            return existing is null ? Result.Failure<CycleCount>(InventoryDocumentErrors.CycleCountNotFound(resourceId)) : Result.Success(existing);
+        }
+
+        Result<CycleCount> result = await unitOfWork.ExecuteSerializableAsync(
+            ct => InventoryResourceReplay.ResolveAsync(operations, operation.Value, StageAsync, entity => entity.Id, ReplayAsync, ct),
+            InventoryErrors.ConcurrencyConflict, InventoryErrors.IdempotencyConflict, cancellationToken);
         if (result.IsFailure)
         {
             return Result.Failure<CycleCountResponse>(result.Error);

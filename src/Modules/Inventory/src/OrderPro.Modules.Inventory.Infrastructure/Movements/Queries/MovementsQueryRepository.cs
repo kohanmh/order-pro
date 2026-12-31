@@ -4,6 +4,8 @@ using OrderPro.Modules.Inventory.Application.Movements.Queries.GetInventoryOpera
 using OrderPro.Modules.Inventory.Application.Movements.Queries.GetStockMovements;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
+using OrderPro.Modules.Inventory.Infrastructure.Database;
 using OrderPro.Modules.Inventory.Application.Movements.Queries;
 using OrderPro.Modules.Inventory.Infrastructure.Stocks.Queries;
 
@@ -11,48 +13,14 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Movements.Queries;
 
 internal sealed class MovementsQueryRepository(IDapperQueryExecutor<InventoryQueryModule> executor) : IMovementsQueryRepository
 {
-    public Task<int> GetInventoryOperationsCountAsync(string? search, CancellationToken cancellationToken)
-    {
-        const string baseSql =
-            """
-            FROM [inventory].[IdempotencyRecords] AS o
-            WHERE o.ScopeKey = N'global' AND o.CompletedAtUtc IS NOT NULL AND o.ResourceId IS NOT NULL AND (
-                    @Search IS NULL
-                    OR o.[OperationName] LIKE N'%' + @Search + N'%'
-                    OR o.[IdempotencyKey] LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), o.[Id]) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), o.[ResourceId]) LIKE N'%' + @Search + N'%'
-                  )
-            """;
-        return executor.ExecuteScalarAsync<int>(QueryConsistency.Eventual, "inventory.GetInventoryOperationsCount", $"SELECT COUNT(*) {baseSql};", new { Search = search }, cancellationToken);
-    }
+    public Task<int> GetInventoryOperationsCountAsync(string? search, CancellationToken cancellationToken) =>
+        CompletedIdempotencyHistory.CountAsync(executor, Schemas.Inventory, "global", "inventory.GetInventoryOperationsCount", search, cancellationToken);
 
     public async Task<List<InventoryOperationItemResponse>> GetInventoryOperationsRowsAsync(string? search, int offset, int pageSize, CancellationToken cancellationToken)
     {
-        const string baseSql =
-            """
-            FROM [inventory].[IdempotencyRecords] AS o
-            WHERE o.ScopeKey = N'global' AND o.CompletedAtUtc IS NOT NULL AND o.ResourceId IS NOT NULL AND (
-                    @Search IS NULL
-                    OR o.[OperationName] LIKE N'%' + @Search + N'%'
-                    OR o.[IdempotencyKey] LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), o.[Id]) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), o.[ResourceId]) LIKE N'%' + @Search + N'%'
-                  )
-            """;
-        string listSql =
-            $"""
-            SELECT
-                o.[Id] AS {nameof(InventoryOperationItemResponse.Id)},
-                o.[OperationName] AS {nameof(InventoryOperationItemResponse.Operation)},
-                o.[IdempotencyKey] AS {nameof(InventoryOperationItemResponse.IdempotencyKey)},
-                o.[ResourceId] AS {nameof(InventoryOperationItemResponse.ResourceId)},
-                o.[CompletedAtUtc] AS {nameof(InventoryOperationItemResponse.CreatedAtUtc)}
-            {baseSql}
-            ORDER BY o.[CompletedAtUtc] DESC
-            OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
-            """;
-        return (await executor.QueryAsync<InventoryOperationItemResponse>(QueryConsistency.Eventual, "inventory.GetInventoryOperationsRows", listSql, new { Search = search, Offset = offset, PageSize = pageSize }, cancellationToken)).ToList();
+        IReadOnlyList<IdempotencyHistoryEntry> history = await CompletedIdempotencyHistory.ReadAsync(executor, Schemas.Inventory, "global",
+            "inventory.GetInventoryOperationsRows", search, offset, pageSize, cancellationToken);
+        return history.Select(row => new InventoryOperationItemResponse(row.Id, row.Operation, row.IdempotencyKey, row.ResourceId, row.CreatedAtUtc)).ToList();
     }
 
     public Task<int> GetStockMovementsCountAsync(Guid? stockId, Guid? productId, Guid? warehouseId, string? movementType, DateTime? fromUtc, DateTime? toUtc, string? search, int hasSearch, int hasProductMatch, IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken)

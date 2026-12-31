@@ -340,16 +340,15 @@ public sealed partial class CatalogProductFlowsSqlTests
 
         public static async Task<Scenario> CreateAsync()
         {
-            if (Environment.GetEnvironmentVariable("ORDERPRO_CATALOG_COMMAND_TEST_LOCALDB") != "1")
+            string? sql = Environment.GetEnvironmentVariable("ORDERPRO_CATALOG_COMMAND_TEST_SQL");
+            if (sql is null && Environment.GetEnvironmentVariable("ORDERPRO_CATALOG_COMMAND_TEST_LOCALDB") != "1")
             {
                 Assert.Skip("Enable disposable Catalog LocalDB tests.");
             }
 
-            string connection = new SqlConnectionStringBuilder
+            string connection = new SqlConnectionStringBuilder(sql ?? @"Server=(localdb)\MSSQLLocalDB;Integrated Security=true")
             {
-                DataSource = @"(localdb)\MSSQLLocalDB",
                 InitialCatalog = $"OrderProCatalogP1_{Guid.NewGuid():N}",
-                IntegratedSecurity = true,
                 TrustServerCertificate = true
             }.ConnectionString;
             var scenario = new Scenario(connection);

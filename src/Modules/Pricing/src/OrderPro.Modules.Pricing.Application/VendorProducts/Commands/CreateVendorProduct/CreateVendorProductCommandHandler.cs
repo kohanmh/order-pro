@@ -10,36 +10,21 @@ namespace OrderPro.Modules.Pricing.Application.VendorProducts.Commands.CreateVen
 internal sealed class CreateVendorProductCommandHandler(
     IVendorBranchCommandRepository vendorBranchRepository,
     IVendorProductCommandRepository vendorProductRepository,
-    IBusinessIdempotencyStore<PricingWriteModule> idempotency,
+    IBusinessIdempotency<PricingWriteModule> idempotency,
     ICatalogProductDirectoryApi catalogClient,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateVendorProductCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateVendorProductCommand request, CancellationToken cancellationToken)
     {
-        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(false,
-            request.VendorBranchId,
-            request.ProductId,
-            request.VendorSku,
-            request.MinimumQuantity,
-            request.IsActive);
-
-        Result<BusinessIdempotencyRequest> operation = PricingIdempotency.CreateRequest(request.IdempotencyKey, fingerprint);
+        Result<IdempotencyExecution<PricingWriteModule, Result<Guid>>> operation = PricingOperations.CreateVendorProduct(request);
         if (operation.IsFailure)
         {
             return Result.Failure<Guid>(operation.Error);
         }
 
-
-        async Task<Result> StageAsync(CancellationToken token)
+        async Task<Result<Guid>> StageAsync(IIdempotencyReservationScope<PricingWriteModule> receipt, CancellationToken token)
         {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: Guid resourceId }
-                    ? Result.Success(resourceId) : Result.Failure<Guid>(PricingErrors.IdempotencyConflict);
-            }
-
             VendorBranch? branch = await vendorBranchRepository.GetByIdAsync(request.VendorBranchId, token);
             if (branch is null)
             {
@@ -88,13 +73,13 @@ internal sealed class CreateVendorProductCommandHandler(
 
             VendorProduct offer = createResult.Value;
             vendorProductRepository.Add(offer);
-            idempotency.Complete(reservation, offer.Id, dateTimeProvider.UtcNow);
+            receipt.SetCompletionTime(dateTimeProvider.UtcNow);
             return Result.Success(offer.Id);
         }
 
-        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+        Result result = await unitOfWork.ExecuteInTransactionAsync(
+            async token => await idempotency.ExecuteAsync(operation.Value, StageAsync, token),
             VendorProductErrors.ConcurrencyConflict, VendorProductErrors.AlreadyExists, cancellationToken);
-
 
         return result.IsFailure ? Result.Failure<Guid>(result.Error) : (Result<Guid>)result;
     }

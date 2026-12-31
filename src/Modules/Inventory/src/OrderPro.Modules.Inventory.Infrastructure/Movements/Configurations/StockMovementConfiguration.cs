@@ -13,7 +13,7 @@ internal sealed class StockMovementConfiguration : IEntityTypeConfiguration<Stoc
         builder.Property(x => x.Quantity).HasPrecision(12, 2);
         builder.Property(x => x.BalanceAfter).HasPrecision(12, 2);
         builder.Property(x => x.MovementType).HasMaxLength(30).IsRequired();
-        builder.Property(x => x.IdempotencyKey).HasMaxLength(180).IsRequired();
+        builder.Property(x => x.IdempotencyKey).HasMaxLength(StockMovement.MaxLedgerKeyLength).IsRequired();
 
         builder.HasOne<Stock>()
             .WithMany()

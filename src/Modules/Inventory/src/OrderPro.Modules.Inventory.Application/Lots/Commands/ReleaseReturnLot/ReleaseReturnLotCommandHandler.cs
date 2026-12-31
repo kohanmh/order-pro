@@ -10,7 +10,7 @@ internal sealed class ReleaseReturnLotCommandHandler(
     IInventoryLotCommandRepository lots,
     IStockCommandRepository stocks,
     IStockMovementCommandRepository movements,
-    IBusinessIdempotencyStore<InventoryWriteModule> operations,
+    IBusinessIdempotency<InventoryWriteModule> operations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ReleaseReturnLotCommand>
 {
@@ -27,23 +27,15 @@ internal sealed class ReleaseReturnLotCommandHandler(
             return Result.Failure(InventoryLotErrors.InspectionNotSellable);
         }
 
-        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(true,
-            [request.LotId, inspection, request.InspectionOutcome],
-            ["v1", request.LotId, inspection, request.InspectionOutcome]);
-        IdempotencyDecision replay = await InventoryOperationGuard.EvaluateAsync(
-            operations,
-            "release_return_lot",
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-        if (replay.Error is not null)
+        Result<IdempotencyExecution<InventoryWriteModule, Result>> operation = InventoryOperations.ReleaseReturnLot(request, inspection);
+        if (operation.IsFailure)
         {
-            return Result.Failure(replay.Error);
+            return Result.Failure(operation.Error);
         }
-
-        if (replay.ShouldReplay)
+        IdempotencyInspection<Result> replay = await operations.InspectAsync(operation.Value, cancellationToken);
+        if (replay.HasResult)
         {
-            return Result.Success();
+            return replay.Result;
         }
 
         Result<byte[]> version = RowVersionParser.Parse(request.RowVersion);
@@ -88,49 +80,39 @@ internal sealed class ReleaseReturnLotCommandHandler(
                 return Result.Failure(InventoryLotErrors.QuarantineBalanceMismatch);
             }
 
-            IdempotencyDecision claimDecision = await InventoryOperationGuard.ReserveAsync(operations, "release_return_lot", request.IdempotencyKey, fingerprint, ct);
-            if (claimDecision.Error is not null)
+            return await operations.ExecuteAsync(operation.Value, (scope, _) =>
             {
-                return Result.Failure(claimDecision.Error);
-            }
-            if (claimDecision.ShouldReplay)
-            {
-                return Result.Success();
-            }
-            lots.SetOriginalRowVersion(lot, version.Value);
-            InventoryLotStatus from = lot.Status;
-            Result release = lot.SetQualityState(
-                InventoryLotStatus.Active,
-                inspection,
-                request.ActorUserId,
-                now);
-            if (release.IsFailure)
-            {
-                return release;
-            }
+                lots.SetOriginalRowVersion(lot, version.Value);
+                InventoryLotStatus from = lot.Status;
+                Result release = lot.SetQualityState(
+                    InventoryLotStatus.Active,
+                    inspection,
+                    request.ActorUserId,
+                    now);
+                if (release.IsFailure)
+                {
+                    return Task.FromResult(release);
+                }
 
-            Result sync = LotQualityStockSync.Apply(
-                lot,
-                from,
-                InventoryLotStatus.Active,
-                stock,
-                movements,
-                "release",
-                $"return-lot:{lot.Id:N}:quality-release",
-                lot.Id,
-                now);
-            if (sync.IsFailure)
-            {
-                return sync;
-            }
+                Result sync = LotQualityStockSync.Apply(
+                    lot,
+                    from,
+                    InventoryLotStatus.Active,
+                    stock,
+                    movements,
+                    "release",
+                    $"return-lot:{lot.Id:N}:quality-release",
+                    lot.Id,
+                    now);
+                if (sync.IsFailure)
+                {
+                    return Task.FromResult(sync);
+                }
 
-            Result claim = InventoryOperationGuard.Complete(operations, claimDecision, request.LotId, now);
-            if (claim.IsFailure)
-            {
-                return Result.Failure(claim.Error);
-            }
-
-            return Result.Success();
+                scope.SetResourceReference(request.LotId);
+                scope.SetCompletionTime(now);
+                return Task.FromResult(Result.Success());
+            }, ct);
         },
         InventoryErrors.ConcurrencyConflict,
         InventoryErrors.IdempotencyConflict,

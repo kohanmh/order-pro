@@ -8,23 +8,14 @@ namespace OrderPro.Modules.Pricing.Application.Vendors.Commands.CreateVendor;
 
 internal sealed class CreateVendorCommandHandler(
     IVendorCommandRepository vendorRepository,
-    IBusinessIdempotencyStore<PricingWriteModule> idempotency,
+    IBusinessIdempotency<PricingWriteModule> idempotency,
     IStorageProvider storage,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateVendorCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateVendorCommand request, CancellationToken cancellationToken)
     {
-        VersionedBusinessFingerprint fingerprint = BusinessIdempotencyFingerprint.UpgradeDelimitedV1(false,
-            request.Name,
-            request.Code,
-            request.Phone,
-            request.Address,
-            request.EconomicCode,
-            request.ImagePath,
-            request.IsActive);
-
-        Result<BusinessIdempotencyRequest> operation = PricingIdempotency.CreateRequest(request.IdempotencyKey, fingerprint);
+        Result<IdempotencyExecution<PricingWriteModule, Result<Guid>>> operation = PricingOperations.CreateVendor(request);
         if (operation.IsFailure)
         {
             return Result.Failure<Guid>(operation.Error);
@@ -32,15 +23,8 @@ internal sealed class CreateVendorCommandHandler(
 
         string? tempSource = null;
 
-        async Task<Result> StageAsync(CancellationToken token)
+        async Task<Result<Guid>> StageAsync(IIdempotencyReservationScope<PricingWriteModule> receipt, CancellationToken token)
         {
-            BusinessIdempotencyResult reservation = await idempotency.ReserveAsync(operation.Value, token);
-            if (reservation.Status != BusinessIdempotencyStatus.Reserved)
-            {
-                return reservation is { Status: BusinessIdempotencyStatus.Replay, ResourceId: Guid resourceId }
-                    ? Result.Success(resourceId) : Result.Failure<Guid>(PricingErrors.IdempotencyConflict);
-            }
-
             Result<VendorImagePlan> imagePlan = await VendorImagePlanner.PlanAsync(
                 storage,
                 request.ImagePath,
@@ -65,11 +49,12 @@ internal sealed class CreateVendorCommandHandler(
 
             vendorRepository.Add(vendor);
             tempSource = imagePlan.Value.TempSource;
-            idempotency.Complete(reservation, vendor.Id, dateTimeProvider.UtcNow);
+            receipt.SetCompletionTime(dateTimeProvider.UtcNow);
             return Result.Success(vendor.Id);
         }
 
-        Result result = await unitOfWork.ExecuteInTransactionAsync(StageAsync,
+        Result result = await unitOfWork.ExecuteInTransactionAsync(
+            async token => await idempotency.ExecuteAsync(operation.Value, StageAsync, token),
             VendorErrors.ConcurrencyConflict, VendorErrors.CodeAlreadyExists, cancellationToken);
 
         if (result.IsSuccess && tempSource is not null)
