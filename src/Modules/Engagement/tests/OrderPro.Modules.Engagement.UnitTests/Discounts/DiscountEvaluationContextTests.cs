@@ -1,4 +1,5 @@
-﻿using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
+using OrderPro.Modules.Engagement.Infrastructure.Discounts.Queries;
+using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 
 namespace OrderPro.Modules.Engagement.UnitTests.Discounts;
 
@@ -88,8 +89,8 @@ public sealed class DiscountEvaluationContextTests
     public void In_clause_batch_leaves_headroom_under_sql_server_parameter_limit()
     {
         Assert.True(
-            DiscountSchemeLoader.InClauseBatchSize + DiscountSchemeLoader.InClauseReservedParameters
-            <= DiscountSchemeLoader.SqlServerMaxParameters);
-        Assert.Equal(2000, DiscountSchemeLoader.InClauseBatchSize);
+            DiscountSchemeQueryRepository.InClauseBatchSize + DiscountSchemeQueryRepository.InClauseReservedParameters
+            <= DiscountSchemeQueryRepository.SqlServerMaxParameters);
+        Assert.Equal(2000, DiscountSchemeQueryRepository.InClauseBatchSize);
     }
 }

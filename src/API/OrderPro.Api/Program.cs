@@ -11,14 +11,14 @@ using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Catalog.Bootstrapper;
 using OrderPro.Modules.Customers.Bootstrapper;
-using OrderPro.Modules.Engagement.Infrastructure;
+using OrderPro.Modules.Engagement.Bootstrapper;
 using OrderPro.Modules.MarketingIntel.Infrastructure;
 using OrderPro.Modules.Assistant.Infrastructure;
 using OrderPro.Modules.SalesAi.Infrastructure;
-using OrderPro.Modules.Notification.Infrastructure;
-using OrderPro.Modules.FieldSales.Infrastructure;
+using OrderPro.Modules.Notification.Bootstrapper;
+using OrderPro.Modules.FieldSales.Bootstrapper;
 using OrderPro.Modules.Finance.Bootstrapper;
-using OrderPro.Modules.Identity.Infrastructure;
+using OrderPro.Modules.Identity.Bootstrapper;
 using OrderPro.Modules.Inventory.Bootstrapper;
 using OrderPro.Modules.Ordering.Infrastructure;
 using OrderPro.Modules.Pricing.Bootstrapper;
@@ -93,7 +93,8 @@ builder.Services.AddInfrastructure(
         PricingModule.ConfigureConsumers(builder.Configuration.ForModule("pricing")),
         InventoryModule.ConfigureConsumers(builder.Configuration.ForModule("inventory")),
         FinanceModule.ConfigureConsumers(builder.Configuration.ForModule("finance")),
-        NotificationModule.ConfigureConsumers
+        NotificationModule.ConfigureConsumers(builder.Configuration.ForModule("notification")),
+        IdentityModule.ConfigureConsumers(builder.Configuration.ForModule("identity"))
     ],
     rabbitMqSettings,
     databaseConnectionString,

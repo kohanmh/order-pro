@@ -5,8 +5,8 @@ using OrderPro.Modules.Identity.Application.Abstractions.Data;
 namespace OrderPro.Modules.Identity.Application.Users.Commands.AssignRoles;
 
 internal sealed class AssignRolesToUserCommandHandler(
-    IUserRepository userRepository,
-    IRoleRepository roleRepository,
+    IUserCommandRepository userRepository,
+    IRoleCommandRepository roleRepository,
     IUnitOfWork unitOfWork) : ICommandHandler<AssignRolesToUserCommand>
 {
     public async Task<Result> Handle(AssignRolesToUserCommand request, CancellationToken cancellationToken)

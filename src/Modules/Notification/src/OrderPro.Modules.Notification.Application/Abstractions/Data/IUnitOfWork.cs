@@ -2,9 +2,8 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Notification.Application.Abstractions.Data;
 
-public interface IUnitOfWork
+public interface IUnitOfWork : OrderPro.BuildingBlocks.Application.Data.ICommandUnitOfWork
 {
-    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
     Task<Result> SaveAsync(Error conflictError, CancellationToken cancellationToken = default);
 }

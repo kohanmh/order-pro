@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
+using OrderPro.Modules.Engagement.Infrastructure.Discounts.Queries;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 
 namespace OrderPro.Modules.Engagement.UnitTests.Discounts;
@@ -36,8 +38,8 @@ public sealed class DiscountAudiencePolicyScopeTests
             filterAudienceCategories: false,
             hasVendorScope: false);
 
-        Assert.DoesNotContain("@mProduct", sql);
-        Assert.DoesNotContain("@mCustomer", sql);
+        Assert.DoesNotContain("mProduct AS (", sql);
+        Assert.DoesNotContain("mCustomerCategory AS (", sql);
         Assert.Contains("AND NOT EXISTS (SELECT 1 FROM [engagement].[DiscountCustomers] AS dc WHERE dc.DiscountId = d.Id)", sql);
         Assert.DoesNotContain("dc.CustomerId = @CustomerId", sql);
         Assert.Contains("ORDER BY d.Priority DESC, d.Id ASC", sql);
@@ -53,14 +55,26 @@ public sealed class DiscountAudiencePolicyScopeTests
             hasVendorScope: true,
             hasCustomer: true);
 
-        Assert.Contains("DECLARE @tmpProduct TABLE", sql);
-        Assert.Contains("INSERT INTO @mProduct", sql);
-        Assert.Contains("INSERT INTO @mVendor", sql);
-        Assert.DoesNotContain("INSERT INTO @mCustomer (", sql);
-        Assert.DoesNotContain("DECLARE @mCustomer TABLE", sql);
+        Assert.Contains("tmpProduct AS (", sql);
+        Assert.Contains("mProduct AS (", sql);
+        Assert.Contains("mVendor AS (", sql);
+        Assert.DoesNotContain("INSERT INTO", sql);
+        Assert.DoesNotContain("DECLARE ", sql);
         Assert.Contains("dc.CustomerId = @CustomerId", sql);
         Assert.Contains("HasCustomerRestrictions", sql);
         Assert.DoesNotContain("GROUP BY dc.DiscountId", sql);
+    }
+
+    [Fact]
+    public void Every_candidate_scope_batch_passes_the_real_read_only_validator()
+    {
+        for (int flags = 0; flags < 64; flags++)
+        {
+            string sql = DiscountCandidateSql.Build(
+                (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0,
+                (flags & 16) != 0, (flags & 32) != 0);
+            ReadOnlySqlValidator.Validate(sql, "engagement");
+        }
     }
 
     [Fact]

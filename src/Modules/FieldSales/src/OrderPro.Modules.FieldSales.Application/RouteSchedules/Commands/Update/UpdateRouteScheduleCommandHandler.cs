@@ -10,7 +10,7 @@ using RouteScheduleEntity = OrderPro.Modules.FieldSales.Domain.SalesRoutes.Route
 namespace OrderPro.Modules.FieldSales.Application.RouteSchedules.Commands.Update;
 
 internal sealed class UpdateRouteScheduleCommandHandler(
-    IRouteScheduleRepository schedules,
+    IRouteScheduleCommandRepository schedules,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateRouteScheduleCommand, RouteScheduleResponse>
 {
     public async Task<Result<RouteScheduleResponse>> Handle(
@@ -23,7 +23,7 @@ internal sealed class UpdateRouteScheduleCommandHandler(
             return Result.Failure<RouteScheduleResponse>(version.Error);
         }
 
-        RouteScheduleEntity? schedule = await schedules.GetAsync(request.ScheduleId, cancellationToken);
+        RouteScheduleEntity? schedule = await schedules.GetByIdAsync(request.ScheduleId, cancellationToken);
         if (schedule is null)
         {
             return Result.Failure<RouteScheduleResponse>(SalesRouteErrors.ScheduleNotFound(request.ScheduleId));
@@ -55,7 +55,7 @@ internal sealed class UpdateRouteScheduleCommandHandler(
             return Result.Failure<RouteScheduleResponse>(save.Error);
         }
 
-        RouteScheduleEntity? savedSchedule = await schedules.GetAsync(schedule.Id, cancellationToken);
+        RouteScheduleEntity? savedSchedule = await schedules.GetByIdAsync(schedule.Id, cancellationToken);
         return savedSchedule is null
             ? Result.Failure<RouteScheduleResponse>(SalesRouteErrors.ScheduleNotFound(schedule.Id))
             : ScheduleMapper.Map(savedSchedule);

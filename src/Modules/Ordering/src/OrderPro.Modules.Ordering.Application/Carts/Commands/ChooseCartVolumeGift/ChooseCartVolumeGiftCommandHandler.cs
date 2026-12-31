@@ -37,7 +37,7 @@ internal sealed class ChooseCartVolumeGiftCommandHandler(
     ICatalogQueryApi catalog,
     IPricingQueryApi pricing,
     IInventoryAvailabilityApi inventory,
-    IEngagementApi engagement,
+    IEngagementPricingApi engagement,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<ChooseCartVolumeGiftCommand>
 {

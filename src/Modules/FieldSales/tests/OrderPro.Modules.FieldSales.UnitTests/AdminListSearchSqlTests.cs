@@ -41,7 +41,7 @@ public sealed class AdminListSearchSqlTests
     [Fact]
     public void Sales_lines_search_matches_name_code_and_id_with_shared_count()
     {
-        string source = Source("SalesLines", "GetSalesLinesQueryHandler.cs");
+        string source = Source("SalesLines", "Queries", "GetSalesLines", "GetSalesLinesQueryHandler.cs");
         Assert.Contains("request.SearchTerm", source, StringComparison.Ordinal);
         Assert.Contains("LOWER(l.Name) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("LOWER(l.Code) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
@@ -169,7 +169,15 @@ public sealed class AdminListSearchSqlTests
                 [dir.FullName, "src", "Modules", "FieldSales", "src", "OrderPro.Modules.FieldSales.Application", .. relativeParts]);
             if (File.Exists(candidate))
             {
-                return File.ReadAllText(candidate);
+                string handler = File.ReadAllText(candidate);
+                string method = relativeParts[^1].Replace("QueryHandler.cs", "Async", StringComparison.Ordinal);
+                string infrastructure = Path.Combine(dir.FullName, "src", "Modules", "FieldSales", "src",
+                    "OrderPro.Modules.FieldSales.Infrastructure");
+                string repository = Assert.Single(Directory.GetFiles(infrastructure, "*QueryRepository." + method + ".cs",
+                    SearchOption.AllDirectories));
+                Assert.Contains("." + method + "(", handler, StringComparison.Ordinal);
+                Assert.DoesNotContain("CommandDefinition", handler, StringComparison.Ordinal);
+                return handler + Environment.NewLine + File.ReadAllText(repository);
             }
 
             dir = dir.Parent;

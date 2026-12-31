@@ -1,5 +1,5 @@
-using System.Data.Common;
-using Dapper;
+using OrderPro.Modules.FieldSales.Application.Visitors.Queries.Persistence;
+using OrderPro.Modules.FieldSales.Application.Visits.Queries.Persistence;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -15,8 +15,8 @@ namespace OrderPro.Modules.FieldSales.Application.Visits.Queries.GetWeeklyPlans;
 internal sealed class GetWeeklyPlansQueryHandler(
     IDateTimeProvider clock,
     IDateTimeZoneConverter timeZone,
-    IVisitorProfileRepository visitorProfiles,
-    IDbConnectionFactory dbConnectionFactory,
+    IVisitorQueryRepository visitorProfiles,
+    IVisitQueryRepository queries,
     ICustomerStoreDirectory storeDirectory)
     : IQueryHandler<GetWeeklyPlansQuery, WeeklyPlansResponse>
 {
@@ -26,7 +26,7 @@ internal sealed class GetWeeklyPlansQueryHandler(
         GetWeeklyPlansQuery request,
         CancellationToken cancellationToken)
     {
-        Result<Visitor> visitor = await VisitorLookup.GetActiveAsync(
+        Result<VisitorScopeRow> visitor = await VisitorLookup.GetActiveAsync(
             visitorProfiles,
             request.SubjectId,
             cancellationToken);
@@ -39,37 +39,7 @@ internal sealed class GetWeeklyPlansQueryHandler(
         var todayLocal = DateOnly.FromDateTime(timeZone.ToLocal(clock.UtcNow));
         (DateOnly weekStart, DateOnly weekEnd) = IranWeek.Containing(todayLocal.AddDays(weekOffset * 7));
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                v.Id, v.RouteId, v.StoreId, v.CustomerId, v.VisitDate, v.Sequence, v.Status, v.Outcome, v.OutcomeNote,
-                v.AssistedOrderId,
-                (SELECT TOP (1) o.Status FROM [fieldsales].AssistedOrders AS o WHERE o.VisitId = v.Id) AS AssistedOrderStatus,
-                v.StartedAtUtc, v.CompletedAtUtc, v.UpdatedAtUtc, v.Verification, v.VerificationStrength,
-                v.CheckInDistanceMeters,
-                CAST(CASE WHEN NULLIF(LTRIM(RTRIM(rs.NfcTagUid)), '') IS NOT NULL THEN 1 ELSE 0 END AS bit) AS NfcReady,
-                CAST(CASE WHEN NULLIF(LTRIM(RTRIM(rs.QrCode)), '') IS NOT NULL THEN 1 ELSE 0 END AS bit) AS QrReady,
-                CAST(CASE WHEN rs.Latitude IS NOT NULL AND rs.Longitude IS NOT NULL THEN 1 ELSE 0 END AS bit) AS GpsReady
-            FROM [fieldsales].RouteVisits AS v
-            LEFT JOIN [fieldsales].RouteStores AS rs
-                ON rs.RouteId = v.RouteId AND rs.StoreId = v.StoreId
-            WHERE v.VisitorId = @VisitorId
-              AND v.VisitDate >= @From
-              AND v.VisitDate <= @To
-            ORDER BY v.VisitDate, v.Sequence, v.Id;
-            """;
-
-        List<WeeklyPlanVisitRow> rows = (await connection.QueryAsync<WeeklyPlanVisitRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    VisitorId = visitor.Value.Id,
-                    From = weekStart.ToDateTime(TimeOnly.MinValue),
-                    To = weekEnd.ToDateTime(TimeOnly.MinValue)
-                },
-                cancellationToken: cancellationToken))).AsList();
+        List<WeeklyPlanVisitRow> rows = await queries.GetWeeklyPlansAsync(visitor.Value.Id, weekStart, weekEnd, cancellationToken);
 
         Guid[] storeIds = [.. rows.Select(row => row.StoreId).Distinct()];
         IReadOnlyDictionary<Guid, string> storeNames = storeIds.Length == 0
@@ -138,27 +108,7 @@ internal sealed class GetWeeklyPlansQueryHandler(
             row.QrReady,
             row.GpsReady);
 
-    private sealed record WeeklyPlanVisitRow(
-        Guid Id,
-        Guid RouteId,
-        Guid StoreId,
-        Guid CustomerId,
-        DateTime VisitDate,
-        int Sequence,
-        string Status,
-        string Outcome,
-        string OutcomeNote,
-        Guid? AssistedOrderId,
-        string? AssistedOrderStatus,
-        DateTime? StartedAtUtc,
-        DateTime? CompletedAtUtc,
-        DateTime UpdatedAtUtc,
-        string Verification,
-        string VerificationStrength,
-        int? CheckInDistanceMeters,
-        bool NfcReady,
-        bool QrReady,
-        bool GpsReady);
+
 }
 
 file static class IranWeek

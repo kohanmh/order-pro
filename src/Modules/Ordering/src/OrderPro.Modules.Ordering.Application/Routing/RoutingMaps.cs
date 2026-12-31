@@ -110,7 +110,7 @@ internal static class RoutingMaps
     public static async Task<IReadOnlyList<DeliveryRouteResponse>> WithPartyNamesAsync(
         IReadOnlyList<DeliveryRouteResponse> routes,
         IPricingVendorDirectoryApi pricing,
-        IIdentityApi identity,
+        IIdentityUserDirectoryApi identity,
         CancellationToken cancellationToken)
     {
         if (routes.Count == 0)
@@ -146,7 +146,7 @@ internal static class RoutingMaps
     public static async Task<DeliveryRouteResponse> WithPartyNamesAsync(
         DeliveryRouteResponse route,
         IPricingVendorDirectoryApi pricing,
-        IIdentityApi identity,
+        IIdentityUserDirectoryApi identity,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<DeliveryRouteResponse> enriched = await WithPartyNamesAsync(

@@ -1,6 +1,3 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
@@ -8,7 +5,7 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Engagement.Application.Campaigns.Queries.GetAdminPushCampaigns;
 
-internal sealed class GetAdminPushCampaignsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminPushCampaignsQueryHandler(IPushCampaignQueryRepository queries)
     : IQueryHandler<GetAdminPushCampaignsQuery, PaginatedResult<PushCampaignAdminResponse>>
 {
     public async Task<Result<PaginatedResult<PushCampaignAdminResponse>>> Handle(
@@ -20,40 +17,7 @@ internal sealed class GetAdminPushCampaignsQueryHandler(IDbConnectionFactory dbC
             request.PageSize,
             request.SearchTerm);
 
-        const string baseSql =
-            """
-            FROM [engagement].PushCampaigns AS c
-            WHERE @Search IS NULL OR @Search = '' OR c.Title LIKE '%' + @Search + '%'
-            """;
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            $"SELECT COUNT(*) {baseSql};",
-            new { Search = term }, cancellationToken: cancellationToken));
-
-        string dataSql =
-            $"""
-            SELECT
-                c.Id,
-                c.Title,
-                c.AudienceKind,
-                c.MediaKind,
-                c.Status,
-                c.RecipientCount,
-                c.SubscriptionCount,
-                c.SentCount,
-                c.FailedCount,
-                c.CreatedAtUtc,
-                c.RowVersion
-            {baseSql}
-            ORDER BY c.CreatedAtUtc DESC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
-        List<PushCampaignAdminRow> rows = (await connection.QueryAsync<PushCampaignAdminRow>(new CommandDefinition(
-            dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
+        (int totalCount, IReadOnlyList<PushCampaignAdminRow> rows) = await queries.GetPageAsync(term, page, pageSize, cancellationToken);
         var items = rows.Select(PushCampaignAdminMapping.ToResponse).ToList();
         return new PaginatedResult<PushCampaignAdminResponse>(items, page, pageSize, totalCount);
     }

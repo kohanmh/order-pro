@@ -10,8 +10,8 @@ using OrderPro.Modules.FieldSales.Domain.Visitors;
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Commands.UpdateVisitor;
 
 internal sealed class UpdateVisitorProfileCommandHandler(
-    IVisitorProfileRepository visitorProfiles,
-    ISalesLineRepository salesLines,
+    IVisitorProfileCommandRepository visitorProfiles,
+    ISalesLineCommandRepository salesLines,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateVisitorProfileCommand, VisitorProfileResponse>
 {
     public async Task<Result<VisitorProfileResponse>> Handle(
@@ -24,7 +24,7 @@ internal sealed class UpdateVisitorProfileCommandHandler(
             return Result.Failure<VisitorProfileResponse>(version.Error);
         }
 
-        VisitorProfile? profile = await visitorProfiles.GetAsync(request.VisitorId, cancellationToken);
+        VisitorProfile? profile = await visitorProfiles.GetByIdAsync(request.VisitorId, cancellationToken);
         if (profile is null)
         {
             return Result.Failure<VisitorProfileResponse>(VisitorErrors.NotFound(request.VisitorId));

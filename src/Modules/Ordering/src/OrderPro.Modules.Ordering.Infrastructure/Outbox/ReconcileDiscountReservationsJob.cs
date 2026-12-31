@@ -8,7 +8,7 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Outbox;
 
 [DisallowConcurrentExecution]
 internal sealed class ReconcileDiscountReservationsJob(
-    IEngagementApi engagement,
+    IEngagementReservationApi engagement,
     IOrderRepository orders,
     IDateTimeProvider clock,
     ILogger<ReconcileDiscountReservationsJob> logger) : IJob

@@ -20,7 +20,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 internal sealed class GetProductsQueryHandler(
     IProductListingQueryRepository repository,
     IProductCardQueryRepository productCards,
-    IIdentityApi identityApi,
+    IIdentityCategoryGrantApi identityApi,
     ICustomerStoreAccessApi customerApi,
     ICustomerDirectoryApi customerDirectory,
     IPricingQueryApi pricingApi,

@@ -9,7 +9,7 @@ namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetDiscountCommit
 
 internal sealed class GetDiscountCommitIssuesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IEngagementApi engagement)
+    IEngagementReservationApi engagement)
     : IQueryHandler<GetDiscountCommitIssuesQuery, IReadOnlyList<DiscountCommitIssueResponse>>
 {
     public async Task<Result<IReadOnlyList<DiscountCommitIssueResponse>>> Handle(

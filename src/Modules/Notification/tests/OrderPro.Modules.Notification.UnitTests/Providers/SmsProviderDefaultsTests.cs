@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using OrderPro.Modules.Notification.Infrastructure;
+using OrderPro.Modules.Notification.Bootstrapper;
 
 namespace OrderPro.Modules.Notification.UnitTests.Providers;
 
@@ -15,6 +15,8 @@ public sealed class SmsProviderDefaultsTests
     {
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=fixture;User ID=reader;Password=unused",
+            ["ConnectionStrings:WriteDatabase"] = "Server=unused;Database=fixture;Integrated Security=true",
             ["Notification:Sms:Provider"] = configured,
             ["RuntimeSettings:SMS_PROVIDER"] = runtimeDefault
         }).Build();

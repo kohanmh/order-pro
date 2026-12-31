@@ -3,8 +3,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Identity.Application.Abstractions.Otps;
-using OrderPro.Modules.Identity.Infrastructure;
-using OrderPro.Modules.Notification.Infrastructure;
+using OrderPro.Modules.Identity.Bootstrapper;
+using OrderPro.Modules.Notification.Bootstrapper;
 using OrderPro.Modules.Pricing.Bootstrapper;
 
 namespace OrderPro.ArchitectureTests.Http;

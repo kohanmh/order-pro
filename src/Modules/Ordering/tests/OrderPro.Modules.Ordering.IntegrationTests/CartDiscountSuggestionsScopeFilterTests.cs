@@ -972,7 +972,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
 
     private sealed class FakeEngagement(
         IReadOnlyList<Guid> candidates,
-        IReadOnlyList<DiscountComboCandidate> combos) : IEngagementApi
+        IReadOnlyList<DiscountComboCandidate> combos) : IEngagementPricingApi, IEngagementReservationApi
     {
         public bool SuggestTargets { get; set; } = true;
         public Func<IReadOnlyList<EngagementCartPriceLine>, EngagementCartQuote>? QuoteOverride { get; init; }

@@ -15,9 +15,9 @@ namespace OrderPro.Modules.Identity.Application.Users.Commands.RefreshToken;
 
 internal sealed class RefreshTokenCommandHandler(
     IIdentityProviderService identityProviderService,
-    ISessionRepository sessions,
+    ISessionCommandRepository sessions,
     ISessionCache sessionCache,
-    IUserRepository users,
+    IUserCommandRepository users,
     IHashingService hashingService,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<RefreshTokenCommand, UserLoginResponse>
@@ -71,7 +71,7 @@ internal sealed class RefreshTokenCommandHandler(
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        User? user = await users.GetAsync(session.UserId, cancellationToken);
+        User? user = await users.GetByIdAsync(session.UserId, cancellationToken);
         Guid securityStamp = user?.SecurityStamp ?? Guid.Empty;
         try
         {

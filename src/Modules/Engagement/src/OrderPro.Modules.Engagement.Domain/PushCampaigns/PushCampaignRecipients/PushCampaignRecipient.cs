@@ -2,7 +2,7 @@
 using OrderPro.Modules.Engagement.Domain.PushCampaigns;
 namespace OrderPro.Modules.Engagement.Domain.PushCampaigns.PushCampaignRecipients;
 
-public sealed class PushCampaignRecipient : Entity
+public sealed class PushCampaignRecipient : Entity<Guid>
 {
     private PushCampaignRecipient()
     {

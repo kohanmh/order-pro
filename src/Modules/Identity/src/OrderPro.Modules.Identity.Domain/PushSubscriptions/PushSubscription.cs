@@ -1,14 +1,13 @@
-
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 namespace OrderPro.Modules.Identity.Domain.PushSubscriptions;
 
-public sealed class PushSubscription
+public sealed class PushSubscription : AggregateRoot<Guid>
 {
-    private PushSubscription()
-    {
-    }
+    private PushSubscription() { }
 
-    public Guid Id { get; private set; }
+    private PushSubscription(Guid id) : base(id) { }
+
     public Guid UserId { get; private set; }
     public string Endpoint { get; private set; } = string.Empty;
     public string P256dh { get; private set; } = string.Empty;
@@ -35,9 +34,8 @@ public sealed class PushSubscription
             return Result.Failure<PushSubscription>(PushSubscriptionErrors.UserRequired);
         }
 
-        return new PushSubscription
+        return new PushSubscription(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             UserId = userId,
             Endpoint = keys.Value.Endpoint,
             P256dh = keys.Value.P256dh,

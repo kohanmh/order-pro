@@ -1,6 +1,3 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
@@ -11,7 +8,7 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscountUsages;
 
 internal sealed class GetAdminDiscountUsagesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IDiscountLedgerQueryRepository queries,
     ICustomersClient customers,
     ICustomerDirectoryApi customerApi)
     : IQueryHandler<GetAdminDiscountUsagesQuery, PaginatedResult<DiscountUsageAdminResponse>>
@@ -37,66 +34,7 @@ internal sealed class GetAdminDiscountUsagesQueryHandler(
             ];
         }
 
-        bool hasCustomerMatch = matchedCustomerIds.Length > 0;
-
-        const string baseSql =
-            """
-            FROM [engagement].DiscountUsages AS u
-            LEFT JOIN [engagement].Discounts AS d ON d.Id = u.DiscountId
-            LEFT JOIN [engagement].Promotions AS p ON p.Id = u.PromotionId
-            WHERE (
-                    @Search IS NULL
-                    OR d.Code LIKE '%' + @Search + '%'
-                    OR d.Name LIKE '%' + @Search + '%'
-                    OR p.Code LIKE '%' + @Search + '%'
-                    OR CONVERT(nvarchar(36), u.Id) LIKE '%' + @Search + '%'
-                    OR CONVERT(nvarchar(36), u.OrderId) LIKE '%' + @Search + '%'
-                    OR CONVERT(nvarchar(36), u.CustomerId) LIKE '%' + @Search + '%'
-                    OR (@HasCustomerMatch = 1 AND u.CustomerId IN @CustomerIds)
-                  )
-            """;
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            $"SELECT COUNT(*) {baseSql};",
-            new
-            {
-                Search = search,
-                HasCustomerMatch = hasCustomerMatch ? 1 : 0,
-                CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty]
-            },
-            cancellationToken: cancellationToken));
-
-        string dataSql =
-            $"""
-            SELECT
-                u.Id,
-                u.OrderId,
-                u.Amount,
-                u.CreatedAtUtc,
-                u.CustomerId,
-                u.DiscountId,
-                d.Name AS DiscountName,
-                d.Code AS DiscountCode,
-                u.PromotionId,
-                p.Code AS PromotionCode
-            {baseSql}
-            ORDER BY u.CreatedAtUtc DESC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
-        List<DiscountUsageRow> rows = (await connection.QueryAsync<DiscountUsageRow>(new CommandDefinition(
-            dataSql,
-            new
-            {
-                Search = search,
-                HasCustomerMatch = hasCustomerMatch ? 1 : 0,
-                CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty],
-                Offset = (page - 1) * pageSize,
-                PageSize = pageSize
-            },
-            cancellationToken: cancellationToken))).AsList();
+        (int totalCount, IReadOnlyList<DiscountUsageRow> rows) = await queries.GetUsagePageAsync(search, matchedCustomerIds, page, pageSize, cancellationToken);
 
         Guid[] customerIds = [.. rows.Select(row => row.CustomerId).Distinct()];
         IReadOnlyDictionary<Guid, string> customerNames = await customers.GetCustomerNamesAsync(

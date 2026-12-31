@@ -9,14 +9,14 @@ using OrderPro.Modules.Identity.Application.Abstractions.Data;
 namespace OrderPro.Modules.Identity.Application.PushSubscriptions.Commands.RegisterPushSubscription;
 
 internal sealed class RegisterPushSubscriptionCommandHandler(
-    IUserRepository userRepository,
-    IPushSubscriptionRepository subscriptionRepository,
+    IUserCommandRepository userRepository,
+    IPushSubscriptionCommandRepository subscriptionRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<RegisterPushSubscriptionCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(RegisterPushSubscriptionCommand request, CancellationToken cancellationToken)
     {
-        User? user = await userRepository.GetAsync(request.UserId, cancellationToken);
+        User? user = await userRepository.GetByIdAsync(request.UserId, cancellationToken);
         if (user is null)
         {
             return Result.Failure<Guid>(UserErrors.NotFound(request.UserId));
@@ -47,7 +47,7 @@ internal sealed class RegisterPushSubscriptionCommandHandler(
             return Result.Failure<Guid>(created.Error);
         }
 
-        subscriptionRepository.Insert(created.Value);
+        subscriptionRepository.Add(created.Value);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return created.Value.Id;
     }

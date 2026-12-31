@@ -1,13 +1,10 @@
-using System.Data.Common;
 using System.Globalization;
 using System.Text;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 namespace OrderPro.Modules.Engagement.Application.Export.Queries.ExportEngagementMasterData;
 
-internal sealed class ExportEngagementMasterDataQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class ExportEngagementMasterDataQueryHandler(IEngagementExportQueryRepository queries)
     : IQueryHandler<ExportEngagementMasterDataQuery, EngagementExportResponse>
 {
     public async Task<Result<EngagementExportResponse>> Handle(
@@ -15,12 +12,11 @@ internal sealed class ExportEngagementMasterDataQueryHandler(IDbConnectionFactor
         CancellationToken cancellationToken)
     {
         string resource = (request.Resource ?? string.Empty).Trim().ToLowerInvariant();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         (string name, IReadOnlyList<string> lines) = resource switch
         {
-            "discounts" => await ExportDiscounts(connection, request.ActiveOnly, cancellationToken),
-            "banners" => await ExportBanners(connection, request.ActiveOnly, cancellationToken),
+            "discounts" => await ExportDiscounts(request.ActiveOnly, cancellationToken),
+            "banners" => await ExportBanners(request.ActiveOnly, cancellationToken),
             _ => (string.Empty, Array.Empty<string>())
         };
 
@@ -40,19 +36,11 @@ internal sealed class ExportEngagementMasterDataQueryHandler(IDbConnectionFactor
         return new EngagementExportResponse(name, builder.ToString());
     }
 
-    private static async Task<(string, IReadOnlyList<string>)> ExportDiscounts(
-        DbConnection connection,
+    private async Task<(string, IReadOnlyList<string>)> ExportDiscounts(
         bool activeOnly,
         CancellationToken cancellationToken = default)
     {
-        const string sql =
-            """
-            SELECT d.Code, d.Name, d.Category, d.ValueKind, d.Value, d.IsActive, d.StartsAtUtc, d.EndsAtUtc
-            FROM [engagement].Discounts AS d
-            WHERE (@ActiveOnly = 0 OR d.IsActive = 1)
-            ORDER BY d.Code;
-            """;
-        List<DiscountRow> rows = (await connection.QueryAsync<DiscountRow>(new CommandDefinition(sql, new { ActiveOnly = activeOnly ? 1 : 0 }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<DiscountExportRow> rows = await queries.GetDiscountsAsync(activeOnly, cancellationToken);
         List<string> lines =
         [
             "code,name,category,valueKind,value,isActive,startsAtUtc,endsAtUtc",
@@ -62,25 +50,11 @@ internal sealed class ExportEngagementMasterDataQueryHandler(IDbConnectionFactor
         return ("discounts", lines);
     }
 
-    private static async Task<(string, IReadOnlyList<string>)> ExportBanners(
-        DbConnection connection,
+    private async Task<(string, IReadOnlyList<string>)> ExportBanners(
         bool activeOnly,
         CancellationToken cancellationToken = default)
     {
-        const string sql =
-            """
-            SELECT b.Title, b.MediaObjectKey, b.TargetPath, b.SortOrder, b.IsActive, b.StartsAtUtc, b.EndsAtUtc,
-                   (SELECT STRING_AGG(CONVERT(nvarchar(36), bc.CustomerId), ',')
-                    FROM [engagement].BannerCustomers AS bc
-                    WHERE bc.BannerId = b.Id) AS CustomerIds,
-                   (SELECT STRING_AGG(CONVERT(nvarchar(36), bcc.CustomerCategoryId), ',')
-                    FROM [engagement].BannerCustomerCategories AS bcc
-                    WHERE bcc.BannerId = b.Id) AS CustomerCategoryIds
-            FROM [engagement].Banners AS b
-            WHERE (@ActiveOnly = 0 OR b.IsActive = 1)
-            ORDER BY b.SortOrder, b.CreatedAtUtc DESC;
-            """;
-        List<BannerRow> rows = (await connection.QueryAsync<BannerRow>(new CommandDefinition(sql, new { ActiveOnly = activeOnly ? 1 : 0 }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<BannerExportRow> rows = await queries.GetBannersAsync(activeOnly, cancellationToken);
         List<string> lines =
         [
             "title,mediaObjectKey,targetPath,sortOrder,isActive,startsAtUtc,endsAtUtc,customerIds,customerCategoryIds",
@@ -106,24 +80,4 @@ internal sealed class ExportEngagementMasterDataQueryHandler(IDbConnectionFactor
         return raw;
     }
 
-    private sealed record DiscountRow(
-        string Code,
-        string Name,
-        string Category,
-        string ValueKind,
-        decimal Value,
-        bool IsActive,
-        DateTime? StartsAtUtc,
-        DateTime? EndsAtUtc);
-
-    private sealed record BannerRow(
-        string Title,
-        string MediaObjectKey,
-        string TargetPath,
-        int SortOrder,
-        bool IsActive,
-        DateTime? StartsAtUtc,
-        DateTime? EndsAtUtc,
-        string? CustomerIds,
-        string? CustomerCategoryIds);
 }

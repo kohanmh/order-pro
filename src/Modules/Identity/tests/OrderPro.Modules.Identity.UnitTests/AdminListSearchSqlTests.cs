@@ -110,26 +110,31 @@ public sealed class AdminListSearchSqlTests
     public void Devices_and_sessions_search_raw_and_displayed_device_names()
     {
         string devices = Source("Devices", "Queries", "GetAdminDevices", "GetAdminDevicesQueryHandler.cs");
-        Assert.Contains("DeviceDisplayName.DeviceListSearchSql", devices, StringComparison.Ordinal);
+        Assert.Contains("DeviceDisplayNameSql.DeviceListSearchSql", devices, StringComparison.Ordinal);
         Assert.Contains("CONVERT(nvarchar(36), d.Id)", devices, StringComparison.Ordinal);
         Assert.Contains("@UserId IS NULL OR d.UserId = @UserId", devices, StringComparison.Ordinal);
         Assert.Contains("SELECT COUNT(*) {baseSql}", devices, StringComparison.Ordinal);
 
-        string sessions = Source("Session", "Queries", "GetAdminSessions", "GetAdminSessionsQueryHandler.cs");
-        Assert.Contains("DeviceDisplayName.SessionListSearchSql", sessions, StringComparison.Ordinal);
+        string sessions = Source("Sessions", "Queries", "GetAdminSessions", "GetAdminSessionsQueryHandler.cs");
+        Assert.Contains("DeviceDisplayNameSql.SessionListSearchSql", sessions, StringComparison.Ordinal);
         Assert.Contains("CONVERT(nvarchar(36), s.Id)", sessions, StringComparison.Ordinal);
         Assert.Contains("SELECT COUNT(*) {baseSql}", sessions, StringComparison.Ordinal);
 
-        Assert.Contains("macOS", DeviceDisplayName.DeviceListSearchSql, StringComparison.Ordinal);
-        Assert.Contains("Windows", DeviceDisplayName.DeviceListSearchSql, StringComparison.Ordinal);
-        Assert.Contains("LOWER(ISNULL(d.DeviceName, N''))", DeviceDisplayName.DeviceListSearchSql, StringComparison.Ordinal);
-        Assert.Contains("macOS", DeviceDisplayName.SessionListSearchSql, StringComparison.Ordinal);
+        string displaySql = InfrastructureSource("Devices", "Queries", "DeviceDisplayNameSql.cs");
+        int sessionOffset = displaySql.IndexOf("public const string SessionListSearchSql", StringComparison.Ordinal);
+        Assert.True(sessionOffset > 0);
+        string deviceSql = displaySql[..sessionOffset];
+        string sessionSql = displaySql[sessionOffset..];
+        Assert.Contains("macOS", deviceSql, StringComparison.Ordinal);
+        Assert.Contains("Windows", deviceSql, StringComparison.Ordinal);
+        Assert.Contains("LOWER(ISNULL(d.DeviceName, N''))", deviceSql, StringComparison.Ordinal);
+        Assert.Contains("macOS", sessionSql, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Runtime_settings_search_filters_catalog_fields_in_memory()
     {
-        string source = Source("Settings", "GET", "ListAdminRuntimeSettingsQueryHandler.cs");
+        string source = Source("Settings", "Queries", "ListAdminRuntimeSettings", "ListAdminRuntimeSettingsQueryHandler.cs");
         Assert.Contains("PagingNormalizer.Normalize(1, 1, request.SearchTerm)", source, StringComparison.Ordinal);
         Assert.Contains("row.Key.Contains(term, StringComparison.OrdinalIgnoreCase)", source, StringComparison.Ordinal);
         Assert.Contains("row.Group.Contains(term, StringComparison.OrdinalIgnoreCase)", source, StringComparison.Ordinal);
@@ -195,12 +200,39 @@ public sealed class AdminListSearchSqlTests
                 [dir.FullName, "src", "Modules", "Identity", "src", "OrderPro.Modules.Identity.Application", .. relativeParts]);
             if (File.Exists(candidate))
             {
-                return File.ReadAllText(candidate);
+                string application = File.ReadAllText(candidate);
+                string? repository = relativeParts[^1] switch
+                {
+                    "GetUsersQueryHandler.cs" or "GetUserRolesQueryHandler.cs" => "Users/Queries/UserLookupQueryRepository.cs",
+                    "GetRoleUsersQueryHandler.cs" or "GetRolesQueryHandler.cs" or "GetAllRolesQueryHandler.cs" => "Roles/Queries/RoleLookupQueryRepository.cs",
+                    "GetAdminOtpCodesQueryHandler.cs" => "Otps/Queries/OtpAdminQueryRepository.cs",
+                    "GetAdminPushSubscriptionsQuery.cs" => "PushSubscriptions/Queries/PushSubscriptionAdminQueryRepository.cs",
+                    "GetAdminDevicesQueryHandler.cs" => "Devices/Queries/DeviceAdminQueryRepository.cs",
+                    "GetAdminSessionsQueryHandler.cs" => "Sessions/Queries/SessionAdminQueryRepository.cs",
+                    _ => null
+                };
+                return repository is null ? application : application + InfrastructureSource(repository.Split('/'));
             }
 
             dir = dir.Parent;
         }
 
+        throw new InvalidOperationException($"{relativeParts[^1]} not found from test output directory.");
+    }
+
+    private static string InfrastructureSource(params string[] relativeParts)
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            string candidate = Path.Combine(
+                [dir.FullName, "src", "Modules", "Identity", "src", "OrderPro.Modules.Identity.Infrastructure", .. relativeParts]);
+            if (File.Exists(candidate))
+            {
+                return File.ReadAllText(candidate);
+            }
+            dir = dir.Parent;
+        }
         throw new InvalidOperationException($"{relativeParts[^1]} not found from test output directory.");
     }
 }

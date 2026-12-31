@@ -1,5 +1,4 @@
-using System.Data.Common;
-using Dapper;
+using OrderPro.Modules.FieldSales.Application.SalesRoutes.Queries.Persistence;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -8,7 +7,7 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.FieldSales.Application.SalesRoutes.Queries.SearchSalesRoutes;
 
-internal sealed class SearchSalesRoutesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class SearchSalesRoutesQueryHandler(ISalesRouteQueryRepository queries)
     : IQueryHandler<SearchSalesRoutesQuery, SearchSalesRoutesResponse>
 {
     private const int DefaultLimit = 20;
@@ -28,47 +27,7 @@ internal sealed class SearchSalesRoutesQueryHandler(IDbConnectionFactory dbConne
 
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                r.[Id],
-                r.[Name],
-                r.[CreatedAtUtc]
-            FROM [fieldsales].SalesRoutes AS r
-            WHERE r.[IsActive] = 1
-              AND (
-                    @Search IS NULL
-                    OR LOWER(r.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR LOWER(r.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
-                  )
-              AND (
-                    @CreatedAtUtc IS NULL
-                    OR r.[CreatedAtUtc] < @CreatedAtUtc
-                    OR (
-                        r.[CreatedAtUtc] = @CreatedAtUtc
-                        AND r.[Id] < @Id
-                    )
-                  )
-            ORDER BY
-                r.[CreatedAtUtc] DESC,
-                r.[Id] DESC
-            OFFSET 0 ROWS
-            FETCH NEXT @Take ROWS ONLY;
-            """;
-
-        List<RouteRow> items = (await connection.QueryAsync<RouteRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    Search = search,
-                    CreatedAtUtc = request.All ? null : cursor?.CreatedAtUtc,
-                    Id = request.All ? null : cursor?.Id,
-                    Take = request.All ? MaxLimit : limit + 1
-                },
-                cancellationToken: cancellationToken)))
-            .AsList();
+        List<RouteRow> items = await queries.SearchSalesRoutesAsync(request, search, cursor, request.All ? MaxLimit : limit + 1, cancellationToken);
 
         if (request.All)
         {
@@ -91,5 +50,5 @@ internal sealed class SearchSalesRoutesQueryHandler(IDbConnectionFactory dbConne
 
     private static SearchSalesRouteResponse Map(RouteRow row) => new(row.Id, row.Name);
 
-    private sealed record RouteRow(Guid Id, string Name, DateTime CreatedAtUtc);
+
 }

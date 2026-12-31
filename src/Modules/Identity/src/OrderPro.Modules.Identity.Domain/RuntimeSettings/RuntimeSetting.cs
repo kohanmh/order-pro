@@ -1,13 +1,12 @@
-
+using OrderPro.BuildingBlocks.Domain;
 namespace OrderPro.Modules.Identity.Domain.RuntimeSettings;
 
-public sealed class RuntimeSetting
+public sealed class RuntimeSetting : AggregateRoot<Guid>
 {
-    private RuntimeSetting()
-    {
-    }
+    private RuntimeSetting() { }
 
-    public Guid Id { get; private set; }
+    private RuntimeSetting(Guid id) : base(id) { }
+
     public string Title { get; private set; } = string.Empty;
     public string Key { get; private set; } = string.Empty;
     public string Value { get; private set; } = string.Empty;
@@ -23,9 +22,8 @@ public sealed class RuntimeSetting
             return Result.Failure<RuntimeSetting>(RuntimeSettingErrors.Invalid);
         }
 
-        return new RuntimeSetting
+        return new RuntimeSetting(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             Key = normalized,
             Title = title,
             Value = (value ?? string.Empty).Trim(),

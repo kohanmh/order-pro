@@ -1,5 +1,6 @@
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Pagination;
+
+using OrderPro.Modules.Identity.Application.PushSubscriptions.Queries;
 
 namespace OrderPro.Modules.Identity.Application.PushSubscriptions.Queries.GetAdminPushSubscriptions;
 
@@ -16,7 +17,7 @@ public sealed record PushSubscriptionAdminItemResponse(
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc);
 
-internal sealed class GetAdminPushSubscriptionsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminPushSubscriptionsQueryHandler(IPushSubscriptionAdminQueryRepository queries)
     : IQueryHandler<GetAdminPushSubscriptionsQuery, PaginatedResult<PushSubscriptionAdminItemResponse>>
 {
     public async Task<Result<PaginatedResult<PushSubscriptionAdminItemResponse>>> Handle(
@@ -24,46 +25,9 @@ internal sealed class GetAdminPushSubscriptionsQueryHandler(IDbConnectionFactory
         CancellationToken cancellationToken)
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string baseSql =
-            """
-            FROM [identity].PushSubscriptions AS p
-            LEFT JOIN [identity].Users AS u ON u.Id = p.UserId
-            WHERE
-                @Search IS NULL
-                OR @Search = ''
-                OR LOWER(ISNULL(u.Mobile, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(u.Email, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(u.FirstName, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(u.LastName, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(LTRIM(RTRIM(ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, ''))))
-                    LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(u.Username, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(p.Endpoint, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR CONVERT(nvarchar(36), p.Id) LIKE '%' + @Search + '%'
-                OR CONVERT(nvarchar(36), p.UserId) LIKE '%' + @Search + '%'
-            """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", new { Search = term }, cancellationToken: cancellationToken));
-        string dataSql =
-            $"""
-            SELECT
-                p.Id,
-                p.UserId,
-                u.Mobile AS UserMobile,
-                LTRIM(RTRIM(ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, ''))) AS UserName,
-                p.Endpoint AS EndpointHost,
-                p.IsActive,
-                p.CreatedAtUtc,
-                p.UpdatedAtUtc
-            {baseSql}
-            ORDER BY p.UpdatedAtUtc DESC
-            OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
-        List<PushSubscriptionAdminRow> rows = (await connection.QueryAsync<PushSubscriptionAdminRow>(new CommandDefinition(
-            dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
+        (int totalCount, IReadOnlyList<PushSubscriptionAdminRow> pageRows) = await queries.GetPageAsync(term, page, pageSize, cancellationToken);
+        var rows = pageRows.ToList();
 
         var items = rows.Select(row => new PushSubscriptionAdminItemResponse(
             row.Id,
@@ -88,13 +52,14 @@ internal sealed class GetAdminPushSubscriptionsQueryHandler(IDbConnectionFactory
         return "—";
     }
 
-    private sealed record PushSubscriptionAdminRow(
-        Guid Id,
-        Guid UserId,
-        string? UserMobile,
-        string? UserName,
-        string EndpointHost,
-        bool IsActive,
-        DateTime CreatedAtUtc,
-        DateTime UpdatedAtUtc);
 }
+
+internal sealed record PushSubscriptionAdminRow(
+    Guid Id,
+    Guid UserId,
+    string? UserMobile,
+    string? UserName,
+    string EndpointHost,
+    bool IsActive,
+    DateTime CreatedAtUtc,
+    DateTime UpdatedAtUtc);

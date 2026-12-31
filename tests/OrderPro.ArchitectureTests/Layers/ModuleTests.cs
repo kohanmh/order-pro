@@ -21,7 +21,7 @@ using OrderPro.Modules.FieldSales.Infrastructure;
 using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
 using OrderPro.Modules.Engagement.Infrastructure;
 using OrderPro.Modules.Notification.Domain.Deliveries;
-using OrderPro.Modules.Notification.Infrastructure;
+using OrderPro.Modules.Notification.Bootstrapper;
 using OrderPro.Modules.MarketingIntel.Domain;
 using OrderPro.Modules.MarketingIntel.Infrastructure;
 using OrderPro.Modules.Assistant.Domain;
@@ -66,7 +66,8 @@ public class ModuleTests : BaseTest
             typeof(User).Assembly,
             Modules.Identity.Application.AssemblyReference.Assembly,
             Modules.Identity.Presentation.AssemblyReference.Assembly,
-            typeof(IdentityModule).Assembly
+            typeof(IdentityInfrastructure).Assembly,
+            typeof(OrderPro.Modules.Identity.Bootstrapper.IdentityModule).Assembly
         ];
 
         Types.InAssemblies(identityAssemblies)
@@ -325,7 +326,7 @@ public class ModuleTests : BaseTest
     [Fact]
     public void FieldSalesModule_ShouldNotHaveDependencyOn_AnyOtherModule()
     {
-        string[] otherModules = [IdentityNamespace, CustomersNamespace, CatalogNamespace, OrderingNamespace, PricingNamespace, InventoryNamespace, FinanceNamespace, MarketingIntelNamespace, AssistantNamespace, SalesAiNamespace];
+        string[] otherModules = [IdentityNamespace, CustomersNamespace, CatalogNamespace, OrderingNamespace, PricingNamespace, InventoryNamespace, FinanceNamespace, MarketingIntelNamespace, AssistantNamespace, SalesAiNamespace, NotificationNamespace];
         string[] integrationEventsModules =
         [
             IdentityIntegrationEventsNamespace,
@@ -338,6 +339,7 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            NotificationPublicApiNamespace,
             IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
@@ -352,7 +354,7 @@ public class ModuleTests : BaseTest
             typeof(SalesRoute).Assembly,
             Modules.FieldSales.Application.AssemblyReference.Assembly,
             Modules.FieldSales.Presentation.AssemblyReference.Assembly,
-            typeof(FieldSalesModule).Assembly
+            typeof(FieldSalesInfrastructure).Assembly
         ];
 
         Types.InAssemblies(fieldSalesAssemblies)
@@ -367,7 +369,7 @@ public class ModuleTests : BaseTest
     [Fact]
     public void EngagementModule_ShouldNotHaveDependencyOn_AnyOtherModule()
     {
-        string[] otherModules = [IdentityNamespace, CustomersNamespace, CatalogNamespace, OrderingNamespace, PricingNamespace, InventoryNamespace, FieldSalesNamespace, MarketingIntelNamespace, AssistantNamespace, SalesAiNamespace];
+        string[] otherModules = [IdentityNamespace, CustomersNamespace, CatalogNamespace, OrderingNamespace, PricingNamespace, InventoryNamespace, FieldSalesNamespace, MarketingIntelNamespace, AssistantNamespace, SalesAiNamespace, NotificationNamespace];
         string[] integrationEventsModules =
         [
             IdentityIntegrationEventsNamespace,
@@ -381,13 +383,15 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            NotificationPublicApiNamespace,
             IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
             PricingPublicApiNamespace,
             EngagementPublicApiNamespace,
             InventoryPublicApiNamespace,
-            OrderingPublicApiNamespace
+            OrderingPublicApiNamespace,
+            "OrderPro.Modules.MarketingIntel.PublicApi"
         ];
 
         List<Assembly> engagementAssemblies =
@@ -395,7 +399,8 @@ public class ModuleTests : BaseTest
             typeof(Discount).Assembly,
             Modules.Engagement.Application.AssemblyReference.Assembly,
             Modules.Engagement.Presentation.AssemblyReference.Assembly,
-            typeof(EngagementModule).Assembly
+            typeof(EngagementInfrastructure).Assembly,
+            typeof(OrderPro.Modules.Engagement.Bootstrapper.EngagementModule).Assembly
         ];
 
         Types.InAssemblies(engagementAssemblies)
@@ -427,6 +432,7 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            "OrderPro.Modules.MarketingIntel.PublicApi",
             IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
@@ -440,7 +446,8 @@ public class ModuleTests : BaseTest
             typeof(Delivery).Assembly,
             Modules.Notification.Application.AssemblyReference.Assembly,
             Modules.Notification.Presentation.AssemblyReference.Assembly,
-            typeof(NotificationModule).Assembly
+            typeof(NotificationModule).Assembly,
+            typeof(Modules.Notification.Infrastructure.Database.NotificationDbContext).Assembly
         ];
 
         Types.InAssemblies(notificationAssemblies)
@@ -517,6 +524,7 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            NotificationPublicApiNamespace,
             IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
@@ -524,7 +532,8 @@ public class ModuleTests : BaseTest
             OrderingPublicApiNamespace,
             EngagementPublicApiNamespace,
             InventoryPublicApiNamespace,
-            FinancePublicApiNamespace
+            FinancePublicApiNamespace,
+            FieldSalesPublicApiNamespace
         ];
 
         List<Assembly> assemblies =
@@ -564,6 +573,7 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            NotificationPublicApiNamespace,
             IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,

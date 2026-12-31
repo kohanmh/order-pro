@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 using OrderPro.Modules.Engagement.Domain.Discounts;
@@ -22,7 +23,7 @@ internal sealed class UpdateDiscountCommandValidator : AbstractValidator<UpdateD
                 string.IsNullOrWhiteSpace(command.QuantityUnit) ? "Piece" : command.QuantityUnit,
                 tier))
             .WithMessage("قالب یا بازه تعداد پله تخفیف نامعتبر است");
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
         RuleForEach(x => x.CategoryIds).NotEmpty();
         RuleForEach(x => x.ProductIds).NotEmpty();
         RuleForEach(x => x.ProductRequirements).ChildRules(item =>

@@ -1,6 +1,6 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
-using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.Modules.Catalog.PublicApi;
@@ -13,11 +13,11 @@ using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.CreateDiscount;
 
 internal sealed class CreateDiscountCommandHandler(
-    IDiscountRepository discountRepository,
-    ICampaignMutationReceiptRepository receiptRepository,
+    IDiscountCommandRepository discountRepository,
+    IBusinessIdempotency<EngagementWriteModule> idempotency,
+    IEngagementMutationCommitter mutationCommitter,
     IStorageProvider storage,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork,
     ICatalogProductDirectoryApi catalogApi) : ICommandHandler<CreateDiscountCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateDiscountCommand request, CancellationToken cancellationToken)
@@ -135,19 +135,12 @@ internal sealed class CreateDiscountCommandHandler(
             fingerprint = IdempotencyFingerprint.Compute(fingerprint, JsonSerializer.Serialize(request.ComboRules));
         }
 
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-        if (replay.Error is not null)
+        IdempotencyExecution<EngagementWriteModule, Result<Guid>> operation =
+            EngagementIdempotencyOperations.Mutation(request.IdempotencyKey, fingerprint);
+        IdempotencyInspection<Result<Guid>> replay = await idempotency.InspectAsync(operation, cancellationToken);
+        if (replay.HasResult)
         {
-            return Result.Failure<Guid>(replay.Error);
-        }
-
-        if (replay.ShouldReplay)
-        {
-            return replay.ResourceId;
+            return replay.Result;
         }
 
         Result<DiscountImagePlan> imagePlan = await DiscountImagePlanner.PlanAsync(
@@ -245,29 +238,15 @@ internal sealed class CreateDiscountCommandHandler(
             return Result.Failure<Guid>(DiscountErrors.CodeAlreadyExists);
         }
 
-        Result receipt = MutationReceiptWriter.Insert(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            discount.Id,
-            "discount-create",
-            dateTimeProvider.UtcNow);
-        if (receipt.IsFailure)
+        discountRepository.Add(discount);
+        EngagementMutationCommit committed = await mutationCommitter.CommitAsync(operation, discount.Id, dateTimeProvider.UtcNow,
+            DiscountErrors.ConcurrencyConflict, DiscountErrors.CodeAlreadyExists, cancellationToken);
+        if (!committed.Applied)
         {
-            return Result.Failure<Guid>(receipt.Error);
+            return committed.Result;
         }
 
-        discountRepository.Insert(discount);
-        Result saveResult = await unitOfWork.SaveAsync(
-            DiscountErrors.ConcurrencyConflict,
-            DiscountErrors.CodeAlreadyExists,
-            cancellationToken);
-        if (saveResult.IsFailure)
-        {
-            return Result.Failure<Guid>(saveResult.Error);
-        }
-
-        DiscountSchemeLoader.InvalidateAudienceCache();
+        DiscountAudienceCache.Invalidate();
 
         if (imagePlan.Value.TempSource is not null)
         {

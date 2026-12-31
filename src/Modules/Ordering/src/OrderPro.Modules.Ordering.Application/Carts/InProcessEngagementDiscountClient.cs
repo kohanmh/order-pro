@@ -4,7 +4,7 @@ using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggest
 
 namespace OrderPro.Modules.Ordering.Application.Carts;
 
-internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagement) : IEngagementDiscountClient
+internal sealed class InProcessEngagementDiscountClient(IEngagementPricingApi engagement, IEngagementReservationApi? reservations = null) : IEngagementDiscountClient
 {
     public async Task<Result<CartPricingBundle>> PriceCartAsync(
         Guid? customerId,
@@ -228,7 +228,7 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
         string bearer,
         CancellationToken cancellationToken)
     {
-        EngagementDiscountReservationResult reserved = await engagement.ReserveDiscountsAsync(
+        EngagementDiscountReservationResult reserved = await (reservations ?? throw new InvalidOperationException("Reservation contract required.")).ReserveDiscountsAsync(
             orderId,
             customerId,
             customerCategories,
@@ -258,7 +258,7 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
         string bearer,
         CancellationToken cancellationToken)
     {
-        EngagementReservationCommitResult released = await engagement.ReleaseReservationAsync(
+        EngagementReservationCommitResult released = await (reservations ?? throw new InvalidOperationException("Reservation contract required.")).ReleaseReservationAsync(
             reservationId,
             orderId,
             cancellationToken);
@@ -273,7 +273,7 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
         string bearer,
         CancellationToken cancellationToken)
     {
-        EngagementReservationCommitResult committed = await engagement.CommitReservationAsync(
+        EngagementReservationCommitResult committed = await (reservations ?? throw new InvalidOperationException("Reservation contract required.")).CommitReservationAsync(
             reservationId,
             orderId,
             cancellationToken);

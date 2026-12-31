@@ -3,7 +3,7 @@ using OrderPro.Modules.Engagement.Domain.DiscountReservations;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 namespace OrderPro.Modules.Engagement.Domain.DiscountReservations.DiscountReservationEntries;
 
-public sealed class DiscountReservationEntry : Entity
+public sealed class DiscountReservationEntry : Entity<Guid>
 {
     private DiscountReservationEntry()
     {

@@ -5,8 +5,8 @@ using OrderPro.Modules.Identity.Application.Abstractions.Data;
 namespace OrderPro.Modules.Identity.Application.Users.Commands.AssignProductCategory;
 
 internal sealed class AssignUserProductCategoryCommandHandler(
-    IUserRepository users,
-    IUserProductCategoryRepository categories,
+    IUserCommandRepository users,
+    IUserProductCategoryCommandRepository categories,
     IUnitOfWork unitOfWork) : ICommandHandler<AssignUserProductCategoryCommand>
 {
     public async Task<Result> Handle(AssignUserProductCategoryCommand request, CancellationToken cancellationToken)
@@ -21,7 +21,7 @@ internal sealed class AssignUserProductCategoryCommandHandler(
             return Result.Failure(UserErrors.InvalidProductCategories);
         }
 
-        User? user = await users.GetAsync(request.UserId, cancellationToken);
+        User? user = await users.GetByIdAsync(request.UserId, cancellationToken);
         if (user is null)
         {
             return Result.Failure(UserErrors.NotFound(request.UserId));

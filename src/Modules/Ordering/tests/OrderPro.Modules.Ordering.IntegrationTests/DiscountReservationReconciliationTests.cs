@@ -51,7 +51,7 @@ public sealed class DiscountReservationReconciliationTests
         public DateTime Now => UtcNow;
     }
 
-    private sealed class FakeEngagementApi : IEngagementApi
+    private sealed class FakeEngagementApi : IEngagementPricingApi, IEngagementReservationApi
     {
         public DateTime Cutoff { get; private set; }
         public int Limit { get; private set; }

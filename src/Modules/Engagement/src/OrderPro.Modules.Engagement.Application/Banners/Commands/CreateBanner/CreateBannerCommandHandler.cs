@@ -1,5 +1,5 @@
 using OrderPro.Modules.Engagement.Domain.Banners;
-using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
@@ -10,11 +10,11 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Engagement.Application.Banners.Commands.CreateBanner;
 
 internal sealed class CreateBannerCommandHandler(
-    IBannerRepository bannerRepository,
-    ICampaignMutationReceiptRepository receiptRepository,
+    IBannerCommandRepository bannerRepository,
+    IBusinessIdempotency<EngagementWriteModule> idempotency,
+    IEngagementMutationCommitter mutationCommitter,
     IStorageProvider storage,
-    IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<CreateBannerCommand, Guid>
+    IDateTimeProvider dateTimeProvider) : ICommandHandler<CreateBannerCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateBannerCommand request, CancellationToken cancellationToken)
     {
@@ -30,16 +30,12 @@ internal sealed class CreateBannerCommandHandler(
             string.Join(',', customerIds),
             string.Join(',', customerCategoryIds));
 
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(receiptRepository, request.IdempotencyKey, fingerprint, cancellationToken);
-
-        if (replay.Error is not null)
+        IdempotencyExecution<EngagementWriteModule, Result<Guid>> operation =
+            EngagementIdempotencyOperations.Mutation(request.IdempotencyKey, fingerprint);
+        IdempotencyInspection<Result<Guid>> replay = await idempotency.InspectAsync(operation, cancellationToken);
+        if (replay.HasResult)
         {
-            return Result.Failure<Guid>(replay.Error);
-        }
-
-        if (replay.ShouldReplay)
-        {
-            return replay.ResourceId;
+            return replay.Result;
         }
 
         Result<BannerImagePlan> imagePlan = await BannerImagePlanner.PlanAsync(storage, request.TargetPath, cancellationToken);
@@ -66,24 +62,12 @@ internal sealed class CreateBannerCommandHandler(
         }
 
         Banner banner = created.Value;
-        Result receipt = MutationReceiptWriter.Insert(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            banner.Id,
-            "banner-create",
-            dateTimeProvider.UtcNow);
-        if (receipt.IsFailure)
+        bannerRepository.Add(banner);
+        EngagementMutationCommit committed = await mutationCommitter.CommitAsync(operation, banner.Id, dateTimeProvider.UtcNow,
+            BannerErrors.ConcurrencyConflict, BannerErrors.ConcurrencyConflict, cancellationToken);
+        if (!committed.Applied)
         {
-            return Result.Failure<Guid>(receipt.Error);
-        }
-
-        bannerRepository.Insert(banner);
-        Result saveResult = await unitOfWork.SaveAsync(BannerErrors.ConcurrencyConflict, BannerErrors.ConcurrencyConflict, cancellationToken);
-
-        if (saveResult.IsFailure)
-        {
-            return Result.Failure<Guid>(saveResult.Error);
+            return committed.Result;
         }
 
         if (imagePlan.Value.TempSource is not null)

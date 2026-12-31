@@ -1,5 +1,3 @@
-using System.Data.Common;
-using Dapper;
 using FluentValidation;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;

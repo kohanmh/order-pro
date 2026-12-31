@@ -8,13 +8,13 @@ using OrderPro.Modules.Identity.Application.Abstractions.Data;
 namespace OrderPro.Modules.Identity.Application.Users.Commands.RemoveProductCategory;
 
 internal sealed class RemoveUserProductCategoryCommandHandler(
-    IUserRepository users,
-    IUserProductCategoryRepository categories,
+    IUserCommandRepository users,
+    IUserProductCategoryCommandRepository categories,
     IUnitOfWork unitOfWork) : ICommandHandler<RemoveUserProductCategoryCommand>
 {
     public async Task<Result> Handle(RemoveUserProductCategoryCommand request, CancellationToken cancellationToken)
     {
-        User? user = await users.GetAsync(request.UserId, cancellationToken);
+        User? user = await users.GetByIdAsync(request.UserId, cancellationToken);
         if (user is null)
         {
             return Result.Failure(UserErrors.NotFound(request.UserId));

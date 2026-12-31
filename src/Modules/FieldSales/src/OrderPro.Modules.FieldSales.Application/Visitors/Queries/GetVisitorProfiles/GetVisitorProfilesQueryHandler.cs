@@ -1,5 +1,4 @@
-using System.Data.Common;
-using Dapper;
+using OrderPro.Modules.FieldSales.Application.Visitors.Queries.Persistence;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
@@ -10,9 +9,9 @@ using OrderPro.Modules.Identity.PublicApi;
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetVisitorProfiles;
 
 internal sealed class GetVisitorProfilesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IVisitorQueryRepository queries,
     IUserDirectoryClient users,
-    IIdentityApi identity)
+    IIdentityUserDirectoryApi identity)
     : IQueryHandler<GetVisitorProfilesQuery, PaginatedResult<VisitorProfileListItemResponse>>
 {
     public async Task<Result<PaginatedResult<VisitorProfileListItemResponse>>> Handle(
@@ -38,76 +37,7 @@ internal sealed class GetVisitorProfilesQueryHandler(
 
         bool hasUserMatch = matchedUserIds.Length > 0;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        const string baseSql =
-            """
-            FROM [fieldsales].VisitorProfiles AS p
-            LEFT JOIN [fieldsales].VisitorProfiles AS supervisor ON supervisor.Id = p.SupervisorId
-            LEFT JOIN [fieldsales].SalesLines AS line ON line.Id = p.SalesLineId
-            WHERE
-                (
-                    @Search IS NULL
-                    OR p.Code LIKE N'%' + @Search + N'%'
-                    OR ISNULL(supervisor.Code, N'') LIKE N'%' + @Search + N'%'
-                    OR ISNULL(line.Name, N'') LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), p.Id) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), p.UserId) LIKE N'%' + @Search + N'%'
-                    OR (@HasUserMatch = 1 AND p.UserId IN @UserIds)
-                )
-            """;
-
-        var parameters = new
-        {
-            Search = search,
-            HasUserMatch = hasUserMatch ? 1 : 0,
-            UserIds = hasUserMatch ? matchedUserIds : [Guid.Empty]
-        };
-
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition(
-                $"SELECT COUNT(*) {baseSql};",
-                parameters,
-                cancellationToken: cancellationToken));
-
-        if (totalCount == 0)
-        {
-            return new PaginatedResult<VisitorProfileListItemResponse>([], page, pageSize, 0);
-        }
-
-        string dataSql =
-            $"""
-            SELECT
-                p.Id,
-                p.UserId,
-                p.Code,
-                p.SupervisorId,
-                supervisor.Code AS SupervisorName,
-                p.SalesLineId,
-                line.Name AS SalesLineName,
-                p.VendorBranchId,
-                p.OutSourceId,
-                p.IsActive,
-                p.CreatedAtUtc,
-                p.RowVersion
-            {baseSql}
-            ORDER BY p.Code
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
-        List<VisitorListRow> rows = (await connection.QueryAsync<VisitorListRow>(
-            new CommandDefinition(
-                dataSql,
-                new
-                {
-                    parameters.Search,
-                    parameters.HasUserMatch,
-                    parameters.UserIds,
-                    Offset = (page - 1) * pageSize,
-                    PageSize = pageSize
-                },
-                cancellationToken: cancellationToken))).AsList();
+        (int totalCount, List<VisitorListRow> rows) = await queries.GetVisitorProfilesAsync(page, pageSize, search, hasUserMatch, matchedUserIds, cancellationToken);
 
         if (rows.Count == 0)
         {
@@ -147,17 +77,5 @@ internal sealed class GetVisitorProfilesQueryHandler(
             Convert.ToBase64String(row.RowVersion ?? []));
     }
 
-    private sealed record VisitorListRow(
-        Guid Id,
-        Guid UserId,
-        string Code,
-        Guid? SupervisorId,
-        string? SupervisorName,
-        Guid? SalesLineId,
-        string? SalesLineName,
-        Guid? VendorBranchId,
-        decimal? OutSourceId,
-        bool IsActive,
-        DateTime CreatedAtUtc,
-        byte[] RowVersion);
+
 }

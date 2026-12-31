@@ -2,7 +2,7 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.FieldSales.Domain.Verification;
 
-public sealed class VisitVerificationPolicy : Entity
+public sealed class VisitVerificationPolicy : Entity<Guid>
 {
     private VisitVerificationPolicy()
     {

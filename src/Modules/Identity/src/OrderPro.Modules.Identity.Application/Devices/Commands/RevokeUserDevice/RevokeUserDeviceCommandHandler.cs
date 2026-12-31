@@ -10,9 +10,9 @@ using OrderPro.Modules.Identity.Application.Sessions;
 namespace OrderPro.Modules.Identity.Application.Devices.Commands.RevokeUserDevice;
 
 internal sealed class RevokeUserDeviceCommandHandler(
-    IDeviceRepository devices,
-    IDeviceAccessControlRepository accessControls,
-    ISessionRepository sessions,
+    IDeviceCommandRepository devices,
+    IDeviceAccessControlCommandRepository accessControls,
+    ISessionCommandRepository sessions,
     ISessionCache sessionCache,
     IRevokedSessionStore revokedSessions,
     IDateTimeProvider clock,
@@ -20,7 +20,7 @@ internal sealed class RevokeUserDeviceCommandHandler(
 {
     public async Task<Result> Handle(RevokeUserDeviceCommand request, CancellationToken cancellationToken)
     {
-        Device? device = await devices.GetAsync(request.DeviceId, cancellationToken);
+        Device? device = await devices.GetByIdAsync(request.DeviceId, cancellationToken);
         if (device is null || device.UserId != request.UserId)
         {
             return Result.Failure(DeviceErrors.NotFound);

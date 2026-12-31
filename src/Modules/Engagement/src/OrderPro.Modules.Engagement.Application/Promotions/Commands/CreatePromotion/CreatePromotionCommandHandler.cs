@@ -1,6 +1,6 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Domain.Promotions;
-using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -10,10 +10,10 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Engagement.Application.Promotions.Commands.CreatePromotion;
 
 internal sealed class CreatePromotionCommandHandler(
-    IPromotionRepository promotionRepository,
-    ICampaignMutationReceiptRepository receiptRepository,
-    IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<CreatePromotionCommand, Guid>
+    IPromotionCommandRepository promotionRepository,
+    IBusinessIdempotency<EngagementWriteModule> idempotency,
+    IEngagementMutationCommitter mutationCommitter,
+    IDateTimeProvider dateTimeProvider) : ICommandHandler<CreatePromotionCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreatePromotionCommand request, CancellationToken cancellationToken)
     {
@@ -33,19 +33,12 @@ internal sealed class CreatePromotionCommandHandler(
             request.EndsAtUtc,
             request.IsActive);
 
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-        if (replay.Error is not null)
+        IdempotencyExecution<EngagementWriteModule, Result<Guid>> operation =
+            EngagementIdempotencyOperations.Mutation(request.IdempotencyKey, fingerprint);
+        IdempotencyInspection<Result<Guid>> replay = await idempotency.InspectAsync(operation, cancellationToken);
+        if (replay.HasResult)
         {
-            return Result.Failure<Guid>(replay.Error);
-        }
-
-        if (replay.ShouldReplay)
-        {
-            return replay.ResourceId;
+            return replay.Result;
         }
 
         Result<Promotion> created = Promotion.Create(
@@ -73,23 +66,9 @@ internal sealed class CreatePromotionCommandHandler(
             return Result.Failure<Guid>(PromotionErrors.CodeAlreadyExists);
         }
 
-        Result receipt = MutationReceiptWriter.Insert(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            promotion.Id,
-            "promotion-create",
-            dateTimeProvider.UtcNow);
-        if (receipt.IsFailure)
-        {
-            return Result.Failure<Guid>(receipt.Error);
-        }
-
-        promotionRepository.Insert(promotion);
-        Result saveResult = await unitOfWork.SaveAsync(
-            PromotionErrors.ConcurrencyConflict,
-            PromotionErrors.CodeAlreadyExists,
-            cancellationToken);
-        return saveResult.IsFailure ? Result.Failure<Guid>(saveResult.Error) : promotion.Id;
+        promotionRepository.Add(promotion);
+        EngagementMutationCommit committed = await mutationCommitter.CommitAsync(operation, promotion.Id, dateTimeProvider.UtcNow,
+            PromotionErrors.ConcurrencyConflict, PromotionErrors.CodeAlreadyExists, cancellationToken);
+        return committed.Result;
     }
 }

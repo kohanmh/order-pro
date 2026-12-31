@@ -297,7 +297,7 @@ public sealed class ProductListingCommandBudgetTests
     private static GetProductsQueryHandler CreateHandler(IServiceProvider services) =>
         new(services.GetRequiredService<IProductListingQueryRepository>(),
             services.GetRequiredService<IProductCardQueryRepository>(),
-            Unused<IIdentityApi>(), Unused<ICustomerStoreAccessApi>(), Unused<ICustomerDirectoryApi>(),
+            Unused<IIdentityCategoryGrantApi>(), Unused<ICustomerStoreAccessApi>(), Unused<ICustomerDirectoryApi>(),
             Unused<IPricingQueryApi>(), Unused<IStorefrontProductPricing>(), Unused<IInventoryAvailabilityApi>(),
             services.GetRequiredService<IProductStockAlertQueryRepository>(), new SearchProductsImageTests.FakeStorage(),
             NullLogger<GetProductsQueryHandler>.Instance);

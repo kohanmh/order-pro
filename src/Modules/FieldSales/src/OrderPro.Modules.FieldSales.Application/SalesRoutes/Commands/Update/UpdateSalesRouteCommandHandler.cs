@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -13,9 +13,9 @@ using OrderPro.Modules.FieldSales.Domain.Verification;
 namespace OrderPro.Modules.FieldSales.Application.SalesRoutes.Commands.Update;
 
 internal sealed class UpdateSalesRouteCommandHandler(
-    ISalesRouteRepository routes,
-    ISalesLineRepository salesLines,
-    IVisitVerificationPolicyRepository policies,
+    ISalesRouteCommandRepository routes,
+    ISalesLineCommandRepository salesLines,
+    IVisitVerificationPolicyCommandRepository policies,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateSalesRouteCommand, SalesRouteResponse>
 {
     public async Task<Result<SalesRouteResponse>> Handle(
@@ -28,7 +28,7 @@ internal sealed class UpdateSalesRouteCommandHandler(
             return Result.Failure<SalesRouteResponse>(version.Error);
         }
 
-        SalesRoute? route = await routes.GetAsync(request.RouteId, cancellationToken);
+        SalesRoute? route = await routes.GetByIdAsync(request.RouteId, cancellationToken);
         if (route is null)
         {
             return Result.Failure<SalesRouteResponse>(SalesRouteErrors.NotFound(request.RouteId));

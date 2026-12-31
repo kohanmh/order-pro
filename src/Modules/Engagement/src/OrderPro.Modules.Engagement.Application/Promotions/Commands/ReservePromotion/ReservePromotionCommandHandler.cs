@@ -1,8 +1,7 @@
 using OrderPro.Modules.Engagement.Domain;
 using OrderPro.Modules.Engagement.Domain.PromotionReservations;
 using OrderPro.Modules.Engagement.Domain.Promotions;
-using System.Security.Cryptography;
-using System.Text;
+using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -11,8 +10,8 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 namespace OrderPro.Modules.Engagement.Application.Promotions.Commands.ReservePromotion;
 
 internal sealed class ReservePromotionCommandHandler(
-    IPromotionRepository promotionRepository,
-    IPromotionReservationRepository reservationRepository,
+    IPromotionCommandRepository promotionRepository,
+    IPromotionReservationCommandRepository reservationRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ReservePromotionCommand, PromotionReservationResponse>
 {
@@ -30,7 +29,12 @@ internal sealed class ReservePromotionCommandHandler(
             return Result.Failure<PromotionReservationResponse>(PromotionErrors.AttributionMismatch);
         }
 
-        string key = request.IdempotencyKey.Trim();
+        if (!IdempotencyKey.TryCreate(request.IdempotencyKey, out IdempotencyKey? canonical))
+        {
+            return Result.Failure<PromotionReservationResponse>(PromotionErrors.IdempotencyRequired);
+        }
+
+        string key = canonical.Value;
         string fingerprint = Fingerprint(request.Code, request.Subtotal, request.OrderId, request.CustomerId);
         PromotionReservation? prior = await reservationRepository.GetByKeyAsync(key, cancellationToken);
         if (prior is not null)
@@ -74,7 +78,7 @@ internal sealed class ReservePromotionCommandHandler(
             return Result.Failure<PromotionReservationResponse>(created.Error);
         }
 
-        reservationRepository.Insert(created.Value);
+        reservationRepository.Add(created.Value);
         Result saveResult = await unitOfWork.SaveAsync(
             PromotionErrors.ConcurrencyConflict,
             EngagementErrors.IdempotencyConflict,
@@ -85,8 +89,7 @@ internal sealed class ReservePromotionCommandHandler(
     }
 
     internal static string Fingerprint(string code, decimal subtotal, Guid? orderId, Guid? customerId) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
-            $"{code.Trim().ToUpperInvariant()}|{subtotal:F2}|{orderId:D}|{customerId:D}")));
+        EngagementLedgerFingerprint.HistoricalPayload($"{code.Trim().ToUpperInvariant()}|{subtotal:F2}|{orderId:D}|{customerId:D}");
 
     internal static PromotionReservationResponse ToResponse(PromotionReservation reservation) =>
         new(reservation.Id, reservation.PromotionId, reservation.Amount, reservation.State.ToString());

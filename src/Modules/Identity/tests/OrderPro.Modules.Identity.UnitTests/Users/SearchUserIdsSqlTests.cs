@@ -1,4 +1,4 @@
-﻿namespace OrderPro.Modules.Identity.UnitTests.Users;
+namespace OrderPro.Modules.Identity.UnitTests.Users;
 
 public sealed class SearchUserIdsSqlTests
 {
@@ -35,7 +35,14 @@ public sealed class SearchUserIdsSqlTests
                 "SearchUserIdsQueryHandler.cs");
             if (File.Exists(candidate))
             {
-                return File.ReadAllText(candidate);
+                string repository = Path.Combine(dir.FullName, "src", "Modules", "Identity", "src",
+                    "OrderPro.Modules.Identity.Infrastructure", "Users", "Queries", "UserLookupQueryRepository.cs");
+                string implementation = File.ReadAllText(repository);
+                int start = implementation.IndexOf("public Task<IReadOnlyList<Guid>> SearchIdsAsync", StringComparison.Ordinal);
+                Assert.True(start >= 0);
+                int end = implementation.IndexOf("    }", start, StringComparison.Ordinal);
+                Assert.True(end > start);
+                return File.ReadAllText(candidate) + implementation[start..end];
             }
 
             dir = dir.Parent;

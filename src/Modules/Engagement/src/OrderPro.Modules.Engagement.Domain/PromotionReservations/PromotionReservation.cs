@@ -3,8 +3,11 @@ using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Domain.Promotions;
 namespace OrderPro.Modules.Engagement.Domain.PromotionReservations;
 
-public sealed class PromotionReservation : Entity
+public sealed class PromotionReservation : Entity<Guid>
 {
+    // Existing business ledger capacity is deliberately unchanged.
+    public const int MaxLedgerKeyLength = 120;
+
     private PromotionReservation()
     {
     }

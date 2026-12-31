@@ -11,7 +11,7 @@ namespace OrderPro.Modules.Identity.Application.Users.Commands.RegisterUser;
 internal sealed class RegisterUserCommandHandler(
     IIdentityProviderService identityProviderService,
     IEncryptionService encryptionService,
-    IUserRepository userRepository,
+    IUserCommandRepository userRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork)
     : ICommandHandler<RegisterUserCommand, Guid>
@@ -46,7 +46,7 @@ internal sealed class RegisterUserCommandHandler(
             dateTimeProvider.UtcNow,
             passwordHash);
 
-        userRepository.Insert(user);
+        userRepository.Add(user);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 

@@ -8,7 +8,7 @@ namespace OrderPro.Modules.Notification.Application.Deliveries;
 internal static class DeliveryEnqueue
 {
     public static async Task<Result<int>> SaveAsync(
-        IDeliveryRepository deliveries,
+        IDeliveryCommandRepository deliveries,
         IUnitOfWork unitOfWork,
         IReadOnlyList<Delivery> created,
         CancellationToken cancellationToken)
@@ -28,7 +28,7 @@ internal static class DeliveryEnqueue
                 continue;
             }
 
-            deliveries.Insert(delivery);
+            deliveries.Add(delivery);
         }
 
         Result saved = await unitOfWork.SaveAsync(NotificationErrors.IdempotencyConflict, cancellationToken);

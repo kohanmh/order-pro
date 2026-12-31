@@ -13,10 +13,10 @@ using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
 namespace OrderPro.Modules.Identity.Application.Users.Commands.ChangePassword;
 
 internal sealed class ChangePasswordCommandHandler(
-    IUserRepository userRepository,
+    IUserCommandRepository userRepository,
     IIdentityProviderService identityProviderService,
     IEncryptionService encryptionService,
-    ISessionRepository sessions,
+    ISessionCommandRepository sessions,
     ISessionCache sessionCache,
     IRevokedSessionStore revokedSessions,
     IDateTimeProvider dateTimeProvider,
@@ -24,7 +24,7 @@ internal sealed class ChangePasswordCommandHandler(
 {
     public async Task<Result> Handle(ChangePasswordCommand request, CancellationToken cancellationToken)
     {
-        User? user = await userRepository.GetAsync(request.UserId, cancellationToken);
+        User? user = await userRepository.GetByIdAsync(request.UserId, cancellationToken);
         if (user is null)
         {
             return Result.Failure(UserErrors.NotFound(request.UserId));

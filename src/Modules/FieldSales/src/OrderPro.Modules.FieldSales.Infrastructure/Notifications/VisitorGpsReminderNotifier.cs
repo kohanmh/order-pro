@@ -1,37 +1,27 @@
-using System.Net.Http.Json;
 using Microsoft.Extensions.Options;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Notifications;
 using OrderPro.Modules.FieldSales.Domain.Visitors;
+using OrderPro.Modules.Notification.PublicApi;
 
 namespace OrderPro.Modules.FieldSales.Infrastructure.Notifications;
 
 internal sealed class VisitorGpsReminderNotifier(
-    HttpClient httpClient,
+    INotificationReminderApi api,
     IOptions<FieldSalesNotificationOptions> options) : IVisitorGpsReminderNotifier
 {
     public async Task<Result> SendAsync(
         VisitorGpsReminderNotification notification,
         CancellationToken cancellationToken = default)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "v1/notification/internal/push")
-        {
-            Content = JsonContent.Create(notification)
-        };
-        request.Headers.TryAddWithoutValidation("X-Internal-Key", options.Value.InternalApiKey);
-
         try
         {
-            using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken);
-            return response.IsSuccessStatusCode
-                ? Result.Success()
-                : Result.Failure(VisitorErrors.NotificationUnavailable);
+            Result<int> result = await api.EnqueueGpsReminderAsync(options.Value.InternalApiKey, new GpsReminder(
+                notification.UserIds, notification.Title, notification.Body, notification.ClickPath,
+                notification.CorrelationId, notification.IdempotencyKey), cancellationToken);
+            return result.IsSuccess ? Result.Success() : Result.Failure(VisitorErrors.NotificationUnavailable);
         }
-        catch (HttpRequestException)
-        {
-            return Result.Failure(VisitorErrors.NotificationUnavailable);
-        }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             return Result.Failure(VisitorErrors.NotificationUnavailable);
         }

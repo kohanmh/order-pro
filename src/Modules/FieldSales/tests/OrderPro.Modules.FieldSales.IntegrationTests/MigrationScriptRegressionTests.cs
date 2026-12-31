@@ -10,12 +10,12 @@ public sealed class MigrationScriptRegressionTests
     private const string AppliedMigration = "20261201081453_Create Database";
 
     [Fact]
-    public void AppliedMigrationIsTheOnlyMigration()
+    public void OnlyAppliedAndAdditiveInfrastructureMigrationsExist()
     {
         using FieldSalesDbContext context = CreateContext();
         IMigrationsAssembly migrations = context.GetService<IMigrationsAssembly>();
 
-        Assert.Equal([AppliedMigration], migrations.Migrations.Keys.OrderBy(id => id, StringComparer.Ordinal));
+        Assert.Equal([AppliedMigration, "20261231195245_UnifyFieldSalesInfrastructure"], migrations.Migrations.Keys.OrderBy(id => id, StringComparer.Ordinal));
     }
 
     [Fact]

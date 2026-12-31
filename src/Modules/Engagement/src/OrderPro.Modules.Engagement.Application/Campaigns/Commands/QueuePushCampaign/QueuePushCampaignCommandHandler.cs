@@ -1,6 +1,6 @@
 using OrderPro.Modules.Engagement.Domain;
 using OrderPro.Modules.Engagement.Domain.PushCampaigns;
-using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -14,8 +14,9 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Notifications;
 namespace OrderPro.Modules.Engagement.Application.Campaigns.Commands.QueuePushCampaign;
 
 internal sealed class QueuePushCampaignCommandHandler(
-    IPushCampaignRepository campaignRepository,
-    ICampaignMutationReceiptRepository receiptRepository,
+    IPushCampaignCommandRepository campaignRepository,
+    IBusinessIdempotency<EngagementWriteModule> idempotency,
+    IEngagementMutationCommitter mutationCommitter,
     INotificationClient notificationClient,
     ICustomersClient customersClient,
     IMarketingIntelAudience marketingIntel,
@@ -25,19 +26,12 @@ internal sealed class QueuePushCampaignCommandHandler(
     public async Task<Result> Handle(QueuePushCampaignCommand request, CancellationToken cancellationToken)
     {
         string fingerprint = IdempotencyFingerprint.Compute(request.Id, request.RowVersion);
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-        if (replay.Error is not null)
+        IdempotencyExecution<EngagementWriteModule, Result<Guid>> operation =
+            EngagementIdempotencyOperations.Mutation(request.IdempotencyKey, fingerprint);
+        IdempotencyInspection<Result<Guid>> replay = await idempotency.InspectAsync(operation, cancellationToken);
+        if (replay.HasResult)
         {
-            return Result.Failure(replay.Error);
-        }
-
-        if (replay.ShouldReplay)
-        {
-            return Result.Success();
+            return replay.Result.IsSuccess ? Result.Success() : Result.Failure(replay.Result.Error);
         }
 
         Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, EngagementErrors.InvalidRowVersion);
@@ -46,7 +40,7 @@ internal sealed class QueuePushCampaignCommandHandler(
             return Result.Failure(rowVersion.Error);
         }
 
-        PushCampaign? campaign = await campaignRepository.GetAsync(request.Id, cancellationToken);
+        PushCampaign? campaign = await campaignRepository.GetByIdAsync(request.Id, cancellationToken);
         if (campaign is null)
         {
             return Result.Failure(CampaignErrors.NotFound(request.Id));
@@ -88,25 +82,11 @@ internal sealed class QueuePushCampaignCommandHandler(
         }
 
         campaignRepository.SetOriginalRowVersion(campaign, rowVersion.Value);
-        Result receipt = MutationReceiptWriter.Insert(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            campaign.Id,
-            "queue",
-            now);
-        if (receipt.IsFailure)
+        EngagementMutationCommit committed = await mutationCommitter.CommitAsync(operation, campaign.Id, now,
+            CampaignErrors.ConcurrencyConflict, CampaignErrors.OperationConflict, cancellationToken);
+        if (!committed.Applied)
         {
-            return receipt;
-        }
-
-        Result saved = await unitOfWork.SaveAsync(
-            CampaignErrors.ConcurrencyConflict,
-            CampaignErrors.OperationConflict,
-            cancellationToken);
-        if (saved.IsFailure)
-        {
-            return saved;
+            return committed.Result.IsSuccess ? Result.Success() : Result.Failure(committed.Result.Error);
         }
 
         if (campaign.Status == CampaignStatus.NoRecipients)

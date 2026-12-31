@@ -225,10 +225,8 @@ public sealed class AssistantPhase2ModelPathTests
         Guid storeId, Guid customerId, Guid vendorId, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
-    private sealed class OpenIdentity : IIdentityApi
+    private sealed class OpenIdentity : IIdentityRuntimeSettingsApi
     {
-        public Task<Result<IdentityProductCategoryGrant>> GetUserProductCategoryGrantAsync(Guid userId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result.Success(new IdentityProductCategoryGrant(false, [])));
     }
 
     private sealed class NoopWork : IUnitOfWork

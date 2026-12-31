@@ -1,13 +1,6 @@
 {
   "FieldSales": {
-    "Identity": {
-      "BaseUrl": "http://localhost:5000/"
-    },
-    "Catalog": {
-      "BaseUrl": "http://localhost:5000/"
-    },
     "Notification": {
-      "BaseUrl": "http://localhost:5000/",
       "InternalApiKey": "dev-notification-internal-key"
     },
     "GpsReminder": {

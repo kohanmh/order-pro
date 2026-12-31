@@ -1,4 +1,4 @@
-﻿using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
@@ -9,7 +9,7 @@ using OrderPro.Modules.FieldSales.Domain.Verification;
 namespace OrderPro.Modules.FieldSales.Application.VerificationPolicy.Commands.Create;
 
 internal sealed class CreateVerificationPolicyCommandHandler(
-    IVisitVerificationPolicyRepository policies,
+    IVisitVerificationPolicyCommandRepository policies,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateVerificationPolicyCommand, VisitVerificationPolicyResponse>
 {
@@ -48,7 +48,7 @@ internal sealed class CreateVerificationPolicyCommandHandler(
             return Result.Failure<VisitVerificationPolicyResponse>(VerificationErrors.NameAlreadyExists);
         }
 
-        policies.Insert(policy);
+        policies.Add(policy);
         Result save = await unitOfWork.SaveAsync(
             FieldSalesErrors.ConcurrencyConflict,
             VerificationErrors.NameAlreadyExists,

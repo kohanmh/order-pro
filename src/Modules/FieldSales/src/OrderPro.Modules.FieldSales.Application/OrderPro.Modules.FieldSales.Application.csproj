@@ -1,5 +1,6 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="..\OrderPro.Modules.FieldSales.PublicApi\OrderPro.Modules.FieldSales.PublicApi.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.FieldSales.Domain\OrderPro.Modules.FieldSales.Domain.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Application\OrderPro.BuildingBlocks.Application.csproj" />
     <ProjectReference Include="..\..\..\Pricing\src\OrderPro.Modules.Pricing.PublicApi\OrderPro.Modules.Pricing.PublicApi.csproj" />
@@ -9,5 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OrderPro.Modules.FieldSales.UnitTests" />
+    <InternalsVisibleTo Include="OrderPro.Modules.FieldSales.Infrastructure" />
+    <InternalsVisibleTo Include="OrderPro.Modules.FieldSales.IntegrationTests" />
   </ItemGroup>
 </Project>

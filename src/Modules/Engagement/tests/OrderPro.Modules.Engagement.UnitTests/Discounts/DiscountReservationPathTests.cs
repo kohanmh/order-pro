@@ -35,12 +35,14 @@ public sealed class DiscountReservationPathTests
             "src",
             "OrderPro.Modules.Engagement.Infrastructure",
             "Discounts",
-            "DiscountRepository.cs");
+            "Commands",
+            "DiscountCommandRepository.cs");
 
         int method = source.IndexOf("GetManyForReservationAsync", StringComparison.Ordinal);
         Assert.True(method >= 0);
         string body = source[method..source.IndexOf("GetRunningForUpdateAsync", method, StringComparison.Ordinal)];
-        Assert.DoesNotContain("WithTargets", body, StringComparison.Ordinal);
+        Assert.Contains("LoadAsync(x => ids.Contains(x.Id)", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Targets", body, StringComparison.Ordinal);
         Assert.DoesNotContain("Include(", body, StringComparison.Ordinal);
     }
 

@@ -1,8 +1,6 @@
 namespace OrderPro.Modules.FieldSales.Application.RouteStores.Queries.GetRouteStore;
 
-internal sealed partial class GetRouteStoreQueryHandler
-{
-    private sealed record RouteStoreDetailRow(
+internal sealed record RouteStoreDetailRow(
         Guid Id,
         int Sequence,
         bool IsActive,
@@ -15,4 +13,3 @@ internal sealed partial class GetRouteStoreQueryHandler
         string? RouteName,
         Guid StoreId,
         Guid CustomerId);
-}

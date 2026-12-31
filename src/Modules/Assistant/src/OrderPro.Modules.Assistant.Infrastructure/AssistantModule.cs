@@ -74,18 +74,18 @@ public static class AssistantModule
         services.AddScoped<IAssistantToolRegistry, AssistantToolRegistry>();
         services.AddScoped<CatalogPublicApiGateway>();
         services.AddScoped<InventoryPublicApiGateway>();
+        services.AddScoped<FieldSalesPublicApiGateway>();
         services.AddScoped<IAssistantHttpGateway, HttpAssistantGateway>();
         services.AddScoped<IAssistantTurnRunner, AssistantTurnRunner>();
         services.AddScoped<IAssistantAnalytics, HttpAssistantAnalytics>();
         services.AddScoped<IAssistantTurnMetrics, LoggingAssistantTurnMetrics>();
-        services.AddScoped<IAssistantOutbound, HttpAssistantOutbound>();
+        services.AddScoped<IAssistantOutbound, AssistantNotificationOutbound>();
         services.AddHttpContextAccessor();
         services.AddTransient<AuthTokenHandler>();
         services.ConfigureOptions<ConfigureAssistantRetentionJob>();
         RegisterPeerClient(services, configuration, "Assistant.SalesAi", "Assistant:SalesAi");
         RegisterPeerClient(services, configuration, "Assistant.Engagement", "Assistant:Engagement");
-        RegisterPeerClient(services, configuration, "Assistant.FieldSales", "Assistant:FieldSales");
-        RegisterPeerClient(services, configuration, "Assistant.Notification", "Assistant:Notification");
+
         RegisterPeerClient(services, configuration, "Assistant.MarketingIntel", "Assistant:MarketingIntel");
 
         IHttpClientBuilder llmClient = services.AddHttpClient<IAssistantLlmClient, HttpAssistantLlmClient>(

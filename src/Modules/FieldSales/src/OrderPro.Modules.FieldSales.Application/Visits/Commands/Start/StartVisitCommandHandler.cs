@@ -12,9 +12,9 @@ using Visitor = OrderPro.Modules.FieldSales.Domain.Visitors.VisitorProfile;
 namespace OrderPro.Modules.FieldSales.Application.Visits.Commands.Start;
 
 internal sealed class StartVisitCommandHandler(
-    IVisitorProfileRepository visitorProfiles,
-    IRouteVisitRepository visits,
-    IVisitActivityRepository activities,
+    IVisitorProfileCommandRepository visitorProfiles,
+    IRouteVisitCommandRepository visits,
+    IVisitActivityCommandRepository activities,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<StartVisitCommand, FieldSalesResourceResponse>
 {
@@ -58,7 +58,7 @@ internal sealed class StartVisitCommandHandler(
                 return Result.Failure<FieldSalesResourceResponse>(activity.Error);
             }
 
-            activities.Insert(activity.Value);
+            activities.Add(activity.Value);
         }
 
         Result save = await unitOfWork.SaveAsync(

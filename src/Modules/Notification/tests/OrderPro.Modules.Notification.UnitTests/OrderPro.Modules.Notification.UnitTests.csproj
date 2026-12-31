@@ -24,4 +24,5 @@
     <ProjectReference Include="..\..\src\OrderPro.Modules.Notification.Infrastructure\OrderPro.Modules.Notification.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Domain\OrderPro.BuildingBlocks.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup><ProjectReference Include="..\..\src\OrderPro.Modules.Notification.Bootstrapper\OrderPro.Modules.Notification.Bootstrapper.csproj" /></ItemGroup>
 </Project>

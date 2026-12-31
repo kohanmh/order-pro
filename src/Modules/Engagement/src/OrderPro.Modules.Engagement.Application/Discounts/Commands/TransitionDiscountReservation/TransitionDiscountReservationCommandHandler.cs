@@ -14,9 +14,9 @@ using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.TransitionDiscountReservation;
 
 internal sealed class TransitionDiscountReservationCommandHandler(
-    IDiscountRepository discountRepository,
-    IDiscountReservationRepository reservationRepository,
-    IDiscountUsageRepository usageRepository,
+    IDiscountCommandRepository discountRepository,
+    IDiscountReservationCommandRepository reservationRepository,
+    IDiscountUsageCommandRepository usageRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<TransitionDiscountReservationCommand, DiscountReservationResponse>
 {
@@ -167,7 +167,7 @@ internal sealed class TransitionDiscountReservationCommandHandler(
                 return usage;
             }
 
-            usageRepository.Insert(usage.Value);
+            usageRepository.Add(usage.Value);
 
             AppliedDiscountResponse? applied = (quote.Applied ?? [])
                 .FirstOrDefault(x => x.DiscountId == entry.DiscountId);
@@ -194,7 +194,7 @@ internal sealed class TransitionDiscountReservationCommandHandler(
                     return line;
                 }
 
-                usageRepository.Insert(line.Value);
+                usageRepository.Add(line.Value);
             }
         }
 

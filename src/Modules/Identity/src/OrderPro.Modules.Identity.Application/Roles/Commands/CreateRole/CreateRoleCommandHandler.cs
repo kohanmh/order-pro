@@ -5,8 +5,8 @@ using OrderPro.Modules.Identity.Application.Abstractions.Data;
 namespace OrderPro.Modules.Identity.Application.Roles.Commands.CreateRole;
 
 internal sealed class CreateRoleCommandHandler(
-    IRoleRepository roleRepository,
-    IPermissionRepository permissionRepository,
+    IRoleCommandRepository roleRepository,
+    IPermissionCommandRepository permissionRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateRoleCommand, int>
 {
@@ -33,7 +33,7 @@ internal sealed class CreateRoleCommandHandler(
             return Result.Failure<int>(roleResult.Error);
         }
 
-        roleRepository.Insert(roleResult.Value);
+        roleRepository.Add(roleResult.Value);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return roleResult.Value.Id;

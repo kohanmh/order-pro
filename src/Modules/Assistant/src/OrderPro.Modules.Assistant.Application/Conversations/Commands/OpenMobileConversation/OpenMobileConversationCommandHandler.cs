@@ -13,7 +13,7 @@ namespace OrderPro.Modules.Assistant.Application.Conversations.Commands.OpenMobi
 internal sealed class OpenMobileConversationCommandHandler(
     IAssistantRepository store,
     ICustomerStoreAccessApi customers,
-    IIdentityApi identity,
+    IIdentityRuntimeSettingsApi identity,
     AssistantRuntimeOptions runtimeOptions,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock)

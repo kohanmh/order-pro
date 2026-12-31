@@ -464,7 +464,7 @@ public sealed class AssistantCommerceParityRegressionTests
             DispatchProxy.Create<ISender, UnusedProxy>(),
             new RecordingOutbound());
 
-    private sealed class RecordingEngagementApi : IEngagementApi
+    private sealed class RecordingEngagementApi : IEngagementPricingApi, IEngagementReservationApi
     {
         private readonly FakeEngagementApi _inner = new();
 

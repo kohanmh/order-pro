@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="..\..\..\Notification\src\OrderPro.Modules.Notification.PublicApi\OrderPro.Modules.Notification.PublicApi.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.Assistant.Application\OrderPro.Modules.Assistant.Application.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.Assistant.Presentation\OrderPro.Modules.Assistant.Presentation.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Infrastructure\OrderPro.BuildingBlocks.Infrastructure.csproj" />
@@ -11,4 +14,5 @@
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
   </ItemGroup>
   <ItemGroup><ProjectReference Include="..\..\..\Inventory\src\OrderPro.Modules.Inventory.PublicApi\OrderPro.Modules.Inventory.PublicApi.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="..\..\..\FieldSales\src\OrderPro.Modules.FieldSales.PublicApi\OrderPro.Modules.FieldSales.PublicApi.csproj" /></ItemGroup>
 </Project>

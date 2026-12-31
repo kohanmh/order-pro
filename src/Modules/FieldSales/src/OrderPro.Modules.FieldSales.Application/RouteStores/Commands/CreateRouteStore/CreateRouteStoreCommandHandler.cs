@@ -8,8 +8,8 @@ using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
 namespace OrderPro.Modules.FieldSales.Application.RouteStores.Commands.CreateRouteStore;
 
 internal sealed class CreateRouteStoreCommandHandler(
-    ISalesRouteRepository routes,
-    IRouteStoreRepository stores,
+    ISalesRouteCommandRepository routes,
+    IRouteStoreCommandRepository stores,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateRouteStoreCommand, RouteStoreResponse>
 {
     public async Task<Result<RouteStoreResponse>> Handle(
@@ -40,7 +40,7 @@ internal sealed class CreateRouteStoreCommandHandler(
         }
 
         store.ConfigureAvailability(request.IsActive, request.StoreIsActive);
-        stores.Insert(store);
+        stores.Add(store);
         Result save = await unitOfWork.SaveAsync(
             FieldSalesErrors.ConcurrencyConflict,
             FieldSalesErrors.ConcurrencyConflict,

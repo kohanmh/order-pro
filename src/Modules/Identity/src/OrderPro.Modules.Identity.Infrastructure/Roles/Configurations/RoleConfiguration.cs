@@ -11,6 +11,7 @@ internal sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
 {
     public void Configure(EntityTypeBuilder<Role> builder)
     {
+        builder.ToTable("Roles");
         builder.HasKey(role => role.Id);
         builder.Property(role => role.Name).IsRequired().HasMaxLength(250);
         builder.Property(role => role.Application).IsRequired().HasConversion<int>();

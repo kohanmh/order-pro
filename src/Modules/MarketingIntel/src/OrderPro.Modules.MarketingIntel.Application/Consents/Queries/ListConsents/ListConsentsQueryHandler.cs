@@ -12,7 +12,7 @@ namespace OrderPro.Modules.MarketingIntel.Application.Consents.Queries.ListConse
 internal sealed class ListConsentsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserDirectoryClient users,
-    IIdentityApi identity) : IQueryHandler<ListConsentsQuery, PaginatedResult<ListedConsent>>
+    IIdentityUserDirectoryApi identity) : IQueryHandler<ListConsentsQuery, PaginatedResult<ListedConsent>>
 {
     public async Task<Result<PaginatedResult<ListedConsent>>> Handle(
         ListConsentsQuery request,

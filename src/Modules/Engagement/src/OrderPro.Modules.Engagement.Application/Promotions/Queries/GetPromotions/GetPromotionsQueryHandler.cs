@@ -1,5 +1,4 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
-using System.Data.Common;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -10,7 +9,7 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
 
 internal sealed class GetPromotionsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IDiscountSchemeQueryRepository schemes,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<GetPromotionsQuery, IReadOnlyList<PromotionDiscoveryResponse>>
 {
@@ -20,10 +19,8 @@ internal sealed class GetPromotionsQueryHandler(
     {
         DateTime now = dateTimeProvider.UtcNow;
         DateTime soon = now.AddDays(3);
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(
-                connection,
+            await schemes.LoadRunningAsync(
                 now,
                 excludeRequiresCode: true,
                 scope: new DiscountSchemeScope([], [], null, [], [], [], PublicAudienceOnly: true),

@@ -1,5 +1,4 @@
-using System.Data.Common;
-using Dapper;
+using OrderPro.Modules.FieldSales.Application.Visitors.Queries.Persistence;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -10,39 +9,20 @@ using Visitor = OrderPro.Modules.FieldSales.Domain.Visitors.VisitorProfile;
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetVisitorAccess;
 
 internal sealed class GetVisitorAccessScopeQueryHandler(
-    IVisitorProfileRepository visitorProfiles,
-    IDbConnectionFactory dbConnectionFactory)
+    IVisitorQueryRepository visitorProfiles)
     : IQueryHandler<GetVisitorAccessScopeQuery, VisitorAccessScopeResponse>
 {
     public async Task<Result<VisitorAccessScopeResponse>> Handle(
         GetVisitorAccessScopeQuery request,
         CancellationToken cancellationToken)
     {
-        Visitor? profile = await visitorProfiles.GetBySubjectAsync(request.SubjectId, cancellationToken);
+        VisitorScopeRow? profile = await visitorProfiles.FindSubjectAsync(request.SubjectId, false, cancellationToken);
         if (profile is null || !profile.IsActive)
         {
             return Empty();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT 
-                stop.CustomerId, 
-                stop.StoreId, 
-                schedule.IsActive AS ScheduleIsActive,
-                route.IsActive AS RouteIsActive, 
-                stop.IsActive AS MembershipIsActive, 
-                stop.StoreIsActive
-            FROM [fieldsales].RouteSchedules AS schedule
-            INNER JOIN [fieldsales].SalesRoutes AS route ON route.Id = schedule.RouteId
-            INNER JOIN [fieldsales].RouteStores AS stop ON stop.RouteId = schedule.RouteId
-            WHERE schedule.VisitorId = @VisitorId;
-            """;
-
-        List<GrantRow> rows = (await connection.QueryAsync<GrantRow>(new CommandDefinition(
-            sql,
-            new { VisitorId = profile.Id }, cancellationToken: cancellationToken))).AsList();
+        List<GrantRow> rows = await visitorProfiles.GetVisitorAccessScopeAsync(profile.Id, cancellationToken);
 
         VisitorRouteAccessScope scope = VisitorRouteAccessPolicy.Resolve(
             true,
@@ -67,12 +47,6 @@ internal sealed class GetVisitorAccessScopeQueryHandler(
     private static VisitorAccessScopeResponse Empty() =>
         new(false, false, false, false, false, [], []);
 
-    private sealed record GrantRow(
-        Guid CustomerId,
-        Guid StoreId,
-        bool ScheduleIsActive,
-        bool RouteIsActive,
-        bool MembershipIsActive,
-        bool StoreIsActive);
+
 }
 

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -13,7 +13,7 @@ using OrderPro.Modules.FieldSales.Domain.Verification;
 namespace OrderPro.Modules.FieldSales.Application.VerificationPolicy.Commands.Update;
 
 internal sealed class UpdateVerificationPolicyCommandHandler(
-    IVisitVerificationPolicyRepository policies,
+    IVisitVerificationPolicyCommandRepository policies,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateVerificationPolicyCommand, VisitVerificationPolicyResponse>
 {
@@ -32,7 +32,7 @@ internal sealed class UpdateVerificationPolicyCommandHandler(
             return Result.Failure<VisitVerificationPolicyResponse>(version.Error);
         }
 
-        VisitVerificationPolicy? policy = await policies.GetAsync(request.PolicyId, cancellationToken);
+        VisitVerificationPolicy? policy = await policies.GetByIdAsync(request.PolicyId, cancellationToken);
         if (policy is null)
         {
             return Result.Failure<VisitVerificationPolicyResponse>(VerificationErrors.NotFound(request.PolicyId));

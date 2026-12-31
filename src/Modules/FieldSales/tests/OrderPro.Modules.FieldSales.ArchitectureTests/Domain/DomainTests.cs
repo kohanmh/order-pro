@@ -41,7 +41,7 @@ public class DomainTests : BaseTest
     {
         IEnumerable<Type> entityTypes = Types.InAssembly(DomainAssembly)
             .That()
-            .Inherit(typeof(Entity))
+            .Inherit(typeof(Entity<Guid>))
             .GetTypes();
 
         var failingTypes = new List<Type>();
@@ -63,7 +63,7 @@ public class DomainTests : BaseTest
     {
         IEnumerable<Type> entityTypes = Types.InAssembly(DomainAssembly)
             .That()
-            .Inherit(typeof(Entity))
+            .Inherit(typeof(Entity<Guid>))
             .GetTypes();
 
         var failingTypes = new List<Type>();

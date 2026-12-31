@@ -23,7 +23,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
     ICustomerStoreAccessApi customers,
     ICustomerDirectoryApi customerDirectory,
     IPricingOfferApi pricing,
-    IEngagementApi engagement,
+    IEngagementPricingApi engagement,
     IInventoryAvailabilityApi inventory,
     ILogger<GetCartDiscountSuggestionsQueryHandler> logger)
     : IQueryHandler<GetCartDiscountSuggestionsQuery, CartDiscountSuggestionsPageResponse>

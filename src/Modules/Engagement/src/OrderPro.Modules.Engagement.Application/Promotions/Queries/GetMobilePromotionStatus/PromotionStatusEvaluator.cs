@@ -1,4 +1,3 @@
-using System.Data.Common;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -17,7 +16,7 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotionStatus;
 
 internal sealed class PromotionStatusEvaluator(
-    IDbConnectionFactory dbConnectionFactory,
+    IDiscountSchemeQueryRepository schemes,
     IDateTimeProvider dateTimeProvider,
     ICatalogClient catalogClient,
     ICustomerDirectoryApi customerApi,
@@ -44,9 +43,8 @@ internal sealed class PromotionStatusEvaluator(
         }
 
         DateTime now = dateTimeProvider.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        IReadOnlyList<DiscountCandidate> loaded = await DiscountSchemeLoader.LoadByIdsAsync(
-            connection, ids, storefront.CustomerId, cancellationToken);
+        IReadOnlyList<DiscountCandidate> loaded = await schemes.LoadByIdsAsync(
+            ids, storefront.CustomerId, cancellationToken);
         var byId = loaded.ToDictionary(candidate => candidate.Scheme.Id);
 
         var audience = new DiscountAudience(

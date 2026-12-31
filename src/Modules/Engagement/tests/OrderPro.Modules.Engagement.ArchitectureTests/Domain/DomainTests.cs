@@ -9,6 +9,18 @@ namespace OrderPro.Modules.Engagement.ArchitectureTests.Domain;
 public class DomainTests : BaseTest
 {
     [Fact]
+    public void Domain_entities_use_explicit_shared_Generic_identity()
+    {
+        Type[] entities = [.. DomainAssembly.GetTypes().Where(type => typeof(Entity<Guid>).IsAssignableFrom(type))];
+        Assert.Equal(22, entities.Length);
+        Assert.All(entities, type =>
+        {
+            Assert.True(type.BaseType == typeof(Entity<Guid>) || type.BaseType == typeof(AggregateRoot<Guid>), type.FullName);
+            Assert.Null(type.GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+        });
+    }
+
+    [Fact]
     public void DomainEvents_Should_BeSealed()
     {
         Types.InAssembly(DomainAssembly)
@@ -39,10 +51,7 @@ public class DomainTests : BaseTest
     [Fact]
     public void Entities_ShouldHave_PrivateParameterlessConstructor()
     {
-        IEnumerable<Type> entityTypes = Types.InAssembly(DomainAssembly)
-            .That()
-            .Inherit(typeof(Entity))
-            .GetTypes();
+        IEnumerable<Type> entityTypes = DomainAssembly.GetTypes().Where(type => typeof(Entity<Guid>).IsAssignableFrom(type));
 
         var failingTypes = new List<Type>();
         foreach (Type entityType in entityTypes)
@@ -61,10 +70,7 @@ public class DomainTests : BaseTest
     [Fact]
     public void Entities_ShouldOnlyHave_PrivateConstructors()
     {
-        IEnumerable<Type> entityTypes = Types.InAssembly(DomainAssembly)
-            .That()
-            .Inherit(typeof(Entity))
-            .GetTypes();
+        IEnumerable<Type> entityTypes = DomainAssembly.GetTypes().Where(type => typeof(Entity<Guid>).IsAssignableFrom(type));
 
         var failingTypes = new List<Type>();
         foreach (Type entityType in entityTypes)

@@ -36,7 +36,7 @@ public sealed class AdminWishlistDirectoryTests
         Assert.Equal(empty ? 0 : 1, identity.Calls);
     }
 
-    private sealed class Directory(Guid known, Guid missing, CancellationToken token) : IIdentityApi
+    private sealed class Directory(Guid known, Guid missing, CancellationToken token) : IIdentityUserDirectoryApi
     {
         public int Calls { get; private set; }
 
@@ -50,8 +50,6 @@ public sealed class AdminWishlistDirectoryTests
                 new Dictionary<Guid, IdentityUserLookup> { [known] = new(known, "First", "Last", "") });
         }
 
-        public Task<Result<IdentityProductCategoryGrant>> GetUserProductCategoryGrantAsync(
-            Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class Wishlist(List<WishlistItemRow> rows) : IWishlistQueryRepository

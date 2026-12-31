@@ -1,5 +1,4 @@
-using System.Data.Common;
-using Dapper;
+using OrderPro.Modules.FieldSales.Application.Visitors.Queries.Persistence;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -11,8 +10,7 @@ using Visitor = OrderPro.Modules.FieldSales.Domain.Visitors.VisitorProfile;
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetVisitorProfile;
 
 internal sealed class GetVisitorProfileQueryHandler(
-    IVisitorProfileRepository visitorProfiles,
-    IDbConnectionFactory dbConnectionFactory,
+    IVisitorQueryRepository visitorProfiles,
     IUserDirectoryClient users)
     : IQueryHandler<GetVisitorProfileQuery, VisitorMeResponse>
 {
@@ -20,7 +18,7 @@ internal sealed class GetVisitorProfileQueryHandler(
         GetVisitorProfileQuery request,
         CancellationToken cancellationToken)
     {
-        Result<Visitor> visitor = await VisitorLookup.GetActiveAsync(
+        Result<VisitorScopeRow> visitor = await VisitorLookup.GetActiveAsync(
             visitorProfiles,
             request.SubjectId,
             cancellationToken);
@@ -29,29 +27,7 @@ internal sealed class GetVisitorProfileQueryHandler(
             return Result.Failure<VisitorMeResponse>(visitor.Error);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                p.Id,
-                p.UserId,
-                p.Code,
-                p.SupervisorId,
-                supervisor.Code AS SupervisorName,
-                p.SalesLineId,
-                line.Name AS SalesLineName,
-                p.VendorBranchId
-            FROM [fieldsales].VisitorProfiles AS p
-            LEFT JOIN [fieldsales].VisitorProfiles AS supervisor ON supervisor.Id = p.SupervisorId
-            LEFT JOIN [fieldsales].SalesLines AS line ON line.Id = p.SalesLineId
-            WHERE p.Id = @Id;
-            """;
-
-        ProfileRow? row = await connection.QuerySingleOrDefaultAsync<ProfileRow>(
-            new CommandDefinition(
-                sql,
-                new { visitor.Value.Id },
-                cancellationToken: cancellationToken));
+        ProfileRow? row = await visitorProfiles.GetVisitorProfileAsync(visitor.Value.Id, cancellationToken);
         if (row is null)
         {
             return Result.Failure<VisitorMeResponse>(VisitorErrors.NotActive);
@@ -74,13 +50,5 @@ internal sealed class GetVisitorProfileQueryHandler(
             row.VendorBranchId);
     }
 
-    private sealed record ProfileRow(
-        Guid Id,
-        Guid UserId,
-        string Code,
-        Guid? SupervisorId,
-        string? SupervisorName,
-        Guid? SalesLineId,
-        string? SalesLineName,
-        Guid? VendorBranchId);
+
 }

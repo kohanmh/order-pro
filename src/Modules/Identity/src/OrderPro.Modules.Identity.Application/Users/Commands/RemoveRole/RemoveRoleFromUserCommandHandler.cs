@@ -7,7 +7,7 @@ using OrderPro.Modules.Identity.Application.Abstractions.Data;
 namespace OrderPro.Modules.Identity.Application.Users.Commands.RemoveRole;
 
 internal sealed class RemoveRoleFromUserCommandHandler(
-    IUserRepository userRepository,
+    IUserCommandRepository userRepository,
     IUnitOfWork unitOfWork) : ICommandHandler<RemoveRoleFromUserCommand>
 {
     public async Task<Result> Handle(RemoveRoleFromUserCommand request, CancellationToken cancellationToken)

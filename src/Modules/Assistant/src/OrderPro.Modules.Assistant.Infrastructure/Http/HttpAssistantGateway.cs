@@ -11,7 +11,7 @@ namespace OrderPro.Modules.Assistant.Infrastructure.Http;
 
 internal sealed class HttpAssistantGateway(
     IHttpClientFactory httpClientFactory,
-    ILogger<HttpAssistantGateway> logger, CatalogPublicApiGateway? catalog = null, InventoryPublicApiGateway? inventory = null) : IAssistantHttpGateway
+    ILogger<HttpAssistantGateway> logger, CatalogPublicApiGateway? catalog = null, InventoryPublicApiGateway? inventory = null, FieldSalesPublicApiGateway? fieldSales = null) : IAssistantHttpGateway
 {
     private static readonly TimeSpan RetryBudget = TimeSpan.FromSeconds(4);
 
@@ -69,6 +69,30 @@ internal sealed class HttpAssistantGateway(
                 if (logger.IsEnabled(LogLevel.Warning))
                 {
                     logger.LogWarning(exception, "Inventory PublicApi dependency failed.");
+                }
+                return Result.Failure<string>(AssistantErrors.DependencyUnavailable);
+            }
+        }
+        if (string.Equals(clientName, "Assistant.FieldSales", StringComparison.Ordinal))
+        {
+            try
+            {
+                return fieldSales is null ? Result.Failure<string>(AssistantErrors.DependencyUnavailable)
+                    : await fieldSales.SendAsync(method, path, bearer, jsonBody, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
+                return Result.Failure<string>(AssistantErrors.ProviderTimeout);
+            }
+            catch (Exception exception)
+            {
+                if (logger.IsEnabled(LogLevel.Warning))
+                {
+                    logger.LogWarning(exception, "FieldSales PublicApi dependency failed.");
                 }
                 return Result.Failure<string>(AssistantErrors.DependencyUnavailable);
             }

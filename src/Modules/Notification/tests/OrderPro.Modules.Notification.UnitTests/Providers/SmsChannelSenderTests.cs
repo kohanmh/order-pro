@@ -73,19 +73,17 @@ public sealed class SmsChannelSenderTests
         Assert.Equal(1, ghasedak.Calls);
     }
 
-    private static SmsChannelSender CreateSender(IIdentityApi identity, ISmsProviderSender[] providers, string fallback = "fava") =>
+    private static SmsChannelSender CreateSender(IIdentityRuntimeSettingsApi identity, ISmsProviderSender[] providers, string fallback = "fava") =>
         new(identity, Options.Create(new SmsOptions { Provider = fallback }), providers, NullLogger<SmsChannelSender>.Instance);
 
     private static Delivery CreateDelivery() => Delivery.Create(NotificationChannel.Sms, null, null,
         "09123456789", "{}", "synthetic", Guid.NewGuid().ToString("N"),
         new DateTime(2026, 12, 15, 0, 0, 0, DateTimeKind.Utc), NotificationPurpose.Transactional).Value;
 
-    private sealed class MutableSettings : IIdentityApi
+    private sealed class MutableSettings : IIdentityRuntimeSettingsApi
     {
         public string? Provider { get; set; } = "fava";
         public string? RequestedKey { get; private set; }
-        public Task<Result<IdentityProductCategoryGrant>> GetUserProductCategoryGrantAsync(Guid userId, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("Product grants are not used by SMS dispatch.");
 
         public Task<string> GetStringRuntimeSettingAsync(string key, string fallback, CancellationToken cancellationToken = default)
         {

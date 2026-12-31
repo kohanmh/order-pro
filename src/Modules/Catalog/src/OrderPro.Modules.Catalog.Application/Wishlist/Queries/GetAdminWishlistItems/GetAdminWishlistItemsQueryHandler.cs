@@ -5,7 +5,7 @@ namespace OrderPro.Modules.Catalog.Application.Wishlist.Queries.GetAdminWishlist
 
 internal sealed class GetAdminWishlistItemsQueryHandler(
     IWishlistQueryRepository repository,
-    IIdentityApi identity)
+    IIdentityUserDirectoryApi identity)
     : IQueryHandler<GetAdminWishlistItemsQuery, PaginatedResult<WishlistItemAdminResponse>>
 {
     public async Task<Result<PaginatedResult<WishlistItemAdminResponse>>> Handle(

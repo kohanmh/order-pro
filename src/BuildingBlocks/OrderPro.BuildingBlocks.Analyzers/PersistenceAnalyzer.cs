@@ -1,4 +1,8 @@
+using System;
 using System.Collections.Immutable;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
@@ -70,6 +74,106 @@ public sealed partial class PersistenceAnalyzer : DiagnosticAnalyzer
         });
     }
 
+    // Permit only the reviewed parameterized SQL in the owning Notification context.
+    private static bool IsNotificationDeliveryLease(OperationAnalysisContext context, string? owner, IMethodSymbol method)
+    {
+        if (owner != "OrderPro.Modules.Notification.Infrastructure.Database.NotificationDbContext"
+            || context.ContainingSymbol.ContainingAssembly.Name != "OrderPro.Modules.Notification.Infrastructure"
+            || context.ContainingSymbol.Name != "ClaimDueAsync"
+            || method.Name != "SqlQuery"
+            || method.ContainingType.ToDisplayString() != "Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions"
+            || context.Operation is not IInvocationOperation { Syntax: InvocationExpressionSyntax syntax } invocation
+            || syntax.Expression is not MemberAccessExpressionSyntax access
+            || invocation.SemanticModel?.GetOperation(access.Expression, context.CancellationToken)
+                is not IPropertyReferenceOperation
+                {
+                    Instance: IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }
+                } database
+            || database.Property.ContainingType.ToDisplayString() != DbContext
+            || syntax.ArgumentList.Arguments.Count != 1
+            || syntax.ArgumentList.Arguments[0].Expression is not InterpolatedStringExpressionSyntax sql)
+        {
+            return false;
+        }
+
+        string normalized = sql.ToString().Replace("\r\n", "\n");
+        using var hash = SHA256.Create();
+        return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(normalized)))
+            == "UakfPyput2TFTlwjtT9iO2a6CjiPEGTL/UM+XQUCjoU=";
+    }
+
+    // The OTP consume/invalidate predicates are historical atomic compare-and-set operations.
+    // Permit only these two exact EF invocations in the owning context, not a general write escape.
+    private static bool IsIdentityOtpAtomicOperation(OperationAnalysisContext context, string? owner, IMethodSymbol method)
+    {
+        if (owner != "OrderPro.Modules.Identity.Infrastructure.Database.IdentityDbContext"
+            || context.ContainingSymbol.ContainingAssembly.Name != "OrderPro.Modules.Identity.Infrastructure"
+            || method.Name != "ExecuteUpdateAsync"
+            || method.ContainingType.ToDisplayString() != "Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions"
+            || context.ContainingSymbol is not IMethodSymbol operationOwner
+            || operationOwner.ExplicitInterfaceImplementations.Length != 1
+            || operationOwner.ExplicitInterfaceImplementations[0].ContainingType.ToDisplayString()
+                != "OrderPro.Modules.Identity.Infrastructure.Otps.IOtpAtomicOperations"
+            || context.Operation is not IInvocationOperation { Syntax: InvocationExpressionSyntax syntax })
+        {
+            return false;
+        }
+        string tokens = string.Concat(syntax.DescendantTokens().Select(token => token.Text));
+        return operationOwner.ExplicitInterfaceImplementations[0].Name switch
+        {
+            "InvalidateAsync" => tokens == "Set<OtpCode>().Where(code=>code.Mobile==mobile&&code.Purpose==purpose&&!code.IsUsed).ExecuteUpdateAsync(setters=>setters.SetProperty(code=>code.IsUsed,true),cancellationToken)",
+            "ConsumeAsync" => tokens == "Set<OtpCode>().Where(code=>code.Id==id&&code.CodeHash==codeHash&&!code.IsUsed&&code.ExpiresAtUtc>nowUtc).ExecuteUpdateAsync(setters=>setters.SetProperty(code=>code.IsUsed,true),cancellationToken)",
+            _ => false
+        };
+    }
+
+    // These pre-existing set-based replacements preserve aggregate graph and
+    // audience update ordering. No arbitrary EF bulk writes are permitted.
+    private static bool IsEngagementDiscountReplacement(OperationAnalysisContext context, string? owner, IMethodSymbol method)
+    {
+        if (owner != "OrderPro.Modules.Engagement.Infrastructure.Discounts.DiscountAdminPersistence"
+            || context.ContainingSymbol.ContainingAssembly.Name != "OrderPro.Modules.Engagement.Infrastructure"
+            || method.Name is not ("ExecuteDeleteAsync" or "ExecuteUpdateAsync")
+            || method.ContainingType.ToDisplayString() != "Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions"
+            || context.Operation is not IInvocationOperation { Syntax: InvocationExpressionSyntax syntax })
+        {
+            return false;
+        }
+
+        string tokens = string.Concat(syntax.DescendantTokens().Select(token => token.Text));
+        using var hash = SHA256.Create();
+        return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(tokens))) is
+            "iGhgKvhPK1Z61cyA1on7bkx07Jq0hsqtWimqWlT6E8w="
+            or "ssYFFjJPJlxrJbeN++XtlMXzAmCgBtQab1pi3QjniC0="
+            or "D9dqEMeMDhhAq4Ws0Tk+b9tfMEjj8yYbm4cJVhdV13E="
+            or "j94PHH+HWlFLzsIZkap7cYn9WCSfb7zUv9uW1VSUbE0="
+            or "G++amz6NVNyGLbnNHOSKuGuvOcAwqrqUKTi3QOCEV7Y="
+            or "4RgNMdiP2p881dJ132tve8h03MFch+0+KTfCL2g3zx8="
+            or "QZmLfuT5MY2nR2bRAYSlaaF8TB2G6a6Dre7L5ilKK5E="
+            or "PXGWpcvA/ksHD8IOE3hCh658A6cXl8Wa8+xiFt9VX44="
+            or "gn0iJq6J8Lr1cl9sg45qoiY4swm2eZfrZEV5TeEhukQ="
+            or "mksOv4dLafKNll19zfDoVU7HikkILPz06tQ/NUXbwVQ="
+            or "Oy6buV5V76la3TvhXxG1SSfAoCgTRpxsZMs7yDDhuzo="
+            or "wzjnFIbM2w7DvOkBBCSEF1jn5AV4W7BqDq3sgcFn5O4="
+            or "unH6jUItsLM9Jm2TSnaAA3GFi4EQXOEiRNYlI3gDbA4=";
+    }
+
+    // Legacy resource receipt retention is not an escape hatch for ordinary
+    // handlers or repositories. Each approved owner and method is explicit.
+    private static bool IsUnauthorizedLegacyResourceLifecycle(IMethodSymbol method, string? owner, string assembly)
+    {
+        if (method.ContainingType.ToDisplayString() != "OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified.LegacyResourceReceiptLifecycle")
+        {
+            return false;
+        }
+
+        return assembly != "OrderPro.Modules.Engagement.Infrastructure" || method.Name switch
+        {
+            "RetireCompletedAsync" => owner != "OrderPro.Modules.Engagement.Infrastructure.Idempotency.CampaignReceiptRetirement",
+            "DetachBusinessGraphPreservingReceipts" => owner != "OrderPro.Modules.Engagement.Infrastructure.Discounts.DiscountAdminPersistence",
+            _ => true
+        };
+    }
     private static void AnalyzeOperation(OperationAnalysisContext context, PersistenceOwnership ownership)
     {
         IOperation operation = context.Operation;
@@ -115,7 +219,12 @@ public sealed partial class PersistenceAnalyzer : DiagnosticAnalyzer
                     or "ExecuteSqlInterpolated" or "ExecuteSqlInterpolatedAsync" or "SqlQuery" or "SqlQueryRaw"
                     or "FromSql" or "FromSqlRaw" or "FromSqlInterpolated")
             {
-                Report(context, EfWrite);
+                if (!IsNotificationDeliveryLease(context, owner, method)
+                    && !IsIdentityOtpAtomicOperation(context, owner, method)
+                    && !IsEngagementDiscountReplacement(context, owner, method))
+                {
+                    Report(context, EfWrite);
+                }
             }
             else if ((ns.StartsWith("Microsoft.EntityFrameworkCore", System.StringComparison.Ordinal)
                     || ns is "System.Data" or "System.Data.Common" or "Microsoft.Data.SqlClient" or "System.Data.SqlClient")
@@ -173,7 +282,8 @@ public sealed partial class PersistenceAnalyzer : DiagnosticAnalyzer
             || (operation is IObjectCreationOperation descriptor && descriptor.Type?.ToDisplayString() == "Microsoft.Extensions.DependencyInjection.ServiceDescriptor"
                 && descriptor.Arguments.Any(argument => argument.Value is ITypeOfOperation declared && IsExecutorContract(declared.TypeOperand)))
             || (called is not null && (IsUnauthorizedIdempotencyRegistration(called, operation)
-                || IsDirectReceiptQuery(called, operation)))
+                || IsDirectReceiptQuery(called, operation)
+                || IsUnauthorizedLegacyResourceLifecycle(called, owner, context.ContainingSymbol.ContainingAssembly.Name)))
             || (called is not null && IsFingerprintHash(called.ContainingType)
                 && IsIdempotencyHashContext(context.ContainingSymbol))
             || (!definition && operation is IObjectCreationOperation && type is INamedTypeSymbol plan

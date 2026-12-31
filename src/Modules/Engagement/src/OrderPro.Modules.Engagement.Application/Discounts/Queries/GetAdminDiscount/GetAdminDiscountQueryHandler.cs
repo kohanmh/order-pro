@@ -1,7 +1,4 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
@@ -13,7 +10,7 @@ using OrderPro.Modules.Engagement.Application.Discounts;
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscount;
 
 internal sealed class GetAdminDiscountQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IDiscountAdminQueryRepository queries,
     IStorageProvider storage,
     ICatalogClient catalogClient,
     IPricingClient pricingClient,
@@ -24,83 +21,23 @@ internal sealed class GetAdminDiscountQueryHandler(
         GetAdminDiscountQuery request,
         CancellationToken cancellationToken)
     {
-        const string sql =
-            """
-            SELECT d.Id, d.Name, d.Code, d.Category, d.ValueKind, d.Value,
-                   d.MinimumCartAmount, d.MaximumDiscountAmount, d.MinimumQuantity,
-                   d.IsExclusive, d.RequiresCode, d.Priority, d.UsageLimit,
-                   d.MaximumDiscountedQuantity, d.QuantityUnit, d.PaymentMethodId,
-                   d.StartsAtUtc, d.EndsAtUtc, d.IsActive, d.RowVersion, d.ComboRulesJson,
-                   d.ImagePath
-            FROM [engagement].Discounts AS d
-            WHERE d.Id = @Id AND (@Category IS NULL OR d.Category = @Category);
-
-            SELECT p.ProductId AS Id, p.Quantity
-            FROM [engagement].DiscountProducts AS p WHERE p.DiscountId = @Id;
-
-            SELECT t.CategoryId AS Id
-            FROM [engagement].DiscountCatalogCategories AS t WHERE t.DiscountId = @Id;
-
-            SELECT t.CustomerId AS Id
-            FROM [engagement].DiscountCustomers AS t WHERE t.DiscountId = @Id;
-
-            SELECT t.CustomerCategoryId AS Id
-            FROM [engagement].DiscountCustomerCategories AS t WHERE t.DiscountId = @Id;
-
-            SELECT t.StoreCategoryId AS Id
-            FROM [engagement].DiscountStoreCategories AS t WHERE t.DiscountId = @Id;
-
-            SELECT t.VendorId AS Id
-            FROM [engagement].DiscountVendors AS t WHERE t.DiscountId = @Id;
-
-            SELECT t.Id, t.ThresholdFrom AS MinQuantity, t.ThresholdTo AS MaxQuantity,
-                   t.RewardKind, t.PercentValue AS [Percent], t.FixedAmount,
-                   t.TierOrder, t.CalculationBasis
-            FROM [engagement].DiscountTiers AS t
-            WHERE t.DiscountId = @Id
-            ORDER BY t.TierOrder, t.Id;
-
-            SELECT o.Id, o.TierId, o.SortOrder, o.Title
-            FROM [engagement].DiscountTierGiftOptions AS o
-            INNER JOIN [engagement].DiscountTiers AS t ON t.Id = o.TierId
-            WHERE t.DiscountId = @Id
-            ORDER BY o.SortOrder, o.Id;
-
-            SELECT i.OptionId, i.ProductId AS Id, i.Quantity, i.Unit
-            FROM [engagement].DiscountTierGiftOptionItems AS i
-            INNER JOIN [engagement].DiscountTierGiftOptions AS o ON o.Id = i.OptionId
-            INNER JOIN [engagement].DiscountTiers AS t ON t.Id = o.TierId
-            WHERE t.DiscountId = @Id
-            ORDER BY i.Id;
-
-            SELECT p.DiscountTierId, p.ProductId AS Id
-            FROM [engagement].DiscountTierProducts AS p
-            INNER JOIN [engagement].DiscountTiers AS t ON t.Id = p.DiscountTierId
-            WHERE t.DiscountId = @Id
-            ORDER BY p.DiscountTierId, p.ProductId;
-            """;
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        using SqlMapper.GridReader results = await connection.QueryMultipleAsync(new CommandDefinition(
-            sql,
-            new { request.Id, Category = request.Category?.ToString() }, cancellationToken: cancellationToken));
-
-        DiscountAdminDetailDataRow? row = await results.ReadSingleOrDefaultAsync<DiscountAdminDetailDataRow>();
+        DiscountAdminDetailReadData data = await queries.GetDetailAsync(request.Id, request.Category?.ToString(), cancellationToken);
+        DiscountAdminDetailDataRow? row = data.Header;
         if (row is null)
         {
             return Result.Failure<GetAdminDiscountResponse>(DiscountErrors.NotFound(request.Id));
         }
 
-        List<DiscountAdminProductRow> productRows = (await results.ReadAsync<DiscountAdminProductRow>()).AsList();
-        Guid[] categoryIds = (await results.ReadAsync<DiscountAdminIdRow>()).Select(x => x.Id).ToArray();
-        Guid[] customerIds = (await results.ReadAsync<DiscountAdminIdRow>()).Select(x => x.Id).ToArray();
-        Guid[] customerCategoryIds = (await results.ReadAsync<DiscountAdminIdRow>()).Select(x => x.Id).ToArray();
-        Guid[] storeCategoryIds = (await results.ReadAsync<DiscountAdminIdRow>()).Select(x => x.Id).ToArray();
-        Guid[] vendorIds = (await results.ReadAsync<DiscountAdminIdRow>()).Select(x => x.Id).ToArray();
-        List<DiscountAdminTierRow> tierRows = (await results.ReadAsync<DiscountAdminTierRow>()).AsList();
-        List<DiscountAdminGiftOptionRow> optionRows = (await results.ReadAsync<DiscountAdminGiftOptionRow>()).AsList();
-        List<DiscountAdminGiftItemRow> itemRows = (await results.ReadAsync<DiscountAdminGiftItemRow>()).AsList();
-        List<DiscountAdminTierProductRow> tierProductRows = (await results.ReadAsync<DiscountAdminTierProductRow>()).AsList();
+        IReadOnlyList<DiscountAdminProductRow> productRows = data.Products;
+        Guid[] categoryIds = data.CategoryIds;
+        Guid[] customerIds = data.CustomerIds;
+        Guid[] customerCategoryIds = data.CustomerCategoryIds;
+        Guid[] storeCategoryIds = data.StoreCategoryIds;
+        Guid[] vendorIds = data.VendorIds;
+        IReadOnlyList<DiscountAdminTierRow> tierRows = data.Tiers;
+        IReadOnlyList<DiscountAdminGiftOptionRow> optionRows = data.Options;
+        IReadOnlyList<DiscountAdminGiftItemRow> itemRows = data.Items;
+        IReadOnlyList<DiscountAdminTierProductRow> tierProductRows = data.TierProducts;
 
         Guid[] productIds =
         [

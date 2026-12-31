@@ -7,8 +7,8 @@ using OrderPro.Modules.Identity.Application.Abstractions.Settings;
 namespace OrderPro.Modules.Identity.Application.Otps.Commands.RequestOtp;
 
 internal sealed class RequestOtpCommandHandler(
-    IOtpRepository otps,
-    IUserRepository users,
+    IOtpCommandRepository otps,
+    IUserCommandRepository users,
     IOtpSmsSender sms,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
@@ -92,7 +92,7 @@ internal sealed class RequestOtpCommandHandler(
                 }
 
                 await otps.InvalidateRegistrationAsync(mobile.Value, ct);
-                otps.Insert(issued);
+                otps.Add(issued);
                 return Result.Success();
             }, cancellationToken);
             if (saved.IsFailure)
@@ -103,7 +103,7 @@ internal sealed class RequestOtpCommandHandler(
         else
         {
             await otps.InvalidateOpenAsync(mobile.Value, cancellationToken);
-            otps.Insert(issued);
+            otps.Add(issued);
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
 

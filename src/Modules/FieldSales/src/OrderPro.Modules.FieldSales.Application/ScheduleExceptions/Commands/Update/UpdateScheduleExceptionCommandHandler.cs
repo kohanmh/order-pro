@@ -10,7 +10,7 @@ using ScheduleExceptionEntity = OrderPro.Modules.FieldSales.Domain.SalesRoutes.S
 namespace OrderPro.Modules.FieldSales.Application.ScheduleExceptions.Commands.Update;
 
 internal sealed class UpdateScheduleExceptionCommandHandler(
-    IScheduleExceptionRepository exceptions,
+    IScheduleExceptionCommandRepository exceptions,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateScheduleExceptionCommand, ScheduleExceptionResponse>
 {
     public async Task<Result<ScheduleExceptionResponse>> Handle(
@@ -22,7 +22,7 @@ internal sealed class UpdateScheduleExceptionCommandHandler(
             return Result.Failure<ScheduleExceptionResponse>(SalesRouteErrors.InvalidAction);
         }
 
-        ScheduleExceptionEntity? exception = await exceptions.GetAsync(request.ExceptionId, cancellationToken);
+        ScheduleExceptionEntity? exception = await exceptions.GetByIdAsync(request.ExceptionId, cancellationToken);
         if (exception is null)
         {
             return Result.Failure<ScheduleExceptionResponse>(SalesRouteErrors.ExceptionNotFound(request.ExceptionId));

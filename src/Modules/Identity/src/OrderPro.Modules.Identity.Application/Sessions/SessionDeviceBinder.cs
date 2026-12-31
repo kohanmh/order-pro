@@ -15,7 +15,7 @@ namespace OrderPro.Modules.Identity.Application.Sessions;
 internal static class SessionDeviceBinder
 {
     public static async Task<global::OrderPro.Modules.Identity.Domain.Sessions.Session?> TryBindAsync(
-        ISessionRepository sessions,
+        ISessionCommandRepository sessions,
         Guid userId,
         Guid deviceId,
         string? externalSessionId,
@@ -58,7 +58,7 @@ internal static class SessionDeviceBinder
     }
 
     private static async Task<global::OrderPro.Modules.Identity.Domain.Sessions.Session?> ResolveSessionAsync(
-        ISessionRepository sessions,
+        ISessionCommandRepository sessions,
         Guid userId,
         string? externalSessionId,
         AppClient? appClient,

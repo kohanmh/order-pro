@@ -1,7 +1,6 @@
 namespace OrderPro.Modules.Identity.Application.Abstractions.Data;
 
-public interface IUnitOfWork
+public interface IUnitOfWork : OrderPro.BuildingBlocks.Application.Data.ICommandUnitOfWork
 {
-    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     Task<Result> ExecuteRegistrationAsync(Func<CancellationToken, Task<Result>> action, CancellationToken cancellationToken);
 }

@@ -1,4 +1,8 @@
+using OrderPro.Modules.MarketingIntel.Infrastructure.PublicApi;
+using OrderPro.Modules.MarketingIntel.PublicApi.Segments;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.Modules.MarketingIntel.Application.Deliveries.PublicApi;
+using OrderPro.Modules.MarketingIntel.PublicApi.Deliveries;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
 using OrderPro.Modules.MarketingIntel.Domain;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Webhooks;
@@ -26,23 +30,19 @@ public static class MarketingIntelModule
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
         services.Configure<MarketingIntelOptions>(configuration.GetSection(MarketingIntelOptions.SectionName));
+        services.AddScoped<IMarketingDeliveryApi>(sp => new MarketingDeliveryApi(
+            sp.GetRequiredService<MediatR.ISender>(),
+            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<MarketingIntelOptions>>().Value));
         services.AddHttpContextAccessor();
+        services.AddScoped<IMarketingSegmentAudienceApi, MarketingSegmentAudienceApi>();
         AddNamedClient<IOrderStatsClient, HttpOrderStatsClient>(
             services,
             configuration,
             "MarketingIntel.Ordering",
             "MarketingIntel:Ordering:BaseUrl");
         services.AddScoped<IInventoryStockClient, InventoryPublicApiStockClient>();
-        AddNamedClient<IRuntimeSettingsClient, HttpRuntimeSettingsClient>(
-            services,
-            configuration,
-            "MarketingIntel.IdentitySettings",
-            "MarketingIntel:Identity:BaseUrl");
-        AddNamedClient<IUserDirectoryClient, HttpUserDirectoryClient>(
-            services,
-            configuration,
-            "MarketingIntel.Identity",
-            "MarketingIntel:Identity:BaseUrl");
+        services.AddScoped<IRuntimeSettingsClient, LegacyAnonymousRuntimeSettingsClient>();
+        services.AddScoped<IUserDirectoryClient, IdentityUserDirectoryClient>();
         AddNamedClient<IHostDirectory, HttpHostDirectory>(
             services,
             configuration,

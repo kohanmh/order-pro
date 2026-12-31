@@ -11,9 +11,9 @@ using OrderPro.Modules.Engagement.Application.Promotions.Commands.ReservePromoti
 namespace OrderPro.Modules.Engagement.Application.Promotions.Commands.TransitionPromotion;
 
 internal sealed class TransitionPromotionCommandHandler(
-    IPromotionRepository promotionRepository,
-    IPromotionReservationRepository reservationRepository,
-    IDiscountUsageRepository usageRepository,
+    IPromotionCommandRepository promotionRepository,
+    IPromotionReservationCommandRepository reservationRepository,
+    IDiscountUsageCommandRepository usageRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<TransitionPromotionCommand, PromotionReservationResponse>
 {
@@ -29,7 +29,7 @@ internal sealed class TransitionPromotionCommandHandler(
                 PromotionErrors.ReservationNotFound(request.ReservationId));
         }
 
-        Promotion? promotion = await promotionRepository.GetAsync(reservation.PromotionId, cancellationToken);
+        Promotion? promotion = await promotionRepository.GetByIdAsync(reservation.PromotionId, cancellationToken);
         if (promotion is null)
         {
             return Result.Failure<PromotionReservationResponse>(
@@ -62,7 +62,7 @@ internal sealed class TransitionPromotionCommandHandler(
                         return Result.Failure<PromotionReservationResponse>(usage.Error);
                     }
 
-                    usageRepository.Insert(usage.Value);
+                    usageRepository.Add(usage.Value);
                 }
             }
 

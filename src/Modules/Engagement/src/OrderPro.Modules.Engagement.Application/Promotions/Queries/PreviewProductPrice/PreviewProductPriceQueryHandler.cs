@@ -1,5 +1,4 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
-using System.Data.Common;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -10,7 +9,7 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.PreviewProductPrice;
 
 internal sealed class PreviewProductPriceQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IDiscountSchemeQueryRepository schemes,
     IDateTimeProvider dateTimeProvider,
     ICustomerStoreAccessApi customerApi, ICustomerDirectoryApi customerDirectory)
     : IQueryHandler<PreviewProductPriceQuery, ProductPricePreviewResponse>
@@ -40,10 +39,8 @@ internal sealed class PreviewProductPriceQueryHandler(
         }
 
         DateTime now = dateTimeProvider.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(
-                connection,
+            await schemes.LoadRunningAsync(
                 now,
                 excludeRequiresCode: true,
                 scope: new DiscountSchemeScope(

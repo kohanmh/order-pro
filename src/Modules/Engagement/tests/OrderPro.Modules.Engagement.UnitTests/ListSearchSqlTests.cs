@@ -44,7 +44,14 @@ public sealed class ListSearchSqlTests
                 [dir.FullName, "src", "Modules", "Engagement", "src", "OrderPro.Modules.Engagement.Application", .. relativeParts]);
             if (File.Exists(candidate))
             {
-                return File.ReadAllText(candidate);
+                string source = File.ReadAllText(candidate);
+                if (relativeParts[^1] == "GetHomepageBannersQueryHandler.cs")
+                {
+                    Assert.Contains("queries.GetHomepageAsync", source, StringComparison.Ordinal);
+                    return source + File.ReadAllText(Path.Combine(dir.FullName, "src", "Modules", "Engagement", "src",
+                        "OrderPro.Modules.Engagement.Infrastructure", "Banners", "Queries", "BannerQueryRepository.cs"));
+                }
+                return source;
             }
 
             dir = dir.Parent;

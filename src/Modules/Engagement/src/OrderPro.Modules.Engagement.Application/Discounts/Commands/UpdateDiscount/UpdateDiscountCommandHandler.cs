@@ -1,5 +1,5 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
-using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.Modules.Catalog.PublicApi;
@@ -13,12 +13,12 @@ using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.UpdateDiscount;
 
 internal sealed class UpdateDiscountCommandHandler(
-    IDiscountRepository discountRepository,
+    IDiscountCommandRepository discountRepository,
     IDiscountAdminPersistence discountAdminPersistence,
-    ICampaignMutationReceiptRepository receiptRepository,
+    IBusinessIdempotency<EngagementWriteModule> idempotency,
+    IEngagementMutationCommitter mutationCommitter,
     IStorageProvider storage,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork,
     ICatalogProductDirectoryApi catalogApi) : ICommandHandler<UpdateDiscountCommand>
 {
     public async Task<Result> Handle(UpdateDiscountCommand request, CancellationToken cancellationToken)
@@ -139,19 +139,12 @@ internal sealed class UpdateDiscountCommandHandler(
             fingerprint = IdempotencyFingerprint.Compute(fingerprint, JsonSerializer.Serialize(request.ComboRules));
         }
 
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-        if (replay.Error is not null)
+        IdempotencyExecution<EngagementWriteModule, Result<Guid>> operation =
+            EngagementIdempotencyOperations.Mutation(request.IdempotencyKey, fingerprint);
+        IdempotencyInspection<Result<Guid>> replay = await idempotency.InspectAsync(operation, cancellationToken);
+        if (replay.HasResult)
         {
-            return Result.Failure(replay.Error);
-        }
-
-        if (replay.ShouldReplay)
-        {
-            return Result.Success();
+            return replay.Result.IsSuccess ? Result.Success() : Result.Failure(replay.Result.Error);
         }
 
         Discount? discount = await discountRepository.GetForUpdateAsync(request.Id, cancellationToken);
@@ -319,42 +312,15 @@ internal sealed class UpdateDiscountCommandHandler(
             return Result.Failure(DiscountErrors.CodeAlreadyExists);
         }
 
-        Result receipt = MutationReceiptWriter.Insert(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            discount.Id,
-            "discount-update",
-            dateTimeProvider.UtcNow);
-        if (receipt.IsFailure)
+        EngagementMutationCommit committed = await mutationCommitter.CommitAsync(operation, discount.Id, dateTimeProvider.UtcNow,
+            DiscountErrors.ConcurrencyConflict, DiscountErrors.CodeAlreadyExists, cancellationToken,
+            ct => discountAdminPersistence.ApplyAdminUpdateAsync(discount, ct));
+        if (!committed.Applied)
         {
-            return receipt;
+            return committed.Result.IsSuccess ? Result.Success() : Result.Failure(committed.Result.Error);
         }
 
-        await using IEngagementTransaction? transaction =
-            await unitOfWork.BeginTransactionAsync(cancellationToken);
-
-        Result applied = await discountAdminPersistence.ApplyAdminUpdateAsync(discount, cancellationToken);
-        if (applied.IsFailure)
-        {
-            return applied;
-        }
-
-        Result saved = await unitOfWork.SaveAsync(
-            DiscountErrors.ConcurrencyConflict,
-            DiscountErrors.CodeAlreadyExists,
-            cancellationToken);
-        if (saved.IsFailure)
-        {
-            return saved;
-        }
-
-        if (transaction is not null)
-        {
-            await transaction.CommitAsync(cancellationToken);
-        }
-
-        DiscountSchemeLoader.InvalidateAudienceCache();
+        DiscountAudienceCache.Invalidate();
 
         if (tempSource is not null)
         {

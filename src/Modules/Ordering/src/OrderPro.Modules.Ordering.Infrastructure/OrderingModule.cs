@@ -1,3 +1,5 @@
+using OrderPro.Modules.Ordering.PublicApi.OrderItems;
+using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.DeliveryAssignments;
 using OrderPro.Modules.Ordering.Domain.DeliveryAssignments.DeliveryStatusHistories;
@@ -29,7 +31,6 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Proofs;
 using OrderPro.Modules.Ordering.Infrastructure.Carts;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
 using OrderPro.Modules.Ordering.Infrastructure.Delivery;
-using OrderPro.Modules.Ordering.Infrastructure.Http;
 using OrderPro.Modules.Ordering.Infrastructure.Methods;
 using OrderPro.Modules.Ordering.Infrastructure.Orders;
 using OrderPro.Modules.Ordering.Infrastructure.Outbox;
@@ -112,6 +113,8 @@ public static class OrderingModule
         services.AddScoped<IOrderingCartApi, OrderingCartApi>();
         services.AddScoped<IOrderingPurchaseHistoryApi, OrderingPurchaseHistoryApi>();
         services.AddScoped<IOrderingApi, OrderingApi>();
+        services.AddScoped<IOrderingOrderItemDirectoryApi, OrderingOrderItemDirectoryApi>();
+        services.AddHttpContextAccessor();
         services.AddSingleton<ICartCache, CartCache>();
         services.AddScoped<IRoutingOperationRepository, RoutingOperationRepository>();
         services.AddScoped<IPaymentMethodRepository, PaymentMethodRepository>();
@@ -131,7 +134,7 @@ public static class OrderingModule
         services.AddScoped<IDriverLiabilityRepository, DriverLiabilityRepository>();
         services.AddScoped<IRouteSettlementLineRepository, RouteSettlementLineRepository>();
 
-        AddHttpClients(services, configuration);
+        services.AddScoped<IEngagementDiscountClient, InProcessEngagementDiscountClient>();
         AddProofStorage(services, configuration);
 
         services.Configure<OutboxOptions>(configuration.GetSection("Ordering:Outbox"));
@@ -148,41 +151,6 @@ public static class OrderingModule
                 .Bind(options);
             return options;
         });
-    }
-
-    private static void AddHttpClients(IServiceCollection services, IConfiguration configuration)
-    {
-
-        AddClient<IEngagementDiscountClient, EngagementDiscountClient>(
-            services,
-            configuration,
-            "Ordering:Engagement:BaseUrl");
-    }
-
-    private static void AddClient<TClient, TImplementation>(
-        IServiceCollection services,
-        IConfiguration configuration,
-        string key,
-        string? name = null)
-        where TClient : class
-        where TImplementation : class, TClient
-    {
-        Uri baseAddress = configuration.GetValue<Uri>(key)
-            ?? throw new InvalidOperationException($"{key} is required.");
-        if (!baseAddress.IsAbsoluteUri)
-        {
-            throw new InvalidOperationException($"{key} must be an absolute URI.");
-        }
-
-        IHttpClientBuilder builder = name is null
-            ? services.AddHttpClient<TClient, TImplementation>()
-            : services.AddHttpClient<TClient, TImplementation>(name);
-
-        builder.ConfigureHttpClient(client =>
-        {
-            client.BaseAddress = baseAddress;
-            client.Timeout = TimeSpan.FromSeconds(5);
-        }).AddHttpMessageHandler<VisitorStoreSessionForwardingHandler>();
     }
 
     private static void AddProofStorage(IServiceCollection services, IConfiguration configuration)

@@ -6,7 +6,7 @@ using OrderPro.BuildingBlocks.Domain;
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.QuotePromotion;
 
 internal sealed class QuotePromotionQueryHandler(
-    IPromotionRepository promotionRepository,
+    IPromotionCommandRepository promotionRepository,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<QuotePromotionQuery, PromotionQuoteResponse>
 {

@@ -6,7 +6,7 @@ using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.QuoteDiscounts;
 
 internal sealed class QuoteDiscountsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IDiscountSchemeQueryRepository schemes,
     IDateTimeProvider dateTimeProvider,
     ILogger<QuoteDiscountsQueryHandler> logger)
     : IQueryHandler<QuoteDiscountsQuery, DiscountQuoteResponse>
@@ -27,7 +27,7 @@ internal sealed class QuoteDiscountsQueryHandler(
         }
 
         Result<DiscountEvaluation> evaluation = await DiscountQuoteEvaluator.EvaluateAsync(
-            dbConnectionFactory,
+            schemes,
             dateTimeProvider.UtcNow,
             request.Quote,
             logger,
@@ -42,7 +42,7 @@ internal sealed class QuoteDiscountsQueryHandler(
 }
 
 internal sealed class QuoteDiscountAlternativesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IDiscountSchemeQueryRepository schemes,
     IDateTimeProvider dateTimeProvider,
     ILogger<QuoteDiscountAlternativesQueryHandler> logger)
     : IQueryHandler<QuoteDiscountAlternativesQuery, IReadOnlyList<DiscountQuoteAlternativeResponse>>
@@ -64,14 +64,12 @@ internal sealed class QuoteDiscountAlternativesQueryHandler(
         }
 
         DateTime now = request.EvaluationTimeUtc ?? dateTimeProvider.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         QuoteDiscountLine[] allLines =
         [
             .. alternatives.SelectMany(alternative => alternative.Quote.Lines ?? [])
         ];
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(
-                connection,
+            await schemes.LoadRunningAsync(
                 now,
                 excludeRequiresCode: false,
                 scope: new DiscountSchemeScope(
@@ -118,7 +116,7 @@ internal sealed class QuoteDiscountAlternativesQueryHandler(
 internal static class DiscountQuoteEvaluator
 {
     public static async Task<Result<DiscountEvaluation>> EvaluateAsync(
-        IDbConnectionFactory dbConnectionFactory,
+        IDiscountSchemeQueryRepository schemes,
         DateTime now,
         QuoteDiscountsInput quote,
         ILogger? logger = null,
@@ -131,10 +129,8 @@ internal static class DiscountQuoteEvaluator
         }
 
         IReadOnlyList<QuoteDiscountLine> lines = quote.Lines ?? [];
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(
-                connection,
+            await schemes.LoadRunningAsync(
                 now,
                 excludeRequiresCode: false,
                 scope: new DiscountSchemeScope(

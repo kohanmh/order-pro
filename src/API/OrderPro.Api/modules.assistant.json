@@ -21,12 +21,6 @@
     "Engagement": {
       "BaseUrl": "http://localhost:5000/"
     },
-    "FieldSales": {
-      "BaseUrl": "http://localhost:5000/"
-    },
-    "Notification": {
-      "BaseUrl": "http://localhost:5000/"
-    },
     "MarketingIntel": {
       "BaseUrl": "http://localhost:5000/"
     },

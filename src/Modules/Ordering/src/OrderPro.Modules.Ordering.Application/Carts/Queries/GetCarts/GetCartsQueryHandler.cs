@@ -14,7 +14,7 @@ internal sealed class GetCartsQueryHandler(
     ICatalogQueryApi catalogApi,
     ICustomerStoreAccessApi customers,
     IPricingQueryApi pricing,
-    IEngagementApi engagement)
+    IEngagementPricingApi engagement)
     : IQueryHandler<GetCartsQuery, IReadOnlyList<CartListItemResponse>>
 {
     public async Task<Result<IReadOnlyList<CartListItemResponse>>> Handle(

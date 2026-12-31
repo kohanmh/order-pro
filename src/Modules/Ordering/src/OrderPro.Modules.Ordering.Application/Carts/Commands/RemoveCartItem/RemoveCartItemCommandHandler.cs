@@ -19,7 +19,7 @@ internal sealed class RemoveCartItemCommandHandler(
     IRoutingOperationRepository operations,
     ICatalogQueryApi catalog,
     ICustomerStoreAccessApi customers,
-    IEngagementApi engagement,
+    IEngagementPricingApi engagement,
     IPricingQueryApi pricing,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,

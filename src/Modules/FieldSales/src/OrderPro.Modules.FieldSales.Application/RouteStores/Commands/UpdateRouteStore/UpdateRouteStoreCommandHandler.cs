@@ -8,15 +8,15 @@ using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
 namespace OrderPro.Modules.FieldSales.Application.RouteStores.Commands.UpdateRouteStore;
 
 internal sealed class UpdateRouteStoreCommandHandler(
-    ISalesRouteRepository routes,
-    IRouteStoreRepository stores,
+    ISalesRouteCommandRepository routes,
+    IRouteStoreCommandRepository stores,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateRouteStoreCommand, RouteStoreResponse>
 {
     public async Task<Result<RouteStoreResponse>> Handle(
         UpdateRouteStoreCommand request,
         CancellationToken cancellationToken)
     {
-        RouteStore? store = await stores.GetAsync(request.RouteStoreId, cancellationToken);
+        RouteStore? store = await stores.GetByIdAsync(request.RouteStoreId, cancellationToken);
         if (store is null)
         {
             return Result.Failure<RouteStoreResponse>(SalesRouteErrors.RouteStoreNotFound(request.RouteStoreId));

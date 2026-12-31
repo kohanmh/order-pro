@@ -355,7 +355,7 @@ public sealed class BasePriceFallbackCartAmountTests
             throw new NotSupportedException();
     }
 
-    private sealed class NoDiscountClient : IEngagementApi
+    private sealed class NoDiscountClient : IEngagementPricingApi, IEngagementReservationApi
     {
         public Task<EngagementCartPricingResult> PriceCartAsync(
             Guid? customerId,

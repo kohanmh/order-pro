@@ -9,10 +9,3 @@ public interface IMarketingIntelAudience
         string accessToken,
         CancellationToken cancellationToken = default);
 }
-
-public sealed class MarketingIntelClientOptions
-{
-    public const string SectionName = "Engagement:MarketingIntel";
-
-    public string BaseUrl { get; init; } = string.Empty;
-}

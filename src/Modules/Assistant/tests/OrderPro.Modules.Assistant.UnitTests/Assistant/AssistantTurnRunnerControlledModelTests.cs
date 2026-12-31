@@ -540,12 +540,8 @@ public sealed class AssistantTurnRunnerControlledModelTests
 
     }
 
-    private sealed class DefaultIdentity : IIdentityApi
+    private sealed class DefaultIdentity : IIdentityRuntimeSettingsApi
     {
-        public Task<Result<IdentityProductCategoryGrant>> GetUserProductCategoryGrantAsync(
-            Guid userId,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result.Success(new IdentityProductCategoryGrant(false, [])));
     }
 
     private sealed class NoopUnitOfWork : IUnitOfWork

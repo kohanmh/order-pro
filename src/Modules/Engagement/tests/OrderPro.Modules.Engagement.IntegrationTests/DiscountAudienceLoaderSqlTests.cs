@@ -52,12 +52,13 @@ public sealed class DiscountAudienceLoaderSqlTests
             await InsertAudienceAsync(connection, discountB, customerB);
 
             Guid[] candidates = [publicDiscount, discountA, discountB];
-            IReadOnlyDictionary<Guid, bool> forA = await DiscountSchemeLoader.LoadCustomerAudienceAsync(
-                connection, customerA, candidates, TestContext.Current.CancellationToken);
-            IReadOnlyDictionary<Guid, bool> forB = await DiscountSchemeLoader.LoadCustomerAudienceAsync(
-                connection, customerB, candidates, TestContext.Current.CancellationToken);
-            IReadOnlyDictionary<Guid, bool> anonymous = await DiscountSchemeLoader.LoadCustomerAudienceAsync(
-                connection, null, candidates, TestContext.Current.CancellationToken);
+            await using EngagementSchemeReaderFixture reader = await EngagementSchemeReaderFixture.CreateAsync(dbBuilder.ConnectionString);
+            IReadOnlyDictionary<Guid, bool> forA = await reader.Schemes.LoadCustomerAudienceAsync(
+                customerA, candidates, TestContext.Current.CancellationToken);
+            IReadOnlyDictionary<Guid, bool> forB = await reader.Schemes.LoadCustomerAudienceAsync(
+                customerB, candidates, TestContext.Current.CancellationToken);
+            IReadOnlyDictionary<Guid, bool> anonymous = await reader.Schemes.LoadCustomerAudienceAsync(
+                null, candidates, TestContext.Current.CancellationToken);
 
             Assert.False(forA.ContainsKey(publicDiscount));
             Assert.True(forA[discountA]);

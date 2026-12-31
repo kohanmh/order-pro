@@ -12,7 +12,7 @@ namespace OrderPro.Modules.MarketingIntel.Application.Blacklist.Queries;
 internal sealed class ListBlacklistQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserDirectoryClient users,
-    IIdentityApi identity) : IQueryHandler<ListBlacklistQuery, PaginatedResult<ListedBlacklist>>
+    IIdentityUserDirectoryApi identity) : IQueryHandler<ListBlacklistQuery, PaginatedResult<ListedBlacklist>>
 {
     public async Task<Result<PaginatedResult<ListedBlacklist>>> Handle(
         ListBlacklistQuery request,

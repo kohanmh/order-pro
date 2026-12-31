@@ -156,7 +156,7 @@ public sealed class DiscountCommitRecoveryTests
         }
     }
 
-    private sealed class FakeEngagement(EngagementReservationRecoveryState state) : IEngagementApi
+    private sealed class FakeEngagement(EngagementReservationRecoveryState state) : IEngagementPricingApi, IEngagementReservationApi
     {
         public EngagementReservationRecoveryState State { get; private set; } = state;
         public bool ThrowAfterCommit { get; init; }

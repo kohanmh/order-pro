@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
-using OrderPro.Modules.Identity.Infrastructure;
+using OrderPro.Modules.Identity.Bootstrapper;
 
 namespace OrderPro.Modules.Identity.IntegrationTests;
 
@@ -20,6 +20,8 @@ public sealed class KeycloakRegistrationRecoveryTests
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?>
             {
+                ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=fixture;User ID=fixture_read;Password=unused",
+                ["ConnectionStrings:WriteDatabase"] = "Server=unused;Database=fixture;User ID=fixture_write;Password=unused",
                 ["Identity:KeyCloak:AdminUrl"] = "https://keycloak.example.test/admin/realms/test/",
                 ["Identity:KeyCloak:TokenUrl"] = "https://keycloak.example.test/realms/test/",
                 ["Identity:KeyCloak:ConfidentialClientId"] = "test",

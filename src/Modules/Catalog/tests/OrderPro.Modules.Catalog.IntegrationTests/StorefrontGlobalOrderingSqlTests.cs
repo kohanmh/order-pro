@@ -433,7 +433,7 @@ public sealed class StorefrontGlobalOrderingSqlTests
         }
     }
 
-    private sealed class FakeIdentity : IIdentityApi
+    private sealed class FakeIdentity : IIdentityCategoryGrantApi
     {
         public Task<Result<IdentityProductCategoryGrant>> GetUserProductCategoryGrantAsync(
             Guid userId,

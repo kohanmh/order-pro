@@ -416,7 +416,7 @@ public sealed class PriceCartRecoveryTests
             throw new NotSupportedException();
     }
 
-    private class OnceFallbackDiscounts : IEngagementApi
+    private class OnceFallbackDiscounts : IEngagementPricingApi, IEngagementReservationApi
     {
         public int PreviewCalls { get; private set; }
         public int QuoteCalls { get; private set; }

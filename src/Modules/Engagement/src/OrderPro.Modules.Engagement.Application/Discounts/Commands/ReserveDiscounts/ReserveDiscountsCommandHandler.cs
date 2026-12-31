@@ -2,8 +2,7 @@ using OrderPro.Modules.Engagement.Domain.DiscountReservations;
 using OrderPro.Modules.Engagement.Domain.DiscountReservations.DiscountReservationEntries;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using System.Diagnostics;
-using System.Security.Cryptography;
-using System.Text;
+using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -18,11 +17,11 @@ using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.ReserveDiscounts;
 
 internal sealed class ReserveDiscountsCommandHandler(
-    IDiscountRepository discountRepository,
-    IDiscountReservationRepository reservationRepository,
+    IDiscountCommandRepository discountRepository,
+    IDiscountReservationCommandRepository reservationRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork,
-    IDbConnectionFactory dbConnectionFactory,
+    IDiscountSchemeQueryRepository schemeQueries,
     ILogger<ReserveDiscountsCommandHandler> logger) : ICommandHandler<ReserveDiscountsCommand, DiscountReservationResponse>
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -71,7 +70,12 @@ internal sealed class ReserveDiscountsCommandHandler(
             return Result.Failure<DiscountReservationResponse>(DiscountErrors.InvalidQuoteSize);
         }
 
-        string key = request.IdempotencyKey.Trim();
+        if (!IdempotencyKey.TryCreate(request.IdempotencyKey, out IdempotencyKey? canonical))
+        {
+            return Result.Failure<DiscountReservationResponse>(DiscountReservationErrors.InvalidValue);
+        }
+
+        string key = canonical.Value;
         string fingerprint = Fingerprint(request.OrderId, quoteInput);
 
         DiscountReservation? prior = await reservationRepository.GetByKeyAsync(key, cancellationToken);
@@ -91,7 +95,7 @@ internal sealed class ReserveDiscountsCommandHandler(
         DateTime now = dateTimeProvider.UtcNow;
         DiscountSchemeLoadTelemetry.Begin();
         Result<DiscountEvaluation> prepared = await DiscountQuoteEvaluator.EvaluateAsync(
-            dbConnectionFactory,
+            schemeQueries,
             now,
             quoteInput,
             logger,
@@ -152,7 +156,7 @@ internal sealed class ReserveDiscountsCommandHandler(
 
             DateTime revalidatedAt = dateTimeProvider.UtcNow;
             Result<DiscountEvaluation> revalidated = await DiscountQuoteEvaluator.EvaluateAsync(
-                dbConnectionFactory,
+                schemeQueries,
                 revalidatedAt,
                 quoteInput,
                 logger,
@@ -237,7 +241,7 @@ internal sealed class ReserveDiscountsCommandHandler(
                 }
 
                 reservation = created.Value;
-                reservationRepository.Insert(reservation);
+                reservationRepository.Add(reservation);
                 foreach (AppliedDiscount applied in revalidated.Value.Applied)
                 {
                     Result<DiscountReservationEntry> entry = DiscountReservationEntry.Create(
@@ -250,7 +254,7 @@ internal sealed class ReserveDiscountsCommandHandler(
                         return Result.Failure<DiscountReservationResponse>(entry.Error);
                     }
 
-                    reservationRepository.Insert(entry.Value);
+                    reservationRepository.Add(entry.Value);
                 }
             }
 
@@ -342,7 +346,7 @@ internal sealed class ReserveDiscountsCommandHandler(
                 })
                 .ToArray()
         };
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(canonical, Json))));
+        return EngagementLedgerFingerprint.HistoricalPayload(JsonSerializer.Serialize(canonical, Json));
     }
 
     internal static Result<DiscountReservationResponse> ToResponse(

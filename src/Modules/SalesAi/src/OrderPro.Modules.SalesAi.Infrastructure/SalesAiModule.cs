@@ -6,6 +6,7 @@ using OrderPro.Modules.SalesAi.Application.Abstractions.Data;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Identity;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Marketing;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Notification;
+using OrderPro.Modules.SalesAi.Infrastructure.Notification;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Ordering;
 using OrderPro.Modules.SalesAi.Domain;
 using OrderPro.Modules.SalesAi.Infrastructure.Database;
@@ -34,10 +35,10 @@ public static class SalesAiModule
         services.AddTransient<AuthTokenHandler>();
         services.AddScoped<ICatalogProductClient, CatalogProductClient>();
         services.AddScoped<ICustomerDirectoryClient, CustomerDirectoryClient>();
-        AddNamedClient<IUserDirectoryClient, UserDirectoryClient>(services, configuration, "SalesAi:Identity:BaseUrl", "SalesAi.Identity");
+        services.AddScoped<IUserDirectoryClient, UserDirectoryClient>();
         AddNamedClient<ISalesCartClient, SalesCartClient>(services, configuration, "SalesAi:Ordering:BaseUrl", "SalesAi.Ordering");
         AddNamedClient<IMarketingGateClient, MarketingGateClient>(services, configuration, "SalesAi:MarketingIntel:BaseUrl", "SalesAi.MarketingIntel");
-        AddNamedClient<IVisitSmsClient, VisitSmsClient>(services, configuration, "SalesAi:Notification:BaseUrl", "SalesAi.Notification");
+        services.AddScoped<IVisitSmsClient, VisitSmsClient>();
         return services;
     }
 

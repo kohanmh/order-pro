@@ -1,3 +1,4 @@
+using OrderPro.Modules.Engagement.Bootstrapper;
 #pragma warning disable IDE0007
 #pragma warning disable IDE0008
 #pragma warning disable CA2100
@@ -152,11 +153,9 @@ public sealed class DiscountReservationConcurrencySqlTests
         Guid matchId = await host.InsertProductDiscountAsync("MATCH", productId, usageLimit: 0);
         await host.InsertUnrelatedRunningDiscountsAsync(1000);
 
-        await using var sql = new SqlConnection(host.ConnectionString);
-        await sql.OpenAsync(TestContext.Current.CancellationToken);
+        await using EngagementSchemeReaderFixture schemeReader = await EngagementSchemeReaderFixture.CreateAsync(host.ConnectionString);
         var watch = Stopwatch.StartNew();
-        IReadOnlyList<DiscountCandidate> candidates = await DiscountSchemeLoader.LoadRunningAsync(
-            sql,
+        IReadOnlyList<DiscountCandidate> candidates = await schemeReader.Schemes.LoadRunningAsync(
             DateTime.UtcNow,
             excludeRequiresCode: false,
             scope: new DiscountSchemeScope(
@@ -481,16 +480,9 @@ public sealed class DiscountReservationConcurrencySqlTests
         await using var sql = new SqlConnection(host.ConnectionString);
         await sql.OpenAsync(TestContext.Current.CancellationToken);
         var messages = new List<string>();
-        sql.InfoMessage += (_, args) => messages.Add(args.Message);
-        sql.FireInfoMessageEventOnUserErrors = false;
-        await using (var stats = sql.CreateCommand())
-        {
-            stats.CommandText = "SET STATISTICS IO ON; SET STATISTICS TIME ON;";
-            await stats.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-        }
+        await using EngagementSchemeReaderFixture schemeReader = await EngagementSchemeReaderFixture.CreateAsync(host.ConnectionString, messages);
 
-        IReadOnlyList<DiscountCandidate> candidates = await DiscountSchemeLoader.LoadRunningAsync(
-            sql,
+        IReadOnlyList<DiscountCandidate> candidates = await schemeReader.Schemes.LoadRunningAsync(
             DateTime.UtcNow,
             excludeRequiresCode: false,
             scope: new DiscountSchemeScope(
@@ -515,6 +507,7 @@ public sealed class DiscountReservationConcurrencySqlTests
         int storedCustomers = (int)(await countCommand.ExecuteScalarAsync(TestContext.Current.CancellationToken) ?? 0);
         Assert.True(storedCustomers >= 51, $"Expected stored customers, found {storedCustomers}.");
 
+        Assert.NotEmpty(messages);
         string statistics = string.Join(" | ", messages);
         WriteMetric($"CANDIDATE_STATS customersStored={storedCustomers} loadedCustomers={matched.CustomerIds.Count} candidates={candidates.Count}");
         WriteMetric($"CANDIDATE_SQL_MESSAGES {statistics}");
@@ -543,13 +536,15 @@ public sealed class DiscountReservationConcurrencySqlTests
         private readonly ServiceProvider provider;
         private readonly string database;
         private readonly string server;
+        private readonly EngagementSqlReadPrincipal principal;
 
-        private ReservationSqlHost(ServiceProvider provider, string connectionString, string database, string server)
+        private ReservationSqlHost(ServiceProvider provider, string connectionString, string database, string server, EngagementSqlReadPrincipal principal)
         {
             this.provider = provider;
             ConnectionString = connectionString;
             this.database = database;
             this.server = server;
+            this.principal = principal;
         }
 
         public string ConnectionString { get; }
@@ -564,10 +559,13 @@ public sealed class DiscountReservationConcurrencySqlTests
 
             string database = $"OrderPro_Engagement_Reserve_{Guid.NewGuid():N}";
             var builder = new SqlConnectionStringBuilder(server) { InitialCatalog = database };
+            var principal = new EngagementSqlReadPrincipal(server, database);
+            await principal.CreateAsync(TestContext.Current.CancellationToken);
             IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(
                 new Dictionary<string, string?>
                 {
                     ["ConnectionStrings:WriteDatabase"] = builder.ConnectionString,
+                    ["ConnectionStrings:ReadDatabase"] = principal.ConnectionString,
                     ["Engagement:Catalog:BaseUrl"] = "http://127.0.0.1/",
                     ["Engagement:Pricing:BaseUrl"] = "http://127.0.0.1/",
                     ["Engagement:Customers:BaseUrl"] = "http://127.0.0.1/"
@@ -579,14 +577,14 @@ public sealed class DiscountReservationConcurrencySqlTests
             await using AsyncServiceScope scope = provider.CreateAsyncScope();
             EngagementDbContext db = scope.ServiceProvider.GetRequiredService<EngagementDbContext>();
             await db.Database.MigrateAsync(TestContext.Current.CancellationToken);
-            return new ReservationSqlHost(provider, builder.ConnectionString, database, server);
+            await principal.GrantAsync(TestContext.Current.CancellationToken);
+            return new ReservationSqlHost(provider, builder.ConnectionString, database, server, principal);
         }
 
         public async Task<Guid> InsertProductDiscountAsync(string code, Guid productId, int usageLimit)
         {
             await using AsyncServiceScope scope = provider.CreateAsyncScope();
-            IDiscountRepository discounts = scope.ServiceProvider.GetRequiredService<IDiscountRepository>();
-            EngagementDbContext db = scope.ServiceProvider.GetRequiredService<EngagementDbContext>();
+            IDiscountCommandRepository discounts = scope.ServiceProvider.GetRequiredService<IDiscountCommandRepository>();
             Result<Discount> created = Discount.Create(
                 code,
                 code,
@@ -605,8 +603,8 @@ public sealed class DiscountReservationConcurrencySqlTests
                 DateTime.UtcNow);
             Assert.True(created.IsSuccess, created.IsFailure ? created.Error.Code : "");
             Assert.True(created.Value.ReplaceTargets([productId], [], [], [], [], []).IsSuccess);
-            discounts.Insert(created.Value);
-            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            discounts.Add(created.Value);
+            await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync(TestContext.Current.CancellationToken);
             return created.Value.Id;
         }
 
@@ -618,7 +616,7 @@ public sealed class DiscountReservationConcurrencySqlTests
             for (int i = 0; i < 4; i++)
             {
                 await using AsyncServiceScope scope = provider.CreateAsyncScope();
-                IDiscountRepository discounts = scope.ServiceProvider.GetRequiredService<IDiscountRepository>();
+                IDiscountCommandRepository discounts = scope.ServiceProvider.GetRequiredService<IDiscountCommandRepository>();
                 var watch = Stopwatch.StartNew();
                 IReadOnlyList<Discount> running =
                     await discounts.GetRunningForUpdateAsync(DateTime.UtcNow, TestContext.Current.CancellationToken);
@@ -638,15 +636,14 @@ public sealed class DiscountReservationConcurrencySqlTests
 
         public async Task MeasureCandidateLoadAsync(Guid productId, Guid matchId, int catalogSize)
         {
-            await using var sql = new SqlConnection(ConnectionString);
-            await sql.OpenAsync(TestContext.Current.CancellationToken);
+            await using AsyncServiceScope queryScope = provider.CreateAsyncScope();
+            IDiscountSchemeQueryRepository schemes = queryScope.ServiceProvider.GetRequiredService<IDiscountSchemeQueryRepository>();
             var samples = new List<long>();
             IReadOnlyList<DiscountCandidate> last = [];
             for (int i = 0; i < 6; i++)
             {
                 var watch = Stopwatch.StartNew();
-                last = await DiscountSchemeLoader.LoadRunningAsync(
-                    sql,
+                last = await schemes.LoadRunningAsync(
                     DateTime.UtcNow,
                     excludeRequiresCode: false,
                     scope: new DiscountSchemeScope(
@@ -678,13 +675,12 @@ public sealed class DiscountReservationConcurrencySqlTests
             string idempotencyKey)
         {
             await using AsyncServiceScope scope = provider.CreateAsyncScope();
-            EngagementDbContext db = scope.ServiceProvider.GetRequiredService<EngagementDbContext>();
             var handler = new TransitionDiscountReservationCommandHandler(
-                scope.ServiceProvider.GetRequiredService<IDiscountRepository>(),
-                scope.ServiceProvider.GetRequiredService<IDiscountReservationRepository>(),
-                scope.ServiceProvider.GetRequiredService<IDiscountUsageRepository>(),
+                scope.ServiceProvider.GetRequiredService<IDiscountCommandRepository>(),
+                scope.ServiceProvider.GetRequiredService<IDiscountReservationCommandRepository>(),
+                scope.ServiceProvider.GetRequiredService<IDiscountUsageCommandRepository>(),
                 new TestClock(DateTime.UtcNow),
-                db);
+                scope.ServiceProvider.GetRequiredService<IUnitOfWork>());
             return await handler.Handle(
                 new TransitionDiscountReservationCommand(reservationId, idempotencyKey, commit),
                 TestContext.Current.CancellationToken);
@@ -693,8 +689,7 @@ public sealed class DiscountReservationConcurrencySqlTests
         public async Task InsertUnrelatedRunningDiscountsAsync(int count)
         {
             await using AsyncServiceScope scope = provider.CreateAsyncScope();
-            IDiscountRepository discounts = scope.ServiceProvider.GetRequiredService<IDiscountRepository>();
-            EngagementDbContext db = scope.ServiceProvider.GetRequiredService<EngagementDbContext>();
+            IDiscountCommandRepository discounts = scope.ServiceProvider.GetRequiredService<IDiscountCommandRepository>();
             for (int i = 0; i < count; i++)
             {
                 Result<Discount> created = Discount.Create(
@@ -715,10 +710,10 @@ public sealed class DiscountReservationConcurrencySqlTests
                     DateTime.UtcNow);
                 Assert.True(created.IsSuccess);
                 Assert.True(created.Value.ReplaceTargets([Guid.NewGuid()], [], [], [], [], []).IsSuccess);
-                discounts.Insert(created.Value);
+                discounts.Add(created.Value);
             }
 
-            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         public Task<Result<DiscountReservationResponse>> ReserveAsync(
@@ -791,13 +786,12 @@ public sealed class DiscountReservationConcurrencySqlTests
             CancellationToken cancellationToken)
         {
             await using AsyncServiceScope scope = provider.CreateAsyncScope();
-            EngagementDbContext db = scope.ServiceProvider.GetRequiredService<EngagementDbContext>();
             var handler = new ReserveDiscountsCommandHandler(
-                scope.ServiceProvider.GetRequiredService<IDiscountRepository>(),
-                scope.ServiceProvider.GetRequiredService<IDiscountReservationRepository>(),
+                scope.ServiceProvider.GetRequiredService<IDiscountCommandRepository>(),
+                scope.ServiceProvider.GetRequiredService<IDiscountReservationCommandRepository>(),
                 new TestClock(DateTime.UtcNow),
-                db,
-                new DbConnectionFactory(ConnectionString),
+                scope.ServiceProvider.GetRequiredService<IUnitOfWork>(),
+                scope.ServiceProvider.GetRequiredService<IDiscountSchemeQueryRepository>(),
                 NullLogger<ReserveDiscountsCommandHandler>.Instance);
             return await handler.Handle(
                 new ReserveDiscountsCommand(
@@ -830,6 +824,7 @@ public sealed class DiscountReservationConcurrencySqlTests
                 """;
             command.Parameters.AddWithValue("@name", database);
             await command.ExecuteNonQueryAsync();
+            await principal.DisposeAsync();
         }
 
         private sealed class TestClock(DateTime now) : IDateTimeProvider

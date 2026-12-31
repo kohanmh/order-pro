@@ -1,3 +1,5 @@
+using OrderPro.Modules.Engagement.Infrastructure.Discounts.Queries;
+using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using System.Data.SqlTypes;
 using System.Text.Json;
 using Dapper;
@@ -390,6 +392,7 @@ public sealed class DiscountCandidateParitySqlTests
             filterAudience,
             vendors.Length > 0,
             hasCustomer: customer != Guid.Empty);
+        ReadOnlySqlValidator.Validate(groupedSql, "engagement");
         DiscountCandidateSelectionRow[] groupedRows = [.. await connection.QueryAsync<DiscountCandidateSelectionRow>(
             new CommandDefinition(groupedSql, args, cancellationToken: cancellationToken))];
         Guid[] grouped = [.. groupedRows.Select(row => row.DiscountId)];

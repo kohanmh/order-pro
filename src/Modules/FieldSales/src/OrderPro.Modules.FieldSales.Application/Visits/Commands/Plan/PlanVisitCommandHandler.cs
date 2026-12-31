@@ -14,19 +14,19 @@ using Visitor = OrderPro.Modules.FieldSales.Domain.Visitors.VisitorProfile;
 namespace OrderPro.Modules.FieldSales.Application.Visits.Commands.Plan;
 
 internal sealed class PlanVisitCommandHandler(
-    IVisitorProfileRepository visitorProfiles,
-    ISalesRouteRepository routes,
-    IRouteStoreRepository stores,
-    IRouteScheduleRepository schedules,
-    IScheduleExceptionRepository exceptions,
-    IRouteVisitRepository visits,
+    IVisitorProfileCommandRepository visitorProfiles,
+    ISalesRouteCommandRepository routes,
+    IRouteStoreCommandRepository stores,
+    IRouteScheduleCommandRepository schedules,
+    IScheduleExceptionCommandRepository exceptions,
+    IRouteVisitCommandRepository visits,
     IDateTimeProvider clock,
-    IUnitOfWork unitOfWork) : ICommandHandler<PlanVisitCommand, FieldSalesResourceResponse>
+    IFieldSalesTransactionExecutor transaction) : ICommandHandler<PlanVisitCommand, FieldSalesResourceResponse>
 {
     public Task<Result<FieldSalesResourceResponse>> Handle(
         PlanVisitCommand request,
         CancellationToken cancellationToken) =>
-        unitOfWork.ExecuteSerializableAsync(async ct =>
+        transaction.ExecuteSerializableAsync(async ct =>
         {
             Result<Visitor> visitor = await VisitorLookup.GetActiveAsync(
                 visitorProfiles,
@@ -45,7 +45,7 @@ internal sealed class PlanVisitCommandHandler(
                     : Result.Failure<FieldSalesResourceResponse>(FieldSalesErrors.IdempotencyConflict);
             }
 
-            SalesRoute? route = await routes.GetAsync(request.RouteId, ct);
+            SalesRoute? route = await routes.GetByIdAsync(request.RouteId, ct);
             if (route is null || !route.IsActive)
             {
                 return Result.Failure<FieldSalesResourceResponse>(SalesRouteErrors.NotFound(request.RouteId));
@@ -77,7 +77,7 @@ internal sealed class PlanVisitCommandHandler(
                 return Result.Failure<FieldSalesResourceResponse>(planned.Error);
             }
 
-            visits.Insert(planned.Value);
+            visits.Add(planned.Value);
             return new FieldSalesResourceResponse(planned.Value.Id, false);
         },
         FieldSalesErrors.ConcurrencyConflict,
@@ -87,9 +87,9 @@ internal sealed class PlanVisitCommandHandler(
     private static async Task<Result> ValidatePlanContextAsync(
         Guid visitorId,
         PlanVisitCommand request,
-        IRouteStoreRepository stores,
-        IRouteScheduleRepository schedules,
-        IScheduleExceptionRepository exceptions,
+        IRouteStoreCommandRepository stores,
+        IRouteScheduleCommandRepository schedules,
+        IScheduleExceptionCommandRepository exceptions,
         CancellationToken cancellationToken)
     {
         RouteStore? stop = await stores.GetActiveStopAsync(request.RouteId, request.StoreId, cancellationToken);

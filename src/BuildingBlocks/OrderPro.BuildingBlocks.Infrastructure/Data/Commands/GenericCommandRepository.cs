@@ -94,6 +94,14 @@ public abstract class GenericCommandRepository<TEntity, TId, TDbContext>(Command
         params Expression<Func<TEntity, object?>>[] navigations) =>
         WithNavigations(navigations).FirstOrDefaultAsync(predicate, ct);
 
+    protected Task<TEntity?> LoadSingleWithAsync(
+        Expression<Func<TEntity, bool>> predicate, CancellationToken ct,
+        params Expression<Func<TEntity, object?>>[] navigations) =>
+        WithNavigations(navigations).SingleOrDefaultAsync(predicate, ct);
+
+    protected void DetachRelated<TRelated>(TRelated entity) where TRelated : class =>
+        context.Entry(entity).State = EntityState.Detached;
+
     protected Task<List<TEntity>> LoadManyWithAsync(
         Expression<Func<TEntity, bool>> predicate, CancellationToken ct,
         params Expression<Func<TEntity, object?>>[] navigations) =>
@@ -105,8 +113,48 @@ public abstract class GenericCommandRepository<TEntity, TId, TDbContext>(Command
         WithNavigations(navigations).Where(predicate).OrderBy(orderBy).ToListAsync(ct);
 
     protected Task<List<TEntity>> LoadOrderedAsync<TOrder>(
+        Expression<Func<TEntity, TOrder>> orderBy, CancellationToken ct) =>
+        context.Set<TEntity>().OrderBy(orderBy).ToListAsync(ct);
+
+    protected Task<List<TEntity>> LoadDescendingWhereAsync<TOrder, TThen>(
+        Expression<Func<TEntity, bool>> predicate, Expression<Func<TEntity, TOrder>> orderBy,
+        Expression<Func<TEntity, TThen>> thenBy, CancellationToken ct) =>
+        context.Set<TEntity>().Where(predicate).OrderByDescending(orderBy).ThenByDescending(thenBy).ToListAsync(ct);
+
+    protected Task<TEntity?> FirstDescendingWhereAsync<TOrder, TThen>(
+        Expression<Func<TEntity, bool>> predicate, Expression<Func<TEntity, TOrder>> orderBy,
+        Expression<Func<TEntity, TThen>> thenBy, CancellationToken ct) =>
+        context.Set<TEntity>().Where(predicate).OrderByDescending(orderBy).ThenByDescending(thenBy).FirstOrDefaultAsync(ct);
+
+    protected Task<int> CountRelatedAsync<TRelated>(Expression<Func<TRelated, bool>> predicate, CancellationToken ct)
+        where TRelated : class => context.Set<TRelated>().CountAsync(predicate, ct);
+
+    protected Task<List<TEntity>> LoadOrderedAsync<TOrder>(
         Expression<Func<TEntity, TOrder>> orderBy, int take, CancellationToken ct) =>
         context.Set<TEntity>().OrderBy(orderBy).Take(take).ToListAsync(ct);
+
+    protected Task<TEntity?> LoadSingleSplitAsync(Expression<Func<TEntity, bool>> predicate, CancellationToken ct,
+        params string[] navigationPaths) =>
+        WithSplitNavigations(navigationPaths).SingleOrDefaultAsync(predicate, ct);
+
+    protected Task<List<TEntity>> LoadManySplitAsync(Expression<Func<TEntity, bool>> predicate, CancellationToken ct,
+        params string[] navigationPaths) =>
+        WithSplitNavigations(navigationPaths).Where(predicate).ToListAsync(ct);
+
+    protected Task<List<TEntity>> LoadOrderedSplitAsync<TOrder, TThen>(
+        Expression<Func<TEntity, bool>> predicate, Expression<Func<TEntity, TOrder>> orderByDescending,
+        Expression<Func<TEntity, TThen>> thenBy, CancellationToken ct, params string[] navigationPaths) =>
+        WithSplitNavigations(navigationPaths).Where(predicate).OrderByDescending(orderByDescending).ThenBy(thenBy).ToListAsync(ct);
+
+    private IQueryable<TEntity> WithSplitNavigations(string[] navigationPaths)
+    {
+        IQueryable<TEntity> query = context.Set<TEntity>().AsSplitQuery();
+        foreach (string path in navigationPaths)
+        {
+            query = query.Include(path);
+        }
+        return query;
+    }
 
     private IQueryable<TEntity> WithNavigations(params Expression<Func<TEntity, object?>>[] navigations)
     {

@@ -8,7 +8,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 internal static class ProductCardDiscounts
 {
     public static async Task<IReadOnlyList<ProductCardResponse>> ApplyAsync(
-        IEngagementApi engagementApi,
+        IEngagementPricingApi engagementApi,
         IReadOnlyList<ProductCardResponse> cards,
         CatalogStorefrontContext? storefront,
         Guid customerId,

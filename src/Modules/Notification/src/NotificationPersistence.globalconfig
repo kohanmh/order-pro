@@ -1,0 +1,5 @@
+is_global = true
+orderpro_persistence_module = OrderPro.Modules.Notification
+orderpro_persistence_configuration_owner = OrderPro.Modules.Notification.Infrastructure.NotificationInfrastructure
+orderpro_persistence_context_owners = OrderPro.Modules.Notification.Infrastructure.NotificationInfrastructure|OrderPro.Modules.Notification.Infrastructure.Database.NotificationDbContext|OrderPro.Modules.Notification.Infrastructure.Database.NotificationUnitOfWork|OrderPro.Modules.Notification.Infrastructure.Database.NotificationDesignTimeFactory
+orderpro_persistence_query_module = OrderPro.Modules.Notification.Infrastructure.NotificationQueryModule

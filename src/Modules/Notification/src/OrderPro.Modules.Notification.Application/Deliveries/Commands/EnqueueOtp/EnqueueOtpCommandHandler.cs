@@ -7,7 +7,7 @@ using OrderPro.Modules.Notification.Domain.Deliveries;
 namespace OrderPro.Modules.Notification.Application.Deliveries.Commands.EnqueueOtp;
 
 internal sealed class EnqueueOtpCommandHandler(
-    IDeliveryRepository deliveries,
+    IDeliveryCommandRepository deliveries,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<EnqueueOtpCommand, int>
 {

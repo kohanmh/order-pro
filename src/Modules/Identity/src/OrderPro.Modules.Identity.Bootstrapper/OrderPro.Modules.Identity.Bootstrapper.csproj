@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\OrderPro.Modules.Identity.Application\OrderPro.Modules.Identity.Application.csproj" />
+    <ProjectReference Include="..\OrderPro.Modules.Identity.Presentation\OrderPro.Modules.Identity.Presentation.csproj" />
+    <ProjectReference Include="..\OrderPro.Modules.Identity.Infrastructure\OrderPro.Modules.Identity.Infrastructure.csproj" />
+    <ProjectReference Include="..\OrderPro.Modules.Identity.PublicApi\OrderPro.Modules.Identity.PublicApi.csproj" />
+  </ItemGroup>
+</Project>

@@ -48,6 +48,7 @@
   </Folder>
   <Folder Name="/src/Modules/Engagement/" />
   <Folder Name="/src/Modules/Engagement/src/">
+    <Project Path="src/Modules/Engagement/src/OrderPro.Modules.Engagement.Bootstrapper/OrderPro.Modules.Engagement.Bootstrapper.csproj" />
     <Project Path="src/Modules/Engagement/src/OrderPro.Modules.Engagement.Application/OrderPro.Modules.Engagement.Application.csproj" />
     <Project Path="src/Modules/Engagement/src/OrderPro.Modules.Engagement.Domain/OrderPro.Modules.Engagement.Domain.csproj" />
     <Project Path="src/Modules/Engagement/src/OrderPro.Modules.Engagement.Infrastructure/OrderPro.Modules.Engagement.Infrastructure.csproj" />
@@ -58,7 +59,9 @@
     <Project Path="src/Modules/Engagement/tests/OrderPro.Modules.Engagement.ArchitectureTests/OrderPro.Modules.Engagement.ArchitectureTests.csproj" />
     <Project Path="src/Modules/Engagement/tests/OrderPro.Modules.Engagement.UnitTests/OrderPro.Modules.Engagement.UnitTests.csproj" />
   </Folder>
-  <Folder Name="/src/Modules/FieldSales/" />
+  <Folder Name="/src/Modules/FieldSales/">
+    <Project Path="src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Bootstrapper/OrderPro.Modules.FieldSales.Bootstrapper.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/FieldSales/src/">
     <Project Path="src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Application/OrderPro.Modules.FieldSales.Application.csproj" />
     <Project Path="src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Domain/OrderPro.Modules.FieldSales.Domain.csproj" />
@@ -98,7 +101,7 @@
   <Folder Name="/src/Modules/Identity/src/">
     <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Application/OrderPro.Modules.Identity.Application.csproj" />
     <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Domain/OrderPro.Modules.Identity.Domain.csproj" />
-    <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Infrastructure/OrderPro.Modules.Identity.Infrastructure.csproj" />
+    <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Infrastructure/OrderPro.Modules.Identity.Infrastructure.csproj" />    <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Bootstrapper/OrderPro.Modules.Identity.Bootstrapper.csproj" />
     <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Integrationevents/OrderPro.Modules.Identity.IntegrationEvents.csproj" />
     <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Presentation/OrderPro.Modules.Identity.Presentation.csproj" />
     <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.PublicApi/OrderPro.Modules.Identity.PublicApi.csproj" />
@@ -127,6 +130,7 @@
   <Folder Name="/src/Modules/Notification/src/">
     <Project Path="src/Modules/Notification/src/OrderPro.Modules.Notification.Application/OrderPro.Modules.Notification.Application.csproj" />
     <Project Path="src/Modules/Notification/src/OrderPro.Modules.Notification.Domain/OrderPro.Modules.Notification.Domain.csproj" />
+    <Project Path="src/Modules/Notification/src/OrderPro.Modules.Notification.Bootstrapper/OrderPro.Modules.Notification.Bootstrapper.csproj" />
     <Project Path="src/Modules/Notification/src/OrderPro.Modules.Notification.Infrastructure/OrderPro.Modules.Notification.Infrastructure.csproj" />
     <Project Path="src/Modules/Notification/src/OrderPro.Modules.Notification.IntegrationEvents/OrderPro.Modules.Notification.IntegrationEvents.csproj" />
     <Project Path="src/Modules/Notification/src/OrderPro.Modules.Notification.Presentation/OrderPro.Modules.Notification.Presentation.csproj" />
@@ -138,6 +142,7 @@
     <Project Path="src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Domain/OrderPro.Modules.MarketingIntel.Domain.csproj" />
     <Project Path="src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Infrastructure/OrderPro.Modules.MarketingIntel.Infrastructure.csproj" />
     <Project Path="src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Presentation/OrderPro.Modules.MarketingIntel.Presentation.csproj" />
+    <Project Path="src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.PublicApi/OrderPro.Modules.MarketingIntel.PublicApi.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Assistant/" />
   <Folder Name="/src/Modules/Assistant/src/">

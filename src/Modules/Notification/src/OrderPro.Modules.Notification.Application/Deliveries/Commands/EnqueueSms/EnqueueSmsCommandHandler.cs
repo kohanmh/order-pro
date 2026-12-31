@@ -9,7 +9,7 @@ namespace OrderPro.Modules.Notification.Application.Deliveries.Commands.EnqueueS
 
 internal sealed class EnqueueSmsCommandHandler(
     IIdentityDirectory directory,
-    IDeliveryRepository deliveries,
+    IDeliveryCommandRepository deliveries,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<EnqueueSmsCommand, int>
 {

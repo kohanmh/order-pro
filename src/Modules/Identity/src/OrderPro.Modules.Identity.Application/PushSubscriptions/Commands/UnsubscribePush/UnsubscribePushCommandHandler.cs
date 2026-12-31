@@ -10,7 +10,7 @@ namespace OrderPro.Modules.Identity.Application.PushSubscriptions.Commands.Unsub
 public sealed record UnsubscribePushCommand(Guid UserId, string Endpoint) : ICommand;
 
 internal sealed class UnsubscribePushCommandHandler(
-    IPushSubscriptionRepository subscriptions,
+    IPushSubscriptionCommandRepository subscriptions,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<UnsubscribePushCommand>
 {

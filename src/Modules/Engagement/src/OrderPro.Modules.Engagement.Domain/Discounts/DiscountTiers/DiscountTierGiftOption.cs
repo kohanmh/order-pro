@@ -2,7 +2,7 @@ using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 
-public sealed class DiscountTierGiftOption : Entity
+public sealed class DiscountTierGiftOption : Entity<Guid>
 {
     private readonly List<DiscountTierGiftOptionItem> _items = [];
 

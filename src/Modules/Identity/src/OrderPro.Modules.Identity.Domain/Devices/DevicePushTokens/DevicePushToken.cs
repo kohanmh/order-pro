@@ -1,14 +1,13 @@
-
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Domain.Devices;
 namespace OrderPro.Modules.Identity.Domain.Devices.DevicePushTokens;
 
-public sealed class DevicePushToken
+public sealed class DevicePushToken : Entity<Guid>
 {
-    private DevicePushToken()
-    {
-    }
+    private DevicePushToken() { }
 
-    public Guid Id { get; private set; }
+    private DevicePushToken(Guid id) : base(id) { }
+
     public Guid DeviceId { get; private set; }
     public PushProvider Provider { get; private set; }
     public string TokenHash { get; private set; } = string.Empty;
@@ -40,9 +39,8 @@ public sealed class DevicePushToken
             return Result.Failure<DevicePushToken>(DeviceErrors.InvalidPushToken);
         }
 
-        return Result.Success(new DevicePushToken
+        return Result.Success(new DevicePushToken(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             DeviceId = deviceId,
             Provider = provider,
             TokenHash = hash,

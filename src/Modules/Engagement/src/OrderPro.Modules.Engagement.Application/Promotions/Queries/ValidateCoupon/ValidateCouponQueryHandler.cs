@@ -1,6 +1,4 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
-using System.Data.Common;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -10,7 +8,7 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.ValidateCoupon;
 
 internal sealed class ValidateCouponQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IDiscountSchemeQueryRepository schemes,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<ValidateCouponQuery, CouponValidationResponse>
 {
@@ -19,19 +17,7 @@ internal sealed class ValidateCouponQueryHandler(
         CancellationToken cancellationToken)
     {
         DateTime now = dateTimeProvider.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        string sql =
-            $"""
-            SELECT {DiscountSchemeLoader.DiscountColumns}
-            FROM [engagement].Discounts AS d;
-            """;
-        List<DiscountDataRow> rows = (await connection.QueryAsync<DiscountDataRow>(
-            new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
-        IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.AttachCandidatesAsync(
-                connection,
-                rows,
-                cancellationToken: cancellationToken);
+        IReadOnlyList<DiscountCandidate> candidates = await schemes.LoadAllAsync(cancellationToken);
         CouponValidation value = CouponValidationPolicy.Validate(
             request.Code,
             candidates.Select(x => x.Scheme),

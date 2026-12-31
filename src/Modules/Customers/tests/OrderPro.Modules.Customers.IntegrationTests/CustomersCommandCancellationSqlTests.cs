@@ -120,7 +120,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 .AddSingleton<IPricingOfferApi>(pricing)
                 .AddSingleton<IPricingClient>(new CommandVendorBranches([]))
                 .AddSingleton<IOrderingMethodsClient>(new CommandOrderingStub())
-                .AddSingleton<IIdentityApi>(new CommandPostalProvider())
+                .AddSingleton<IIdentityPostalInquiryApi>(new CommandPostalProvider())
                 .AddSingleton<IMyStorePostalInquiryStore>(new StoreRegistrationSqlTests.TestMyStorePostalInquiryStore());
         });
 

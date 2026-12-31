@@ -3,7 +3,7 @@ using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Domain.DiscountUsages;
 namespace OrderPro.Modules.Engagement.Domain.DiscountUsages.OrderItemDiscounts;
 
-public sealed class OrderItemDiscount : Entity
+public sealed class OrderItemDiscount : Entity<Guid>
 {
     private OrderItemDiscount()
     {

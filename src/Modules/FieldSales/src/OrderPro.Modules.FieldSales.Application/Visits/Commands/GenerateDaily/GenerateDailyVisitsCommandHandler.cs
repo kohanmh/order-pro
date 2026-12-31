@@ -11,14 +11,14 @@ namespace OrderPro.Modules.FieldSales.Application.Visits.Commands.GenerateDaily;
 
 internal sealed class GenerateDailyVisitsCommandHandler(
     IRoutePlanningReadPort planning,
-    IRouteVisitRepository visits,
+    IRouteVisitCommandRepository visits,
     IDateTimeProvider clock,
-    IUnitOfWork unitOfWork) : ICommandHandler<GenerateDailyVisitsCommand, GenerateDailyVisitsResponse>
+    IFieldSalesTransactionExecutor transaction) : ICommandHandler<GenerateDailyVisitsCommand, GenerateDailyVisitsResponse>
 {
     public Task<Result<GenerateDailyVisitsResponse>> Handle(
         GenerateDailyVisitsCommand request,
         CancellationToken cancellationToken) =>
-        unitOfWork.ExecuteSerializableAsync(async ct =>
+        transaction.ExecuteSerializableAsync(async ct =>
         {
             DateOnly start = request.Day ?? DateOnly.FromDateTime(clock.UtcNow);
             int daysAhead = Math.Clamp(request.DaysAhead ?? 1, 1, 14);
@@ -101,7 +101,7 @@ internal sealed class GenerateDailyVisitsCommandHandler(
                         return Result.Failure<GenerateDailyVisitsResponse>(insert.Error);
                     }
 
-                    visits.Insert(insert.Value);
+                    visits.Add(insert.Value);
                     existingSet.Add(key);
                     created++;
                 }

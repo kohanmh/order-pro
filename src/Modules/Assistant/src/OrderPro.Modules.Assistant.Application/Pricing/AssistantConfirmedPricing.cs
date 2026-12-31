@@ -22,7 +22,7 @@ internal static class AssistantConfirmedPricing
         int AudienceCalls);
 
     internal static async Task<ApplyResult> ApplyAsync(
-        IEngagementApi engagement,
+        IEngagementPricingApi engagement,
         ICustomerStoreAccessApi customers,
         ICatalogQueryApi catalog,
         Guid customerId,

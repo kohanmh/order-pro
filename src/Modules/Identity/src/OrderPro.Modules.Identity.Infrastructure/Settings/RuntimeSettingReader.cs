@@ -1,3 +1,4 @@
+using OrderPro.Modules.Identity.Application.Settings.Queries;
 using OrderPro.Modules.Identity.Domain.RuntimeSettings;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Application.Caching;
@@ -7,7 +8,7 @@ using OrderPro.Modules.Identity.Application.Settings;
 namespace OrderPro.Modules.Identity.Infrastructure.Settings;
 
 internal sealed class RuntimeSettingReader(
-    IRuntimeSettingRepository settings,
+    IRuntimeSettingQueryRepository settings,
     IEnvironmentRuntimeValues environment,
     ICacheService cache,
     ILogger<RuntimeSettingReader> logger) : IRuntimeSettingReader
@@ -29,7 +30,7 @@ internal sealed class RuntimeSettingReader(
             object? envDefault = ParseOrNull(definition.Key, environment.GetRaw(definition.Key));
             bool overridden = overrides.Values.ContainsKey(definition.Key);
             object? effective = overridden ? overrides.Values[definition.Key] : envDefault;
-            overrides.Meta.TryGetValue(definition.Key, out RuntimeSetting? row);
+            overrides.Meta.TryGetValue(definition.Key, out RuntimeSettingReadRow? row);
             rows.Add(new RuntimeSettingSnapshot(
                 definition.Key,
                 definition.Group,
@@ -99,7 +100,7 @@ internal sealed class RuntimeSettingReader(
                     }
                 }
 
-                return new OverrideSet(parsedCache, new Dictionary<string, RuntimeSetting>(StringComparer.Ordinal));
+                return new OverrideSet(parsedCache, new Dictionary<string, RuntimeSettingReadRow>(StringComparer.Ordinal));
             }
         }
         catch (Exception exception)
@@ -108,7 +109,7 @@ internal sealed class RuntimeSettingReader(
             return OverrideSet.Empty;
         }
 
-        IReadOnlyList<RuntimeSetting> rows;
+        IReadOnlyList<RuntimeSettingReadRow> rows;
         try
         {
             rows = await settings.ListAsync(cancellationToken);
@@ -121,8 +122,8 @@ internal sealed class RuntimeSettingReader(
 
         var values = new Dictionary<string, object>(StringComparer.Ordinal);
         var stored = new Dictionary<string, string>(StringComparer.Ordinal);
-        var meta = new Dictionary<string, RuntimeSetting>(StringComparer.Ordinal);
-        foreach (RuntimeSetting row in rows)
+        var meta = new Dictionary<string, RuntimeSettingReadRow>(StringComparer.Ordinal);
+        foreach (RuntimeSettingReadRow row in rows)
         {
             if (!RuntimeSettingCatalog.TryParse(row.Key, row.Value, out object? parsed) || parsed is null)
             {
@@ -158,10 +159,10 @@ internal sealed class RuntimeSettingReader(
 
     private sealed record OverrideSet(
         IReadOnlyDictionary<string, object> Values,
-        IReadOnlyDictionary<string, RuntimeSetting> Meta)
+        IReadOnlyDictionary<string, RuntimeSettingReadRow> Meta)
     {
         public static OverrideSet Empty { get; } = new(
             new Dictionary<string, object>(StringComparer.Ordinal),
-            new Dictionary<string, RuntimeSetting>(StringComparer.Ordinal));
+            new Dictionary<string, RuntimeSettingReadRow>(StringComparer.Ordinal));
     }
 }

@@ -9,7 +9,7 @@ using OrderPro.Modules.Notification.Domain.Deliveries;
 namespace OrderPro.Modules.Notification.Application.Deliveries.Commands.ProcessDueDeliveries;
 
 internal sealed class ProcessDueDeliveriesCommandHandler(
-    IDeliveryRepository deliveries,
+    IDeliveryLease deliveries,
     IEnumerable<IChannelSender> senders,
     IMarketingGate marketingGate,
     ICampaignOutcomeClient campaignOutcomes,

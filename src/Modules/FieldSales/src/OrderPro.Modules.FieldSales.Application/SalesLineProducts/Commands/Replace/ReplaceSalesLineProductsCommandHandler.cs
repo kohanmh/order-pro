@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using FluentValidation;
@@ -12,7 +12,7 @@ using OrderPro.Modules.FieldSales.Domain.SalesLines;
 namespace OrderPro.Modules.FieldSales.Application.SalesLineProducts.Commands.Replace;
 
 internal sealed class ReplaceSalesLineProductsCommandHandler(
-    ISalesLineRepository salesLines,
+    ISalesLineCommandRepository salesLines,
     IUnitOfWork unitOfWork) : ICommandHandler<ReplaceSalesLineProductsCommand, ReplaceSalesLineProductsResponse>
 {
     public async Task<Result<ReplaceSalesLineProductsResponse>> Handle(

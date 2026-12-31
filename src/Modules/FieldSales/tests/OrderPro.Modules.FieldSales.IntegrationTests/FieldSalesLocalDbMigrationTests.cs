@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.FieldSales.Infrastructure.Database;
@@ -10,7 +12,7 @@ public sealed class FieldSalesLocalDbMigrationTests
     private const string Server = @"(localdb)\MSSQLLocalDB";
 
     [Fact]
-    public async Task FreshInstallRecordsOnlyTheAppliedMigration()
+    public async Task FreshInstallRecordsBothMigrations()
     {
         if (Environment.GetEnvironmentVariable("ORDERPRO_RUN_LOCALDB_MIGRATION_TEST") != "1")
         {
@@ -23,10 +25,29 @@ public sealed class FieldSalesLocalDbMigrationTests
         try
         {
             await using FieldSalesDbContext fresh = CreateContext(freshName);
-            await fresh.Database.MigrateAsync(TestContext.Current.CancellationToken);
+            CancellationToken ct = TestContext.Current.CancellationToken;
+            IMigrator migrator = fresh.GetService<IMigrator>();
+            await migrator.MigrateAsync(AppliedMigration, ct);
+            await fresh.Database.ExecuteSqlRawAsync("""
+                INSERT [fieldsales].[SalesLines] (Id, Name, Code, IsActive, CreatedAtUtc, UpdatedAtUtc)
+                VALUES (NEWID(), N'Legacy fixture', N'LEGACY-FIX', 1, SYSUTCDATETIME(), SYSUTCDATETIME());
+                """, ct);
+            await migrator.MigrateAsync(cancellationToken: ct);
+            Assert.Equal([AppliedMigration, "20261231195245_UnifyFieldSalesInfrastructure"], await ReadHistoryAsync(freshName));
+            Assert.Equal(1, await fresh.Set<OrderPro.Modules.FieldSales.Domain.SalesLines.SalesLine>().CountAsync(x => x.Code == "LEGACY-FIX", ct));
+            await fresh.Database.ExecuteSqlRawAsync("""
+                INSERT [fieldsales].[IdempotencyRecords] (Id, OperationName, ScopeKey, IdempotencyKey, Fingerprint, ResultVersion)
+                VALUES (NEWID(), N'fixture', N'fixture', N'fixture', 'fixture', 1);
+                """, ct);
+            SqlException guard = await Assert.ThrowsAsync<SqlException>(() => migrator.MigrateAsync(AppliedMigration, ct));
+            Assert.Equal(51000, guard.Number);
+            await fresh.Database.ExecuteSqlRawAsync("DELETE FROM [fieldsales].[IdempotencyRecords] WHERE OperationName=N'fixture';", ct);
+            await migrator.MigrateAsync(AppliedMigration, ct);
             Assert.Equal([AppliedMigration], await ReadHistoryAsync(freshName));
+            await migrator.MigrateAsync(cancellationToken: ct);
+            Assert.Equal(1, await fresh.Set<OrderPro.Modules.FieldSales.Domain.SalesLines.SalesLine>().CountAsync(x => x.Code == "LEGACY-FIX", ct));
             await fresh.Database.MigrateAsync(TestContext.Current.CancellationToken);
-            Assert.Equal([AppliedMigration], await ReadHistoryAsync(freshName));
+            Assert.Equal([AppliedMigration, "20261231195245_UnifyFieldSalesInfrastructure"], await ReadHistoryAsync(freshName));
         }
         finally
         {

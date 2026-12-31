@@ -6,7 +6,7 @@ namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
 
 internal sealed class GetOrderQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IIdentityApi identity,
+    IIdentityUserDirectoryApi identity,
     ICustomerStoreAccessApi customers)
     : IQueryHandler<GetOrderQuery, OrderResponse>
 {

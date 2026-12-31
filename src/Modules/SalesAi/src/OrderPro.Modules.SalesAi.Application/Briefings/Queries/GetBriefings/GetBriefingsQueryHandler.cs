@@ -12,7 +12,7 @@ namespace OrderPro.Modules.SalesAi.Application.Briefings.Queries.GetBriefings;
 internal sealed class GetBriefingsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserDirectoryClient users,
-    IIdentityApi identity) : IQueryHandler<GetBriefingsQuery, PaginatedResult<BriefingItemResponse>>
+    IIdentityUserDirectoryApi identity) : IQueryHandler<GetBriefingsQuery, PaginatedResult<BriefingItemResponse>>
 {
     public async Task<Result<PaginatedResult<BriefingItemResponse>>> Handle(
         GetBriefingsQuery request,

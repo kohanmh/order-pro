@@ -1,3 +1,4 @@
+using OrderPro.Modules.FieldSales.Application.RouteStores.Queries.Persistence;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Customers;
 using OrderPro.Modules.FieldSales.Application.RouteStores.Queries.Shared;
@@ -5,7 +6,7 @@ using OrderPro.Modules.FieldSales.Application.RouteStores.Queries.Shared;
 namespace OrderPro.Modules.FieldSales.Application.RouteStores.Queries.GetRouteStores;
 
 internal sealed class GetRouteStoresQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IRouteStoreQueryRepository queries,
     ICustomerStoreDirectory directory)
     : IQueryHandler<GetRouteStoresQuery, IReadOnlyList<RouteStoreListItemResponse>>
 {
@@ -13,27 +14,7 @@ internal sealed class GetRouteStoresQueryHandler(
         GetRouteStoresQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                s.Id,
-                s.Sequence,
-                s.IsActive,
-                s.StoreIsActive,
-                s.RouteId,
-                r.Name AS RouteName,
-                s.StoreId,
-                s.CustomerId
-            FROM [fieldsales].RouteStores AS s
-            LEFT JOIN [fieldsales].SalesRoutes AS r ON r.Id = s.RouteId
-            WHERE (@RouteId IS NULL OR s.RouteId = @RouteId)
-            ORDER BY s.Sequence, s.Id;
-            """;
-
-        List<RouteStoreListRow> rows = (await connection.QueryAsync<RouteStoreListRow>(new CommandDefinition(
-            sql,
-            new { request.RouteId }, cancellationToken: cancellationToken))).AsList();
+        List<RouteStoreListRow> rows = await queries.GetRouteStoresAsync(request, cancellationToken);
         if (rows.Count == 0)
         {
             return Array.Empty<RouteStoreListItemResponse>();
@@ -77,13 +58,5 @@ internal sealed class GetRouteStoresQueryHandler(
     private static bool Contains(string? value, string term) =>
         !string.IsNullOrEmpty(value) && value.Contains(term, StringComparison.OrdinalIgnoreCase);
 
-    private sealed record RouteStoreListRow(
-        Guid Id,
-        int Sequence,
-        bool IsActive,
-        bool StoreIsActive,
-        Guid RouteId,
-        string? RouteName,
-        Guid StoreId,
-        Guid CustomerId);
+
 }

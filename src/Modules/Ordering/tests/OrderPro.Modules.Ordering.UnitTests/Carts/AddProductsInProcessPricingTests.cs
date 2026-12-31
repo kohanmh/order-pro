@@ -82,7 +82,7 @@ public sealed class AddProductsInProcessPricingTests
         Assert.Equal(OrderingErrors.DiscountQuoteFailed.Code, priced.Error.Code);
     }
 
-    private sealed class FakeEngagement(EngagementCartPricingResult priceCart) : IEngagementApi
+    private sealed class FakeEngagement(EngagementCartPricingResult priceCart) : IEngagementPricingApi, IEngagementReservationApi
     {
         public int PriceCartCalls { get; private set; }
         public int PreviewCalls { get; private set; }

@@ -1,13 +1,12 @@
-﻿using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 
+using OrderPro.Modules.Identity.Application.Users.Queries;
+
 namespace OrderPro.Modules.Identity.Application.Users.Queries.SearchUserIds;
 
-internal sealed class SearchUserIdsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class SearchUserIdsQueryHandler(IUserLookupQueryRepository queries)
     : IQueryHandler<SearchUserIdsQuery, IReadOnlyList<Guid>>
 {
     public async Task<Result<IReadOnlyList<Guid>>> Handle(
@@ -20,22 +19,8 @@ internal sealed class SearchUserIdsQueryHandler(IDbConnectionFactory dbConnectio
             return Array.Empty<Guid>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT TOP (200) u.[Id]
-            FROM [identity].Users AS u
-            WHERE
-                LOWER(u.[FirstName]) LIKE N'%' + LOWER(@Search) + N'%'
-                OR LOWER(u.[LastName]) LIKE N'%' + LOWER(@Search) + N'%'
-                OR LOWER(CONCAT(u.[FirstName], N' ', u.[LastName])) LIKE N'%' + LOWER(@Search) + N'%'
-                OR LOWER(u.[Mobile]) LIKE N'%' + LOWER(@Search) + N'%'
-                OR CONVERT(nvarchar(36), u.[Id]) LIKE N'%' + @Search + N'%'
-            ORDER BY u.[LastName] ASC, u.[FirstName] ASC, u.[Id] ASC;
-            """;
 
-        List<Guid> ids = (await connection.QueryAsync<Guid>(
-            new CommandDefinition(sql, new { Search = term }, cancellationToken: cancellationToken))).AsList();
+        var ids = (await queries.SearchIdsAsync(term, cancellationToken)).ToList();
         return ids;
     }
 }

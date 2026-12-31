@@ -12,8 +12,8 @@ using OrderPro.Modules.Identity.Application.Sessions;
 namespace OrderPro.Modules.Identity.Application.Users.Commands.UpdateUserStatus;
 
 internal sealed class UpdateUserStatusCommandHandler(
-    IUserRepository userRepository,
-    ISessionRepository sessions,
+    IUserCommandRepository userRepository,
+    ISessionCommandRepository sessions,
     ISessionCache sessionCache,
     IRevokedSessionStore revokedSessions,
     IDateTimeProvider dateTimeProvider,
@@ -23,7 +23,7 @@ internal sealed class UpdateUserStatusCommandHandler(
         UpdateUserStatusCommand request,
         CancellationToken cancellationToken)
     {
-        User? user = await userRepository.GetAsync(request.UserId, cancellationToken);
+        User? user = await userRepository.GetByIdAsync(request.UserId, cancellationToken);
         if (user is null)
         {
             return Result.Failure(UserErrors.NotFound(request.UserId));

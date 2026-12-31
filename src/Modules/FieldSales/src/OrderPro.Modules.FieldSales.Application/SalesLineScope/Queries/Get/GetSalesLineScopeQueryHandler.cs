@@ -1,5 +1,5 @@
-using System.Data.Common;
-using Dapper;
+using OrderPro.Modules.FieldSales.Application.Visitors.Queries.Persistence;
+using OrderPro.Modules.FieldSales.Application.SalesLines.Queries.Persistence;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -10,16 +10,15 @@ using OrderPro.Modules.FieldSales.Domain.Visitors;
 namespace OrderPro.Modules.FieldSales.Application.SalesLineScope.Queries.Get;
 
 internal sealed class GetSalesLineScopeQueryHandler(
-    IVisitorProfileRepository visitorProfiles,
-    ISalesLineRepository salesLines,
-    IDbConnectionFactory dbConnectionFactory)
+    IVisitorQueryRepository visitorProfiles,
+    ISalesLineQueryRepository salesLines)
     : IQueryHandler<GetSalesLineScopeQuery, SalesLineScopeResponse>
 {
     public async Task<Result<SalesLineScopeResponse>> Handle(
         GetSalesLineScopeQuery request,
         CancellationToken cancellationToken)
     {
-        VisitorProfile? profile = await visitorProfiles.GetBySubjectAsync(request.SubjectId, cancellationToken);
+        VisitorScopeRow? profile = await visitorProfiles.FindSubjectAsync(request.SubjectId, false, cancellationToken);
         if (profile is null || !profile.IsActive)
         {
             return new SalesLineScopeResponse(false, null, []);
@@ -33,7 +32,7 @@ internal sealed class GetSalesLineScopeQueryHandler(
             };
         }
 
-        SalesLine? line = await salesLines.GetAsync(profile.SalesLineId.Value, cancellationToken);
+        SalesLineScopeRow? line = await salesLines.FindLineAsync(profile.SalesLineId.Value, cancellationToken);
         Guid? resolved = SalesLineAccessPolicy.ResolveLineId(true, true, profile.SalesLineId, line?.IsActive == true);
         if (!resolved.HasValue)
         {
@@ -43,15 +42,7 @@ internal sealed class GetSalesLineScopeQueryHandler(
             };
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT DISTINCT p.ProductId
-            FROM [fieldsales].SalesLineProducts AS p
-            WHERE p.SalesLineId = @SalesLineId;
-            """;
-
-        Guid[] products = (await connection.QueryAsync<Guid>(new CommandDefinition(sql, new { SalesLineId = resolved.Value }, cancellationToken: cancellationToken))).ToArray();
+        Guid[] products = await salesLines.GetSalesLineScopeAsync(resolved.Value, cancellationToken);
         return products.Length == 0
             ? new SalesLineScopeResponse(false, resolved, [])
             {

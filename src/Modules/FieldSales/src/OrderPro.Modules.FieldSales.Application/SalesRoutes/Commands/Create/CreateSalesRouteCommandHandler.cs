@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using FluentValidation;
@@ -14,9 +14,9 @@ using OrderPro.Modules.FieldSales.Domain.Verification;
 namespace OrderPro.Modules.FieldSales.Application.SalesRoutes.Commands.Create;
 
 internal sealed class CreateSalesRouteCommandHandler(
-    ISalesRouteRepository routes,
-    ISalesLineRepository salesLines,
-    IVisitVerificationPolicyRepository policies,
+    ISalesRouteCommandRepository routes,
+    ISalesLineCommandRepository salesLines,
+    IVisitVerificationPolicyCommandRepository policies,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateSalesRouteCommand, FieldSalesResourceResponse>
 {
@@ -60,7 +60,7 @@ internal sealed class CreateSalesRouteCommandHandler(
             return Result.Failure<FieldSalesResourceResponse>(SalesRouteErrors.CodeAlreadyExists);
         }
 
-        routes.Insert(route);
+        routes.Add(route);
         Result save = await unitOfWork.SaveAsync(
             FieldSalesErrors.ConcurrencyConflict,
             SalesRouteErrors.CodeAlreadyExists,

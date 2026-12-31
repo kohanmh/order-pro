@@ -11,7 +11,7 @@ namespace OrderPro.Modules.MarketingIntel.Application.Operational.Queries.ListCa
 
 internal sealed class ListOperationalCampaignAssignmentsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IIdentityApi identity,
+    IIdentityUserDirectoryApi identity,
     ICustomerDirectoryApi customers)
     : IQueryHandler<ListOperationalCampaignAssignmentsQuery, IReadOnlyList<OperationalRecord>>
 {

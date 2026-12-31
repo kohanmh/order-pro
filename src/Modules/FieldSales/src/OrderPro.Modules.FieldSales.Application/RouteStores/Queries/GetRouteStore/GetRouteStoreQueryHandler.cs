@@ -1,5 +1,4 @@
-using System.Data.Common;
-using Dapper;
+using OrderPro.Modules.FieldSales.Application.RouteStores.Queries.Persistence;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -9,8 +8,8 @@ using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
 
 namespace OrderPro.Modules.FieldSales.Application.RouteStores.Queries.GetRouteStore;
 
-internal sealed partial class GetRouteStoreQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+internal sealed class GetRouteStoreQueryHandler(
+    IRouteStoreQueryRepository queries,
     ICustomerStoreDirectory directory)
     : IQueryHandler<GetRouteStoreQuery, RouteStoreDetailResponse>
 {
@@ -18,30 +17,7 @@ internal sealed partial class GetRouteStoreQueryHandler(
         GetRouteStoreQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                s.Id,
-                s.Sequence,
-                s.IsActive,
-                s.StoreIsActive,
-                s.Latitude,
-                s.Longitude,
-                s.NfcTagUid,
-                s.QrCode,
-                s.RouteId,
-                r.Name AS RouteName,
-                s.StoreId,
-                s.CustomerId
-            FROM [fieldsales].RouteStores AS s
-            LEFT JOIN [fieldsales].SalesRoutes AS r ON r.Id = s.RouteId
-            WHERE s.Id = @Id;
-            """;
-
-        RouteStoreDetailRow? row = await connection.QuerySingleOrDefaultAsync<RouteStoreDetailRow>(new CommandDefinition(
-            sql,
-            new { request.Id }, cancellationToken: cancellationToken));
+        RouteStoreDetailRow? row = await queries.GetRouteStoreAsync(request, cancellationToken);
         if (row is null)
         {
             return Result.Failure<RouteStoreDetailResponse>(SalesRouteErrors.RouteStoreNotFound(request.Id));

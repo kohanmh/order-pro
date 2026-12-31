@@ -1,5 +1,3 @@
-using System.Data.Common;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -17,7 +15,7 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotionProducts;
 
 internal sealed class GetMobilePromotionProductsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IDiscountSchemeQueryRepository schemes,
     IDateTimeProvider dateTimeProvider,
     ICatalogPromotionApi catalogApi,
     ICatalogClient catalogClient,
@@ -44,9 +42,8 @@ internal sealed class GetMobilePromotionProductsQueryHandler(
         }
 
         DateTime now = dateTimeProvider.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        DiscountCandidate? candidate = await DiscountSchemeLoader.LoadByIdAsync(
-            connection, request.PromotionId, audience.Value.CustomerId, cancellationToken);
+        DiscountCandidate? candidate = await schemes.LoadByIdAsync(
+            request.PromotionId, audience.Value.CustomerId, cancellationToken);
         if (candidate is null || !candidate.Scheme.IsRunning(now))
         {
             return Result.Failure<MobilePromotionProductsResponse>(DiscountErrors.NotFound(request.PromotionId));

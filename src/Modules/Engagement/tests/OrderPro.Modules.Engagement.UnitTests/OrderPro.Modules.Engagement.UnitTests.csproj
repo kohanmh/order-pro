@@ -23,4 +23,7 @@
     <ProjectReference Include="..\..\src\OrderPro.Modules.Engagement.Domain\OrderPro.Modules.Engagement.Domain.csproj" />
     <ProjectReference Include="..\..\..\Catalog\src\OrderPro.Modules.Catalog.PublicApi\OrderPro.Modules.Catalog.PublicApi.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OrderPro.Modules.Engagement.Infrastructure\OrderPro.Modules.Engagement.Infrastructure.csproj" />
+  </ItemGroup>
 </Project>

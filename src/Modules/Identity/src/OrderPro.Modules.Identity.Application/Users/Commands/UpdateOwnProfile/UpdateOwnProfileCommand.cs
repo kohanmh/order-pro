@@ -10,13 +10,13 @@ namespace OrderPro.Modules.Identity.Application.Users.Commands.UpdateOwnProfile;
 public sealed record UpdateOwnProfileCommand(Guid UserId, string? Position) : ICommand;
 
 internal sealed class UpdateOwnProfileCommandHandler(
-    IUserRepository userRepository,
+    IUserCommandRepository userRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateOwnProfileCommand>
 {
     public async Task<Result> Handle(UpdateOwnProfileCommand request, CancellationToken cancellationToken)
     {
-        User? user = await userRepository.GetAsync(request.UserId, cancellationToken);
+        User? user = await userRepository.GetByIdAsync(request.UserId, cancellationToken);
         if (user is null)
         {
             return Result.Failure(UserErrors.NotFound(request.UserId));

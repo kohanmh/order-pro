@@ -1,5 +1,4 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
-using System.Data.Common;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -15,7 +14,7 @@ using OrderPro.Modules.Engagement.Application.Promotions.Queries.PreviewProductP
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.PriceCart;
 
 internal sealed class PriceCartQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IDiscountSchemeQueryRepository schemes,
     IDateTimeProvider dateTimeProvider,
     ICustomerStoreAccessApi customerApi, ICustomerDirectoryApi customerDirectory,
     ILogger<PriceCartQueryHandler> logger)
@@ -60,12 +59,10 @@ internal sealed class PriceCartQueryHandler(
         DateTime now = dateTimeProvider.UtcNow;
         var connect = Stopwatch.StartNew();
         DiscountSchemeLoadTelemetry.Begin();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         connect.Stop();
         var load = Stopwatch.StartNew();
         IReadOnlyList<DiscountCandidate> loaded =
-            await DiscountSchemeLoader.LoadRunningAsync(
-                connection,
+            await schemes.LoadRunningAsync(
                 now,
                 excludeRequiresCode: false,
                 scope: new DiscountSchemeScope(

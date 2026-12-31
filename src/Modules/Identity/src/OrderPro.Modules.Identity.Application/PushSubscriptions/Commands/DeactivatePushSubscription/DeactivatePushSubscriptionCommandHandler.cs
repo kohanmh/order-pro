@@ -7,13 +7,13 @@ using OrderPro.Modules.Identity.Application.Abstractions.Data;
 namespace OrderPro.Modules.Identity.Application.PushSubscriptions.Commands.DeactivatePushSubscription;
 
 internal sealed class DeactivatePushSubscriptionCommandHandler(
-    IPushSubscriptionRepository subscriptionRepository,
+    IPushSubscriptionCommandRepository subscriptionRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<DeactivatePushSubscriptionCommand>
 {
     public async Task<Result> Handle(DeactivatePushSubscriptionCommand request, CancellationToken cancellationToken)
     {
-        PushSubscription? subscription = await subscriptionRepository.GetAsync(request.Id, cancellationToken);
+        PushSubscription? subscription = await subscriptionRepository.GetByIdAsync(request.Id, cancellationToken);
         if (subscription is null)
         {
             return Result.Failure(PushSubscriptionErrors.NotFound(request.Id));

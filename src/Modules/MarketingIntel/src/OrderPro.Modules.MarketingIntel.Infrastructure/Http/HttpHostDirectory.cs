@@ -1,3 +1,4 @@
+using OrderPro.Modules.Identity.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Catalog.PublicApi;
@@ -11,7 +12,7 @@ using OrderPro.Modules.MarketingIntel.Application.HostReads.Queries.ListHosts.Re
 
 namespace OrderPro.Modules.MarketingIntel.Infrastructure.Http;
 
-internal sealed class HttpHostDirectory(ICustomerDirectoryApi directory, ICatalogIntelligenceApi catalog, IInventoryIntelligenceApi inventory, HttpClient http, IHttpContextAccessor httpContextAccessor) : IHostDirectory
+internal sealed class HttpHostDirectory(ICustomerDirectoryApi directory, ICatalogIntelligenceApi catalog, IInventoryIntelligenceApi inventory, IIdentityUserDirectoryApi identity, HttpClient http, IHttpContextAccessor httpContextAccessor) : IHostDirectory
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -156,7 +157,11 @@ internal sealed class HttpHostDirectory(ICustomerDirectoryApi directory, ICatalo
 
     public async Task<HostIdentityResponse?> GetIdentityAsync(Guid userId, CancellationToken cancellationToken = default)
     {
-        IdentityWire? item = await GetAsync<IdentityWire>($"v1/users/{userId:D}", cancellationToken);
+        if (!AuthorizedCatalog)
+        {
+            return null;
+        }
+        IdentityUserDetails? item = await identity.GetUserDetailsAsync(userId, cancellationToken);
         return item is null
             ? null
             : new HostIdentityResponse(

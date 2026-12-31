@@ -1,5 +1,4 @@
-using System.Data.Common;
-using Dapper;
+using OrderPro.Modules.FieldSales.Application.Visitors.Queries.Persistence;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -7,7 +6,7 @@ using OrderPro.Modules.FieldSales.Domain.Visitors;
 
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetLocationHistory;
 
-internal sealed class GetVisitorLocationHistoryQueryHandler(IDbConnectionFactory connections)
+internal sealed class GetVisitorLocationHistoryQueryHandler(IVisitorLocationQueryRepository queries)
     : IQueryHandler<GetVisitorLocationHistoryQuery, VisitorLocationHistoryResponse>
 {
     public async Task<Result<VisitorLocationHistoryResponse>> Handle(
@@ -25,42 +24,14 @@ internal sealed class GetVisitorLocationHistoryQueryHandler(IDbConnectionFactory
                 VisitorErrors.InvalidLocationHistoryRange);
         }
 
-        await using DbConnection connection = await connections.OpenConnectionAsync(cancellationToken);
-        const string visitorSql =
-            "SELECT COUNT(1) FROM [fieldsales].VisitorProfiles WHERE Id = @VisitorId;";
-        int visitorExists = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            visitorSql,
-            new { request.VisitorId },
-            cancellationToken: cancellationToken));
+        int visitorExists = await queries.GetVisitorLocationHistoryOwnerAsync(request, cancellationToken);
         if (visitorExists == 0)
         {
             return Result.Failure<VisitorLocationHistoryResponse>(
                 VisitorErrors.NotFound(request.VisitorId));
         }
 
-        const string locationSql =
-            """
-            SELECT
-                Latitude,
-                Longitude,
-                AccuracyMeters,
-                AltitudeMeters,
-                SpeedMetersPerSecond,
-                HeadingDegrees,
-                CapturedAtUtc
-            FROM [fieldsales].VisitorLocations
-            WHERE VisitorId = @VisitorId
-              AND CapturedAtUtc >= @FromUtc
-              AND CapturedAtUtc < @ToUtc
-            ORDER BY CapturedAtUtc, Id;
-            """;
-        VisitorTrackPointResponse[] points =
-        [
-            .. await connection.QueryAsync<VisitorTrackPointResponse>(new CommandDefinition(
-                locationSql,
-                new { request.VisitorId, FromUtc = fromUtc, ToUtc = toUtc },
-                cancellationToken: cancellationToken))
-        ];
+        VisitorTrackPointResponse[] points = await queries.GetVisitorLocationHistoryRowsAsync(request, fromUtc, toUtc, cancellationToken);
 
         return VisitorLocationHistoryCalculator.Calculate(
             request.VisitorId,

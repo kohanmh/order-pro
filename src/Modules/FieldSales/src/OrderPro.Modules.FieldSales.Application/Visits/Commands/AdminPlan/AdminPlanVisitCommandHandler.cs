@@ -12,17 +12,17 @@ using Visitor = OrderPro.Modules.FieldSales.Domain.Visitors.VisitorProfile;
 namespace OrderPro.Modules.FieldSales.Application.Visits.Commands.AdminPlan;
 
 internal sealed class AdminPlanVisitCommandHandler(
-    IVisitorProfileRepository visitorProfiles,
-    ISalesRouteRepository routes,
-    IRouteStoreRepository stores,
-    IRouteVisitRepository visits,
+    IVisitorProfileCommandRepository visitorProfiles,
+    ISalesRouteCommandRepository routes,
+    IRouteStoreCommandRepository stores,
+    IRouteVisitCommandRepository visits,
     IDateTimeProvider clock,
-    IUnitOfWork unitOfWork) : ICommandHandler<AdminPlanVisitCommand, FieldSalesResourceResponse>
+    IFieldSalesTransactionExecutor transaction) : ICommandHandler<AdminPlanVisitCommand, FieldSalesResourceResponse>
 {
     public Task<Result<FieldSalesResourceResponse>> Handle(
         AdminPlanVisitCommand request,
         CancellationToken cancellationToken) =>
-        unitOfWork.ExecuteSerializableAsync(async ct =>
+        transaction.ExecuteSerializableAsync(async ct =>
         {
             Result<Visitor> visitor = await VisitorLookup.GetActiveAsync(
                 visitorProfiles,
@@ -33,7 +33,7 @@ internal sealed class AdminPlanVisitCommandHandler(
                 return Result.Failure<FieldSalesResourceResponse>(visitor.Error);
             }
 
-            SalesRoute? route = await routes.GetAsync(request.RouteId, ct);
+            SalesRoute? route = await routes.GetByIdAsync(request.RouteId, ct);
             if (route is null || !route.IsActive)
             {
                 return Result.Failure<FieldSalesResourceResponse>(SalesRouteErrors.NotFound(request.RouteId));
@@ -66,7 +66,7 @@ internal sealed class AdminPlanVisitCommandHandler(
                 return Result.Failure<FieldSalesResourceResponse>(planned.Error);
             }
 
-            visits.Insert(planned.Value);
+            visits.Add(planned.Value);
             return new FieldSalesResourceResponse(planned.Value.Id, false);
         },
         FieldSalesErrors.ConcurrencyConflict,

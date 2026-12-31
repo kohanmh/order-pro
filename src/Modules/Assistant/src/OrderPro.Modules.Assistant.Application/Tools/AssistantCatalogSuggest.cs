@@ -51,7 +51,7 @@ internal static class AssistantCatalogSuggest
     internal static async Task<Result<string>> SearchAsync(
         ICatalogQueryApi catalog,
         IPricingQueryApi pricing,
-        IEngagementApi engagement,
+        IEngagementPricingApi engagement,
         ICustomerStoreAccessApi customers,
         IOrderingCartApi ordering,
         IOrderingPurchaseHistoryApi purchaseHistory,

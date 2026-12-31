@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.FieldSales.Application.Visits.Commands.Plan;
@@ -10,6 +11,6 @@ internal sealed class PlanVisitCommandValidator : AbstractValidator<PlanVisitCom
         RuleFor(x => x.RouteId).NotEmpty();
         RuleFor(x => x.StoreId).NotEmpty();
         RuleFor(x => x.CustomerId).NotEmpty();
-        RuleFor(x => x.ClientOperationId).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.ClientOperationId).ValidIdempotencyKey();
     }
 }

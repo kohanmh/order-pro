@@ -1,10 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Notification\src\OrderPro.Modules.Notification.PublicApi\OrderPro.Modules.Notification.PublicApi.csproj" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\Catalog\src\OrderPro.Modules.Catalog.PublicApi\OrderPro.Modules.Catalog.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\Customers\src\OrderPro.Modules.Customers.PublicApi\OrderPro.Modules.Customers.PublicApi.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.FieldSales.Application\OrderPro.Modules.FieldSales.Application.csproj" />
-    <ProjectReference Include="..\OrderPro.Modules.FieldSales.Presentation\OrderPro.Modules.FieldSales.Presentation.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.FieldSales.PublicApi\OrderPro.Modules.FieldSales.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Infrastructure\OrderPro.BuildingBlocks.Infrastructure.csproj" />
   </ItemGroup>

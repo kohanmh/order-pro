@@ -13,10 +13,10 @@ using System.Text.Json;
 namespace OrderPro.Modules.FieldSales.Application.Visits.Commands.Complete;
 
 internal sealed class CompleteVisitCommandHandler(
-    IVisitorProfileRepository visitorProfiles,
-    IRouteVisitRepository visits,
-    IAssistedOrderRepository orders,
-    IVisitActivityRepository activities,
+    IVisitorProfileCommandRepository visitorProfiles,
+    IRouteVisitCommandRepository visits,
+    IAssistedOrderCommandRepository orders,
+    IVisitActivityCommandRepository activities,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<CompleteVisitCommand, FieldSalesResourceResponse>
 {
@@ -55,7 +55,7 @@ internal sealed class CompleteVisitCommandHandler(
                 return Result.Failure<FieldSalesResourceResponse>(SalesRouteErrors.OrderRequired);
             }
 
-            AssistedOrder? assisted = await orders.GetAsync(request.AssistedOrderId.Value, cancellationToken);
+            AssistedOrder? assisted = await orders.GetByIdAsync(request.AssistedOrderId.Value, cancellationToken);
             if (assisted is not null
                 && (assisted.VisitId != visit.Id
                     || assisted.CustomerId != visit.CustomerId
@@ -88,7 +88,7 @@ internal sealed class CompleteVisitCommandHandler(
             return Result.Failure<FieldSalesResourceResponse>(activity.Error);
         }
 
-        activities.Insert(activity.Value);
+        activities.Add(activity.Value);
 
         Result save = await unitOfWork.SaveAsync(
             FieldSalesErrors.ConcurrencyConflict,

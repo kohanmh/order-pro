@@ -17,7 +17,7 @@ namespace OrderPro.Modules.Assistant.Application.Assistant;
 internal sealed class AssistantTurnRunner(
     IAssistantRepository store,
     ICustomerStoreAccessApi customers,
-    IIdentityApi identity,
+    IIdentityRuntimeSettingsApi identity,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     IAssistantLlmClient llm,

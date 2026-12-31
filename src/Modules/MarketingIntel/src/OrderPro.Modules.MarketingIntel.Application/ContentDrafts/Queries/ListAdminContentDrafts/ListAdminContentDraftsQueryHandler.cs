@@ -12,7 +12,7 @@ namespace OrderPro.Modules.MarketingIntel.Application.ContentDrafts.Queries.List
 internal sealed class ListAdminContentDraftsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserDirectoryClient users,
-    IIdentityApi identity)
+    IIdentityUserDirectoryApi identity)
     : IQueryHandler<ListAdminContentDraftsQuery, PaginatedResult<AdminContentDraftItemResponse>>
 {
     public async Task<Result<PaginatedResult<AdminContentDraftItemResponse>>> Handle(

@@ -21,7 +21,7 @@ internal sealed class UpsertCartItemCommandHandler(
     IPricingQueryApi pricing,
     ICatalogQueryApi catalog,
     ICustomerStoreAccessApi customers,
-    IEngagementApi engagement,
+    IEngagementPricingApi engagement,
     IInventoryAvailabilityApi inventory,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,

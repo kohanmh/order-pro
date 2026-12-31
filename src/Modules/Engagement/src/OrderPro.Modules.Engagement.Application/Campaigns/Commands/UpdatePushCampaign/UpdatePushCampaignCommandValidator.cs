@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Engagement.Application.Campaigns.Commands.UpdatePushCampaign;
@@ -13,7 +14,7 @@ internal sealed class UpdatePushCampaignCommandValidator : AbstractValidator<Upd
         RuleFor(x => x.AudienceKind).NotEmpty().MaximumLength(32);
         RuleFor(x => x.TargetPath).MaximumLength(500);
         RuleFor(x => x.MediaObjectKey).MaximumLength(500);
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
         RuleFor(x => x.RowVersion).NotEmpty();
     }
 }

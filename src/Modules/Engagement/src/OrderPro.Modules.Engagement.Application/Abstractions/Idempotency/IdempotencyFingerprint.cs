@@ -1,7 +1,5 @@
 using OrderPro.Modules.Engagement.Domain;
-using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
-using System.Security.Cryptography;
-using System.Text;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
@@ -9,43 +7,7 @@ namespace OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 internal static class IdempotencyFingerprint
 {
     public static string Compute(params object?[] values) =>
-        Convert.ToHexStringLower(SHA256.HashData(
-            Encoding.UTF8.GetBytes(string.Join('|', values.Select(x => x?.ToString()?.Trim() ?? string.Empty)))));
-}
-
-internal sealed record IdempotencyDecision(bool ShouldReplay, Guid ResourceId, Error? Error)
-{
-    public static IdempotencyDecision Proceed() => new(false, Guid.Empty, null);
-
-    public static IdempotencyDecision Replay(Guid resourceId) => new(true, resourceId, null);
-
-    public static IdempotencyDecision Fail(Error error) => new(false, Guid.Empty, error);
-}
-
-internal static class IdempotencyGuard
-{
-    public static async Task<IdempotencyDecision> EvaluateAsync(
-        ICampaignMutationReceiptRepository receipts,
-        string key,
-        string fingerprint,
-        CancellationToken cancellationToken)
-    {
-        string normalized = key.Trim();
-        if (normalized.Length is 0 or > 160)
-        {
-            return IdempotencyDecision.Fail(EngagementErrors.IdempotencyKeyRequired);
-        }
-
-        CampaignMutationReceipt? existing = await receipts.GetByKeyAsync(normalized, cancellationToken);
-        if (existing is null)
-        {
-            return IdempotencyDecision.Proceed();
-        }
-
-        return existing.RequestFingerprint == fingerprint
-            ? IdempotencyDecision.Replay(existing.ResourceId)
-            : IdempotencyDecision.Fail(EngagementErrors.IdempotencyConflict);
-    }
+        BusinessIdempotencyFingerprint.ComputeLegacyDelimitedV1(false, null, values);
 }
 
 internal static class IdentifierNormalizer

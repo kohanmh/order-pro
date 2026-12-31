@@ -10,7 +10,7 @@ using OrderPro.Modules.Identity.Domain.Users;
 namespace OrderPro.Modules.Identity.Application.Otps.Commands.StartCustomerRegistration;
 
 internal sealed class StartCustomerRegistrationCommandHandler(
-    IUserRepository users,
+    IUserCommandRepository users,
     IIdentityProviderService identity,
     IEncryptionService encryption,
     IOtpSettings options,
@@ -152,7 +152,7 @@ internal sealed class StartCustomerRegistrationCommandHandler(
                     : Result.Failure(Error.Conflict("Registration.MobileUnavailable", "ثبت نام با این شماره ممکن نیست."));
             }
 
-            users.Insert(pending);
+            users.Add(pending);
             return Result.Success();
         }, cancellationToken);
 

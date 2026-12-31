@@ -6,12 +6,12 @@ using OrderPro.Modules.Identity.Application.Abstractions.Settings;
 namespace OrderPro.Modules.Identity.Infrastructure.Settings;
 
 internal sealed class EnvironmentRuntimeValues(
-    IConfiguration configuration,
+    Func<string, string?> configuredValue,
     IOptions<OtpOptions> otp) : IEnvironmentRuntimeValues
 {
     public string? GetRaw(string key)
     {
-        string? direct = configuration[key] ?? configuration[$"RuntimeSettings:{key}"];
+        string? direct = configuredValue(key);
         if (!string.IsNullOrWhiteSpace(direct))
         {
             return direct;

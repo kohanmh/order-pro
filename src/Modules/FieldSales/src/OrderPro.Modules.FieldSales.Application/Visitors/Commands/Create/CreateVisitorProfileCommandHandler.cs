@@ -1,4 +1,4 @@
-﻿using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
@@ -10,8 +10,8 @@ using OrderPro.Modules.FieldSales.Domain.Visitors;
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Commands.Create;
 
 internal sealed class CreateVisitorProfileCommandHandler(
-    IVisitorProfileRepository visitorProfiles,
-    ISalesLineRepository salesLines,
+    IVisitorProfileCommandRepository visitorProfiles,
+    ISalesLineCommandRepository salesLines,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateVisitorProfileCommand, VisitorProfileResponse>
 {
@@ -67,7 +67,7 @@ internal sealed class CreateVisitorProfileCommandHandler(
             return Result.Failure<VisitorProfileResponse>(VisitorErrors.CodeAlreadyExists);
         }
 
-        visitorProfiles.Insert(profile);
+        visitorProfiles.Add(profile);
         Result save = await unitOfWork.SaveAsync(
             FieldSalesErrors.ConcurrencyConflict,
             VisitorErrors.CodeAlreadyExists,

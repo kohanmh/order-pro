@@ -9,9 +9,9 @@ using OrderPro.Modules.Identity.Application.Sessions;
 namespace OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
 
 internal sealed class LoginUserCommandHandler(
-    IUserRepository userRepository,
+    IUserCommandRepository userRepository,
     IIdentityProviderService identityProviderService,
-    ISessionRepository sessions,
+    ISessionCommandRepository sessions,
     ISessionCache sessionCache,
     IHashingService hashingService,
     IDateTimeProvider clock,
@@ -60,7 +60,7 @@ internal sealed class LoginUserCommandHandler(
             return Result.Failure<UserLoginResponse>(started.Error);
         }
 
-        sessions.Insert(started.Value.Session);
+        sessions.Add(started.Value.Session);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await AuthSessionFactory.TryCacheLoginAsync(
             sessionCache,

@@ -1,4 +1,4 @@
-
+using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Domain.Users.Events;
 using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using OrderPro.BuildingBlocks.Application.EventBus;
@@ -11,7 +11,7 @@ using MediatR;
 
 namespace OrderPro.Modules.Identity.Application.Users.Commands.RegisterUser;
 
-internal sealed class UserRegisteredDomainEventHandler(ISender sender, IEventBus bus)
+internal sealed class UserRegisteredDomainEventHandler(ISender sender, ITransactionalEventPublisher<IdentityWriteModule> bus)
     : DomainEventHandler<UserRegisteredDomainEvent>
 {
     public override async Task Handle(
@@ -33,6 +33,7 @@ internal sealed class UserRegisteredDomainEventHandler(ISender sender, IEventBus
                 result.Value.Email,
                 result.Value.FirstName,
                 result.Value.LastName),
+            new EventDeliveryOptions { SeparateBroadcastDeliveryId = true },
             cancellationToken);
     }
 }

@@ -12,10 +12,10 @@ using Visitor = OrderPro.Modules.FieldSales.Domain.Visitors.VisitorProfile;
 namespace OrderPro.Modules.FieldSales.Application.Visits.Commands.Override;
 
 internal sealed class OverrideVisitCommandHandler(
-    IRouteVisitRepository visits,
-    ISalesRouteRepository routes,
-    IVisitorProfileRepository visitorProfiles,
-    IVisitVerificationPolicyRepository policies,
+    IRouteVisitCommandRepository visits,
+    ISalesRouteCommandRepository routes,
+    IVisitorProfileCommandRepository visitorProfiles,
+    IVisitVerificationPolicyCommandRepository policies,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<OverrideVisitCommand, AdminRouteVisitResponse>
 {
@@ -23,15 +23,15 @@ internal sealed class OverrideVisitCommandHandler(
         OverrideVisitCommand request,
         CancellationToken cancellationToken)
     {
-        RouteVisit? visit = await visits.GetAsync(request.VisitId, cancellationToken);
+        RouteVisit? visit = await visits.GetByIdAsync(request.VisitId, cancellationToken);
         if (visit is null)
         {
             return Result.Failure<AdminRouteVisitResponse>(SalesRouteErrors.VisitNotFound(request.VisitId));
         }
 
-        SalesRoute? route = await routes.GetAsync(visit.RouteId, cancellationToken);
+        SalesRoute? route = await routes.GetByIdAsync(visit.RouteId, cancellationToken);
         VisitVerificationPolicy? routePolicy = route?.VerificationPolicyId is Guid policyId
-            ? await policies.GetAsync(policyId, cancellationToken)
+            ? await policies.GetByIdAsync(policyId, cancellationToken)
             : null;
         VisitVerificationPolicy? defaultPolicy = await policies.GetDefaultAsync(cancellationToken);
         Result<VisitVerificationPolicy> resolved =
@@ -81,12 +81,12 @@ internal sealed class OverrideVisitCommandHandler(
     }
 
     private static async Task<Result> IsSupervisorOfVisitorAsync(
-        IVisitorProfileRepository visitorProfiles,
+        IVisitorProfileCommandRepository visitorProfiles,
         Guid visitorId,
         Guid actorId,
         CancellationToken cancellationToken)
     {
-        Visitor? visitor = await visitorProfiles.GetAsync(visitorId, cancellationToken);
+        Visitor? visitor = await visitorProfiles.GetByIdAsync(visitorId, cancellationToken);
         if (visitor?.SupervisorId is not Guid supervisorId)
         {
             return Result.Failure(VerificationErrors.OverrideForbidden);
@@ -97,7 +97,7 @@ internal sealed class OverrideVisitCommandHandler(
             return Result.Success();
         }
 
-        Visitor? supervisor = await visitorProfiles.GetAsync(supervisorId, cancellationToken);
+        Visitor? supervisor = await visitorProfiles.GetByIdAsync(supervisorId, cancellationToken);
         return supervisor is not null && supervisor.UserId == actorId
             ? Result.Success()
             : Result.Failure(VerificationErrors.OverrideForbidden);

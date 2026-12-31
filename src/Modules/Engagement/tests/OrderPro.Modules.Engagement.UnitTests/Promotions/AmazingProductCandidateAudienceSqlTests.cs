@@ -44,11 +44,11 @@ public sealed class AmazingProductCandidateAudienceSqlTests
                 "Modules",
                 "Engagement",
                 "src",
-                "OrderPro.Modules.Engagement.Application",
+                "OrderPro.Modules.Engagement.Infrastructure",
                 "Promotions",
                 "Queries",
-                "GetAmazingProductCandidates",
-                "AmazingProductCandidateLoader.cs");
+
+                "AmazingProductCandidateQueryRepository.cs");
             if (File.Exists(candidate))
             {
                 return File.ReadAllText(candidate);

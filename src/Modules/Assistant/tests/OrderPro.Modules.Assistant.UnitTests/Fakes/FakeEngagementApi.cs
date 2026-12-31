@@ -2,7 +2,7 @@ using OrderPro.Modules.Engagement.PublicApi;
 
 namespace OrderPro.Modules.Assistant.UnitTests.Fakes;
 
-internal sealed class FakeEngagementApi : IEngagementApi
+internal sealed class FakeEngagementApi : IEngagementPricingApi, IEngagementReservationApi
 {
     public Func<EngagementPricePreviewItem, EngagementPricePreviewResult?>? PreviewFor { get; init; }
 

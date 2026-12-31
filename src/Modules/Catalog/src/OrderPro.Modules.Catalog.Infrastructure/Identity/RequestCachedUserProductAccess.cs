@@ -4,7 +4,7 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Identity;
 
-internal sealed class RequestCachedUserProductAccess(IIdentityApi identityApi) : IUserProductAccess
+internal sealed class RequestCachedUserProductAccess(IIdentityCategoryGrantApi identityApi) : IUserProductAccess
 {
     private readonly Dictionary<Guid, Result<ProductCategoryGrant>> cache = [];
 

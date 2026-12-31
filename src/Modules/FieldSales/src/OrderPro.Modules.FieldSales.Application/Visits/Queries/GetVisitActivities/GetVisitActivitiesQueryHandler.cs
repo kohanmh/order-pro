@@ -1,6 +1,5 @@
-using System.Data.Common;
+using OrderPro.Modules.FieldSales.Application.Visits.Queries.Persistence;
 using System.Text.Json;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -10,7 +9,7 @@ using OrderPro.Modules.Ordering.PublicApi;
 namespace OrderPro.Modules.FieldSales.Application.Visits.Queries.GetVisitActivities;
 
 internal sealed class GetVisitActivitiesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IVisitQueryRepository queries,
     IOrderingApi ordering)
     : IQueryHandler<GetVisitActivitiesQuery, IReadOnlyList<VisitActivityResponse>>
 {
@@ -18,37 +17,14 @@ internal sealed class GetVisitActivitiesQueryHandler(
         GetVisitActivitiesQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        const string actorSql =
-            """
-            SELECT p.UserId
-            FROM [fieldsales].RouteVisits AS v
-            INNER JOIN [fieldsales].VisitorProfiles AS p ON p.Id = v.VisitorId
-            WHERE v.Id = @VisitId;
-            """;
-
-        Guid? actorUserId = await connection.QuerySingleOrDefaultAsync<Guid?>(
-            new CommandDefinition(actorSql, new { request.VisitId }, cancellationToken: cancellationToken));
+        Guid? actorUserId = await queries.GetVisitActivitiesOwnerAsync(request, cancellationToken);
         if (!actorUserId.HasValue)
         {
             return Result.Failure<IReadOnlyList<VisitActivityResponse>>(
                 SalesRouteErrors.VisitNotFound(request.VisitId));
         }
 
-        const string activitySql =
-            """
-            SELECT a.Id, a.Action, a.OccurredAtUtc, a.MetadataJson
-            FROM [fieldsales].VisitActivities AS a
-            WHERE a.VisitId = @VisitId
-              AND a.ActorUserId = @ActorUserId;
-            """;
-
-        List<VisitActivityResponse> activities = (await connection.QueryAsync<VisitActivityResponse>(
-            new CommandDefinition(
-                activitySql,
-                new { request.VisitId, ActorUserId = actorUserId.Value },
-                cancellationToken: cancellationToken))).AsList();
+        List<VisitActivityResponse> activities = await queries.GetVisitActivitiesRowsAsync(request, actorUserId.Value, cancellationToken);
 
         IReadOnlyList<OrderingVisitOrderSummary> orders = await ordering.GetVisitOrderSummariesAsync(
             request.VisitId,

@@ -1,5 +1,4 @@
-using System.Data.Common;
-using Dapper;
+using OrderPro.Modules.FieldSales.Application.Visitors.Queries.Persistence;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -10,7 +9,7 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.SearchVisitors;
 
 internal sealed class SearchVisitorsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IVisitorQueryRepository queries,
     IUserDirectoryClient users)
     : IQueryHandler<SearchVisitorsQuery, SearchVisitorsResponse>
 {
@@ -31,49 +30,7 @@ internal sealed class SearchVisitorsQueryHandler(
 
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                p.[Id],
-                p.[UserId],
-                p.[Code],
-                p.[CreatedAtUtc]
-            FROM [fieldsales].VisitorProfiles AS p
-            WHERE p.[IsActive] = 1
-              AND (@SalesLineId IS NULL OR p.[SalesLineId] = @SalesLineId)
-              AND (
-                    @Search IS NULL
-                    OR LOWER(p.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
-                  )
-              AND (
-                    @CreatedAtUtc IS NULL
-                    OR p.[CreatedAtUtc] < @CreatedAtUtc
-                    OR (
-                        p.[CreatedAtUtc] = @CreatedAtUtc
-                        AND p.[Id] < @Id
-                    )
-                  )
-            ORDER BY
-                p.[CreatedAtUtc] DESC,
-                p.[Id] DESC
-            OFFSET 0 ROWS
-            FETCH NEXT @Take ROWS ONLY;
-            """;
-
-        List<VisitorRow> items = (await connection.QueryAsync<VisitorRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    Search = search,
-                    request.SalesLineId,
-                    CreatedAtUtc = request.All ? null : cursor?.CreatedAtUtc,
-                    Id = request.All ? null : cursor?.Id,
-                    Take = request.All ? MaxLimit : limit + 1
-                },
-                cancellationToken: cancellationToken)))
-            .AsList();
+        List<VisitorRow> items = await queries.SearchVisitorsAsync(request, search, cursor, request.All ? MaxLimit : limit + 1, cancellationToken);
 
         Guid[] userIds = [.. items.Select(row => row.UserId).Distinct()];
         IReadOnlyDictionary<Guid, string> userNames = await users.GetUserNamesAsync(
@@ -112,5 +69,5 @@ internal sealed class SearchVisitorsQueryHandler(
         return new SearchVisitorResponse(row.Id, row.Code);
     }
 
-    private sealed record VisitorRow(Guid Id, Guid UserId, string Code, DateTime CreatedAtUtc);
+
 }

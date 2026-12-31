@@ -1,26 +1,32 @@
+using OrderPro.BuildingBlocks.Domain;
 
 using OrderPro.Modules.Identity.Domain.Devices;
 using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 namespace OrderPro.Modules.Identity.Domain.Devices.DeviceAccessControls;
 
-public sealed class DeviceAccessControl
+public sealed class DeviceAccessControl : AggregateRoot<Guid>
 {
     private DeviceAccessControl()
     {
     }
 
-    public Guid UserId { get; private set; }
+    private DeviceAccessControl(Guid id) : base(id) { }
+
+    public Guid UserId => Id;
     public Guid? AllowedDeviceId { get; private set; }
     public DateTime? AccessStartedAt { get; private set; }
     public DateTime? SwitchAllowedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
     public static DeviceAccessControl Create(Guid userId, DateTime now) =>
-        new()
-        {
-            UserId = userId,
-            UpdatedAt = now
-        };
+        CreateWithIdentity(userId, now);
+
+    private static DeviceAccessControl CreateWithIdentity(Guid userId, DateTime now)
+    {
+        DeviceAccessControl control = userId == Guid.Empty ? new() : new(userId);
+        control.UpdatedAt = now;
+        return control;
+    }
 
     public Result TrySwitchAllowedDevice(Guid deviceId, int intervalHours, DateTime now)
     {

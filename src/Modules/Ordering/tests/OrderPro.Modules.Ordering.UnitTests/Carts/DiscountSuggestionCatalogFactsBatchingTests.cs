@@ -552,7 +552,7 @@ public sealed class DiscountSuggestionCatalogFactsBatchingTests
             throw new NotSupportedException();
     }
 
-    private sealed class UnusedEngagementApi : IEngagementApi
+    private sealed class UnusedEngagementApi : IEngagementPricingApi, IEngagementReservationApi
     {
         public Task<IReadOnlyList<EngagementStaleReservation>> ListStaleReservationsAsync(
             DateTime olderThanUtc, int limit, DateTime? afterExpiresAtUtc = null, Guid? afterReservationId = null,

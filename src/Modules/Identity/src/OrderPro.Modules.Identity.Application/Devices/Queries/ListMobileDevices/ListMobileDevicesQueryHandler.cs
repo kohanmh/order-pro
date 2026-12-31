@@ -1,3 +1,4 @@
+using OrderPro.Modules.Identity.Application.Devices.Queries;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Identity.Domain.Devices;
 using OrderPro.Modules.Identity.Domain.Devices.DeviceAccessControls;
@@ -6,22 +7,19 @@ using OrderPro.Modules.Identity.Domain.Users;
 namespace OrderPro.Modules.Identity.Application.Devices.Queries.ListMobileDevices;
 
 internal sealed class ListMobileDevicesQueryHandler(
-    IDeviceRepository devices,
-    IDeviceAccessControlRepository accessControls,
-    IUserRepository users)
+    IDeviceAdminQueryRepository queries)
     : IQueryHandler<ListMobileDevicesQuery, MobileDeviceListResponse>
 {
     public async Task<Result<MobileDeviceListResponse>> Handle(
         ListMobileDevicesQuery request,
         CancellationToken cancellationToken)
     {
-        User? user = await users.GetAsync(request.UserId, cancellationToken);
-        IReadOnlyList<Device> rows = await devices.ListByUserAsync(
+        int? maxActive = await queries.GetMaxActiveDevicesAsync(request.UserId, cancellationToken);
+        IReadOnlyList<UserDeviceRow> rows = await queries.GetUserDevicesAsync(
             request.UserId,
             request.AppClient,
             cancellationToken);
-        DeviceAccessControl? access = await accessControls.GetAsync(request.UserId, cancellationToken);
-        Guid? allowedDeviceId = access?.AllowedDeviceId;
+        Guid? allowedDeviceId = await queries.GetAllowedDeviceAsync(request.UserId, cancellationToken);
         int active = rows.Count(item => item.IsActive);
         MobileDeviceResponse[] items = rows
             .Select(item =>
@@ -34,7 +32,7 @@ internal sealed class ListMobileDevicesQueryHandler(
                     item.Id,
                     item.InstallationId,
                     DeviceDisplayName.ForList(item.DeviceName),
-                    DeviceApplication.ToApiName(item.Platform),
+                    DeviceApplication.ToApiName(Enum.Parse<DevicePlatform>(item.Platform)),
                     item.IsActive,
                     allowedDeviceId == item.Id,
                     isCurrent,
@@ -64,7 +62,7 @@ internal sealed class ListMobileDevicesQueryHandler(
         return new MobileDeviceListResponse(
             items,
             active,
-            DevicePolicy.MaxActive(user),
+            DeviceTrustPolicy.NormalizeLimit(maxActive ?? DeviceTrustPolicy.DefaultMaxActiveDevices),
             allowedDeviceId);
     }
 }

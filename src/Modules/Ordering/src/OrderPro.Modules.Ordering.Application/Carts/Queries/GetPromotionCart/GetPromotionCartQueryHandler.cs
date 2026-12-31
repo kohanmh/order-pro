@@ -17,7 +17,7 @@ internal sealed class GetPromotionCartQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICatalogQueryApi catalog,
     IPricingOfferApi pricing,
-    IEngagementApi engagement,
+    IEngagementPricingApi engagement,
     ICustomerStoreAccessApi customers)
     : IQueryHandler<GetPromotionCartQuery, PromotionCartSnapshot>
 {

@@ -16,9 +16,9 @@ using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
 namespace OrderPro.Modules.Identity.Application.Otps.Commands.VerifyOtp;
 
 internal sealed class VerifyOtpCommandHandler(
-    IOtpRepository otps,
-    IUserRepository users,
-    ISessionRepository sessions,
+    IOtpCommandRepository otps,
+    IUserCommandRepository users,
+    ISessionCommandRepository sessions,
     ISessionCache sessionCache,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
@@ -27,7 +27,7 @@ internal sealed class VerifyOtpCommandHandler(
     IIdentityProviderService identityProvider,
     IEncryptionService encryptionService,
     IHashingService hashingService,
-    IRoleRepository roles,
+    IRoleCommandRepository roles,
     ICustomerDirectoryApi customers) : ICommandHandler<VerifyOtpCommand, VerifyOtpResponse>
 {
     public async Task<Result<VerifyOtpResponse>> Handle(VerifyOtpCommand request, CancellationToken cancellationToken)
@@ -109,7 +109,7 @@ internal sealed class VerifyOtpCommandHandler(
         if (registration)
         {
             user = pendingUser!;
-            Role? role = await roles.GetAsync(RoleIds.Customer, cancellationToken);
+            Role? role = await roles.GetByIdAsync(RoleIds.Customer, cancellationToken);
             if (role is null)
             {
                 return Result.Failure<VerifyOtpResponse>(OtpErrors.NotAllowed);
@@ -216,7 +216,7 @@ internal sealed class VerifyOtpCommandHandler(
             return Result.Failure<VerifyOtpResponse>(started.Error);
         }
 
-        sessions.Insert(started.Value.Session);
+        sessions.Add(started.Value.Session);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await AuthSessionFactory.TryCacheLoginAsync(
             sessionCache,

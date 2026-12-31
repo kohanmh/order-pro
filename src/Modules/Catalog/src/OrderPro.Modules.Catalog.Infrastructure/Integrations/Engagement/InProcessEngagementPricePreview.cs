@@ -4,7 +4,7 @@ using OrderPro.Modules.Engagement.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Integrations.Engagement;
 
-internal sealed class InProcessEngagementPricePreview(IEngagementApi engagementApi) : IProductPricePreview
+internal sealed class InProcessEngagementPricePreview(IEngagementPricingApi engagementApi) : IProductPricePreview
 {
     public async Task<Result<IReadOnlyList<CatalogPricePreviewResult>>> PreviewManyAsync(
         IReadOnlyList<CatalogPricePreviewItem> items,

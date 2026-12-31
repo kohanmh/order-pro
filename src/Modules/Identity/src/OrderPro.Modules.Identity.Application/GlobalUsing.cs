@@ -1,4 +1,3 @@
-global using Dapper;
 global using FluentValidation;
 global using OrderPro.BuildingBlocks.Application.Messaging;
 global using OrderPro.BuildingBlocks.Domain;

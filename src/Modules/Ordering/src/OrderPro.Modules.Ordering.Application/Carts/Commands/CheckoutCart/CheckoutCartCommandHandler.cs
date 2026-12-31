@@ -38,7 +38,7 @@ internal sealed class CheckoutCartCommandHandler(
     ICatalogQueryApi catalog,
     IPricingQueryApi pricing,
     IInventoryAvailabilityApi inventory,
-    IEngagementApi engagement,
+    IEngagementReservationApi engagement,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
     ILogger<CheckoutCartCommandHandler> logger) : ICommandHandler<CheckoutCartCommand, CheckoutResponse>

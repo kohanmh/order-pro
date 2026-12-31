@@ -1,44 +1,21 @@
 using OrderPro.Modules.Identity.Domain;
 using OrderPro.Modules.Identity.Domain.Devices;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.Modules.Identity.Application.AppClients;
+
+using OrderPro.Modules.Identity.Application.Devices.Queries;
 
 namespace OrderPro.Modules.Identity.Application.Devices.Queries.GetAdminDevice;
 
-internal sealed class GetAdminDeviceQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminDeviceQueryHandler(IDeviceAdminQueryRepository queries)
     : IQueryHandler<GetAdminDeviceQuery, DeviceAdminResponse>
 {
     public async Task<Result<DeviceAdminResponse>> Handle(
         GetAdminDeviceQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            $"""
-            SELECT
-                d.[Id] AS {nameof(DeviceAdminRow.Id)},
-                d.[UserId] AS {nameof(DeviceAdminRow.UserId)},
-                u.Mobile AS {nameof(DeviceAdminRow.UserMobile)},
-                LTRIM(RTRIM(ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, ''))) AS {nameof(DeviceAdminRow.UserName)},
-                d.[InstallationId] AS {nameof(DeviceAdminRow.InstallationId)},
-                d.[DeviceName] AS {nameof(DeviceAdminRow.DeviceName)},
-                d.[Platform] AS {nameof(DeviceAdminRow.Platform)},
-                d.[AppClient] AS {nameof(DeviceAdminRow.AppClient)},
-                d.[DeviceModel] AS {nameof(DeviceAdminRow.DeviceModel)},
-                d.[OsVersion] AS {nameof(DeviceAdminRow.OsVersion)},
-                d.[AppVersion] AS {nameof(DeviceAdminRow.AppVersion)},
-                d.[IsActive] AS {nameof(DeviceAdminRow.IsActive)},
-                d.[RegisteredAt] AS {nameof(DeviceAdminRow.RegisteredAt)},
-                d.[LastSeenAt] AS {nameof(DeviceAdminRow.LastSeenAt)},
-                d.[DeactivatedAt] AS {nameof(DeviceAdminRow.DeactivatedAt)},
-                d.[CreatedAt] AS {nameof(DeviceAdminRow.CreatedAt)},
-                d.[UpdatedAt] AS {nameof(DeviceAdminRow.UpdatedAt)}
-            FROM [identity].Devices AS d
-            LEFT JOIN [identity].Users AS u ON u.[Id] = d.[UserId]
-            WHERE d.[Id] = @Id;
-            """;
 
-        DeviceAdminRow? row = await connection.QuerySingleOrDefaultAsync<DeviceAdminRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+
+        DeviceAdminRow? row = await queries.GetByIdAsync(request.Id, cancellationToken);
         if (row is null)
         {
             return Result.Failure<DeviceAdminResponse>(DeviceErrors.NotFound);

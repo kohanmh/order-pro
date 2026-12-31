@@ -1,4 +1,4 @@
-﻿using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Concurrency;
@@ -10,7 +10,7 @@ using OrderPro.Modules.FieldSales.Domain.SalesLines;
 namespace OrderPro.Modules.FieldSales.Application.SalesLineProducts.Commands.Update;
 
 internal sealed class UpdateSalesLineCommandHandler(
-    ISalesLineRepository salesLines,
+    ISalesLineCommandRepository salesLines,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateSalesLineCommand, SalesLineResponse>
 {
@@ -24,7 +24,7 @@ internal sealed class UpdateSalesLineCommandHandler(
             return Result.Failure<SalesLineResponse>(version.Error);
         }
 
-        SalesLine? line = await salesLines.GetAsync(request.SalesLineId, cancellationToken);
+        SalesLine? line = await salesLines.GetByIdAsync(request.SalesLineId, cancellationToken);
         if (line is null)
         {
             return Result.Failure<SalesLineResponse>(SalesLineErrors.NotFound(request.SalesLineId));

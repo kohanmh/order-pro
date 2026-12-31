@@ -265,7 +265,7 @@ public sealed class CheckoutUncertainResponseTests
             Handler.Handle(command, CancellationToken.None);
     }
 
-    private sealed class TrackingEngagement : IEngagementApi
+    private sealed class TrackingEngagement : IEngagementPricingApi, IEngagementReservationApi
     {
         private static readonly Guid ReservationId = Guid.Parse("30000000-0000-0000-0000-000000000001");
 

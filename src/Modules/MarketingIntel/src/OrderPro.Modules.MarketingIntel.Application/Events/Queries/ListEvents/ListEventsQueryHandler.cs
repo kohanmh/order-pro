@@ -16,7 +16,7 @@ internal sealed class ListEventsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserDirectoryClient users,
     IHostDirectory host,
-    IIdentityApi identity,
+    IIdentityUserDirectoryApi identity,
     ICustomerDirectoryApi customers) : IQueryHandler<ListEventsQuery, IReadOnlyList<ListedEvent>>
 {
     public async Task<Result<IReadOnlyList<ListedEvent>>> Handle(

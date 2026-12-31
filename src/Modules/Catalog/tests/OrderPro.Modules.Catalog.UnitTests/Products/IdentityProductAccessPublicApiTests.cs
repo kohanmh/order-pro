@@ -106,7 +106,7 @@ public sealed class IdentityProductAccessPublicApiTests
         Assert.Same(expected, await Assert.ThrowsAsync<InvalidOperationException>(() => access.GetAsync(Guid.NewGuid(), token)));
     }
 
-    private static ServiceProvider CreateProvider(IIdentityApi identity)
+    private static ServiceProvider CreateProvider(IIdentityCategoryGrantApi identity)
     {
         using var configuration = new ConfigurationManager { ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=unused;User ID=fixture_read;Password=unused",
             ["ConnectionStrings:WriteDatabase"] = "Server=unused;Database=unused;Integrated Security=true" };
@@ -117,7 +117,7 @@ public sealed class IdentityProductAccessPublicApiTests
             .BuildServiceProvider();
     }
 
-    private sealed class IdentityStub(Func<Guid, CancellationToken, Result<IdentityProductCategoryGrant>> lookup) : IIdentityApi
+    private sealed class IdentityStub(Func<Guid, CancellationToken, Result<IdentityProductCategoryGrant>> lookup) : IIdentityCategoryGrantApi
     {
         public int Calls { get; private set; }
 

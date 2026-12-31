@@ -1,3 +1,4 @@
+using OrderPro.Modules.Identity.Application.PushSubscriptions.Queries;
 using OrderPro.Modules.Identity.Domain.PushSubscriptions;
 using OrderPro.Modules.Identity.Domain.Users;
 using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
@@ -7,8 +8,7 @@ using OrderPro.BuildingBlocks.Domain;
 namespace OrderPro.Modules.Identity.Application.PushSubscriptions.Queries.GetNotificationContacts;
 
 internal sealed class GetNotificationContactsQueryHandler(
-    IUserRepository userRepository,
-    IPushSubscriptionRepository subscriptionRepository)
+    IPushSubscriptionAdminQueryRepository queries)
     : IQueryHandler<GetNotificationContactsQuery, IReadOnlyList<NotificationContactResponse>>
 {
     public async Task<Result<IReadOnlyList<NotificationContactResponse>>> Handle(
@@ -16,9 +16,9 @@ internal sealed class GetNotificationContactsQueryHandler(
         CancellationToken cancellationToken)
     {
         IReadOnlyList<Guid> ids = request.UserIds.Where(id => id != Guid.Empty).Distinct().ToArray();
-        IReadOnlyList<User> users = await userRepository.GetByIdsAsync(ids, cancellationToken);
-        IReadOnlyList<PushSubscription> subscriptions =
-            await subscriptionRepository.GetActiveByUserIdsAsync(ids, cancellationToken);
+        IReadOnlyList<NotificationContactRow> users = await queries.GetContactsAsync(ids, cancellationToken);
+        IReadOnlyList<PushSubscriptionResponse> subscriptions =
+            await queries.GetActiveByUserIdsAsync(ids, cancellationToken);
 
         IReadOnlyList<NotificationContactResponse> contacts = users
             .OrderBy(user => user.Id)
@@ -28,12 +28,6 @@ internal sealed class GetNotificationContactsQueryHandler(
                 user.Email,
                 subscriptions
                     .Where(subscription => subscription.UserId == user.Id)
-                    .Select(subscription => new PushSubscriptionResponse(
-                        subscription.Id,
-                        subscription.UserId,
-                        subscription.Endpoint,
-                        subscription.P256dh,
-                        subscription.Auth))
                     .ToArray()))
             .ToArray();
 

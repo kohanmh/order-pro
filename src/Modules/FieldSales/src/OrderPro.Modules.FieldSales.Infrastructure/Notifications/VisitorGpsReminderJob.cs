@@ -1,6 +1,5 @@
-using System.Data.Common;
+using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using System.Globalization;
-using Dapper;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -16,7 +15,7 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Notifications;
 
 [DisallowConcurrentExecution]
 internal sealed class VisitorGpsReminderJob(
-    IDbConnectionFactory dbConnectionFactory,
+    IDapperQueryExecutor<FieldSalesQueryModule> queries,
     IVisitorGpsReminderNotifier notifier,
     ISender sender,
     IDateTimeProvider clock,
@@ -69,10 +68,9 @@ internal sealed class VisitorGpsReminderJob(
         }
 
         DateTime staleBeforeUtc = utcNow.AddMinutes(-Math.Max(1, settings.LocationStaleAfterMinutes));
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(context.CancellationToken);
         Guid[] userIds =
         [
-            .. await connection.QueryAsync<Guid>(new CommandDefinition(
+            .. await queries.QueryAsync<Guid>(QueryConsistency.Strong, "fieldsales.gps-reminder.targets",
                 """
                 SELECT DISTINCT profile.UserId
                 FROM [fieldsales].RouteVisits AS visit
@@ -91,7 +89,7 @@ internal sealed class VisitorGpsReminderJob(
                 {
                     VisitDate = localDay.ToDateTime(TimeOnly.MinValue),
                     StaleBeforeUtc = staleBeforeUtc
-                }, cancellationToken: context.CancellationToken))
+                }, context.CancellationToken)
         ];
         if (userIds.Length == 0)
         {

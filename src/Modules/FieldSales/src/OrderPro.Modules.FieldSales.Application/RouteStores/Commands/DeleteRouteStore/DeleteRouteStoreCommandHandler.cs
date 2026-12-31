@@ -7,12 +7,12 @@ using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
 namespace OrderPro.Modules.FieldSales.Application.RouteStores.Commands.DeleteRouteStore;
 
 internal sealed class DeleteRouteStoreCommandHandler(
-    IRouteStoreRepository stores,
+    IRouteStoreCommandRepository stores,
     IUnitOfWork unitOfWork) : ICommandHandler<DeleteRouteStoreCommand>
 {
     public async Task<Result> Handle(DeleteRouteStoreCommand request, CancellationToken cancellationToken)
     {
-        RouteStore? store = await stores.GetAsync(request.Id, cancellationToken);
+        RouteStore? store = await stores.GetByIdAsync(request.Id, cancellationToken);
         if (store is null)
         {
             return Result.Failure(SalesRouteErrors.RouteStoreNotFound(request.Id));

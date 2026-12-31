@@ -2,7 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Otps;
-using OrderPro.Modules.Identity.Infrastructure;
+using OrderPro.Modules.Identity.Bootstrapper;
 using OrderPro.Modules.Notification.PublicApi;
 
 namespace OrderPro.Modules.Identity.IntegrationTests;
@@ -15,7 +15,11 @@ public sealed class NotificationOtpSenderTests
     public async Task Otp_sender_calls_notification_public_api_once_without_http_configuration(bool accepted)
     {
         var notification = new RecordingNotificationApi(accepted);
-        IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=fixture;User ID=fixture_read;Password=unused",
+            ["ConnectionStrings:WriteDatabase"] = "Server=unused;Database=fixture;User ID=fixture_write;Password=unused"
+        }).Build();
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddIdentityModule(configuration);

@@ -14,7 +14,7 @@ internal static class CartDisplayPriceApplier
         IReadOnlyList<CartResponse> carts,
         ICatalogPromotionApi catalog,
         ICustomerStoreAccessApi customers,
-        IEngagementApi engagement,
+        IEngagementPricingApi engagement,
         Guid actorUserId,
         string bearer,
         CancellationToken cancellationToken)
@@ -44,7 +44,7 @@ internal static class CartDisplayPriceApplier
         CartResponse cart,
         ICatalogPromotionApi catalog,
         ICustomerStoreAccessApi customers,
-        IEngagementApi engagement,
+        IEngagementPricingApi engagement,
         Guid actorUserId,
         string bearer,
         CancellationToken cancellationToken,

@@ -1,5 +1,5 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
-using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
@@ -7,27 +7,20 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.ArchiveDiscount;
 
 internal sealed class ArchiveDiscountCommandHandler(
-    IDiscountRepository discountRepository,
-    ICampaignMutationReceiptRepository receiptRepository,
-    IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<ArchiveDiscountCommand>
+    IDiscountCommandRepository discountRepository,
+    IBusinessIdempotency<EngagementWriteModule> idempotency,
+    IEngagementMutationCommitter mutationCommitter,
+    IDateTimeProvider dateTimeProvider) : ICommandHandler<ArchiveDiscountCommand>
 {
     public async Task<Result> Handle(ArchiveDiscountCommand request, CancellationToken cancellationToken)
     {
         string fingerprint = IdempotencyFingerprint.Compute("discounts", request.Id);
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-        if (replay.Error is not null)
+        IdempotencyExecution<EngagementWriteModule, Result<Guid>> operation =
+            EngagementIdempotencyOperations.Mutation(request.IdempotencyKey, fingerprint);
+        IdempotencyInspection<Result<Guid>> replay = await idempotency.InspectAsync(operation, cancellationToken);
+        if (replay.HasResult)
         {
-            return Result.Failure(replay.Error);
-        }
-
-        if (replay.ShouldReplay)
-        {
-            return Result.Success();
+            return replay.Result.IsSuccess ? Result.Success() : Result.Failure(replay.Result.Error);
         }
 
         Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, EngagementErrors.InvalidRowVersion);
@@ -36,7 +29,7 @@ internal sealed class ArchiveDiscountCommandHandler(
             return Result.Failure(rowVersion.Error);
         }
 
-        Discount? discount = await discountRepository.GetAsync(request.Id, cancellationToken);
+        Discount? discount = await discountRepository.GetByIdAsync(request.Id, cancellationToken);
         if (discount is null)
         {
             return Result.Failure(DiscountErrors.NotFound(request.Id));
@@ -48,27 +41,13 @@ internal sealed class ArchiveDiscountCommandHandler(
         {
             return archived;
         }
-        Result receipt = MutationReceiptWriter.Insert(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            discount.Id,
-            "discount-archive",
-            dateTimeProvider.UtcNow);
-        if (receipt.IsFailure)
+        EngagementMutationCommit committed = await mutationCommitter.CommitAsync(operation, discount.Id, dateTimeProvider.UtcNow,
+            DiscountErrors.ConcurrencyConflict, DiscountErrors.CodeAlreadyExists, cancellationToken);
+        if (committed.Applied)
         {
-            return receipt;
+            DiscountAudienceCache.Invalidate();
         }
 
-        Result saved = await unitOfWork.SaveAsync(
-            DiscountErrors.ConcurrencyConflict,
-            DiscountErrors.CodeAlreadyExists,
-            cancellationToken);
-        if (saved.IsSuccess)
-        {
-            DiscountSchemeLoader.InvalidateAudienceCache();
-        }
-
-        return saved;
+        return committed.Result.IsSuccess ? Result.Success() : Result.Failure(committed.Result.Error);
     }
 }

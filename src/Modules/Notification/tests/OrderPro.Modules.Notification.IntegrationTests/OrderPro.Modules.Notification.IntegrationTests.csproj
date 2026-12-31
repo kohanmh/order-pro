@@ -17,5 +17,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\OrderPro.Modules.Notification.Infrastructure\OrderPro.Modules.Notification.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\OrderPro.Modules.Notification.Bootstrapper\OrderPro.Modules.Notification.Bootstrapper.csproj" />
+    <ProjectReference Include="..\..\..\Identity\src\OrderPro.Modules.Identity.Infrastructure\OrderPro.Modules.Identity.Infrastructure.csproj" />    <ProjectReference Include="..\..\..\Identity\src\OrderPro.Modules.Identity.Bootstrapper\OrderPro.Modules.Identity.Bootstrapper.csproj" />
+    <ProjectReference Include="..\..\..\MarketingIntel\src\OrderPro.Modules.MarketingIntel.Infrastructure\OrderPro.Modules.MarketingIntel.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\FieldSales\src\OrderPro.Modules.FieldSales.Bootstrapper\OrderPro.Modules.FieldSales.Bootstrapper.csproj" />
+    <ProjectReference Include="..\..\..\SalesAi\src\OrderPro.Modules.SalesAi.Infrastructure\OrderPro.Modules.SalesAi.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\Engagement\src\OrderPro.Modules.Engagement.Bootstrapper\OrderPro.Modules.Engagement.Bootstrapper.csproj" />
+    <ProjectReference Include="..\..\..\Assistant\src\OrderPro.Modules.Assistant.Infrastructure\OrderPro.Modules.Assistant.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\Ordering\src\OrderPro.Modules.Ordering.Presentation\OrderPro.Modules.Ordering.Presentation.csproj" />
   </ItemGroup>
 </Project>

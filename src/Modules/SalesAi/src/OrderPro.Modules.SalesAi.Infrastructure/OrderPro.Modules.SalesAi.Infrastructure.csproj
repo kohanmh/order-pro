@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="..\..\..\Notification\src\OrderPro.Modules.Notification.PublicApi\OrderPro.Modules.Notification.PublicApi.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="OrderPro.Modules.SalesAi.UnitTests" />
   </ItemGroup>
   <ItemGroup>

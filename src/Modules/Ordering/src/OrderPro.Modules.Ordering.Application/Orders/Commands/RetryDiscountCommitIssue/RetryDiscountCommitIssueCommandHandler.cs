@@ -7,7 +7,7 @@ namespace OrderPro.Modules.Ordering.Application.Orders.Commands.RetryDiscountCom
 
 internal sealed class RetryDiscountCommitIssueCommandHandler(
     IDiscountCommitRecoveryStore recovery,
-    IEngagementApi engagement) : ICommandHandler<RetryDiscountCommitIssueCommand>
+    IEngagementReservationApi engagement) : ICommandHandler<RetryDiscountCommitIssueCommand>
 {
     public async Task<Result> Handle(
         RetryDiscountCommitIssueCommand request,

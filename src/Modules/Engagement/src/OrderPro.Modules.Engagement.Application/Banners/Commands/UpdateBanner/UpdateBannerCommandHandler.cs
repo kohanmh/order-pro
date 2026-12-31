@@ -1,6 +1,6 @@
 using OrderPro.Modules.Engagement.Domain;
 using OrderPro.Modules.Engagement.Domain.Banners;
-using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
@@ -11,11 +11,11 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Engagement.Application.Banners.Commands.UpdateBanner;
 
 internal sealed class UpdateBannerCommandHandler(
-    IBannerRepository bannerRepository,
-    ICampaignMutationReceiptRepository receiptRepository,
+    IBannerCommandRepository bannerRepository,
+    IBusinessIdempotency<EngagementWriteModule> idempotency,
+    IEngagementMutationCommitter mutationCommitter,
     IStorageProvider storage,
-    IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<UpdateBannerCommand>
+    IDateTimeProvider dateTimeProvider) : ICommandHandler<UpdateBannerCommand>
 {
     public async Task<Result> Handle(UpdateBannerCommand request, CancellationToken cancellationToken)
     {
@@ -34,19 +34,12 @@ internal sealed class UpdateBannerCommandHandler(
             string.Join(',', customerIds),
             string.Join(',', customerCategoryIds));
 
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-        if (replay.Error is not null)
+        IdempotencyExecution<EngagementWriteModule, Result<Guid>> operation =
+            EngagementIdempotencyOperations.Mutation(request.IdempotencyKey, fingerprint);
+        IdempotencyInspection<Result<Guid>> replay = await idempotency.InspectAsync(operation, cancellationToken);
+        if (replay.HasResult)
         {
-            return Result.Failure(replay.Error);
-        }
-
-        if (replay.ShouldReplay)
-        {
-            return Result.Success();
+            return replay.Result.IsSuccess ? Result.Success() : Result.Failure(replay.Result.Error);
         }
 
         Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, EngagementErrors.InvalidRowVersion);
@@ -55,7 +48,7 @@ internal sealed class UpdateBannerCommandHandler(
             return Result.Failure(rowVersion.Error);
         }
 
-        Banner? banner = await bannerRepository.GetAsync(request.Id, cancellationToken);
+        Banner? banner = await bannerRepository.GetByIdAsync(request.Id, cancellationToken);
         if (banner is null)
         {
             return Result.Failure(BannerErrors.NotFound(request.Id));
@@ -106,26 +99,11 @@ internal sealed class UpdateBannerCommandHandler(
             return audience;
         }
 
-        Result receipt = MutationReceiptWriter.Insert(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            banner.Id,
-            "banner-update",
-            dateTimeProvider.UtcNow);
-        if (receipt.IsFailure)
+        EngagementMutationCommit committed = await mutationCommitter.CommitAsync(operation, banner.Id, dateTimeProvider.UtcNow,
+            BannerErrors.ConcurrencyConflict, BannerErrors.AudienceConflict, cancellationToken);
+        if (!committed.Applied)
         {
-            return receipt;
-        }
-
-        Result saveResult = await unitOfWork.SaveAsync(
-            BannerErrors.ConcurrencyConflict,
-            BannerErrors.AudienceConflict,
-            cancellationToken);
-
-        if (saveResult.IsFailure)
-        {
-            return saveResult;
+            return committed.Result.IsSuccess ? Result.Success() : Result.Failure(committed.Result.Error);
         }
 
         if (tempSource is not null)

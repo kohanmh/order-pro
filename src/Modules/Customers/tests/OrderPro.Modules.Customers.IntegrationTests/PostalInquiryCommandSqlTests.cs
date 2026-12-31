@@ -62,14 +62,14 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 Assert.Equal(store, (await db.Set<Store>().SingleAsync(ct)).Id);
             });
         }, services => services
-            .AddSingleton<IIdentityApi>(postal)
+            .AddSingleton<IIdentityPostalInquiryApi>(postal)
             .AddSingleton<IMyStorePostalInquiryStore>(cache)
             .AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersQueryModule), (services, _) =>
                 new CustomerQueryPersistenceSqlTests.TestReadConnectionFactory(
                     services.GetRequiredService<CustomersDbContext>().Database.GetConnectionString()!)));
     }
 
-    private sealed class CommandPostalProvider : IIdentityApi
+    private sealed class CommandPostalProvider : IIdentityPostalInquiryApi
     {
         public static readonly Error Unavailable = Error.Problem("Test.PostalUnavailable", "Postal provider unavailable.");
         public bool Healthy { get; set; }
@@ -85,7 +85,5 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 : Result.Failure<IdentityPostalCodeInquiryResult>(Unavailable));
         }
 
-        public Task<Result<IdentityProductCategoryGrant>> GetUserProductCategoryGrantAsync(Guid userId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
     }
 }

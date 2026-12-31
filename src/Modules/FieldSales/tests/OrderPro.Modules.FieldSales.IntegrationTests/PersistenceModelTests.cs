@@ -11,11 +11,17 @@ namespace OrderPro.Modules.FieldSales.IntegrationTests;
 public sealed class PersistenceModelTests
 {
     [Fact]
-    public void ModelContainsOwnedSchemaWithoutInboxOutbox()
+    public void ModelContainsOwnedSchemaAndOnlySharedMessagingTables()
     {
         using FieldSalesDbContext context = CreateContext();
 
         Assert.Equal("fieldsales", context.Model.GetDefaultSchema());
+        Assert.False(context.Database.HasPendingModelChanges());
+        string[] tables = [.. context.Model.GetEntityTypes().Select(x => x.GetTableName()!).Distinct().Order()];
+        Assert.Contains("InboxMessages", tables);
+        Assert.Contains("OutboxMessages", tables);
+        Assert.Contains("IdempotencyRecords", tables);
+        Assert.Equal(15, tables.Length);
         Assert.Null(context.Model.FindEntityType("OrderPro.Modules.FieldSales.Domain.SalesRoutes.OutboxRecord"));
         Assert.Null(context.Model.FindEntityType("OrderPro.Modules.FieldSales.Domain.SalesRoutes.InboxRecord"));
         Assert.NotNull(context.Model.FindEntityType(typeof(SalesRoute)));

@@ -19,7 +19,7 @@ public sealed class NotificationApiTests
         services.AddLogging();
         services.AddApplication([typeof(NotificationApi).Assembly]);
         services.AddSingleton<IDateTimeProvider, FixedClock>();
-        services.AddSingleton<IDeliveryRepository>(deliveries);
+        services.AddSingleton<IDeliveryCommandRepository>(deliveries);
         services.AddSingleton<IUnitOfWork, MemoryUnitOfWork>();
         services.AddScoped<INotificationApi, NotificationApi>();
         await using ServiceProvider provider = services.BuildServiceProvider();
@@ -51,7 +51,7 @@ public sealed class NotificationApiTests
         services.AddLogging();
         services.AddApplication([typeof(NotificationApi).Assembly]);
         services.AddSingleton<IDateTimeProvider, FixedClock>();
-        services.AddSingleton<IDeliveryRepository>(deliveries);
+        services.AddSingleton<IDeliveryCommandRepository>(deliveries);
         services.AddSingleton<IUnitOfWork, MemoryUnitOfWork>();
         services.AddScoped<INotificationApi, NotificationApi>();
         await using ServiceProvider provider = services.BuildServiceProvider();
@@ -70,19 +70,22 @@ public sealed class NotificationApiTests
         public DateTime Now => UtcNow;
     }
 
-    private sealed class MemoryDeliveries : IDeliveryRepository
+    private sealed class MemoryDeliveries : IDeliveryCommandRepository
     {
         public List<Delivery> Items { get; } = [];
         public Task<Delivery?> GetByIdempotencyKeyAsync(string idempotencyKey, CancellationToken cancellationToken = default) =>
             Task.FromResult(Items.SingleOrDefault(item => item.IdempotencyKey == idempotencyKey));
-        public Task<IReadOnlyList<Delivery>> ClaimDueAsync(int take, DateTime now, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("Enqueue must not dispatch deliveries.");
-        public void Insert(Delivery delivery) => Items.Add(delivery);
+        public Task<Delivery?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Items.SingleOrDefault(item => item.Id == id));
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<Delivery, bool>> predicate,
+            CancellationToken cancellationToken = default) => Task.FromResult(Items.Any(predicate.Compile()));
+        public void Add(Delivery delivery) => Items.Add(delivery);
+        public void Delete(Delivery delivery) => Items.Remove(delivery);
     }
 
     private sealed class MemoryUnitOfWork : IUnitOfWork
     {
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(1);
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<Result> SaveAsync(Error conflictError, CancellationToken cancellationToken = default) => Task.FromResult(Result.Success());
     }
 }

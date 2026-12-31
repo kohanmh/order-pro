@@ -17,7 +17,6 @@ using OrderPro.Modules.Engagement.Domain.DiscountUsages.OrderItemDiscounts;
 using OrderPro.Modules.Engagement.Domain.PromotionReservations;
 using OrderPro.Modules.Engagement.Domain.Promotions;
 using OrderPro.Modules.Engagement.Domain.PushCampaigns;
-using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
 using OrderPro.Modules.Engagement.Domain.PushCampaigns.PushCampaignRecipients;
 using System;
 using Microsoft.EntityFrameworkCore;

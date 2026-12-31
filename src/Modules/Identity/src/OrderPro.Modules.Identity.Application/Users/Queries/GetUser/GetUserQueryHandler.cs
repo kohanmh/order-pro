@@ -1,43 +1,21 @@
 using OrderPro.Modules.Identity.Domain.Users;
 using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 
+using OrderPro.Modules.Identity.Application.Users.Queries;
+
 namespace OrderPro.Modules.Identity.Application.Users.Queries.GetUser;
 
-internal sealed class GetUserQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetUserQueryHandler(IUserLookupQueryRepository queries)
     : IQueryHandler<GetUserQuery, UserResponse>
 {
     public async Task<Result<UserResponse>> Handle(GetUserQuery request, CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
-        const string sql =
-            $"""
-             SELECT
-                 Id AS {nameof(UserResponse.Id)},
-                 FirstName AS {nameof(UserResponse.FirstName)},
-                 LastName AS {nameof(UserResponse.LastName)},
-                 Mobile AS {nameof(UserResponse.Mobile)},
-                 Username AS {nameof(UserResponse.Username)},
-                 Email AS {nameof(UserResponse.Email)},
-                 Position AS {nameof(UserResponse.Position)},
-                 EmailVerified AS {nameof(UserResponse.EmailVerified)},
-                 MobileVerified AS {nameof(UserResponse.MobileVerified)},
-                 CASE [Status]
-                    WHEN 0 THEN N'در انتظار تایید'
-                    WHEN 1 THEN N'فعال'
-                    WHEN 2 THEN N'غیر فعال'
-                    ELSE N'Unknown'
-                END AS [{nameof(UserResponse.Status)}]
-             FROM [identity].Users
-             WHERE id = @UserId
-             """;
 
-        UserResponse? user = await connection.QuerySingleOrDefaultAsync<UserResponse>(new CommandDefinition(sql, request, cancellationToken: cancellationToken));
+
+        UserResponse? user = await queries.GetUserAsync(request.UserId, cancellationToken);
 
         if (user is null)
         {

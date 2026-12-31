@@ -1,3 +1,4 @@
+using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Domain;
@@ -13,7 +14,7 @@ public sealed class PreviewProductPricesLimitTests
     public async Task Handler_rejects_more_than_100_preview_lines_as_invalid_preview()
     {
         var handler = new PreviewProductPricesQueryHandler(
-            new ThrowingDbConnectionFactory(),
+            new ThrowingSchemeQueries(),
             new FixedClock(),
             null!, null!);
         PreviewProductPriceItem[] items =
@@ -39,7 +40,7 @@ public sealed class PreviewProductPricesLimitTests
     public async Task Handler_allows_exactly_100_preview_lines_past_the_cap_check()
     {
         var handler = new PreviewProductPricesQueryHandler(
-            new ThrowingDbConnectionFactory(),
+            new ThrowingSchemeQueries(),
             new FixedClock(),
             null!, null!);
         PreviewProductPriceItem[] items =
@@ -66,9 +67,13 @@ public sealed class PreviewProductPricesLimitTests
         public DateTime Now => UtcNow;
     }
 
-    private sealed class ThrowingDbConnectionFactory : IDbConnectionFactory
+    private sealed class ThrowingSchemeQueries : IDiscountSchemeQueryRepository
     {
-        public ValueTask<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default) =>
+        public Task<IReadOnlyList<DiscountCandidate>> LoadRunningAsync(DateTime now, bool excludeRequiresCode, DiscountSchemeScope? scope = null, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("Database should not open for InvalidPreview rejection.");
+        public Task<IReadOnlyList<DiscountCandidate>> LoadByIdsAsync(IReadOnlyList<Guid> discountIds, Guid? customerId = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<DiscountCandidate?> LoadByIdAsync(Guid discountId, Guid? customerId = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<DiscountCandidate>> LoadAllAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<Guid, bool>> LoadCustomerAudienceAsync(Guid? customerId, IReadOnlyCollection<Guid> candidateDiscountIds, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

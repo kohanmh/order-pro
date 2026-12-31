@@ -8,21 +8,21 @@ using OrderPro.Modules.Identity.Application.Abstractions.Data;
 namespace OrderPro.Modules.Identity.Application.Devices.Commands.ApproveAdminDevice;
 
 internal sealed class ApproveAdminDeviceCommandHandler(
-    IDeviceRepository devices,
-    IDeviceAccessControlRepository accessControls,
-    IUserRepository users,
+    IDeviceCommandRepository devices,
+    IDeviceAccessControlCommandRepository accessControls,
+    IUserCommandRepository users,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ApproveAdminDeviceCommand>
 {
     public async Task<Result> Handle(ApproveAdminDeviceCommand request, CancellationToken cancellationToken)
     {
-        Device? device = await devices.GetAsync(request.DeviceId, cancellationToken);
+        Device? device = await devices.GetByIdAsync(request.DeviceId, cancellationToken);
         if (device is null)
         {
             return Result.Failure(DeviceErrors.NotFound);
         }
 
-        User? user = await users.GetAsync(device.UserId, cancellationToken);
+        User? user = await users.GetByIdAsync(device.UserId, cancellationToken);
         int maxActive = DevicePolicy.MaxActive(user);
         int intervalHours = DevicePolicy.AccessIntervalHours(user);
         DateTime now = clock.UtcNow;

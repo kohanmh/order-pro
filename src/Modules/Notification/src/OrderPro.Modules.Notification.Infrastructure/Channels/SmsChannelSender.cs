@@ -7,7 +7,7 @@ using OrderPro.Modules.Identity.PublicApi;
 namespace OrderPro.Modules.Notification.Infrastructure.Channels;
 
 internal sealed class SmsChannelSender(
-    IIdentityApi identity,
+    IIdentityRuntimeSettingsApi identity,
     IOptions<SmsOptions> options,
     IEnumerable<ISmsProviderSender> providers,
     ILogger<SmsChannelSender> logger) : IChannelSender

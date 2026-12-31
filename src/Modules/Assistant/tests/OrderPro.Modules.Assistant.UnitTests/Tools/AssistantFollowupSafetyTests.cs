@@ -43,7 +43,7 @@ public sealed class AssistantFollowupSafetyTests
         new(
             Unused<ICatalogQueryApi>(),
             Unused<IPricingQueryApi>(),
-            Unused<IEngagementApi>(),
+            Unused<IEngagementPricingApi>(),
             Unused<ICustomerStoreAccessApi>(),
             new FakeOrderingCartApi(),
             new AssistantPurchaseHistoryCache(new FakeOrderingPurchaseHistoryApi()),

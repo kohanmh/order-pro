@@ -1,6 +1,6 @@
 namespace OrderPro.Modules.Engagement.Domain.Discounts.DiscountVendors;
 
-public sealed class DiscountVendor : Entity
+public sealed class DiscountVendor : Entity<Guid>
 {
     private DiscountVendor()
     {

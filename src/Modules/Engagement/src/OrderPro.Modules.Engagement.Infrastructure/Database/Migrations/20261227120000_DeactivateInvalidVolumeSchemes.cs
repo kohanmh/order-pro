@@ -1,6 +1,4 @@
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using OrderPro.Modules.Engagement.Infrastructure.Database;
 
 #nullable disable
 
@@ -11,8 +9,7 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations;
 /// volume rows and backfills Unit without requiring tier products. Active volume
 /// schemes that still have no tier products are deactivated so they cannot run.
 /// </summary>
-[DbContext(typeof(EngagementDbContext))]
-[Migration("20261227120000_DeactivateInvalidVolumeSchemes")]
+
 public partial class DeactivateInvalidVolumeSchemes : Migration
 {
     /// <inheritdoc />

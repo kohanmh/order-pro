@@ -1,3 +1,7 @@
+using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
+using OrderPro.Modules.Engagement.Application.Abstractions.Data;
+using OrderPro.Modules.Engagement.Bootstrapper;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -38,18 +42,21 @@ public sealed class ComboRulesMigrationTests
             .UseSqlServer(connection.ConnectionString)
             .Options;
         await using var db = new EngagementDbContext(options);
+        await using EngagementSqlReadPrincipal principal = new(server, connection.InitialCatalog);
+        await principal.CreateAsync(cancellationToken);
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["ConnectionStrings:WriteDatabase"] = connection.ConnectionString }).Build();
-        await using ServiceProvider provider = new ServiceCollection().AddEngagementModule(configuration).BuildServiceProvider();
+            new Dictionary<string, string?> { ["ConnectionStrings:WriteDatabase"] = connection.ConnectionString, ["ConnectionStrings:ReadDatabase"] = principal.ConnectionString }).Build();
+        await using ServiceProvider provider = new ServiceCollection().AddLogging().AddEngagementModule(configuration).BuildServiceProvider();
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        EngagementDbContext applicationDb = scope.ServiceProvider.GetRequiredService<EngagementDbContext>();
-        IDiscountRepository discounts = scope.ServiceProvider.GetRequiredService<IDiscountRepository>();
+        IUnitOfWork unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        IDiscountCommandRepository discounts = scope.ServiceProvider.GetRequiredService<IDiscountCommandRepository>();
         var first = Guid.NewGuid();
         var second = Guid.NewGuid();
         DateTime now = DateTime.UtcNow;
         try
         {
             await db.Database.MigrateAsync("20261205143646_ReplaceDiscountTierFractionBoundsWithDecimalQuantities", cancellationToken);
+            await principal.GrantAsync(cancellationToken);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 DECLARE @Id uniqueidentifier = NEWID();
                 INSERT INTO [engagement].[Discounts]
@@ -73,8 +80,8 @@ public sealed class ComboRulesMigrationTests
             Discount scheme = created.Value;
             Assert.True(scheme.ReplaceTargets([first, second], [], [], [], [], []).IsSuccess);
             Assert.True(scheme.ConfigureComboRules(rules).IsSuccess);
-            discounts.Insert(scheme);
-            Result beforeMigration = await applicationDb.SaveAsync(
+            discounts.Add(scheme);
+            Result beforeMigration = await unitOfWork.SaveAsync(
                 DiscountErrors.ConcurrencyConflict, DiscountErrors.CodeAlreadyExists, cancellationToken);
             Assert.True(beforeMigration.IsFailure);
             Assert.Equal(DiscountErrors.StorageSchemaOutOfDate, beforeMigration.Error);
@@ -84,18 +91,25 @@ public sealed class ComboRulesMigrationTests
             Assert.Null(legacy.ComboRules);
             Assert.Equal(2, legacy.Products.Single(product => product.ProductId == first).Quantity);
             Assert.Equal(0, legacy.Products.Single(product => product.ProductId == second).Quantity);
-            Result afterMigration = await applicationDb.SaveAsync(
+            Result afterMigration = await unitOfWork.SaveAsync(
                 DiscountErrors.ConcurrencyConflict, DiscountErrors.CodeAlreadyExists, cancellationToken);
             Assert.True(afterMigration.IsSuccess);
             IDiscountAdminPersistence admin = scope.ServiceProvider.GetRequiredService<IDiscountAdminPersistence>();
             Assert.True(scheme.ConfigureComboRules(rules with { RewardScope = ComboRewardScope.AllPresentProducts }).IsSuccess);
-            Assert.True((await admin.ApplyAdminUpdateAsync(scheme, cancellationToken)).IsSuccess);
-            await applicationDb.SaveChangesAsync(cancellationToken);
+            IEngagementMutationCommitter committer = scope.ServiceProvider.GetRequiredService<IEngagementMutationCommitter>();
+            EngagementMutationCommit committed = await committer.CommitAsync(
+                EngagementIdempotencyOperations.Mutation("fixture-combo-update", IdempotencyFingerprint.Compute("combo-update", scheme.Id)),
+                scheme.Id, now, DiscountErrors.ConcurrencyConflict, DiscountErrors.CodeAlreadyExists, cancellationToken,
+                ct => admin.ApplyAdminUpdateAsync(scheme, ct));
+            Assert.True(committed.Applied);
+            Assert.True(committed.Result.IsSuccess);
+            IdempotencyRecord receipt = await db.Set<IdempotencyRecord>().AsNoTracking()
+                .SingleAsync(row => row.IdempotencyKey == "fixture-combo-update", cancellationToken);
+            Assert.Equal(scheme.Id, receipt.ResourceId);
+            Assert.NotNull(receipt.CompletedAtUtc);
 
-            await using var sql = new SqlConnection(connection.ConnectionString);
-            await sql.OpenAsync(cancellationToken);
-            IReadOnlyList<DiscountCandidate> loaded = await DiscountSchemeLoader.LoadRunningAsync(
-                sql, now, excludeRequiresCode: true, cancellationToken: cancellationToken);
+            IReadOnlyList<DiscountCandidate> loaded = await scope.ServiceProvider.GetRequiredService<IDiscountSchemeQueryRepository>().LoadRunningAsync(
+                now, excludeRequiresCode: true, cancellationToken: cancellationToken);
             DiscountCandidate loadedCandidate = Assert.Single(loaded, item => item.Scheme.Id == scheme.Id);
             ComboDiscountRules loadedRules = Assert.IsType<ComboDiscountRules>(loadedCandidate.Scheme.ComboRules);
             Assert.Equal(ComboRewardScope.AllPresentProducts, loadedRules.RewardScope);
@@ -112,7 +126,7 @@ public sealed class ComboRulesMigrationTests
             Assert.Equal(1, qualified.QualifiedCount);
             var clock = new TestClock(now);
             var quoteHandler = new QuoteDiscountsQueryHandler(
-                new DbConnectionFactory(connection.ConnectionString),
+                scope.ServiceProvider.GetRequiredService<IDiscountSchemeQueryRepository>(),
                 clock,
                 NullLogger<QuoteDiscountsQueryHandler>.Instance);
             Result<DiscountQuoteResponse> quote = await quoteHandler.Handle(new QuoteDiscountsQuery(quoteInput), cancellationToken);
@@ -123,8 +137,8 @@ public sealed class ComboRulesMigrationTests
                 quoteInput.PaymentMethodId, [], qualified.IsEligible));
 
             var reserveHandler = new ReserveDiscountsCommandHandler(discounts,
-                scope.ServiceProvider.GetRequiredService<IDiscountReservationRepository>(), clock, applicationDb,
-                new DbConnectionFactory(connection.ConnectionString),
+                scope.ServiceProvider.GetRequiredService<IDiscountReservationCommandRepository>(), clock, unitOfWork,
+                scope.ServiceProvider.GetRequiredService<IDiscountSchemeQueryRepository>(),
                 NullLogger<ReserveDiscountsCommandHandler>.Instance);
             Result<DiscountReservationResponse> reservation = await reserveHandler.Handle(
                 new ReserveDiscountsCommand(Guid.NewGuid(), "combo-order-test", quoteInput), cancellationToken);

@@ -903,7 +903,7 @@ public sealed class CartQuoteApplierEfRegressionTests
             throw new NotSupportedException();
     }
 
-    private sealed class FourPercentThresholdEngagement : IEngagementApi
+    private sealed class FourPercentThresholdEngagement : IEngagementPricingApi, IEngagementReservationApi
     {
         private static readonly Guid DiscountId = Guid.Parse("50000000-0000-0000-0000-000000000001");
         public int QuoteCalls { get; private set; }
@@ -1093,10 +1093,8 @@ public sealed class CartQuoteApplierEfRegressionTests
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
-    private sealed class GiftIdentity : IIdentityApi
+    private sealed class GiftIdentity : IIdentityUserDirectoryApi
     {
-        public Task<Result<IdentityProductCategoryGrant>> GetUserProductCategoryGrantAsync(
-            Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class PreviewCartRepository(Cart cart) : ICartRepository

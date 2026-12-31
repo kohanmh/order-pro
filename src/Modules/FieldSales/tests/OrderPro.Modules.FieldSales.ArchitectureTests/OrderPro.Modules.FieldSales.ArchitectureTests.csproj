@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Content Include="..\..\src\FieldSalesPersistence.globalconfig" Link="FieldSalesPersistence.globalconfig" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
@@ -16,11 +17,14 @@
 
   <ItemGroup>
     <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="NetArchTest.Rules" />
     <PackageReference Include="xunit.v3.mtp-v2" />
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Analyzers\OrderPro.BuildingBlocks.Analyzers.csproj" />
     <ProjectReference Include="..\..\src\OrderPro.Modules.FieldSales.Infrastructure\OrderPro.Modules.FieldSales.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\OrderPro.Modules.FieldSales.Bootstrapper\OrderPro.Modules.FieldSales.Bootstrapper.csproj" />
   </ItemGroup>
 </Project>

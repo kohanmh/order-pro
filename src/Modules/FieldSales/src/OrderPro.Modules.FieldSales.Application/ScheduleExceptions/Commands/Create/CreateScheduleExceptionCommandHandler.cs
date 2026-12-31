@@ -10,7 +10,7 @@ using ScheduleExceptionEntity = OrderPro.Modules.FieldSales.Domain.SalesRoutes.S
 namespace OrderPro.Modules.FieldSales.Application.ScheduleExceptions.Commands.Create;
 
 internal sealed class CreateScheduleExceptionCommandHandler(
-    IScheduleExceptionRepository exceptions,
+    IScheduleExceptionCommandRepository exceptions,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateScheduleExceptionCommand, ScheduleExceptionResponse>
 {
@@ -36,7 +36,7 @@ internal sealed class CreateScheduleExceptionCommandHandler(
             return Result.Failure<ScheduleExceptionResponse>(create.Error);
         }
 
-        exceptions.Insert(create.Value);
+        exceptions.Add(create.Value);
         Result save = await unitOfWork.SaveAsync(
             FieldSalesErrors.ConcurrencyConflict,
             FieldSalesErrors.ConcurrencyConflict,

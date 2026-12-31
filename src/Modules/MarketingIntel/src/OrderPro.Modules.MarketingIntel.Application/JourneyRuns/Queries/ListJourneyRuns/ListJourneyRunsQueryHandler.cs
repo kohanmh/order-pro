@@ -16,7 +16,7 @@ internal sealed class ListJourneyRunsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserDirectoryClient users,
     IHostDirectory host,
-    IIdentityApi identity,
+    IIdentityUserDirectoryApi identity,
     ICustomerDirectoryApi customers) : IQueryHandler<ListJourneyRunsQuery, IReadOnlyList<ListedJourneyRun>>
 {
     public async Task<Result<IReadOnlyList<ListedJourneyRun>>> Handle(

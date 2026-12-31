@@ -16,7 +16,7 @@ namespace OrderPro.Modules.Identity.Application.Users.Commands.LogoutUser;
 
 internal sealed class LogoutUserCommandHandler(
     IIdentityProviderService identityProviderService,
-    ISessionRepository sessions,
+    ISessionCommandRepository sessions,
     ISessionCache sessionCache,
     IHashingService hashingService,
     ICacheService cacheService,

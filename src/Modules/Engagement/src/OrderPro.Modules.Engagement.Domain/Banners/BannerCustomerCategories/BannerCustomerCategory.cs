@@ -2,7 +2,7 @@
 using OrderPro.Modules.Engagement.Domain.Banners;
 namespace OrderPro.Modules.Engagement.Domain.Banners.BannerCustomerCategories;
 
-public sealed class BannerCustomerCategory : Entity
+public sealed class BannerCustomerCategory : Entity<Guid>
 {
     private BannerCustomerCategory()
     {

@@ -1,3 +1,4 @@
+using OrderPro.Modules.Identity.Application.PushSubscriptions.Queries;
 using OrderPro.Modules.Identity.Domain.PushSubscriptions;
 using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -6,7 +7,7 @@ using OrderPro.Modules.Identity.Application.PushSubscriptions.Queries.GetNotific
 
 namespace OrderPro.Modules.Identity.Application.PushSubscriptions.Queries.GetActivePushSubscriptions;
 
-internal sealed class GetActivePushSubscriptionsQueryHandler(IPushSubscriptionRepository subscriptionRepository)
+internal sealed class GetActivePushSubscriptionsQueryHandler(IPushSubscriptionAdminQueryRepository queries)
     : IQueryHandler<GetActivePushSubscriptionsQuery, IReadOnlyList<PushSubscriptionResponse>>
 {
     public async Task<Result<IReadOnlyList<PushSubscriptionResponse>>> Handle(
@@ -14,14 +15,8 @@ internal sealed class GetActivePushSubscriptionsQueryHandler(IPushSubscriptionRe
         CancellationToken cancellationToken)
     {
         int take = request.Take is < 1 or > 1000 ? 1000 : request.Take;
-        IReadOnlyList<PushSubscription> rows =
-            await subscriptionRepository.GetActivePageAsync(request.AfterId, take, cancellationToken);
-        return Result.Success<IReadOnlyList<PushSubscriptionResponse>>(
-            rows.Select(subscription => new PushSubscriptionResponse(
-                subscription.Id,
-                subscription.UserId,
-                subscription.Endpoint,
-                subscription.P256dh,
-                subscription.Auth)).ToArray());
+        IReadOnlyList<PushSubscriptionResponse> rows =
+            await queries.GetActivePageAsync(request.AfterId, take, cancellationToken);
+        return Result.Success(rows);
     }
 }

@@ -42,16 +42,16 @@ public sealed class CustomerRegistrationStartTests
         services.AddSingleton(InquiryStore(CreateInquiry()));
         services.AddSingleton(Stub<IEncryptionService>((method, _) =>
             method == nameof(IEncryptionService.Encrypt) ? "encrypted" : throw new InvalidOperationException(method)));
-        services.AddSingleton(Stub<IUserRepository>((method, args) =>
+        services.AddSingleton(Stub<IUserCommandRepository>((method, args) =>
         {
             switch (method)
             {
-                case nameof(IUserRepository.GetByMobileAsync):
+                case nameof(IUserCommandRepository.GetByMobileAsync):
                     return Task.FromResult<User?>(null);
-                case nameof(IUserRepository.IsEmailTakenAsync):
+                case nameof(IUserCommandRepository.IsEmailTakenAsync):
                     Assert.Equal("09120000000@gpa-customer.com", args[0]);
                     return Task.FromResult(false);
-                case nameof(IUserRepository.Insert):
+                case nameof(IUserCommandRepository.Add):
                     User user = Assert.IsType<User>(args[0]);
                     Assert.Equal(UserStatus.PendingCustomerMobileVerification, user.Status);
                     Assert.Equal("Ali", user.FirstName);
@@ -112,13 +112,13 @@ public sealed class CustomerRegistrationStartTests
     {
         ServiceCollection services = BaseServices();
         services.AddSingleton(InquiryStore(null));
-        services.AddSingleton(Stub<IUserRepository>((method, _) =>
+        services.AddSingleton(Stub<IUserCommandRepository>((method, _) =>
         {
-            if (method == nameof(IUserRepository.GetByMobileAsync))
+            if (method == nameof(IUserCommandRepository.GetByMobileAsync))
             {
                 return Task.FromResult<User?>(null);
             }
-            else if (method == nameof(IUserRepository.IsEmailTakenAsync))
+            else if (method == nameof(IUserCommandRepository.IsEmailTakenAsync))
             {
                 return Task.FromResult(false);
             }
@@ -161,7 +161,7 @@ public sealed class CustomerRegistrationStartTests
         List<string> steps = [];
         ServiceCollection services = BaseServices();
         services.AddSingleton(InquiryStore(null));
-        services.AddSingleton(Stub<IUserRepository>((method, _) => method == nameof(IUserRepository.GetByMobileAsync)
+        services.AddSingleton(Stub<IUserCommandRepository>((method, _) => method == nameof(IUserCommandRepository.GetByMobileAsync)
             ? Task.FromResult<User?>(user) : throw new InvalidOperationException(method)));
         services.AddSingleton(Stub<IShahkarVerifier>((method, _) => throw new InvalidOperationException(method)));
         services.AddSingleton(Stub<IIdentityProviderService>((method, _) => throw new InvalidOperationException(method)));
@@ -210,14 +210,14 @@ public sealed class CustomerRegistrationStartTests
         ServiceCollection services = BaseServices();
         services.AddSingleton(InquiryStore(null));
         services.AddSingleton<IRuntimeSettingReader, BaselineSettings>();
-        services.AddSingleton(Stub<IUserRepository>((method, _) => method == nameof(IUserRepository.GetByMobileAsync)
+        services.AddSingleton(Stub<IUserCommandRepository>((method, _) => method == nameof(IUserCommandRepository.GetByMobileAsync)
             ? Task.FromResult<User?>(user) : throw new InvalidOperationException(method)));
-        services.AddSingleton(Stub<IOtpRepository>((method, args) => method switch
+        services.AddSingleton(Stub<IOtpCommandRepository>((method, args) => method switch
         {
-            nameof(IOtpRepository.GetCurrentAsync) or nameof(IOtpRepository.GetCurrentRegistrationAsync) => Task.FromResult<OtpCode?>(expired ? null : challenge),
-            nameof(IOtpRepository.ConsumeAsync) => Task.FromResult(string.Equals(args[1] as string, hash, StringComparison.Ordinal) ? 1 : 0),
-            nameof(IOtpRepository.InsertAttempt) => null,
-            nameof(IOtpRepository.CountAttemptsAsync) => Task.FromResult(0),
+            nameof(IOtpCommandRepository.GetCurrentAsync) or nameof(IOtpCommandRepository.GetCurrentRegistrationAsync) => Task.FromResult<OtpCode?>(expired ? null : challenge),
+            nameof(IOtpCommandRepository.ConsumeAsync) => Task.FromResult(string.Equals(args[1] as string, hash, StringComparison.Ordinal) ? 1 : 0),
+            nameof(IOtpCommandRepository.InsertAttempt) => null,
+            nameof(IOtpCommandRepository.CountAttemptsAsync) => Task.FromResult(0),
             _ => throw new InvalidOperationException(method)
         }));
         services.AddSingleton(Stub<IUnitOfWork>((method, args) => method switch
@@ -226,7 +226,7 @@ public sealed class CustomerRegistrationStartTests
             nameof(IUnitOfWork.ExecuteRegistrationAsync) => ((Func<CancellationToken, Task<Result>>)args[0]!)((CancellationToken)args[1]!),
             _ => throw new InvalidOperationException(method)
         }));
-        services.AddSingleton(Stub<IRoleRepository>((method, _) => method == nameof(IRoleRepository.GetAsync)
+        services.AddSingleton(Stub<IRoleCommandRepository>((method, _) => method == nameof(IRoleCommandRepository.GetByIdAsync)
             ? Task.FromResult<Role?>(role) : throw new InvalidOperationException(method)));
         services.AddSingleton(Stub<IIdentityProviderService>((method, _) =>
         {
@@ -242,7 +242,7 @@ public sealed class CustomerRegistrationStartTests
             ? "test-password" : throw new InvalidOperationException(method)));
         services.AddSingleton(Stub<IHashingService>((method, _) => method == nameof(IHashingService.Hash)
             ? "test-hash" : throw new InvalidOperationException(method)));
-        services.AddSingleton(Stub<ISessionRepository>((method, _) => method == nameof(ISessionRepository.Insert)
+        services.AddSingleton(Stub<ISessionCommandRepository>((method, _) => method == nameof(ISessionCommandRepository.Add)
             ? null : throw new InvalidOperationException(method)));
         services.AddSingleton(Stub<ISessionCache>((_, _) => Task.CompletedTask));
         services.AddSingleton(Stub<ICustomerDirectoryApi>((method, args) =>

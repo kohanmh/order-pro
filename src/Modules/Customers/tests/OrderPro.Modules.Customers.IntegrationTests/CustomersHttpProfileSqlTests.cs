@@ -81,7 +81,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 Assert.False((await db.Set<Store>().AsNoTracking().SingleAsync(row => row.Id == operation, ct)).IsActive));
         }, services =>
         {
-            services.AddSingleton<IIdentityApi>(postal)
+            services.AddSingleton<IIdentityPostalInquiryApi>(postal)
                 .AddSingleton<IMyStorePostalInquiryStore>(cache)
                 .AddSingleton<IStoreAddressLookup>(address)
                 .AddSingleton<IPricingCoverageApi>(pricing)

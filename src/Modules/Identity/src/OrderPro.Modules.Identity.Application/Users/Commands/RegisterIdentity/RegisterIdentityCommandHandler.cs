@@ -8,13 +8,13 @@ namespace OrderPro.Modules.Identity.Application.Users.Commands.RegisterIdentity;
 internal sealed class RegisterIdentityCommandHandler(
     IIdentityProviderService identityProviderService,
     IEncryptionService encryptionService,
-    IUserRepository userRepository,
+    IUserCommandRepository userRepository,
     IUnitOfWork unitOfWork)
     : ICommandHandler<RegisterIdentityCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(RegisterIdentityCommand request, CancellationToken cancellationToken)
     {
-        User? user = await userRepository.GetAsync(request.UserId, cancellationToken);
+        User? user = await userRepository.GetByIdAsync(request.UserId, cancellationToken);
         if (user == null)
         {
             return Result.Failure<Guid>(IdentityProviderErrors.UserNotFound);

@@ -1,4 +1,4 @@
-﻿using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
 using OrderPro.Modules.FieldSales.Domain;
@@ -8,15 +8,15 @@ using OrderPro.Modules.FieldSales.Domain.Verification;
 namespace OrderPro.Modules.FieldSales.Application.SalesRoutes.Commands.Assign;
 
 internal sealed class AssignRouteVerificationPolicyCommandHandler(
-    ISalesRouteRepository routes,
-    IVisitVerificationPolicyRepository policies,
+    ISalesRouteCommandRepository routes,
+    IVisitVerificationPolicyCommandRepository policies,
     IUnitOfWork unitOfWork) : ICommandHandler<AssignRouteVerificationPolicyCommand, SalesRouteResponse>
 {
     public async Task<Result<SalesRouteResponse>> Handle(
         AssignRouteVerificationPolicyCommand request,
         CancellationToken cancellationToken)
     {
-        SalesRoute? route = await routes.GetAsync(request.RouteId, cancellationToken);
+        SalesRoute? route = await routes.GetByIdAsync(request.RouteId, cancellationToken);
         if (route is null)
         {
             return Result.Failure<SalesRouteResponse>(SalesRouteErrors.NotFound(request.RouteId));

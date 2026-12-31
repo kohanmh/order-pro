@@ -1,9 +1,8 @@
 using OrderPro.Modules.Identity.Domain.Otps;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+
+using OrderPro.Modules.Identity.Application.Otps.Queries;
 
 namespace OrderPro.Modules.Identity.Application.Otps.Queries.GetAdminOtpCode;
 
@@ -16,22 +15,16 @@ public sealed record OtpCodeAdminResponse(
     DateTime CreatedAtUtc,
     DateTime ExpiresAtUtc);
 
-internal sealed class GetAdminOtpCodeQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminOtpCodeQueryHandler(IOtpAdminQueryRepository queries)
     : IQueryHandler<GetAdminOtpCodeQuery, OtpCodeAdminResponse>
 {
     public async Task<Result<OtpCodeAdminResponse>> Handle(
         GetAdminOtpCodeQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT o.Id, o.Mobile, o.IsUsed, o.CreatedAtUtc, o.ExpiresAtUtc
-            FROM [identity].OtpCodes AS o
-            WHERE o.Id = @Id;
-            """;
 
-        OtpCodeAdminResponse? row = await connection.QuerySingleOrDefaultAsync<OtpCodeAdminResponse>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+
+        OtpCodeAdminResponse? row = await queries.GetByIdAsync(request.Id, cancellationToken);
         return row is null
             ? Result.Failure<OtpCodeAdminResponse>(OtpErrors.NotFound)
             : row;

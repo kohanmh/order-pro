@@ -1,13 +1,6 @@
 {
   "FieldSales": {
-    "Identity": {
-      "BaseUrl": "http://127.0.0.1:8080/"
-    },
-    "Catalog": {
-      "BaseUrl": "http://127.0.0.1:8080/"
-    },
     "Notification": {
-      "BaseUrl": "http://127.0.0.1:8080/",
       "InternalApiKey": "dev-notification-internal-key"
     },
     "GpsReminder": {

@@ -7,7 +7,7 @@ namespace OrderPro.Modules.Assistant.Application.Memories.Queries.ListMemories;
 internal sealed class ListMemoriesQueryHandler(
     IAssistantRepository store,
     ICustomerDirectoryApi customers,
-    IIdentityApi identity)
+    IIdentityUserDirectoryApi identity)
     : IQueryHandler<ListMemoriesQuery, PaginatedResult<ListedMemory>>
 {
     public async Task<Result<PaginatedResult<ListedMemory>>> Handle(

@@ -19,7 +19,7 @@ public sealed class AdminDeliveriesSearchSqlTests
         Assert.Contains("LOWER(d.Status) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("LOWER(ISNULL(d.CorrelationId, N'')) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("LOWER(ISNULL(d.Destination, N'')) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
-        Assert.Contains("SELECT COUNT(1) {filters}", source, StringComparison.Ordinal);
+        Assert.Contains("SELECT COUNT(1) {Filters}", source, StringComparison.Ordinal);
         Assert.Contains("ORDER BY d.CreatedAtUtc DESC, d.Id DESC", source, StringComparison.Ordinal);
     }
 
@@ -35,7 +35,7 @@ public sealed class AdminDeliveriesSearchSqlTests
                 [dir.FullName, "src", "Modules", "Notification", "src", "OrderPro.Modules.Notification.Application", .. relativeParts]);
             if (File.Exists(candidate))
             {
-                return File.ReadAllText(candidate);
+                return File.ReadAllText(candidate) + File.ReadAllText(Path.Combine(dir.FullName, "src", "Modules", "Notification", "src", "OrderPro.Modules.Notification.Infrastructure", "Deliveries", "Queries", "DeliveryAdminQueryRepository.cs"));
             }
 
             dir = dir.Parent;

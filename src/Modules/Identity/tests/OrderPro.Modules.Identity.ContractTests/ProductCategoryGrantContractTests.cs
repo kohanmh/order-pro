@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Users.Queries.GetUserProductCategories;
-using OrderPro.Modules.Identity.Infrastructure.PublicApi;
+using OrderPro.Modules.Identity.Application.Users.PublicApi;
 using OrderPro.Modules.Identity.PublicApi;
 
 namespace OrderPro.Modules.Identity.ContractTests;
@@ -84,8 +84,8 @@ public sealed class ProductCategoryGrantContractTests
             CreateApi(services).GetUserProductCategoryGrantAsync(Guid.NewGuid(), cancellation.Token));
     }
 
-    private static IdentityApi CreateApi(IServiceProvider services) =>
-        new(new Mediator(services), new UnusedPostalInquiry(), NullLogger<IdentityApi>.Instance);
+    private static IdentityCategoryGrantApi CreateApi(IServiceProvider services) =>
+        new(new Mediator(services), NullLogger<IdentityCategoryGrantApi>.Instance);
 
     private static ServiceProvider CreateServices(
         Func<GetUserProductCategoriesQuery, CancellationToken, Result<IReadOnlyList<Guid>>> lookup) =>

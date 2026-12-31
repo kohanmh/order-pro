@@ -23,7 +23,7 @@ internal sealed class PreviewCheckoutCommandHandler(
     ICustomerStoreAccessApi customers,
     ICatalogQueryApi catalog,
     IPricingQueryApi pricing,
-    IEngagementApi engagement,
+    IEngagementPricingApi engagement,
     IDateTimeProvider dateTimeProvider,
     IInventoryAvailabilityApi? inventory = null) : ICommandHandler<PreviewCheckoutCommand, CheckoutPreviewResponse>
 {

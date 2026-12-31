@@ -11,10 +11,10 @@ using OrderPro.Modules.Identity.Application.Sessions;
 namespace OrderPro.Modules.Identity.Application.Devices.Commands.ValidateDevice;
 
 internal sealed class ValidateDeviceCommandHandler(
-    IDeviceRepository devices,
-    ISessionRepository sessions,
+    IDeviceCommandRepository devices,
+    ISessionCommandRepository sessions,
     ISessionCache sessionCache,
-    IUserRepository users,
+    IUserCommandRepository users,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ValidateDeviceCommand, RegisterDeviceResponse>
 {
@@ -64,7 +64,7 @@ internal sealed class ValidateDeviceCommandHandler(
             request.AppVersion,
             now);
 
-        User? user = await users.GetAsync(request.UserId, cancellationToken);
+        User? user = await users.GetByIdAsync(request.UserId, cancellationToken);
         global::OrderPro.Modules.Identity.Domain.Sessions.Session? boundSession =
             await SessionDeviceBinder.TryBindAsync(
                 sessions,

@@ -1,0 +1,7 @@
+is_global = true
+orderpro_persistence_module = OrderPro.Modules.Identity
+orderpro_persistence_configuration_owner = OrderPro.Modules.Identity.Infrastructure.IdentityInfrastructure
+orderpro_persistence_context_owners = OrderPro.Modules.Identity.Infrastructure.IdentityInfrastructure|OrderPro.Modules.Identity.Infrastructure.Database.IdentityDbContext|OrderPro.Modules.Identity.Infrastructure.Database.IdentityUnitOfWork|OrderPro.Modules.Identity.Infrastructure.Database.IdentityDesignTimeFactory
+orderpro_persistence_query_module = OrderPro.Modules.Identity.Infrastructure.IdentityQueryModule
+orderpro_persistence_idempotency_executor = true
+orderpro_persistence_idempotency_write_module = OrderPro.Modules.Identity.Application.Abstractions.Data.IdentityWriteModule

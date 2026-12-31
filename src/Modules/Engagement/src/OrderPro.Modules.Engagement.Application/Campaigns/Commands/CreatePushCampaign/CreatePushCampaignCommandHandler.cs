@@ -1,5 +1,5 @@
 using OrderPro.Modules.Engagement.Domain.PushCampaigns;
-using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -11,11 +11,11 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Engagement.Application.Campaigns.Commands.CreatePushCampaign;
 
 internal sealed class CreatePushCampaignCommandHandler(
-    IPushCampaignRepository campaignRepository,
-    ICampaignMutationReceiptRepository receiptRepository,
+    IPushCampaignCommandRepository campaignRepository,
+    IBusinessIdempotency<EngagementWriteModule> idempotency,
+    IEngagementMutationCommitter mutationCommitter,
     ICustomersClient customersClient,
-    IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<CreatePushCampaignCommand, Guid>
+    IDateTimeProvider dateTimeProvider) : ICommandHandler<CreatePushCampaignCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreatePushCampaignCommand request, CancellationToken cancellationToken)
     {
@@ -52,19 +52,12 @@ internal sealed class CreatePushCampaignCommandHandler(
             request.TargetPath,
             request.MediaObjectKey);
 
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
-        if (replay.Error is not null)
+        IdempotencyExecution<EngagementWriteModule, Result<Guid>> operation =
+            EngagementIdempotencyOperations.Mutation(request.IdempotencyKey, fingerprint);
+        IdempotencyInspection<Result<Guid>> replay = await idempotency.InspectAsync(operation, cancellationToken);
+        if (replay.HasResult)
         {
-            return Result.Failure<Guid>(replay.Error);
-        }
-
-        if (replay.ShouldReplay)
-        {
-            return replay.ResourceId;
+            return replay.Result;
         }
 
         DateTime now = dateTimeProvider.UtcNow;
@@ -88,24 +81,10 @@ internal sealed class CreatePushCampaignCommandHandler(
             return Result.Failure<Guid>(specification.Error);
         }
 
-        Result receipt = MutationReceiptWriter.Insert(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            campaign.Id,
-            "create",
-            now);
-        if (receipt.IsFailure)
-        {
-            return Result.Failure<Guid>(receipt.Error);
-        }
-
-        campaignRepository.Insert(campaign);
-        Result saveResult = await unitOfWork.SaveAsync(
-            CampaignErrors.ConcurrencyConflict,
-            CampaignErrors.OperationConflict,
-            cancellationToken);
-        return saveResult.IsFailure ? Result.Failure<Guid>(saveResult.Error) : campaign.Id;
+        campaignRepository.Add(campaign);
+        EngagementMutationCommit committed = await mutationCommitter.CommitAsync(operation, campaign.Id, now,
+            CampaignErrors.ConcurrencyConflict, CampaignErrors.OperationConflict, cancellationToken);
+        return committed.Result;
     }
 }
 

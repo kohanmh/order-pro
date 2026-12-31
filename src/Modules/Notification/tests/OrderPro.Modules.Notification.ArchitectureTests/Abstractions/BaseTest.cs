@@ -1,6 +1,6 @@
 using System.Reflection;
 using OrderPro.Modules.Notification.Domain.Deliveries;
-using OrderPro.Modules.Notification.Infrastructure;
+using OrderPro.Modules.Notification.Bootstrapper;
 
 namespace OrderPro.Modules.Notification.ArchitectureTests.Abstractions;
 
@@ -9,7 +9,7 @@ public abstract class BaseTest
 {
     protected static readonly Assembly ApplicationAssembly = typeof(Notification.Application.AssemblyReference).Assembly;
     protected static readonly Assembly DomainAssembly = typeof(Delivery).Assembly;
-    protected static readonly Assembly InfrastructureAssembly = typeof(NotificationModule).Assembly;
+    protected static readonly Assembly InfrastructureAssembly = typeof(OrderPro.Modules.Notification.Infrastructure.Database.NotificationDbContext).Assembly;
     protected static readonly Assembly PresentationAssembly = typeof(Notification.Presentation.AssemblyReference).Assembly;
 }
 #pragma warning restore CA1515

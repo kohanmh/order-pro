@@ -6,7 +6,7 @@ namespace OrderPro.Modules.Ordering.Application.Routing.Queries.GetDriverRoutes;
 internal sealed class GetDriverRoutesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IPricingQueryApi pricing,
-    IIdentityApi identity)
+    IIdentityUserDirectoryApi identity)
     : IQueryHandler<GetDriverRoutesQuery, IReadOnlyList<DeliveryRouteResponse>>
 {
     public async Task<Result<IReadOnlyList<DeliveryRouteResponse>>> Handle(

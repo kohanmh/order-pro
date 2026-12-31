@@ -19,6 +19,5 @@ internal sealed class FieldSalesNotificationOptions
 {
     public const string SectionName = "FieldSales:Notification";
 
-    public string BaseUrl { get; init; } = string.Empty;
     public string InternalApiKey { get; init; } = string.Empty;
 }

@@ -5,8 +5,8 @@ using OrderPro.Modules.Identity.Application.Abstractions.Data;
 namespace OrderPro.Modules.Identity.Application.Roles.Commands.UpdateRole;
 
 internal sealed class UpdateRoleCommandHandler(
-    IRoleRepository roleRepository,
-    IPermissionRepository permissionRepository,
+    IRoleCommandRepository roleRepository,
+    IPermissionCommandRepository permissionRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateRoleCommand>
 {

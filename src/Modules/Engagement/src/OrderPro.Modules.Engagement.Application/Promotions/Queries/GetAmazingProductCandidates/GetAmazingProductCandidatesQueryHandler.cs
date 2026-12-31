@@ -1,6 +1,5 @@
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Domain.Discounts;
-using System.Data.Common;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -14,7 +13,7 @@ using Microsoft.Extensions.Logging;
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetAmazingProductCandidates;
 
 internal sealed class GetAmazingProductCandidatesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IAmazingProductCandidateQueryRepository candidatesQuery,
     IDateTimeProvider dateTimeProvider,
     IPricingQueryApi pricingApi,
     ICatalogProductAccessApi catalogApi,
@@ -112,12 +111,9 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
             customerCategoryIds = [.. customerScope.Value.CustomerCategoryIds];
             storeCategoryIds = [];
         }
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         HashSet<string> couponCodes = CouponCodePolicy.Normalize(request.CouponCodes);
         IReadOnlyList<AmazingDiscountCandidate> candidates =
-            await AmazingProductCandidateLoader.LoadAsync(
-                connection,
+            await candidatesQuery.LoadAsync(
                 now,
                 request.CustomerId,
                 customerCategoryIds,

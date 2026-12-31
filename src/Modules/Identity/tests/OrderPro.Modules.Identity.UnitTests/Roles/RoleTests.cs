@@ -78,7 +78,7 @@ public sealed class RoleTests
     private static Permission PermissionWith(int id, string name)
     {
         var permission = new Permission();
-        typeof(Permission).GetProperty(nameof(Permission.Id), BindingFlags.Instance | BindingFlags.Public)!.SetValue(permission, id);
+        typeof(Entity<int>).GetProperty(nameof(Permission.Id), BindingFlags.Instance | BindingFlags.Public)!.SetValue(permission, id);
         typeof(Permission).GetProperty(nameof(Permission.Name), BindingFlags.Instance | BindingFlags.Public)!.SetValue(permission, name);
         return permission;
     }

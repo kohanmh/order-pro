@@ -1,10 +1,11 @@
+using OrderPro.Modules.Engagement.Infrastructure.Discounts.Queries;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 
 namespace OrderPro.Modules.Engagement.UnitTests.Discounts;
 
 public sealed class DiscountSchemeScopeSqlTests
 {
-    private static string LoaderSource() => ReadSource("DiscountSchemeLoader.cs");
+    private static string LoaderSource() => ReadSource("DiscountSchemeQueryRepository.cs");
 
     private static string CandidateSqlSource() => ReadSource("DiscountCandidateSql.cs");
 
@@ -19,9 +20,9 @@ public sealed class DiscountSchemeScopeSqlTests
                 "Modules",
                 "Engagement",
                 "src",
-                "OrderPro.Modules.Engagement.Application",
-                "Abstractions",
+                "OrderPro.Modules.Engagement.Infrastructure",
                 "Discounts",
+                "Queries",
                 fileName);
             if (File.Exists(candidate))
             {
@@ -112,8 +113,8 @@ public sealed class DiscountSchemeScopeSqlTests
         Assert.Contains("internal const int InClauseBatchSize = 2000;", source);
         Assert.Contains("internal const int SqlServerMaxParameters = 2100;", source);
         Assert.True(
-            DiscountSchemeLoader.InClauseBatchSize + DiscountSchemeLoader.InClauseReservedParameters
-            <= DiscountSchemeLoader.SqlServerMaxParameters);
+            DiscountSchemeQueryRepository.InClauseBatchSize + DiscountSchemeQueryRepository.InClauseReservedParameters
+            <= DiscountSchemeQueryRepository.SqlServerMaxParameters);
         Assert.Contains("OrderByDescending(row => row.Priority)", source);
         Assert.DoesNotContain("Take(2000)", source);
     }

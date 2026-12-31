@@ -16,7 +16,7 @@ internal sealed class ListVisitsQueryHandler(
     ICustomerDirectoryClient customers,
     IUserDirectoryClient users,
     ICustomerDirectoryApi customerApi,
-    IIdentityApi identity) : IQueryHandler<ListVisitsQuery, PaginatedResult<ListedVisit>>
+    IIdentityUserDirectoryApi identity) : IQueryHandler<ListVisitsQuery, PaginatedResult<ListedVisit>>
 {
     public async Task<Result<PaginatedResult<ListedVisit>>> Handle(
         ListVisitsQuery request,

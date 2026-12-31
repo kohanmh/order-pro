@@ -1,11 +1,10 @@
-
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Domain.Roles;
 namespace OrderPro.Modules.Identity.Domain.Permissions;
 
-public sealed class Permission
+public sealed class Permission : Entity<int>
 {
     public Permission() { }
-    public int Id { get; private set; }
     public string Name { get; private set; }
     public string DisplayNameFa { get; private set; }
     public ApplicationType Application { get; private set; }

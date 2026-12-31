@@ -13,12 +13,12 @@ using OrderPro.Modules.Identity.Application.Sessions;
 namespace OrderPro.Modules.Identity.Application.Devices.Commands.RegisterDevice;
 
 internal sealed class RegisterDeviceCommandHandler(
-    IDeviceRepository devices,
-    IDeviceAccessControlRepository accessControls,
-    IDevicePushTokenRepository pushTokens,
-    ISessionRepository sessions,
+    IDeviceCommandRepository devices,
+    IDeviceAccessControlCommandRepository accessControls,
+    IDevicePushTokenCommandRepository pushTokens,
+    ISessionCommandRepository sessions,
     ISessionCache sessionCache,
-    IUserRepository users,
+    IUserCommandRepository users,
     IEncryptionService encryption,
     IHashingService hashing,
     IDateTimeProvider clock,
@@ -38,7 +38,7 @@ internal sealed class RegisterDeviceCommandHandler(
             return Result.Failure<RegisterDeviceResponse>(DeviceErrors.InvalidIdentity);
         }
 
-        User? user = await users.GetAsync(request.UserId, cancellationToken);
+        User? user = await users.GetByIdAsync(request.UserId, cancellationToken);
         if (user is null)
         {
             return Result.Failure<RegisterDeviceResponse>(DeviceErrors.NotFound);
@@ -114,7 +114,7 @@ internal sealed class RegisterDeviceCommandHandler(
                 }
 
                 device = created.Value;
-                devices.Insert(device);
+                devices.Add(device);
             }
         }
         else
@@ -142,7 +142,7 @@ internal sealed class RegisterDeviceCommandHandler(
             }
 
             device = created.Value;
-            devices.Insert(device);
+            devices.Add(device);
         }
 
         Result switchResult = await DeviceAccessControlService.ApplyUserSwitchAsync(
@@ -221,7 +221,7 @@ internal sealed class RegisterDeviceCommandHandler(
                 return created;
             }
 
-            pushTokens.Insert(created.Value);
+            pushTokens.Add(created.Value);
             return Result.Success();
         }
 

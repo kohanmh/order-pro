@@ -8,7 +8,7 @@ namespace OrderPro.Modules.Assistant.Application.Conversations.Queries.ListConve
 internal sealed class ListConversationsQueryHandler(
     IAssistantRepository store,
     ICustomerDirectoryApi customers,
-    IIdentityApi identity)
+    IIdentityUserDirectoryApi identity)
     : IQueryHandler<ListConversationsQuery, PaginatedResult<ListedConversation>>
 {
     public async Task<Result<PaginatedResult<ListedConversation>>> Handle(

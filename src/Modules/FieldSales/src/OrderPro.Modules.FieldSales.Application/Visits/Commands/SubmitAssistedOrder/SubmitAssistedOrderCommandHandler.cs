@@ -12,17 +12,17 @@ using Visitor = OrderPro.Modules.FieldSales.Domain.Visitors.VisitorProfile;
 namespace OrderPro.Modules.FieldSales.Application.Visits.Commands.SubmitAssistedOrder;
 
 internal sealed class SubmitAssistedOrderCommandHandler(
-    IVisitorProfileRepository visitorProfiles,
-    IRouteVisitRepository visits,
-    IAssistedOrderRepository orders,
-    IVisitActivityRepository activities,
+    IVisitorProfileCommandRepository visitorProfiles,
+    IRouteVisitCommandRepository visits,
+    IAssistedOrderCommandRepository orders,
+    IVisitActivityCommandRepository activities,
     IDateTimeProvider clock,
-    IUnitOfWork unitOfWork) : ICommandHandler<SubmitAssistedOrderCommand, FieldSalesResourceResponse>
+    IFieldSalesTransactionExecutor transaction) : ICommandHandler<SubmitAssistedOrderCommand, FieldSalesResourceResponse>
 {
     public Task<Result<FieldSalesResourceResponse>> Handle(
         SubmitAssistedOrderCommand request,
         CancellationToken cancellationToken) =>
-        unitOfWork.ExecuteSerializableAsync(async ct =>
+        transaction.ExecuteSerializableAsync(async ct =>
         {
             Result<Visitor> visitor = await VisitorLookup.GetActiveAsync(
                 visitorProfiles,
@@ -60,7 +60,7 @@ internal sealed class SubmitAssistedOrderCommandHandler(
                 return Result.Failure<FieldSalesResourceResponse>(submitted.Error);
             }
 
-            orders.Insert(submitted.Value);
+            orders.Add(submitted.Value);
             Result<VisitActivity> activity = VisitActivity.Create(
                 visit.Id,
                 visitor.Value.UserId,
@@ -72,7 +72,7 @@ internal sealed class SubmitAssistedOrderCommandHandler(
                 return Result.Failure<FieldSalesResourceResponse>(activity.Error);
             }
 
-            activities.Insert(activity.Value);
+            activities.Add(activity.Value);
             return new FieldSalesResourceResponse(submitted.Value.Id, false);
         },
         FieldSalesErrors.ConcurrencyConflict,

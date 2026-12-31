@@ -2,7 +2,6 @@
   "Notification": {
     "InternalApiKey": "dev-notification-internal-key",
     "Identity": {
-      "BaseUrl": "http://localhost:5000/",
       "InternalApiKey": "dev-notification-internal-key"
     },
     "MarketingIntel": {

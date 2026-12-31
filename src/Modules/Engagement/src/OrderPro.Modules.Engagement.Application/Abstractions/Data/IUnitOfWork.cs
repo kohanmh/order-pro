@@ -1,10 +1,10 @@
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Engagement.Application.Abstractions.Data;
 
-public interface IUnitOfWork
+public interface IUnitOfWork : ICommandUnitOfWork
 {
-    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
     Task<Result> SaveAsync(
         Error concurrencyError,

@@ -16,6 +16,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\OrderPro.Modules.Identity.Infrastructure\OrderPro.Modules.Identity.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\OrderPro.Modules.Identity.Infrastructure\OrderPro.Modules.Identity.Infrastructure.csproj" />    <ProjectReference Include="..\..\src\OrderPro.Modules.Identity.Bootstrapper\OrderPro.Modules.Identity.Bootstrapper.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Customers\src\OrderPro.Modules.Customers.Bootstrapper\OrderPro.Modules.Customers.Bootstrapper.csproj" />
   </ItemGroup>
 </Project>

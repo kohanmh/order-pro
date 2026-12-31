@@ -1,3 +1,7 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.Modules.Engagement.Application.Discounts.Queries;
+using OrderPro.Modules.Engagement.Bootstrapper;
 using Microsoft.Data.SqlClient;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
@@ -166,8 +170,19 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
             GetAdminDiscountQuery query,
             ICatalogClient? catalog = null)
         {
+
+            await using var principal = new EngagementSqlReadPrincipal(_masterBuilder.ConnectionString, _database);
+            await principal.CreateAsync(TestContext.Current.CancellationToken);
+            await principal.GrantAsync(TestContext.Current.CancellationToken);
+            using var configuration = new ConfigurationManager
+            {
+                ["ConnectionStrings:WriteDatabase"] = _dbBuilder.ConnectionString,
+                ["ConnectionStrings:ReadDatabase"] = principal.ConnectionString
+            };
+            await using ServiceProvider provider = new ServiceCollection().AddLogging().AddEngagementModule(configuration).BuildServiceProvider();
+            await using AsyncServiceScope scope = provider.CreateAsyncScope();
             var handler = new GetAdminDiscountQueryHandler(
-                new DbConnectionFactory(_dbBuilder.ConnectionString),
+                scope.ServiceProvider.GetRequiredService<IDiscountAdminQueryRepository>(),
                 new StubStorageProvider(),
                 catalog ?? new StubCatalogClient([]),
                 new StubPricingClient(),
@@ -339,7 +354,7 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
         }
     }
 
-    private sealed class StubStorageProvider : IStorageProvider
+    internal sealed class StubStorageProvider : IStorageProvider
     {
         public Task<FileUploadResult> UploadAsync(
             string folder,
@@ -430,7 +445,7 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
             Task.FromResult<IReadOnlyList<VendorLookupDto>>([]);
     }
 
-    private sealed class StubCustomersClient : ICustomersClient
+    internal sealed class StubCustomersClient : ICustomersClient
     {
         public Task<Result> ValidateCampaignCategoriesAsync(
             IReadOnlyList<Guid> customerCategoryIds,

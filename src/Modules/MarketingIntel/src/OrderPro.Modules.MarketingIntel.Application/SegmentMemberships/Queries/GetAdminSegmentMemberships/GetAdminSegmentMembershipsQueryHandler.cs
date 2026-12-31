@@ -11,7 +11,7 @@ namespace OrderPro.Modules.MarketingIntel.Application.SegmentMemberships.Queries
 
 internal sealed class GetAdminSegmentMembershipsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IIdentityApi identity,
+    IIdentityUserDirectoryApi identity,
     ICustomerDirectoryApi customers)
     : IQueryHandler<GetAdminSegmentMembershipsQuery, PaginatedResult<AdminSegmentMembershipItemResponse>>
 {

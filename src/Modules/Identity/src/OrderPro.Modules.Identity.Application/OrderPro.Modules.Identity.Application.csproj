@@ -1,5 +1,6 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="..\OrderPro.Modules.Identity.PublicApi\OrderPro.Modules.Identity.PublicApi.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.Identity.Domain\OrderPro.Modules.Identity.Domain.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.Identity.IntegrationEvents\OrderPro.Modules.Identity.IntegrationEvents.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Application\OrderPro.BuildingBlocks.Application.csproj" />
@@ -8,5 +9,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="OrderPro.Modules.Identity.IntegrationTests" />
     <InternalsVisibleTo Include="OrderPro.Modules.Identity.UnitTests" />
+    <InternalsVisibleTo Include="OrderPro.Modules.Identity.ContractTests" />
+    <InternalsVisibleTo Include="OrderPro.Modules.Identity.Bootstrapper" />
+    <InternalsVisibleTo Include="OrderPro.Modules.Identity.Infrastructure" />
   </ItemGroup>
 </Project>

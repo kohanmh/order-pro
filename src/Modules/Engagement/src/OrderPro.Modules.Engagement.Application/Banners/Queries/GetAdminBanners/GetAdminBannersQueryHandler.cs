@@ -1,6 +1,3 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
@@ -9,7 +6,7 @@ using OrderPro.BuildingBlocks.Domain;
 namespace OrderPro.Modules.Engagement.Application.Banners.Queries.GetAdminBanners;
 
 internal sealed class GetAdminBannersQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IBannerQueryRepository queries,
     IStorageProvider storage)
     : IQueryHandler<GetAdminBannersQuery, PaginatedResult<BannerAdminListItemResponse>>
 {
@@ -22,36 +19,7 @@ internal sealed class GetAdminBannersQueryHandler(
             request.PageSize,
             request.SearchTerm);
 
-        const string baseSql =
-            """
-            FROM [engagement].Banners AS b
-            WHERE @Search IS NULL OR @Search = '' OR b.Title LIKE '%' + @Search + '%'
-            """;
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            $"SELECT COUNT(*) {baseSql};",
-            new { Search = term }, cancellationToken: cancellationToken));
-
-        string dataSql =
-            $"""
-            SELECT
-                b.[Id],
-                b.[Title],
-                b.[MediaObjectKey],
-                b.[IsActive],
-                b.[StartsAtUtc],
-                b.[EndsAtUtc],
-                b.[RowVersion]
-            {baseSql}
-            ORDER BY b.SortOrder ASC, b.CreatedAtUtc DESC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
-        List<BannerAdminListRow> rows = (await connection.QueryAsync<BannerAdminListRow>(new CommandDefinition(
-            dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
+        (int totalCount, IReadOnlyList<BannerAdminListRow> rows) = await queries.GetPageAsync(term, page, pageSize, cancellationToken);
         var items = rows.Select(row => BannerAdminMapping.ToListResponse(row, storage)).ToList();
         return new PaginatedResult<BannerAdminListItemResponse>(items, page, pageSize, totalCount);
     }

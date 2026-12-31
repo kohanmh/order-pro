@@ -148,8 +148,16 @@ internal sealed class GolrangShahkarClient(
         return Result.Success(reply.Token);
     }
 
-    private string? ReadSetting(string key, string legacyKey) =>
-        configuration[legacyKey] ?? configuration[$"Shahkar:{key}"];
+    private string? ReadSetting(string key, string legacyKey) => (key, legacyKey) switch
+    {
+        ("Customer", "GIVEAPI_CUSTOMER") => configuration["GIVEAPI_CUSTOMER"] ?? configuration["Shahkar:Customer"],
+        ("CustomerKey", "GIVEAPI_CUSTOMER_KEY") => configuration["GIVEAPI_CUSTOMER_KEY"] ?? configuration["Shahkar:CustomerKey"],
+        ("InstanceId", "GIVEAPI_INSTANCE_ID") => configuration["GIVEAPI_INSTANCE_ID"] ?? configuration["Shahkar:InstanceId"],
+        ("Action", "GIVEAPI_ACTION") => configuration["GIVEAPI_ACTION"] ?? configuration["Shahkar:Action"],
+        ("TokenUrl", "GIVEAPI_TOKEN_URL") => configuration["GIVEAPI_TOKEN_URL"] ?? configuration["Shahkar:TokenUrl"],
+        ("VerifyUrl", "GIVEAPI_SHAHKAR_URL") => configuration["GIVEAPI_SHAHKAR_URL"] ?? configuration["Shahkar:VerifyUrl"],
+        _ => null
+    };
 
     private bool TryReadEndpoint(string key, string legacyKey, out Uri result)
     {

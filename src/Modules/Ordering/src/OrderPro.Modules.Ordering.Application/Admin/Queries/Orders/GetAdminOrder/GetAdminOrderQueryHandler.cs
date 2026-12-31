@@ -7,7 +7,7 @@ namespace OrderPro.Modules.Ordering.Application.Admin.Queries.Orders.GetAdminOrd
 
 internal sealed class GetAdminOrderQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IIdentityApi identity,
+    IIdentityUserDirectoryApi identity,
     IPricingVendorDirectoryApi pricing)
     : IQueryHandler<GetAdminOrderQuery, AdminOrderDetailResponse>
 {

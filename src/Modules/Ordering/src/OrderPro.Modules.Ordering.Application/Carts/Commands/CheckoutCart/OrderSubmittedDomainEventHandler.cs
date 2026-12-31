@@ -12,7 +12,7 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 internal sealed class OrderSubmittedDomainEventHandler(
     IOrderRepository orders,
     IPaymentMethodRepository payments,
-    IEngagementApi engagement,
+    IEngagementReservationApi engagement,
     IEventBus bus,
     ILogger<OrderSubmittedDomainEventHandler> logger) : DomainEventHandler<OrderSubmittedDomainEvent>
 {

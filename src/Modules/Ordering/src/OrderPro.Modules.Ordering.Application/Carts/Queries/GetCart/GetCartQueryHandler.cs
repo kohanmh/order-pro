@@ -13,7 +13,7 @@ internal sealed class GetCartQueryHandler(
     ICatalogQueryApi catalog,
     IPricingQueryApi pricing,
     ICustomerStoreAccessApi customers,
-    IEngagementApi engagement)
+    IEngagementPricingApi engagement)
     : IQueryHandler<GetCartQuery, CartResponse>
 {
     public async Task<Result<CartResponse>> Handle(GetCartQuery request, CancellationToken cancellationToken)

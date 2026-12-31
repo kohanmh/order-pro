@@ -702,11 +702,11 @@ public sealed partial class CatalogProductFlowsSqlTests
         }
         builder.Services.RemoveAll<IHostedService>();
         builder.Services.AddSingleton(Stub<IFieldSalesApi>((method, _) => throw new NotSupportedException(method.Name)));
-        builder.Services.AddSingleton(Stub<OrderPro.Modules.Engagement.PublicApi.IEngagementApi>((method, _) =>
-            method.Name == nameof(OrderPro.Modules.Engagement.PublicApi.IEngagementApi.TryPreviewProductPricesAsync)
+        builder.Services.AddSingleton(Stub<OrderPro.Modules.Engagement.PublicApi.IEngagementPricingApi>((method, _) =>
+            method.Name == nameof(OrderPro.Modules.Engagement.PublicApi.IEngagementPricingApi.TryPreviewProductPricesAsync)
                 ? Task.FromResult(new OrderPro.Modules.Engagement.PublicApi.EngagementPricePreviewBatch(true, []))
                 : throw new NotSupportedException(method.Name)));
-        builder.Services.AddSingleton(Stub<IIdentityApi>((method, _) => method.Name == nameof(IIdentityApi.GetUserProductCategoryGrantAsync)
+        builder.Services.AddSingleton(Stub<IIdentityCategoryGrantApi>((method, _) => method.Name == nameof(IIdentityCategoryGrantApi.GetUserProductCategoryGrantAsync)
             ? Task.FromResult(OrderPro.BuildingBlocks.Domain.Result.Success(new IdentityProductCategoryGrant(false, [])))
             : throw new NotSupportedException(method.Name)));
         builder.Services.AddSingleton(Stub<IOrderingApi>((method, _) => throw new NotSupportedException(method.Name)));

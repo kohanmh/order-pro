@@ -1,0 +1,7 @@
+is_global = true
+orderpro_persistence_module = OrderPro.Modules.FieldSales
+orderpro_persistence_configuration_owner = OrderPro.Modules.FieldSales.Infrastructure.FieldSalesInfrastructure
+orderpro_persistence_context_owners = OrderPro.Modules.FieldSales.Infrastructure.FieldSalesInfrastructure|OrderPro.Modules.FieldSales.Infrastructure.Database.FieldSalesDbContext|OrderPro.Modules.FieldSales.Infrastructure.Database.FieldSalesUnitOfWork
+orderpro_persistence_query_module = OrderPro.Modules.FieldSales.Infrastructure.FieldSalesQueryModule
+orderpro_persistence_idempotency_executor = true
+orderpro_persistence_idempotency_write_module = OrderPro.Modules.FieldSales.Application.Abstractions.Data.FieldSalesWriteModule

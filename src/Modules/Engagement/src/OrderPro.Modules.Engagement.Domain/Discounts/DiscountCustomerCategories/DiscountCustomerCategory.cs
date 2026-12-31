@@ -2,7 +2,7 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
 namespace OrderPro.Modules.Engagement.Domain.Discounts.DiscountCustomerCategories;
 
-public sealed class DiscountCustomerCategory : Entity
+public sealed class DiscountCustomerCategory : Entity<Guid>
 {
     private DiscountCustomerCategory()
     {

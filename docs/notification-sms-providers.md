@@ -17,7 +17,7 @@ credentials, defaults, supported-provider validation and dispatch. Its compositi
 the configured default through the existing generic runtime-settings configuration mechanism.
 
 Notification reads the selection through the existing
-`IIdentityApi.GetStringRuntimeSettingAsync("SMS_PROVIDER", defaultProvider)` method before
+`IIdentityRuntimeSettingsApi.GetStringRuntimeSettingAsync("SMS_PROVIDER", defaultProvider)` method before
 each delivery dispatch. No additional HTTP endpoint or OTP operation is introduced.
 Queued deliveries use the setting
 effective when they are dispatched; an in-flight HTTP request keeps its original provider.

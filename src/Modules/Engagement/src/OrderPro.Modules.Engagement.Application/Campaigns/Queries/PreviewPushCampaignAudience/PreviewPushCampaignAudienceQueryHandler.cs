@@ -1,8 +1,5 @@
 using OrderPro.Modules.Engagement.Domain.PushCampaigns;
-using System.Data.Common;
 using System.Text.Json;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Customers;
@@ -11,7 +8,7 @@ using OrderPro.Modules.Engagement.Application.Abstractions.MarketingIntel;
 namespace OrderPro.Modules.Engagement.Application.Campaigns.Queries.PreviewPushCampaignAudience;
 
 internal sealed class PreviewPushCampaignAudienceQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IPushCampaignQueryRepository queries,
     ICustomersClient customersClient,
     IMarketingIntelAudience marketingIntel)
     : IQueryHandler<PreviewPushCampaignAudienceQuery, PushCampaignAudiencePreviewResponse>
@@ -20,14 +17,7 @@ internal sealed class PreviewPushCampaignAudienceQueryHandler(
         PreviewPushCampaignAudienceQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT c.Id, c.AudienceKind, c.AudienceSpecification
-            FROM [engagement].PushCampaigns AS c
-            WHERE c.Id = @Id;
-            """;
-        CampaignRow? row = await connection.QuerySingleOrDefaultAsync<CampaignRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+        CampaignAudienceRow? row = await queries.GetAudienceAsync(request.Id, cancellationToken);
         if (row is null)
         {
             return Result.Failure<PushCampaignAudiencePreviewResponse>(CampaignErrors.NotFound(request.Id));
@@ -111,5 +101,4 @@ internal sealed class PreviewPushCampaignAudienceQueryHandler(
         return [.. ids];
     }
 
-    private sealed record CampaignRow(Guid Id, string AudienceKind, string AudienceSpecification);
 }

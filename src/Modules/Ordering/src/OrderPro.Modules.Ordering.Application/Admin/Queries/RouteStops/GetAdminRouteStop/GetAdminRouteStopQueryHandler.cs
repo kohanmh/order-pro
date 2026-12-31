@@ -6,7 +6,7 @@ namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminRouteStop;
 
 internal sealed class GetAdminRouteStopQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IIdentityApi identity)
+    IIdentityUserDirectoryApi identity)
     : IQueryHandler<GetAdminRouteStopQuery, AdminRouteStopDetailResponse>
 {
     public async Task<Result<AdminRouteStopDetailResponse>> Handle(

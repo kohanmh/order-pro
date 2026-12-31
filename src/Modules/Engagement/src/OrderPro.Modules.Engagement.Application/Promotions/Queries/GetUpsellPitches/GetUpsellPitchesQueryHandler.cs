@@ -1,5 +1,4 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
-using System.Data.Common;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -9,7 +8,7 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetUpsellPitches;
 
 internal sealed class GetUpsellPitchesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IDiscountSchemeQueryRepository schemeQueries,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<GetUpsellPitchesQuery, IReadOnlyList<UpsellPitchResponse>>
 {
@@ -28,10 +27,8 @@ internal sealed class GetUpsellPitchesQueryHandler(
         }
 
         DateTime now = dateTimeProvider.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(
-                connection,
+            await schemeQueries.LoadRunningAsync(
                 now,
                 excludeRequiresCode: true,
                 scope: new DiscountSchemeScope(

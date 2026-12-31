@@ -59,8 +59,8 @@ public sealed class IndependentVolumeTierSqlTests
                 connection,
                 $"INSERT INTO [engagement].DiscountTierGiftOptionItems (Id, OptionId, ProductId, Quantity, Unit) VALUES ('{Guid.NewGuid()}', '{optionId}', '{gift}', 1, N'Piece');");
 
-            IReadOnlyList<DiscountCandidate> candidates = await DiscountSchemeLoader.LoadRunningAsync(
-                connection,
+            await using EngagementSchemeReaderFixture reader = await EngagementSchemeReaderFixture.CreateAsync(dbBuilder.ConnectionString);
+            IReadOnlyList<DiscountCandidate> candidates = await reader.Schemes.LoadRunningAsync(
                 DateTime.UtcNow,
                 excludeRequiresCode: false,
                 cancellationToken: TestContext.Current.CancellationToken);

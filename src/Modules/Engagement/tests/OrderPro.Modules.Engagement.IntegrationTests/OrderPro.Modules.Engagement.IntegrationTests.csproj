@@ -20,4 +20,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\OrderPro.Modules.Engagement.Infrastructure\OrderPro.Modules.Engagement.Infrastructure.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OrderPro.Modules.Engagement.Bootstrapper\OrderPro.Modules.Engagement.Bootstrapper.csproj" />
+  </ItemGroup>
 </Project>

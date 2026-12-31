@@ -13,12 +13,12 @@ using Visitor = OrderPro.Modules.FieldSales.Domain.Visitors.VisitorProfile;
 namespace OrderPro.Modules.FieldSales.Application.Visits.Commands.CheckIn;
 
 internal sealed class CheckInVisitCommandHandler(
-    IVisitorProfileRepository visitorProfiles,
-    IRouteVisitRepository visits,
-    IRouteStoreRepository stores,
-    ISalesRouteRepository routes,
-    IVisitVerificationPolicyRepository policies,
-    IVisitActivityRepository activities,
+    IVisitorProfileCommandRepository visitorProfiles,
+    IRouteVisitCommandRepository visits,
+    IRouteStoreCommandRepository stores,
+    ISalesRouteCommandRepository routes,
+    IVisitVerificationPolicyCommandRepository policies,
+    IVisitActivityCommandRepository activities,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<CheckInVisitCommand, VisitCheckInResponse>
 {
@@ -47,9 +47,9 @@ internal sealed class CheckInVisitCommandHandler(
             return Result.Failure<VisitCheckInResponse>(SalesRouteErrors.TrustedStoreMissing);
         }
 
-        SalesRoute? route = await routes.GetAsync(visit.RouteId, cancellationToken);
+        SalesRoute? route = await routes.GetByIdAsync(visit.RouteId, cancellationToken);
         VisitVerificationPolicy? routePolicy = route?.VerificationPolicyId is Guid policyId
-            ? await policies.GetAsync(policyId, cancellationToken)
+            ? await policies.GetByIdAsync(policyId, cancellationToken)
             : null;
         VisitVerificationPolicy? defaultPolicy = await policies.GetDefaultAsync(cancellationToken);
         Result<VisitVerificationPolicy> resolved =
@@ -95,7 +95,7 @@ internal sealed class CheckInVisitCommandHandler(
             return Result.Failure<VisitCheckInResponse>(activity.Error);
         }
 
-        activities.Insert(activity.Value);
+        activities.Add(activity.Value);
 
         Result save = await unitOfWork.SaveAsync(
             FieldSalesErrors.ConcurrencyConflict,

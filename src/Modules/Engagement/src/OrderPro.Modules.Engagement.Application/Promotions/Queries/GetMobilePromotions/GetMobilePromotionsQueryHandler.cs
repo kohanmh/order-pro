@@ -1,5 +1,4 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
-using System.Data.Common;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -16,7 +15,7 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotions;
 
 internal sealed class GetMobilePromotionsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IDiscountSchemeQueryRepository schemes,
     IDateTimeProvider dateTimeProvider,
     IStorageProvider storage,
     ICatalogClient catalogClient,
@@ -62,13 +61,11 @@ internal sealed class GetMobilePromotionsQueryHandler(
             CouponCodes: []);
 
         DateTime soon = now.AddDays(3);
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         // Requires-code schemes stay excluded: there is no discoverability flag on Discount.
         // Public list must not invent a "show every coded scheme" exception.
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(
-                connection,
+            await schemes.LoadRunningAsync(
                 now,
                 excludeRequiresCode: true,
                 scope: scope.ToSchemeScope([], [], filterAudienceCategories: true),

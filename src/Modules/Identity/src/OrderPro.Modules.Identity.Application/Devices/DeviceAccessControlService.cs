@@ -8,30 +8,30 @@ namespace OrderPro.Modules.Identity.Application.Devices;
 internal static class DeviceAccessControlService
 {
     public static async Task<DeviceAccessControl> GetOrCreateAsync(
-        IDeviceAccessControlRepository repository,
+        IDeviceAccessControlCommandRepository repository,
         Guid userId,
         DateTime now,
         CancellationToken cancellationToken)
     {
-        DeviceAccessControl? existing = await repository.GetAsync(userId, cancellationToken);
+        DeviceAccessControl? existing = await repository.GetByIdAsync(userId, cancellationToken);
         if (existing is not null)
         {
             return existing;
         }
 
         var created = DeviceAccessControl.Create(userId, now);
-        repository.Insert(created);
+        repository.Add(created);
         return created;
     }
 
     public static async Task<Result> ApplyUserSwitchAsync(
-        IDeviceAccessControlRepository repository,
+        IDeviceAccessControlCommandRepository repository,
         Guid userId,
         Guid deviceId,
         int intervalHours,
         DateTime now,
         CancellationToken cancellationToken,
-        IDeviceRepository? devices = null,
+        IDeviceCommandRepository? devices = null,
         AppClient? appClient = null)
     {
         if (intervalHours <= 0)
@@ -47,7 +47,7 @@ internal static class DeviceAccessControlService
             && control.AllowedDeviceId is Guid allowedId
             && allowedId != deviceId)
         {
-            Device? allowed = await devices.GetAsync(allowedId, cancellationToken);
+            Device? allowed = await devices.GetByIdAsync(allowedId, cancellationToken);
             if (allowed is null || allowed.AppClient != currentApp)
             {
                 control.ForceAllowedDevice(deviceId, intervalHours, now);
@@ -59,7 +59,7 @@ internal static class DeviceAccessControlService
     }
 
     public static async Task ForceSwitchAsync(
-        IDeviceAccessControlRepository repository,
+        IDeviceAccessControlCommandRepository repository,
         Guid userId,
         Guid deviceId,
         int intervalHours,
@@ -76,13 +76,13 @@ internal static class DeviceAccessControlService
     }
 
     public static async Task ClearIfAllowedAsync(
-        IDeviceAccessControlRepository repository,
+        IDeviceAccessControlCommandRepository repository,
         Guid userId,
         Guid deviceId,
         DateTime now,
         CancellationToken cancellationToken)
     {
-        DeviceAccessControl? control = await repository.GetAsync(userId, cancellationToken);
+        DeviceAccessControl? control = await repository.GetByIdAsync(userId, cancellationToken);
         if (control is null || control.AllowedDeviceId != deviceId)
         {
             return;

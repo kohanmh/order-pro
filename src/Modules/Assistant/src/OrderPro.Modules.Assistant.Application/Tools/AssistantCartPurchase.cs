@@ -159,7 +159,7 @@ internal static class AssistantCartPurchase
         JsonElement root,
         AssistantToolScope scope,
         CancellationToken cancellationToken,
-        IEngagementApi? engagement = null,
+        IEngagementPricingApi? engagement = null,
         ICustomerStoreAccessApi? customers = null)
     {
         Guid[] productIds = ReadProductIds(root);
@@ -324,7 +324,7 @@ internal static class AssistantCartPurchase
         decimal requestedAmount,
         AssistantQuantityUnit unit,
         CancellationToken cancellationToken,
-        IEngagementApi? engagement = null,
+        IEngagementPricingApi? engagement = null,
         ICustomerStoreAccessApi? customers = null,
         int limit = 4) =>
         LoadPurchasableSubstitutesAsync(
@@ -351,7 +351,7 @@ internal static class AssistantCartPurchase
         decimal requestedAmount,
         AssistantQuantityUnit unit,
         CancellationToken cancellationToken,
-        IEngagementApi? engagement = null,
+        IEngagementPricingApi? engagement = null,
         ICustomerStoreAccessApi? customers = null,
         int limit = 4)
     {

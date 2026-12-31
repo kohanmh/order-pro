@@ -19,7 +19,7 @@ internal sealed class ValidateCartCouponCommandHandler(
     IRoutingOperationRepository operations,
     ICustomerStoreAccessApi customers,
     ICatalogQueryApi catalog,
-    IEngagementApi engagement,
+    IEngagementPricingApi engagement,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<ValidateCartCouponCommand, CartCouponValidationResponse>
 {

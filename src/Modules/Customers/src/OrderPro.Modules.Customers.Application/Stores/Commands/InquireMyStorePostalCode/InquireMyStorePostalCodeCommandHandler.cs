@@ -9,7 +9,7 @@ namespace OrderPro.Modules.Customers.Application.Stores.Commands.InquireMyStoreP
 
 internal sealed class InquireMyStorePostalCodeCommandHandler(
     ICustomerAccessCommandRepository access,
-    IIdentityApi identityApi,
+    IIdentityPostalInquiryApi identityApi,
     IStorePostalGeographyReader geographyReader,
     IMyStorePostalInquiryStore inquiryStore,
     IMyStorePostalInquirySettings inquirySettings,

@@ -11,7 +11,7 @@ internal sealed class ReserveStockCommandHandler(
     IStockReservationCommandRepository reservations,
     IStockMovementCommandRepository movements,
     IOrderingApi orderingApi,
-    IIdentityApi identityApi,
+    IIdentityRuntimeSettingsApi identityApi,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ReserveStockCommand, StockReservationResponse>
 {

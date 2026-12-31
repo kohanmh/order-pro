@@ -10,8 +10,8 @@ using Visitor = OrderPro.Modules.FieldSales.Domain.Visitors.VisitorProfile;
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Commands.RecordLocation;
 
 internal sealed class RecordVisitorLocationCommandHandler(
-    IVisitorProfileRepository visitors,
-    IVisitorLocationRepository locations,
+    IVisitorProfileCommandRepository visitors,
+    IVisitorLocationCommandRepository locations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<RecordVisitorLocationCommand>
 {
@@ -43,7 +43,7 @@ internal sealed class RecordVisitorLocationCommandHandler(
             return Result.Failure(location.Error);
         }
 
-        locations.Insert(location.Value);
+        locations.Add(location.Value);
         return await unitOfWork.SaveAsync(
             FieldSalesErrors.ConcurrencyConflict,
             FieldSalesErrors.ConcurrencyConflict,

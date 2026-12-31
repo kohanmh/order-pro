@@ -12,7 +12,7 @@ namespace OrderPro.Modules.MarketingIntel.Application.Segments.Queries.GetAdminS
 internal sealed class GetAdminSegmentsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserDirectoryClient users,
-    IIdentityApi identity) : IQueryHandler<GetAdminSegmentsQuery, PaginatedResult<AdminSegmentItemResponse>>
+    IIdentityUserDirectoryApi identity) : IQueryHandler<GetAdminSegmentsQuery, PaginatedResult<AdminSegmentItemResponse>>
 {
     public async Task<Result<PaginatedResult<AdminSegmentItemResponse>>> Handle(
         GetAdminSegmentsQuery request,

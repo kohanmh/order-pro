@@ -27,7 +27,7 @@ namespace OrderPro.Modules.Assistant.Application.Tools;
 internal sealed class AssistantToolRegistry(
     ICatalogQueryApi catalog,
     IPricingQueryApi pricing,
-    IEngagementApi engagement,
+    IEngagementPricingApi engagement,
     ICustomerStoreAccessApi customers,
     IOrderingCartApi ordering,
     AssistantPurchaseHistoryCache purchaseHistory,

@@ -7,7 +7,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Abstractions.Settings;
 using OrderPro.Modules.Identity.Application.Settings;
-using OrderPro.Modules.Identity.Infrastructure;
+using OrderPro.Modules.Identity.Bootstrapper;
 using OrderPro.Modules.Identity.Infrastructure.Identity;
 
 namespace OrderPro.Modules.Identity.IntegrationTests;
@@ -28,6 +28,8 @@ public sealed class GiveApiShahkarTests
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?>
             {
+                ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=fixture;User ID=fixture_read;Password=unused",
+                ["ConnectionStrings:WriteDatabase"] = "Server=unused;Database=fixture;User ID=fixture_write;Password=unused",
                 ["Shahkar:Customer"] = "test-customer",
                 ["Shahkar:CustomerKey"] = "test-key",
                 ["Shahkar:TokenUrl"] = "https://example.test/token",

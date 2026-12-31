@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.TransitionDiscountReservation;
@@ -8,6 +9,6 @@ internal sealed class TransitionDiscountReservationCommandValidator
     public TransitionDiscountReservationCommandValidator()
     {
         RuleFor(x => x.ReservationId).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }
