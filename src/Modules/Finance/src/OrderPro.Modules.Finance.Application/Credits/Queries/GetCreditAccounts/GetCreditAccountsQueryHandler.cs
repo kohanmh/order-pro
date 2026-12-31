@@ -5,7 +5,7 @@ using OrderPro.Modules.Finance.Application.Abstractions.Concurrency;
 namespace OrderPro.Modules.Finance.Application.Credits.Queries.GetCreditAccounts;
 
 internal sealed class GetCreditAccountsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IGetCreditAccountsReadRepository repository,
     ICustomerDirectoryApi customers)
     : IQueryHandler<GetCreditAccountsQuery, FinancePageResponse<CreditAccountResponse>>
 {
@@ -13,7 +13,6 @@ internal sealed class GetCreditAccountsQueryHandler(
         GetCreditAccountsQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         int limit = FinanceLimit.Clamp(request.Limit);
         Guid after = FinanceLimit.Cursor(request.Cursor);
         (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
@@ -32,30 +31,7 @@ internal sealed class GetCreditAccountsQueryHandler(
 
         bool hasCustomerMatch = matchedCustomerIds.Length > 0;
 
-        string sql =
-           $"""
-            SELECT TOP (@Take) 
-                [Id] AS {nameof(Row.Id)}, 
-                [CustomerId] AS {nameof(Row.CustomerId)}, 
-                [LimitMinorUnits] AS {nameof(Row.LimitMinorUnits)}, 
-                [CommittedMinorUnits] AS {nameof(Row.CommittedMinorUnits)}, 
-                [ReservedMinorUnits] AS {nameof(Row.ReservedMinorUnits)}
-            FROM [finance].[CreditAccounts]
-            WHERE [Id] > @After 
-              AND (@CustomerId IS NULL OR [CustomerId] = @CustomerId)
-              AND (
-                    @Search IS NULL
-                    OR CONVERT(nvarchar(36), [Id]) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), [CustomerId]) LIKE N'%' + @Search + N'%'
-                    OR (@HasCustomerMatch = 1 AND [CustomerId] IN @CustomerIds)
-                  )
-            ORDER BY [Id];
-            """;
-
-        List<Row> rows = (await connection.QueryAsync<Row>(
-            new CommandDefinition(
-                sql,
-                new
+        var rows = (await repository.ListAsync(new
                 {
                     Take = limit + 1,
                     After = after,
@@ -63,8 +39,7 @@ internal sealed class GetCreditAccountsQueryHandler(
                     Search = search,
                     HasCustomerMatch = hasCustomerMatch ? 1 : 0,
                     CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty]
-                },
-                cancellationToken: cancellationToken))).AsList();
+                }, cancellationToken)).ToList();
 
         return FinancePage.Create(rows.Select(Map).ToList(), limit, x => x.Id);
     }
@@ -78,10 +53,15 @@ internal sealed class GetCreditAccountsQueryHandler(
             row.ReservedMinorUnits,
             row.LimitMinorUnits - row.CommittedMinorUnits - row.ReservedMinorUnits);
 
-    private sealed record Row(
+    internal sealed record Row(
         Guid Id,
         Guid CustomerId,
         long LimitMinorUnits,
         long CommittedMinorUnits,
         long ReservedMinorUnits);
+}
+
+internal interface IGetCreditAccountsReadRepository : OrderPro.BuildingBlocks.Application.Data.IQueryRepository
+{
+    Task<IReadOnlyList<GetCreditAccountsQueryHandler.Row>> ListAsync(object parameters, CancellationToken cancellationToken);
 }

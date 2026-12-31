@@ -6,9 +6,9 @@ using OrderPro.Modules.Finance.Application.Abstractions.Data;
 namespace OrderPro.Modules.Finance.Application.Credits.Commands.ReserveCredit;
 
 internal sealed class ReserveCreditCommandHandler(
-    ICreditAccountRepository accounts,
-    ICreditReservationRepository reservations,
-    ICreditLedgerRepository ledgers,
+    ICreditAccountCommandRepository accounts,
+    ICreditReservationCommandRepository reservations,
+    ICreditLedgerCommandRepository ledgers,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ReserveCreditCommand, CreditOperationResponse>
 {
@@ -16,7 +16,7 @@ internal sealed class ReserveCreditCommandHandler(
         ReserveCreditCommand request,
         CancellationToken cancellationToken)
     {
-        string key = request.IdempotencyKey.Trim();
+        string key = IdempotencyKey.Create(request.IdempotencyKey).Value;
         CreditLedger? existing = await ledgers.GetByIdempotencyKeyAsync(key, cancellationToken);
         CreditAccount? account = await accounts.GetByCustomerIdAsync(request.CustomerId, cancellationToken);
 
@@ -32,7 +32,7 @@ internal sealed class ReserveCreditCommandHandler(
                 return Result.Failure<CreditOperationResponse>(CreditErrors.IdempotencyConflict);
             }
 
-            CreditReservation? replay = await reservations.GetAsync(existing.ReservationId.Value, cancellationToken);
+            CreditReservation? replay = await reservations.GetByIdAsync(existing.ReservationId.Value, cancellationToken);
             return replay is null
                 ? Result.Failure<CreditOperationResponse>(CreditErrors.IdempotencyConflict)
                 : CreditMappings.Operation(account, replay, existing.Operation, true);
@@ -69,8 +69,8 @@ internal sealed class ReserveCreditCommandHandler(
             return Result.Failure<CreditOperationResponse>(ledger.Error);
         }
 
-        reservations.Insert(reservation.Value);
-        ledgers.Insert(ledger.Value);
+        reservations.Add(reservation.Value);
+        ledgers.Add(ledger.Value);
         Result save = await unitOfWork.SaveAsync(
             CreditErrors.WriteConflict,
             CreditErrors.WriteConflict,

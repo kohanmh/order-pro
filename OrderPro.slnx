@@ -81,6 +81,7 @@
   <Folder Name="/src/Modules/Finance/" />
   <Folder Name="/src/Modules/Finance/src/">
     <Project Path="src/Modules/Finance/src/OrderPro.Modules.Finance.Application/OrderPro.Modules.Finance.Application.csproj" />
+    <Project Path="src/Modules/Finance/src/OrderPro.Modules.Finance.Bootstrapper/OrderPro.Modules.Finance.Bootstrapper.csproj" />
     <Project Path="src/Modules/Finance/src/OrderPro.Modules.Finance.Domain/OrderPro.Modules.Finance.Domain.csproj" />
     <Project Path="src/Modules/Finance/src/OrderPro.Modules.Finance.Infrastructure/OrderPro.Modules.Finance.Infrastructure.csproj" />
     <Project Path="src/Modules/Finance/src/OrderPro.Modules.Finance.IntegrationEvents/OrderPro.Modules.Finance.IntegrationEvents.csproj" />

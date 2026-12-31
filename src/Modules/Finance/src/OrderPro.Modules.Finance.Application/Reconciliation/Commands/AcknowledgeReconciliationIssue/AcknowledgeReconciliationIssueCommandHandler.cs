@@ -7,7 +7,7 @@ using OrderPro.Modules.Finance.Application.Reconciliation.Queries.GetReconciliat
 namespace OrderPro.Modules.Finance.Application.Reconciliation.Commands.AcknowledgeReconciliationIssue;
 
 internal sealed class AcknowledgeReconciliationIssueCommandHandler(
-    IReconciliationRunRepository runs,
+    IReconciliationRunCommandRepository runs,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork)
     : ICommandHandler<AcknowledgeReconciliationIssueCommand, ReconciliationIssueDetailResponse>

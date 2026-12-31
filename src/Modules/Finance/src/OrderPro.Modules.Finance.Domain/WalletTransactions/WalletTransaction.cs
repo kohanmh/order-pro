@@ -2,7 +2,7 @@ using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
 
 namespace OrderPro.Modules.Finance.Domain.WalletTransactions;
 
-public sealed class WalletTransaction : AggregateRoot
+public sealed class WalletTransaction : AggregateRoot<Guid>
 {
     private WalletTransaction()
     {

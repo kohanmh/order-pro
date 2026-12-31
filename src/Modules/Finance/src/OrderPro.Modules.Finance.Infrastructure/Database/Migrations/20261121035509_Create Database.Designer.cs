@@ -4,7 +4,6 @@ using OrderPro.Modules.Finance.Domain.CreditLedgers;
 using OrderPro.Modules.Finance.Domain.CreditNotes;
 using OrderPro.Modules.Finance.Domain.CreditNotes.CreditNoteLines;
 using OrderPro.Modules.Finance.Domain.CreditReservations;
-using OrderPro.Modules.Finance.Domain.FinanceMutationReceipts;
 using OrderPro.Modules.Finance.Domain.Invoices;
 using OrderPro.Modules.Finance.Domain.Invoices.InvoiceLines;
 using OrderPro.Modules.Finance.Domain.Invoices.PaymentEntries;

@@ -7,11 +7,11 @@ namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletPortal;
 
 internal sealed class GetWalletPortalQueryHandler(
     ICustomerStoreAccessApi customers,
-    IWalletRepository wallets,
-    IWalletLedgerRepository ledgers,
+    IWalletCommandRepository wallets,
+    IWalletLedgerCommandRepository ledgers,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork,
-    IDbConnectionFactory dbConnectionFactory) : IQueryHandler<GetWalletPortalQuery, WalletPortalResponse>
+    IGetWalletPortalReadRepository repository) : IQueryHandler<GetWalletPortalQuery, WalletPortalResponse>
 {
     public async Task<Result<WalletPortalResponse>> Handle(
         GetWalletPortalQuery request,
@@ -39,25 +39,9 @@ internal sealed class GetWalletPortalQueryHandler(
         }
 
         Wallet wallet = ensured.Value;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         bool isCustomerAdmin = request.CustomerAdmin;
 
-        string transactionSql =
-            $"""
-            SELECT 
-                TOP (20) 
-                [Id] AS {nameof(WalletPortalTransactionResponse.Id)},
-                [TransactionType] AS {nameof(WalletPortalTransactionResponse.Type)},
-                [AmountMinorUnits] AS {nameof(WalletPortalTransactionResponse.AmountMinorUnits)},
-                [BalanceAfterMinorUnits] AS {nameof(WalletPortalTransactionResponse.BalanceAfterMinorUnits)},
-                [Description] AS {nameof(WalletPortalTransactionResponse.Description)},
-                [CreatedAtUtc] AS {nameof(WalletPortalTransactionResponse.CreatedAtUtc)}
-            FROM [finance].[WalletTransactions]
-            WHERE [WalletId] = @WalletId 
-              AND (@IsCustomerAdmin = 1 OR [CreatedBy] = @ActorId)
-            ORDER BY [CreatedAtUtc] DESC
-            """;
         var transactionParameters = new
         {
             WalletId = wallet.Id,
@@ -65,27 +49,8 @@ internal sealed class GetWalletPortalQueryHandler(
             IsCustomerAdmin = isCustomerAdmin ? 1 : 0
         };
 
-        List<WalletPortalTransactionResponse> transactions = (await connection.QueryAsync<WalletPortalTransactionResponse>(
-            new CommandDefinition(transactionSql, transactionParameters, cancellationToken: cancellationToken))).AsList();
+        var transactions = (await repository.ListAsync(transactionParameters, cancellationToken)).ToList();
 
-        string topUpSql =
-            """
-            SELECT TOP (10)
-                [Id], 
-                [CustomerId], 
-                [AmountMinorUnits], 
-                [ReferenceNumber], 
-                [ReceiptObjectKey], 
-                [Status],
-                [ReviewedBy], 
-                [ReviewedAtUtc], 
-                [ReviewNote], 
-                [RowVersion]
-            FROM [finance].[WalletTopUpRequests]
-            WHERE [WalletId] = @WalletId 
-              AND (@IsCustomerAdmin = 1 OR [RequestedBy] = @ActorId)
-            ORDER BY [CreatedAtUtc] DESC
-            """;
         var topUpRowsParameters = new
         {
             WalletId = wallet.Id,
@@ -93,8 +58,7 @@ internal sealed class GetWalletPortalQueryHandler(
             IsCustomerAdmin = isCustomerAdmin ? 1 : 0
         };
 
-        List<TopUpRow> topUpRows = (await connection.QueryAsync<TopUpRow>(
-           new CommandDefinition(topUpSql, topUpRowsParameters, cancellationToken: cancellationToken))).AsList();
+        var topUpRows = (await repository.ListDetailsAsync(topUpRowsParameters, cancellationToken)).ToList();
 
         var topUps = topUpRows
             .Select(x => new WalletTopUpResponse(
@@ -114,7 +78,7 @@ internal sealed class GetWalletPortalQueryHandler(
         return new WalletPortalResponse(wallet.Id, request.CustomerId, wallet.BalanceMinorUnits, wallet.IsActive, transactions, topUps);
     }
 
-    private sealed record TopUpRow(
+    internal sealed record TopUpRow(
         Guid Id,
         Guid CustomerId,
         long AmountMinorUnits,
@@ -125,4 +89,10 @@ internal sealed class GetWalletPortalQueryHandler(
         DateTime? ReviewedAtUtc,
         string ReviewNote,
         byte[] RowVersion);
+}
+
+internal interface IGetWalletPortalReadRepository : OrderPro.BuildingBlocks.Application.Data.IQueryRepository
+{
+    Task<IReadOnlyList<WalletPortalTransactionResponse>> ListAsync(object parameters, CancellationToken cancellationToken);
+    Task<IReadOnlyList<GetWalletPortalQueryHandler.TopUpRow>> ListDetailsAsync(object parameters, CancellationToken cancellationToken);
 }

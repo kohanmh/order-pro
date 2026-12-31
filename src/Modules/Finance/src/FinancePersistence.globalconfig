@@ -1,0 +1,9 @@
+is_global = true
+orderpro_persistence_module = OrderPro.Modules.Finance
+orderpro_persistence_configuration_owner = OrderPro.Modules.Finance.Infrastructure.FinanceInfrastructure
+orderpro_persistence_context_owners = OrderPro.Modules.Finance.Infrastructure.FinanceInfrastructure|OrderPro.Modules.Finance.Infrastructure.Database.FinanceDbContext|OrderPro.Modules.Finance.Infrastructure.Database.FinanceUnitOfWork|OrderPro.Modules.Finance.Infrastructure.Database.FinanceDesignTimeFactory
+orderpro_persistence_query_module = OrderPro.Modules.Finance.Infrastructure.FinanceQueryModule
+
+orderpro_persistence_idempotency_executor = true
+orderpro_persistence_idempotency_write_module = OrderPro.Modules.Finance.Application.Abstractions.Data.FinanceWriteModule
+orderpro_persistence_idempotency_definition_owners = OrderPro.Modules.Finance.Application.Abstractions.Idempotency.FinanceOperations|OrderPro.Modules.Finance.Application.Abstractions.Idempotency.FinanceIdempotencyPolicy|OrderPro.Modules.Finance.Application.Abstractions.Idempotency.FinanceFingerprint

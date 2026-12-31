@@ -7,8 +7,8 @@ using OrderPro.Modules.Finance.Application.Wallets.Commands.DebitWallet;
 namespace OrderPro.Modules.Finance.Application.Wallets.Commands.RefundWallet;
 
 internal sealed class RefundWalletCommandHandler(
-    IWalletRepository wallets,
-    IWalletLedgerRepository ledgers,
+    IWalletCommandRepository wallets,
+    IWalletLedgerCommandRepository ledgers,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<RefundWalletCommand, WalletOperationResponse>
 {
@@ -23,7 +23,7 @@ internal sealed class RefundWalletCommandHandler(
             request.CustomerId,
             request.OrderId,
             request.AmountMinorUnits,
-            request.IdempotencyKey.Trim(),
+            IdempotencyKey.Create(request.IdempotencyKey).Value,
             WalletOperationType.Refunded,
             cancellationToken);
 }

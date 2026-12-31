@@ -43,7 +43,7 @@ public sealed class GetInvoicesSearchSqlTests
                 "GetInvoicesQueryHandler.cs");
             if (File.Exists(candidate))
             {
-                return File.ReadAllText(candidate);
+                return File.ReadAllText(candidate) + File.ReadAllText(Path.Combine(dir.FullName, "src", "Modules", "Finance", "src", "OrderPro.Modules.Finance.Infrastructure", "Invoices", "Queries", "GetInvoicesReadRepository.cs"));
             }
 
             dir = dir.Parent;

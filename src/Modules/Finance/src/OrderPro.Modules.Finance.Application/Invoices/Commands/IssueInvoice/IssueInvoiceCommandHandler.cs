@@ -7,8 +7,8 @@ using OrderPro.Modules.Finance.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Finance.Application.Invoices.Commands.IssueInvoice;
 
 internal sealed class IssueInvoiceCommandHandler(
-    IInvoiceRepository invoices,
-    IPaymentEntryRepository payments,
+    IInvoiceCommandRepository invoices,
+    IPaymentEntryCommandRepository payments,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<IssueInvoiceCommand, InvoiceOperationResponse>
 {
@@ -16,7 +16,7 @@ internal sealed class IssueInvoiceCommandHandler(
         IssueInvoiceCommand request,
         CancellationToken cancellationToken)
     {
-        string key = request.IdempotencyKey.Trim();
+        string key = IdempotencyKey.Create(request.IdempotencyKey).Value;
         string fingerprint = ComputeFingerprint(request);
         PaymentEntry? existing = await payments.GetByIdempotencyKeyAsync(key, cancellationToken);
 
@@ -29,7 +29,7 @@ internal sealed class IssueInvoiceCommandHandler(
                 return Result.Failure<InvoiceOperationResponse>(InvoiceErrors.IdempotencyConflict);
             }
 
-            Invoice? prior = await invoices.GetAsync(existing.InvoiceId, cancellationToken);
+            Invoice? prior = await invoices.GetByIdAsync(existing.InvoiceId, cancellationToken);
             return prior is null
                 ? Result.Failure<InvoiceOperationResponse>(InvoiceErrors.IdempotencyConflict)
                 : InvoiceMappings.Operation(prior, null, true);
@@ -92,7 +92,6 @@ internal sealed class IssueInvoiceCommandHandler(
                 return Result.Failure<InvoiceOperationResponse>(added.Error);
             }
 
-            invoices.InsertLine(invoiceLine.Value);
         }
 
         Result<PaymentEntry> issued = PaymentEntry.Record(
@@ -111,8 +110,12 @@ internal sealed class IssueInvoiceCommandHandler(
         }
 
         invoice.RecordIssued();
-        invoices.Insert(invoice);
-        payments.Insert(issued.Value);
+        invoices.Add(invoice);
+        foreach (InvoiceLine line in invoice.Lines)
+        {
+            invoices.InsertLine(line);
+        }
+        payments.Add(issued.Value);
         Result save = await unitOfWork.SaveAsync(
             InvoiceErrors.WriteConflict,
             InvoiceErrors.IdempotencyConflict,

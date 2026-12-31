@@ -1,7 +1,7 @@
 namespace OrderPro.Modules.Finance.Application.Reconciliation.Queries.ReconcileFinance;
 
 internal sealed class ReconcileFinanceQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IReconciliationScanRepository repository,
     IDateTimeProvider clock)
     : IQueryHandler<ReconcileFinanceQuery, FinanceReconciliationResponse>
 {
@@ -9,9 +9,8 @@ internal sealed class ReconcileFinanceQueryHandler(
         ReconcileFinanceQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         FinanceReconciliationScanner.Snapshot snapshot =
-            await FinanceReconciliationScanner.ScanAsync(connection, cancellationToken);
+            await FinanceReconciliationScanner.ScanAsync(repository, cancellationToken);
 
         return new FinanceReconciliationResponse(
             clock.UtcNow,

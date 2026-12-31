@@ -17,7 +17,7 @@ using OrderPro.Modules.Assistant.Infrastructure;
 using OrderPro.Modules.SalesAi.Infrastructure;
 using OrderPro.Modules.Notification.Infrastructure;
 using OrderPro.Modules.FieldSales.Infrastructure;
-using OrderPro.Modules.Finance.Infrastructure;
+using OrderPro.Modules.Finance.Bootstrapper;
 using OrderPro.Modules.Identity.Infrastructure;
 using OrderPro.Modules.Inventory.Bootstrapper;
 using OrderPro.Modules.Ordering.Infrastructure;
@@ -55,7 +55,7 @@ builder.Services.AddApplication([
     OrderPro.Modules.Ordering.Application.AssemblyReference.Assembly,
     OrderPro.Modules.Pricing.Application.AssemblyReference.Assembly,
     InventoryModule.ApplicationAssembly,
-    OrderPro.Modules.Finance.Application.AssemblyReference.Assembly,
+    FinanceModule.ApplicationAssembly,
     OrderPro.Modules.FieldSales.Application.AssemblyReference.Assembly,
     OrderPro.Modules.Engagement.Application.AssemblyReference.Assembly,
     OrderPro.Modules.Notification.Application.AssemblyReference.Assembly,
@@ -92,7 +92,7 @@ builder.Services.AddInfrastructure(
         CatalogModule.ConfigureConsumers(catalogConfiguration),
         PricingModule.ConfigureConsumers(builder.Configuration.ForModule("pricing")),
         InventoryModule.ConfigureConsumers(builder.Configuration.ForModule("inventory")),
-        FinanceModule.ConfigureConsumers,
+        FinanceModule.ConfigureConsumers(builder.Configuration.ForModule("finance")),
         NotificationModule.ConfigureConsumers
     ],
     rabbitMqSettings,

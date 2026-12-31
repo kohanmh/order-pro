@@ -1,6 +1,6 @@
 namespace OrderPro.Modules.Finance.Domain.CreditNotes.CreditNoteLines;
 
-public sealed class CreditNoteLine : Entity
+public sealed class CreditNoteLine : Entity<Guid>
 {
     private CreditNoteLine()
     {

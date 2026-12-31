@@ -2,7 +2,7 @@ using OrderPro.Modules.Finance.Domain.ReconciliationRuns;
 
 namespace OrderPro.Modules.Finance.Domain.ReconciliationRuns.ReconciliationIssues;
 
-public sealed class ReconciliationIssue : Entity
+public sealed class ReconciliationIssue : Entity<Guid>
 {
     private ReconciliationIssue()
     {

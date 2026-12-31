@@ -6,8 +6,8 @@ using OrderPro.Modules.Finance.Application.Abstractions.Data;
 namespace OrderPro.Modules.Finance.Application.Wallets.Commands.DebitWallet;
 
 internal sealed class DebitWalletCommandHandler(
-    IWalletRepository wallets,
-    IWalletLedgerRepository ledgers,
+    IWalletCommandRepository wallets,
+    IWalletLedgerCommandRepository ledgers,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<DebitWalletCommand, WalletOperationResponse>
 {
@@ -22,15 +22,15 @@ internal sealed class DebitWalletCommandHandler(
             request.CustomerId,
             request.OrderId,
             request.AmountMinorUnits,
-            request.IdempotencyKey.Trim(),
+            IdempotencyKey.Create(request.IdempotencyKey).Value,
             WalletOperationType.Debited,
             cancellationToken);
 }
 internal static class ApplyWalletMutation
 {
     public static async Task<Result<WalletOperationResponse>> Apply(
-        IWalletRepository wallets,
-        IWalletLedgerRepository ledgers,
+        IWalletCommandRepository wallets,
+        IWalletLedgerCommandRepository ledgers,
         IDateTimeProvider clock,
         IUnitOfWork unitOfWork,
         Guid customerId,
@@ -82,7 +82,7 @@ internal static class ApplyWalletMutation
             return Result.Failure<WalletOperationResponse>(ledger.Error);
         }
 
-        ledgers.Insert(ledger.Value);
+        ledgers.Add(ledger.Value);
         Result save = await unitOfWork.SaveAsync(
             WalletErrors.WriteConflict,
             WalletErrors.WriteConflict,

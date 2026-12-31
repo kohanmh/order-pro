@@ -6,9 +6,9 @@ using OrderPro.Modules.Finance.Application.Abstractions.Data;
 namespace OrderPro.Modules.Finance.Application.Credits.Commands.ReleaseCredit;
 
 internal sealed class ReleaseCreditCommandHandler(
-    ICreditAccountRepository accounts,
-    ICreditReservationRepository reservations,
-    ICreditLedgerRepository ledgers,
+    ICreditAccountCommandRepository accounts,
+    ICreditReservationCommandRepository reservations,
+    ICreditLedgerCommandRepository ledgers,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ReleaseCreditCommand, CreditOperationResponse>
 {
@@ -22,7 +22,7 @@ internal sealed class ReleaseCreditCommandHandler(
             clock,
             unitOfWork,
             request.ReservationId,
-            request.IdempotencyKey.Trim(),
+            IdempotencyKey.Create(request.IdempotencyKey).Value,
             CreditOperationType.Released,
             cancellationToken);
 }

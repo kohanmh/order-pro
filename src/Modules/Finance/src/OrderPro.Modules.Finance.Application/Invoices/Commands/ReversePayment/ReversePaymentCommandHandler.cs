@@ -6,8 +6,8 @@ using OrderPro.Modules.Finance.Application.Invoices.Commands.RecordPayment;
 namespace OrderPro.Modules.Finance.Application.Invoices.Commands.ReversePayment;
 
 internal sealed class ReversePaymentCommandHandler(
-    IInvoiceRepository invoices,
-    IPaymentEntryRepository payments,
+    IInvoiceCommandRepository invoices,
+    IPaymentEntryCommandRepository payments,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ReversePaymentCommand, InvoiceOperationResponse>
 {
@@ -15,8 +15,7 @@ internal sealed class ReversePaymentCommandHandler(
         ReversePaymentCommand request,
         CancellationToken cancellationToken)
     {
-        string key = ResolveKey(request);
-        if (string.IsNullOrWhiteSpace(key))
+        if (!IdempotencyKey.TryCreate(request.IdempotencyKey, out IdempotencyKey? key))
         {
             return Result.Failure<InvoiceOperationResponse>(InvoiceErrors.InvalidIdempotencyKey);
         }
@@ -31,18 +30,9 @@ internal sealed class ReversePaymentCommandHandler(
             request.AmountMinorUnits,
             "reversal",
             request.Reason.Trim(),
-            key.Trim(),
+            key.Value,
             PaymentEntryType.Reversal,
             cancellationToken);
     }
 
-    private static string ResolveKey(ReversePaymentCommand request)
-    {
-        if (!string.IsNullOrWhiteSpace(request.IdempotencyKey))
-        {
-            return request.IdempotencyKey;
-        }
-
-        return string.Empty;
-    }
 }

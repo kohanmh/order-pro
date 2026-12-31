@@ -27,6 +27,16 @@ public static class BusinessIdempotencyFingerprint
 
     public static string ComputeVersion2(params object?[] values) => FormatCurrent(ComputeJsonDigest(values));
 
+    // Some legacy ledgers serialized a single JSON value rather than an array of fields.
+    public static VersionedBusinessFingerprint UpgradeJsonValue(object value)
+    {
+        byte[] digest = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value));
+        return new(FormatCurrent(digest), FormatHex(digest));
+    }
+
+    public static string ComputeLegacyJsonValue(object value, bool upperCase) =>
+        FormatHex(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)), upperCase);
+
     public static bool IsVersion2(string? fingerprint)
     {
         if (fingerprint is null || fingerprint.Length != CurrentPrefix.Length + CurrentEncodedLength

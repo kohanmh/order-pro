@@ -21,39 +21,17 @@ internal static class FinanceReconciliationScanner
         long LedgerMinorUnits,
         long DifferenceMinorUnits);
 
-    internal static async Task<Snapshot> ScanAsync(DbConnection connection, CancellationToken cancellationToken)
+    internal static async Task<Snapshot> ScanAsync(IReconciliationScanRepository repository, CancellationToken cancellationToken)
     {
         List<Issue> issues = [];
-        string accountSql =
-            $"""
-            SELECT 
-                [Id] AS {nameof(CreditAccountRow.Id)}, 
-                [CustomerId] AS {nameof(CreditAccountRow.CustomerId)}, 
-                [CommittedMinorUnits] AS {nameof(CreditAccountRow.CommittedMinorUnits)}, 
-                [ReservedMinorUnits] AS {nameof(CreditAccountRow.ReservedMinorUnits)}
-            FROM [finance].CreditAccounts
-            """;
-        List<CreditAccountRow> accounts = (await connection.QueryAsync<CreditAccountRow>(
-            new CommandDefinition(accountSql, cancellationToken: cancellationToken))).AsList();
+        var accounts = (await repository.AccountsAsync(cancellationToken)).ToList();
 
         foreach (CreditAccountRow[] batch in Chunk(accounts, BatchSize))
         {
             Guid[] customerIds = [.. batch.Select(x => x.CustomerId).Distinct()];
-            string creditLedgerSql = $"""
-                SELECT 
-                    [CustomerId] AS {nameof(CreditLedgerRow.CustomerId)}, 
-                    [Operation] AS {nameof(CreditLedgerRow.Operation)}, 
-                    [AmountMinorUnits] AS {nameof(CreditLedgerRow.AmountMinorUnits)}, 
-                    [BalanceAfterMinorUnits] AS {nameof(CreditLedgerRow.BalanceAfterMinorUnits)}, 
-                    [OccurredAtUtc] AS {nameof(CreditLedgerRow.OccurredAtUtc)}, 
-                    [Id] AS {nameof(CreditLedgerRow.Id)}
-                FROM [finance].CreditLedger
-                WHERE [CustomerId] IN @CustomerIds
-            """;
             List<CreditLedgerRow> ledgerRows = customerIds.Length == 0
                 ? []
-                : (await connection.QueryAsync<CreditLedgerRow>(
-                    new CommandDefinition(creditLedgerSql, new { CustomerIds = customerIds }, cancellationToken: cancellationToken))).AsList();
+                : (await repository.CreditLedgerAsync(customerIds, cancellationToken)).ToList();
 
             ILookup<Guid, CreditLedgerRow> byCustomer = ledgerRows.ToLookup(x => x.CustomerId);
             foreach (CreditAccountRow account in batch)
@@ -97,34 +75,15 @@ internal static class FinanceReconciliationScanner
                 }
             }
         }
-        string walletsSql =
-            $"""
-                SELECT 
-                    Id AS {nameof(WalletRow.Id)}, 
-                    CustomerId AS {nameof(WalletRow.CustomerId)}, 
-                    BalanceMinorUnits AS {nameof(WalletRow.BalanceMinorUnits)}
-                FROM [finance].Wallets
-            """;
-        List<WalletRow> wallets = (await connection.QueryAsync<WalletRow>(
-            new CommandDefinition(walletsSql, cancellationToken: cancellationToken))).AsList();
+        var wallets = (await repository.WalletsAsync(cancellationToken)).ToList();
 
-        string ledgerSql =
-            $"""
-                SELECT 
-                    [CustomerId] AS {nameof(WalletLedgerRow.CustomerId)}, 
-                    [Operation] AS {nameof(WalletLedgerRow.Operation)}, 
-                    [AmountMinorUnits] AS {nameof(WalletLedgerRow.AmountMinorUnits)}
-                FROM [finance].[WalletLedger]
-                WHERE [CustomerId] IN @CustomerIds;
-            """;
         foreach (WalletRow[] batch in Chunk(wallets, BatchSize))
         {
             Guid[] customerIds = batch.Select(x => x.CustomerId).Distinct().ToArray();
 
             List<WalletLedgerRow> ledgerRows = customerIds.Length == 0
                 ? []
-                : (await connection.QueryAsync<WalletLedgerRow>(
-                    new CommandDefinition(ledgerSql, new { CustomerIds = customerIds }, cancellationToken: cancellationToken))).AsList();
+                : (await repository.WalletLedgerAsync(customerIds, cancellationToken)).ToList();
 
             ILookup<Guid, WalletLedgerRow> byCustomer = ledgerRows.ToLookup(x => x.CustomerId);
             foreach (WalletRow wallet in batch)
@@ -144,33 +103,15 @@ internal static class FinanceReconciliationScanner
                 }
             }
         }
-        string invoicesSql =
-        $"""
-            SELECT 
-                Id AS {nameof(InvoiceRow.Id)}, 
-                PaidMinorUnits AS {nameof(InvoiceRow.PaidMinorUnits)}
-            FROM [finance].Invoices
-        """;
-        List<InvoiceRow> invoices = (await connection.QueryAsync<InvoiceRow>(
-            new CommandDefinition(invoicesSql, cancellationToken: cancellationToken))).AsList();
+        var invoices = (await repository.InvoicesAsync(cancellationToken)).ToList();
 
-        const string paymentSql =
-            $"""
-            SELECT 
-                [InvoiceId] AS {nameof(PaymentRow.InvoiceId)}, 
-                [Type] AS {nameof(PaymentRow.Type)}, 
-                [AmountMinorUnits] AS {nameof(PaymentRow.AmountMinorUnits)}
-            FROM [finance].[PaymentLedger]
-            WHERE [InvoiceId] IN @InvoiceIds
-            """;
 
         foreach (InvoiceRow[] batch in Chunk(invoices, BatchSize))
         {
             Guid[] invoiceIds = [.. batch.Select(x => x.Id)];
             List<PaymentRow> paymentRows = invoiceIds.Length == 0
                 ? []
-                : (await connection.QueryAsync<PaymentRow>(
-                    new CommandDefinition(paymentSql, new { InvoiceIds = invoiceIds }, cancellationToken: cancellationToken))).AsList();
+                : (await repository.PaymentsAsync(invoiceIds, cancellationToken)).ToList();
 
             ILookup<Guid, PaymentRow> byInvoice = paymentRows.ToLookup(x => x.InvoiceId);
             foreach (InvoiceRow invoice in batch)
@@ -213,13 +154,13 @@ internal static class FinanceReconciliationScanner
         }
     }
 
-    private sealed record CreditAccountRow(
+    internal sealed record CreditAccountRow(
         Guid Id,
         Guid CustomerId,
         long CommittedMinorUnits,
         long ReservedMinorUnits);
 
-    private sealed record CreditLedgerRow(
+    internal sealed record CreditLedgerRow(
         Guid CustomerId,
         string Operation,
         long AmountMinorUnits,
@@ -227,11 +168,11 @@ internal static class FinanceReconciliationScanner
         DateTime OccurredAtUtc,
         Guid Id);
 
-    private sealed record WalletRow(Guid Id, Guid CustomerId, long BalanceMinorUnits);
+    internal sealed record WalletRow(Guid Id, Guid CustomerId, long BalanceMinorUnits);
 
-    private sealed record WalletLedgerRow(Guid CustomerId, string Operation, long AmountMinorUnits);
+    internal sealed record WalletLedgerRow(Guid CustomerId, string Operation, long AmountMinorUnits);
 
-    private sealed record InvoiceRow(Guid Id, long PaidMinorUnits);
+    internal sealed record InvoiceRow(Guid Id, long PaidMinorUnits);
 
-    private sealed record PaymentRow(Guid InvoiceId, string Type, long AmountMinorUnits);
+    internal sealed record PaymentRow(Guid InvoiceId, string Type, long AmountMinorUnits);
 }

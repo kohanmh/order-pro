@@ -1,15 +1,16 @@
 using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletTopUps;
 using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
 
 namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletTopUpReceipt;
 
 internal sealed class GetWalletTopUpReceiptQueryHandler(
-    IWalletTopUpRepository topUps,
+    IGetWalletTopUpsReadRepository topUps,
     ICustomerStoreAccessApi customers) : IQueryHandler<GetWalletTopUpReceiptQuery, WalletReceiptResponse>
 {
     public async Task<Result<WalletReceiptResponse>> Handle(GetWalletTopUpReceiptQuery request, CancellationToken cancellationToken)
     {
-        WalletTopUpRequest? row = await topUps.GetAsync(request.TopUpId, cancellationToken);
+        WalletTopUpReceiptRow? row = await topUps.FindReceiptAsync(request.TopUpId, cancellationToken);
 
         if (row is null)
         {
@@ -29,7 +30,7 @@ internal sealed class GetWalletTopUpReceiptQueryHandler(
     }
 
     private async Task<bool> CanViewAsync(
-        WalletTopUpRequest row,
+        WalletTopUpReceiptRow row,
         GetWalletTopUpReceiptQuery request,
         CancellationToken cancellationToken)
     {

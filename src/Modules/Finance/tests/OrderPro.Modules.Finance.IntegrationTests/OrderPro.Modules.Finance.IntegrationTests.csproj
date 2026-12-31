@@ -15,10 +15,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="MassTransit.Redis" />
     <PackageReference Include="xunit.v3.mtp-v2" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\OrderPro.Modules.Finance.Infrastructure\OrderPro.Modules.Finance.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\OrderPro.Modules.Finance.Bootstrapper\OrderPro.Modules.Finance.Bootstrapper.csproj" />
+    <ProjectReference Include="..\..\..\Ordering\src\OrderPro.Modules.Ordering.Infrastructure\OrderPro.Modules.Ordering.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

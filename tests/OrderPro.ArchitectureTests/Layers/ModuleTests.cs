@@ -310,7 +310,7 @@ public class ModuleTests : BaseTest
             typeof(Invoice).Assembly,
             Modules.Finance.Application.AssemblyReference.Assembly,
             Modules.Finance.Presentation.AssemblyReference.Assembly,
-            typeof(FinanceModule).Assembly
+            typeof(FinanceInfrastructure).Assembly
         ];
 
         Types.InAssemblies(financeAssemblies)

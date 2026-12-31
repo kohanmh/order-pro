@@ -2,27 +2,14 @@ using OrderPro.Modules.Finance.Domain.CreditAccounts;
 
 namespace OrderPro.Modules.Finance.Application.Credits.Queries.GetCreditAccountById;
 
-internal sealed class GetCreditAccountByIdQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetCreditAccountByIdQueryHandler(IGetCreditAccountByIdReadRepository repository)
     : IQueryHandler<GetCreditAccountByIdQuery, CreditAccountResponse>
 {
     public async Task<Result<CreditAccountResponse>> Handle(
         GetCreditAccountByIdQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            $"""
-            SELECT 
-                [Id] AS {nameof(Row.Id)}, 
-                [CustomerId] AS {nameof(Row.CustomerId)}, 
-                [LimitMinorUnits] AS {nameof(Row.LimitMinorUnits)}, 
-                [CommittedMinorUnits] AS {nameof(Row.CommittedMinorUnits)}, 
-                [ReservedMinorUnits] AS {nameof(Row.ReservedMinorUnits)}
-            FROM [finance].CreditAccounts
-            WHERE [Id] = @Id
-            """;
-        Row? row = await connection.QuerySingleOrDefaultAsync<Row>(
-            new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+        Row? row = await repository.FindAsync(new { request.Id }, cancellationToken);
 
         if (row is null)
         {
@@ -37,10 +24,16 @@ internal sealed class GetCreditAccountByIdQueryHandler(IDbConnectionFactory dbCo
             row.LimitMinorUnits - row.CommittedMinorUnits - row.ReservedMinorUnits);
     }
 
-    private sealed record Row(
+    internal sealed record Row(
         Guid Id,
         Guid CustomerId,
         long LimitMinorUnits,
         long CommittedMinorUnits,
         long ReservedMinorUnits);
+}
+
+internal interface IGetCreditAccountByIdReadRepository : OrderPro.BuildingBlocks.Application.Data.IQueryRepository
+{
+    Task<GetCreditAccountByIdQueryHandler.Row?> FindAsync(object parameters, CancellationToken cancellationToken);
+    Task<CreditAccountResponse?> FindByCustomerAsync(Guid customerId, CancellationToken cancellationToken);
 }

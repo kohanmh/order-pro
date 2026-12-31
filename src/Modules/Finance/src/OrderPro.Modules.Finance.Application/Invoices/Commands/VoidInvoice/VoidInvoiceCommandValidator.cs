@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Validation;
+
 namespace OrderPro.Modules.Finance.Application.Invoices.Commands.VoidInvoice;
 
 internal sealed class VoidInvoiceCommandValidator : AbstractValidator<VoidInvoiceCommand>
@@ -8,6 +10,6 @@ internal sealed class VoidInvoiceCommandValidator : AbstractValidator<VoidInvoic
         RuleFor(x => x.ActorId).NotEmpty();
         RuleFor(x => x.Reason).NotEmpty().MaximumLength(2000);
         RuleFor(x => x.RowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

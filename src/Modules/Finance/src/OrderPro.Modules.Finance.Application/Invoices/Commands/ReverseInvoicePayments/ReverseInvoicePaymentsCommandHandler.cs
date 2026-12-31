@@ -8,8 +8,8 @@ using OrderPro.Modules.Finance.Application.Invoices.Commands.RecordPayment;
 namespace OrderPro.Modules.Finance.Application.Invoices.Commands.ReverseInvoicePayments;
 
 internal sealed class ReverseInvoicePaymentsCommandHandler(
-    IInvoiceRepository invoices,
-    IPaymentEntryRepository payments,
+    IInvoiceCommandRepository invoices,
+    IPaymentEntryCommandRepository payments,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ReverseInvoicePaymentsCommand, InvoiceOperationResponse>
 {
@@ -17,9 +17,9 @@ internal sealed class ReverseInvoicePaymentsCommandHandler(
         ReverseInvoicePaymentsCommand request,
         CancellationToken cancellationToken)
     {
-        string baseKey = request.IdempotencyKey.Trim();
+        string baseKey = IdempotencyKey.Create(request.IdempotencyKey).Value;
         string reason = request.Reason.Trim();
-        Invoice? invoice = await invoices.GetAsync(request.InvoiceId, cancellationToken);
+        Invoice? invoice = await invoices.GetByIdAsync(request.InvoiceId, cancellationToken);
         if (invoice is null)
         {
             return Result.Failure<InvoiceOperationResponse>(InvoiceErrors.NotFound(request.InvoiceId));
@@ -72,7 +72,7 @@ internal sealed class ReverseInvoicePaymentsCommandHandler(
             }
 
             added++;
-            invoice = await invoices.GetAsync(request.InvoiceId, cancellationToken)
+            invoice = await invoices.GetByIdAsync(request.InvoiceId, cancellationToken)
                 ?? invoice;
         }
 

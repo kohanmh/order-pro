@@ -1,11 +1,14 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.Finance.Domain\OrderPro.Modules.Finance.Domain.csproj" />
+    <ProjectReference Include="..\OrderPro.Modules.Finance.PublicApi\OrderPro.Modules.Finance.PublicApi.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.Finance.IntegrationEvents\OrderPro.Modules.Finance.IntegrationEvents.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Application\OrderPro.BuildingBlocks.Application.csproj" />
     <ProjectReference Include="..\..\..\Customers\src\OrderPro.Modules.Customers.PublicApi\OrderPro.Modules.Customers.PublicApi.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OrderPro.Modules.Finance.UnitTests" />
+    <InternalsVisibleTo Include="OrderPro.Modules.Finance.Infrastructure" />
+    <InternalsVisibleTo Include="OrderPro.Modules.Finance.Bootstrapper" />
   </ItemGroup>
 </Project>

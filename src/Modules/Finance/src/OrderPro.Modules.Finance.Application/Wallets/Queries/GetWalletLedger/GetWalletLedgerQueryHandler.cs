@@ -2,7 +2,7 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletLedger;
 
-internal sealed class GetWalletLedgerQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetWalletLedgerQueryHandler(IGetWalletLedgerReadRepository repository)
     : IQueryHandler<GetWalletLedgerQuery, PaginatedResult<WalletLedgerResponse>>
 {
     public async Task<Result<PaginatedResult<WalletLedgerResponse>>> Handle(
@@ -15,42 +15,9 @@ internal sealed class GetWalletLedgerQueryHandler(IDbConnectionFactory dbConnect
             request.SearchTerm);
         string? search = term.Length == 0 ? null : term;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        const string baseSql =
-            """
-            FROM [finance].WalletLedger
-            WHERE (@CustomerId IS NULL OR CustomerId = @CustomerId)
-              AND (
-                    @Search IS NULL
-                    OR Operation LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), Id) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), CustomerId) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), OrderId) LIKE N'%' + @Search + N'%'
-                  )
-            """;
-
         var filter = new { request.CustomerId, Search = search };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            $"SELECT COUNT(*) {baseSql};",
-            filter,
-            cancellationToken: cancellationToken));
-
-        string dataSql =
-            $"""
-            SELECT
-                Id AS {nameof(WalletLedgerResponse.Id)},
-                CustomerId AS {nameof(WalletLedgerResponse.CustomerId)},
-                OrderId AS {nameof(WalletLedgerResponse.OrderId)},
-                Operation AS {nameof(WalletLedgerResponse.Operation)},
-                AmountMinorUnits AS {nameof(WalletLedgerResponse.AmountMinorUnits)},
-                OccurredAtUtc AS {nameof(WalletLedgerResponse.OccurredAtUtc)}
-            {baseSql}
-            ORDER BY OccurredAtUtc DESC, Id DESC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
+        int totalCount = await repository.CountAsync(filter, cancellationToken);
 
         var parameters = new
         {
@@ -60,9 +27,14 @@ internal sealed class GetWalletLedgerQueryHandler(IDbConnectionFactory dbConnect
             PageSize = pageSize
         };
 
-        List<WalletLedgerResponse> rows = (await connection.QueryAsync<WalletLedgerResponse>(
-            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+        var rows = (await repository.ListAsync(parameters, cancellationToken)).ToList();
 
         return new PaginatedResult<WalletLedgerResponse>(rows, page, pageSize, totalCount);
     }
+}
+
+internal interface IGetWalletLedgerReadRepository : OrderPro.BuildingBlocks.Application.Data.IQueryRepository
+{
+    Task<int> CountAsync(object parameters, CancellationToken cancellationToken);
+    Task<IReadOnlyList<WalletLedgerResponse>> ListAsync(object parameters, CancellationToken cancellationToken);
 }

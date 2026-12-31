@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Validation;
+
 namespace OrderPro.Modules.Finance.Application.CreditNotes.Commands.VoidCreditNote;
 
 internal sealed class VoidCreditNoteCommandValidator : AbstractValidator<VoidCreditNoteCommand>
@@ -8,6 +10,6 @@ internal sealed class VoidCreditNoteCommandValidator : AbstractValidator<VoidCre
         RuleFor(x => x.ActorId).NotEmpty();
         RuleFor(x => x.Reason).NotEmpty().MaximumLength(2000);
         RuleFor(x => x.RowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

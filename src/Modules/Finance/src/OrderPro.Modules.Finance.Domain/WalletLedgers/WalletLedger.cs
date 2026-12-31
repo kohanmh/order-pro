@@ -3,7 +3,7 @@ using OrderPro.Modules.Finance.Domain.WalletTransactions;
 
 namespace OrderPro.Modules.Finance.Domain.WalletLedgers;
 
-public sealed class WalletLedger : AggregateRoot
+public sealed class WalletLedger : AggregateRoot<Guid>
 {
     private WalletLedger()
     {

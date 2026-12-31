@@ -1,11 +1,12 @@
 using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletTopUps;
 using OrderPro.Modules.Finance.Domain.Wallets;
 using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
 
 namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletReceiptByPath;
 
 internal sealed class GetWalletReceiptByPathQueryHandler(
-    IWalletTopUpRepository topUps,
+    IGetWalletTopUpsReadRepository topUps,
     ICustomerStoreAccessApi customers) : IQueryHandler<GetWalletReceiptByPathQuery, WalletReceiptResponse>
 {
     public async Task<Result<WalletReceiptResponse>> Handle(
@@ -18,7 +19,7 @@ internal sealed class GetWalletReceiptByPathQueryHandler(
             return Result.Failure<WalletReceiptResponse>(WalletTopUpErrors.ReceiptNotFound);
         }
 
-        WalletTopUpRequest? row = await topUps.GetByReceiptKeyAsync(key, cancellationToken);
+        WalletTopUpReceiptRow? row = await topUps.FindReceiptByPathAsync(key, cancellationToken);
         if (row is null)
         {
             return Result.Failure<WalletReceiptResponse>(WalletTopUpErrors.ReceiptNotFound);
@@ -36,7 +37,7 @@ internal sealed class GetWalletReceiptByPathQueryHandler(
     }
 
     private async Task<bool> CanViewAsync(
-        WalletTopUpRequest row,
+        WalletTopUpReceiptRow row,
         GetWalletReceiptByPathQuery request,
         CancellationToken cancellationToken)
     {

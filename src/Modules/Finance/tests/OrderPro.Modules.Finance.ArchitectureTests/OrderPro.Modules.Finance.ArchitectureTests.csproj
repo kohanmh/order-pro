@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Content Include="..\..\src\FinancePersistence.globalconfig" Link="FinancePersistence.globalconfig" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
@@ -16,11 +17,15 @@
 
   <ItemGroup>
     <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="NetArchTest.Rules" />
     <PackageReference Include="xunit.v3.mtp-v2" />
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Analyzers\OrderPro.BuildingBlocks.Analyzers.csproj" />
     <ProjectReference Include="..\..\src\OrderPro.Modules.Finance.Infrastructure\OrderPro.Modules.Finance.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\OrderPro.Modules.Finance.Presentation\OrderPro.Modules.Finance.Presentation.csproj" />
+    <ProjectReference Include="..\..\src\OrderPro.Modules.Finance.Bootstrapper\OrderPro.Modules.Finance.Bootstrapper.csproj" />
   </ItemGroup>
 </Project>

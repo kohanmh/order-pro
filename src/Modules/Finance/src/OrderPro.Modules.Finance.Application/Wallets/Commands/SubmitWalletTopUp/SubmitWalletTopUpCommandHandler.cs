@@ -6,8 +6,8 @@ using OrderPro.Modules.Finance.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Finance.Application.Wallets.Commands.SubmitWalletTopUp;
 
 internal sealed class SubmitWalletTopUpCommandHandler(
-    IWalletRepository wallets,
-    IWalletTopUpRepository topUps,
+    IWalletCommandRepository wallets,
+    IWalletTopUpCommandRepository topUps,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<SubmitWalletTopUpCommand, WalletTopUpResponse>
 {
@@ -17,7 +17,7 @@ internal sealed class SubmitWalletTopUpCommandHandler(
         unitOfWork.ExecuteSerializableAsync(
             async ct =>
             {
-                string key = request.IdempotencyKey.Trim();
+                string key = IdempotencyKey.Create(request.IdempotencyKey).Value;
                 string fingerprint = FinanceFingerprint.Compute(new
                 {
                     actor = request.ActorId,
@@ -63,7 +63,7 @@ internal sealed class SubmitWalletTopUpCommandHandler(
                     return Result.Failure<WalletTopUpResponse>(submitted.Error);
                 }
 
-                topUps.Insert(submitted.Value);
+                topUps.Add(submitted.Value);
                 return WalletMappings.TopUp(submitted.Value, false);
             },
             WalletTopUpErrors.ConcurrencyConflict,

@@ -36,7 +36,7 @@ public sealed class AdminPaymentsLedgerSearchSqlTests
             "Invoices",
             "Queries",
             "GetPayments",
-            "GetPaymentsQueryHandler.cs");
+            "GetPaymentsQueryHandler.cs", repository: "PaymentQueryRepository.cs");
         Assert.Contains("PagingNormalizer.Normalize(1, 1, request.SearchTerm)", source, StringComparison.Ordinal);
         Assert.Contains("ISNULL(i.[InvoiceNumber], '') LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("p.[Reference] LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
@@ -55,7 +55,7 @@ public sealed class AdminPaymentsLedgerSearchSqlTests
             "GetWalletLedgerQueryHandler.cs");
         Assert.Contains("Operation LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("@CustomerId IS NULL OR CustomerId = @CustomerId", source, StringComparison.Ordinal);
-        Assert.Contains("SELECT COUNT(*) {baseSql}", source, StringComparison.Ordinal);
+        Assert.Contains("SELECT COUNT(*) {BaseSql}", source, StringComparison.Ordinal);
         Assert.Contains("ORDER BY OccurredAtUtc DESC, Id DESC", source, StringComparison.Ordinal);
     }
 
@@ -72,7 +72,7 @@ public sealed class AdminPaymentsLedgerSearchSqlTests
         Assert.Contains("CONVERT(nvarchar(36), w.[Id]) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("@HasCustomerMatch = 1 AND w.[CustomerId] IN @CustomerIds", source, StringComparison.Ordinal);
         Assert.Contains("@CustomerId IS NULL OR w.[CustomerId] = @CustomerId", source, StringComparison.Ordinal);
-        Assert.Contains("SELECT COUNT(*) {baseSql}", source, StringComparison.Ordinal);
+        Assert.Contains("SELECT COUNT(*) {BaseSql}", source, StringComparison.Ordinal);
         Assert.Contains("ORDER BY w.[Id]", source, StringComparison.Ordinal);
     }
 
@@ -90,7 +90,7 @@ public sealed class AdminPaymentsLedgerSearchSqlTests
         Assert.Contains("[Status] LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("ISNULL([ReviewNote], N'') LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("@HasCustomerMatch = 1 AND [CustomerId] IN @CustomerIds", source, StringComparison.Ordinal);
-        Assert.Contains("SELECT COUNT(*) {baseSql}", source, StringComparison.Ordinal);
+        Assert.Contains("SELECT COUNT(*) {BaseSql}", source, StringComparison.Ordinal);
         Assert.Contains("ORDER BY [CreatedAtUtc] DESC", source, StringComparison.Ordinal);
     }
 
@@ -121,7 +121,7 @@ public sealed class AdminPaymentsLedgerSearchSqlTests
         Assert.Contains("@InvoiceId IS NULL OR cn.OriginalInvoiceId = @InvoiceId", source, StringComparison.Ordinal);
         Assert.Contains("ISNULL(i.InvoiceNumber, N'') LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
         Assert.Contains("ISNULL(cn.Reason, N'') LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
-        Assert.Contains("SELECT COUNT(*) {baseSql}", source, StringComparison.Ordinal);
+        Assert.Contains("SELECT COUNT(*) {BaseSql}", source, StringComparison.Ordinal);
         Assert.Contains("OFFSET @Offset ROWS", source, StringComparison.Ordinal);
     }
 
@@ -138,12 +138,12 @@ public sealed class AdminPaymentsLedgerSearchSqlTests
     [Fact]
     public void Credit_ledger_and_reservations_search_keep_existing_filters()
     {
-        string ledger = HandlerSource("Credits", "Queries", "GetCreditLedger", "GetCreditLedgerQueryHandler.cs");
+        string ledger = HandlerSource("Credits", "Queries", "GetCreditLedger", "GetCreditLedgerQueryHandler.cs", repository: "CreditHistoryQueryRepository.cs");
         Assert.Contains("[Id] > @After", ledger, StringComparison.Ordinal);
         Assert.Contains("@CustomerId IS NULL OR [CustomerId] = @CustomerId", ledger, StringComparison.Ordinal);
         Assert.Contains("ISNULL([Operation], N'') LIKE N'%' + @Search + N'%'", ledger, StringComparison.Ordinal);
 
-        string reservations = HandlerSource("Credits", "Queries", "GetCreditReservations", "GetCreditReservationsQueryHandler.cs");
+        string reservations = HandlerSource("Credits", "Queries", "GetCreditReservations", "GetCreditReservationsQueryHandler.cs", repository: "CreditHistoryQueryRepository.cs");
         Assert.Contains("[Id] > @After", reservations, StringComparison.Ordinal);
         Assert.Contains("@AccountId IS NULL OR [AccountId] = @AccountId", reservations, StringComparison.Ordinal);
         Assert.Contains("@Status IS NULL OR [Status] = @Status", reservations, StringComparison.Ordinal);
@@ -159,13 +159,14 @@ public sealed class AdminPaymentsLedgerSearchSqlTests
             "GetReconciliationRuns",
             "GetReconciliationRunsQueryHandler.cs");
         Assert.Contains("PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm)", source, StringComparison.Ordinal);
-        Assert.Contains("SELECT COUNT(*) {baseSql}", source, StringComparison.Ordinal);
+        Assert.Contains("SELECT COUNT(*) {BaseSql}", source, StringComparison.Ordinal);
         Assert.Contains("OFFSET @Offset ROWS", source, StringComparison.Ordinal);
         Assert.Contains("CONVERT(nvarchar(20), [IssueCount]) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
     }
 
-    private static string HandlerSource(params string[] relativeParts)
+    private static string HandlerSource(string area, string queries, string slice, string file, string? repository = null)
     {
+        string[] relativeParts = [area, queries, slice, file];
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null)
         {
@@ -173,7 +174,11 @@ public sealed class AdminPaymentsLedgerSearchSqlTests
                 [dir.FullName, "src", "Modules", "Finance", "src", "OrderPro.Modules.Finance.Application", .. relativeParts]);
             if (File.Exists(candidate))
             {
-                return File.ReadAllText(candidate);
+                string handler = File.ReadAllText(candidate);
+                repository ??= $"{slice}ReadRepository.cs";
+                string repositoryPath = Path.Combine(dir.FullName, "src", "Modules", "Finance", "src",
+                    "OrderPro.Modules.Finance.Infrastructure", area, "Queries", repository);
+                return handler + File.ReadAllText(repositoryPath);
             }
 
             dir = dir.Parent;

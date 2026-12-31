@@ -6,8 +6,8 @@ using OrderPro.Modules.Finance.Application.Abstractions.Data;
 namespace OrderPro.Modules.Finance.Application.Wallets.Commands.OpenWallet;
 
 internal sealed class OpenWalletCommandHandler(
-    IWalletRepository wallets,
-    IWalletLedgerRepository ledgers,
+    IWalletCommandRepository wallets,
+    IWalletLedgerCommandRepository ledgers,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<OpenWalletCommand, WalletOperationResponse>
 {
@@ -15,7 +15,7 @@ internal sealed class OpenWalletCommandHandler(
         OpenWalletCommand request,
         CancellationToken cancellationToken)
     {
-        string key = request.IdempotencyKey.Trim();
+        string key = IdempotencyKey.Create(request.IdempotencyKey).Value;
         WalletLedger? existing = await ledgers.GetByIdempotencyKeyAsync(key, cancellationToken);
         Wallet? wallet = await wallets.GetByCustomerIdAsync(request.CustomerId, cancellationToken);
 
@@ -53,8 +53,8 @@ internal sealed class OpenWalletCommandHandler(
             return Result.Failure<WalletOperationResponse>(ledger.Error);
         }
 
-        wallets.Insert(wallet);
-        ledgers.Insert(ledger.Value);
+        wallets.Add(wallet);
+        ledgers.Add(ledger.Value);
         Result save = await unitOfWork.SaveAsync(
             WalletErrors.WriteConflict,
             WalletErrors.WriteConflict,

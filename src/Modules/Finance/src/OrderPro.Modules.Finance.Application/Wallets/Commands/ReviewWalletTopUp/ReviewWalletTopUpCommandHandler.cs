@@ -9,10 +9,10 @@ using OrderPro.Modules.Finance.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Finance.Application.Wallets.Commands.ReviewWalletTopUp;
 
 internal sealed class ReviewWalletTopUpCommandHandler(
-    IWalletRepository wallets,
-    IWalletTopUpRepository topUps,
-    IWalletTransactionRepository transactions,
-    IWalletLedgerRepository ledgers,
+    IWalletCommandRepository wallets,
+    IWalletTopUpCommandRepository topUps,
+    IWalletTransactionCommandRepository transactions,
+    IWalletLedgerCommandRepository ledgers,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ReviewWalletTopUpCommand, WalletTopUpResponse>
 {
@@ -22,7 +22,7 @@ internal sealed class ReviewWalletTopUpCommandHandler(
         unitOfWork.ExecuteSerializableAsync(
             async ct =>
             {
-                string reviewKey = request.IdempotencyKey.Trim();
+                string reviewKey = IdempotencyKey.Create(request.IdempotencyKey).Value;
                 string fingerprint = FinanceFingerprint.Compute(new
                 {
                     id = request.TopUpId,
@@ -30,7 +30,7 @@ internal sealed class ReviewWalletTopUpCommandHandler(
                     request.ReviewNote
                 });
 
-                WalletTopUpRequest? entity = await topUps.GetAsync(request.TopUpId, ct);
+                WalletTopUpRequest? entity = await topUps.GetByIdAsync(request.TopUpId, ct);
                 if (entity is null)
                 {
                     return Result.Failure<WalletTopUpResponse>(WalletTopUpErrors.NotFound);
@@ -66,7 +66,7 @@ internal sealed class ReviewWalletTopUpCommandHandler(
 
                 if (request.Approve)
                 {
-                    Wallet? wallet = await wallets.GetAsync(entity.WalletId, ct);
+                    Wallet? wallet = await wallets.GetByIdAsync(entity.WalletId, ct);
                     if (wallet is null)
                     {
                         return Result.Failure<WalletTopUpResponse>(WalletErrors.WalletNotFound);
@@ -107,8 +107,8 @@ internal sealed class ReviewWalletTopUpCommandHandler(
                         return Result.Failure<WalletTopUpResponse>(ledger.Error);
                     }
 
-                    transactions.Insert(transaction.Value);
-                    ledgers.Insert(ledger.Value);
+                    transactions.Add(transaction.Value);
+                    ledgers.Add(ledger.Value);
                 }
 
                 return WalletMappings.TopUp(entity, false);

@@ -1,7 +1,7 @@
 using OrderPro.Modules.Finance.Domain.CreditAccounts;
 namespace OrderPro.Modules.Finance.Domain.CreditReservations;
 
-public sealed class CreditReservation : Entity
+public sealed class CreditReservation : Entity<Guid>
 {
     private CreditReservation()
     {

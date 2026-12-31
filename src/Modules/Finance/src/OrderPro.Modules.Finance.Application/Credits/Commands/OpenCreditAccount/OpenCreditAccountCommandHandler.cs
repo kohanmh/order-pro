@@ -5,8 +5,8 @@ using OrderPro.Modules.Finance.Application.Abstractions.Data;
 namespace OrderPro.Modules.Finance.Application.Credits.Commands.OpenCreditAccount;
 
 internal sealed class OpenCreditAccountCommandHandler(
-    ICreditAccountRepository accounts,
-    ICreditLedgerRepository ledgers,
+    ICreditAccountCommandRepository accounts,
+    ICreditLedgerCommandRepository ledgers,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<OpenCreditAccountCommand, CreditOperationResponse>
 {
@@ -14,7 +14,7 @@ internal sealed class OpenCreditAccountCommandHandler(
         OpenCreditAccountCommand request,
         CancellationToken cancellationToken)
     {
-        string key = request.IdempotencyKey.Trim();
+        string key = IdempotencyKey.Create(request.IdempotencyKey).Value;
         CreditLedger? existing = await ledgers.GetByIdempotencyKeyAsync(key, cancellationToken);
         CreditAccount? account = await accounts.GetByCustomerIdAsync(request.CustomerId, cancellationToken);
 
@@ -54,8 +54,8 @@ internal sealed class OpenCreditAccountCommandHandler(
             return Result.Failure<CreditOperationResponse>(ledger.Error);
         }
 
-        accounts.Insert(account);
-        ledgers.Insert(ledger.Value);
+        accounts.Add(account);
+        ledgers.Add(ledger.Value);
         Result save = await unitOfWork.SaveAsync(
             CreditErrors.WriteConflict,
             CreditErrors.WriteConflict,

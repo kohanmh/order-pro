@@ -1,6 +1,6 @@
 namespace OrderPro.Modules.Finance.Domain.Invoices.PaymentEntries;
 
-public sealed class PaymentEntry : Entity
+public sealed class PaymentEntry : Entity<Guid>
 {
     private PaymentEntry()
     {

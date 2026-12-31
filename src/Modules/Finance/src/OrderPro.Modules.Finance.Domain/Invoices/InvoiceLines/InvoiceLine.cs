@@ -1,6 +1,6 @@
 namespace OrderPro.Modules.Finance.Domain.Invoices.InvoiceLines;
 
-public sealed class InvoiceLine : Entity
+public sealed class InvoiceLine : Entity<Guid>
 {
     private InvoiceLine()
     {

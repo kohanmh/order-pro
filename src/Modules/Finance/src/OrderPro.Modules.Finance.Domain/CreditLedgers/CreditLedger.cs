@@ -1,7 +1,7 @@
 using OrderPro.Modules.Finance.Domain.CreditAccounts;
 namespace OrderPro.Modules.Finance.Domain.CreditLedgers;
 
-public sealed class CreditLedger : Entity
+public sealed class CreditLedger : Entity<Guid>
 {
     private CreditLedger()
     {

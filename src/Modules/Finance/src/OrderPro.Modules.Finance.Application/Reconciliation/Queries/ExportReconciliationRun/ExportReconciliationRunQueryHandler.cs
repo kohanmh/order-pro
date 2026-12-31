@@ -4,37 +4,22 @@ using System.Text;
 
 namespace OrderPro.Modules.Finance.Application.Reconciliation.Queries.ExportReconciliationRun;
 
-internal sealed class ExportReconciliationRunQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class ExportReconciliationRunQueryHandler(IExportReconciliationRunReadRepository repository)
     : IQueryHandler<ExportReconciliationRunQuery, ReconciliationExportResponse>
 {
     public async Task<Result<ReconciliationExportResponse>> Handle(
         ExportReconciliationRunQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
-        bool exists = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition(
-                "SELECT CASE WHEN EXISTS (SELECT 1 FROM [finance].ReconciliationRuns WHERE Id = @RunId) THEN 1 ELSE 0 END",
-                new { request.RunId },
-                cancellationToken: cancellationToken)) == 1;
+        bool exists = await repository.CountAsync(new { request.RunId }, cancellationToken) == 1;
 
         if (!exists)
         {
             return Result.Failure<ReconciliationExportResponse>(ReconciliationErrors.NotFound);
         }
 
-        List<IssueRow> issues = (await connection.QueryAsync<IssueRow>(
-            new CommandDefinition(
-                """
-                SELECT Id, Scope, ResourceId, CachedMinorUnits, LedgerMinorUnits, DifferenceMinorUnits,
-                       Status, AssignedTo, AcknowledgedBy, AcknowledgedAtUtc, ResolvedBy, ResolvedAtUtc, ResolutionNote
-                FROM [finance].ReconciliationIssues
-                WHERE RunId = @RunId
-                ORDER BY Scope, ResourceId
-                """,
-                new { request.RunId },
-                cancellationToken: cancellationToken))).AsList();
+        var issues = (await repository.ListAsync(new { request.RunId }, cancellationToken)).ToList();
 
         var csv = new StringBuilder();
         csv.AppendLine(
@@ -78,7 +63,7 @@ internal sealed class ExportReconciliationRunQueryHandler(IDbConnectionFactory d
         return raw;
     }
 
-    private sealed record IssueRow(
+    internal sealed record IssueRow(
         Guid Id,
         string Scope,
         Guid ResourceId,
@@ -92,4 +77,10 @@ internal sealed class ExportReconciliationRunQueryHandler(IDbConnectionFactory d
         Guid? ResolvedBy,
         DateTime? ResolvedAtUtc,
         string ResolutionNote);
+}
+
+internal interface IExportReconciliationRunReadRepository : OrderPro.BuildingBlocks.Application.Data.IQueryRepository
+{
+    Task<int> CountAsync(object parameters, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ExportReconciliationRunQueryHandler.IssueRow>> ListAsync(object parameters, CancellationToken cancellationToken);
 }

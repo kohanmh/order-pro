@@ -1,9 +1,7 @@
 namespace OrderPro.Modules.Finance.Application.Abstractions.Data;
 
-public interface IUnitOfWork
+public interface IUnitOfWork : OrderPro.BuildingBlocks.Application.Data.ICommandUnitOfWork
 {
-    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
-
     Task<Result> SaveAsync(
         Error concurrencyError,
         Error conflictError,

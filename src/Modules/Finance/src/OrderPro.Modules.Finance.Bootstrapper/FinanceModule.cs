@@ -1,0 +1,29 @@
+using System.Reflection;
+using MassTransit;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.BuildingBlocks.Presentation.Versioning;
+using OrderPro.Modules.Finance.Infrastructure;
+using OrderPro.Modules.Finance.Application.FinancePortal.PublicApi;
+using OrderPro.Modules.Finance.PublicApi;
+
+namespace OrderPro.Modules.Finance.Bootstrapper;
+
+public static class FinanceModule
+{
+    public static Assembly ApplicationAssembly => Application.AssemblyReference.Assembly;
+
+    public static IServiceCollection AddFinanceModule(this IServiceCollection services, IConfiguration configuration)
+    {
+        Assembly presentation = Presentation.AssemblyReference.Assembly;
+        services.AddEndpoints(presentation);
+        services.AddApiVersioningConfiguration();
+        services.AddFinanceInfrastructure(configuration, presentation);
+        services.AddScoped<IFinanceApi, FinanceApi>();
+        return services;
+    }
+
+    public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration) =>
+        (registration, instanceId) => FinanceInfrastructure.ConfigureConsumers(registration, instanceId, FinanceInfrastructure.GetMessagingOptions(configuration));
+}

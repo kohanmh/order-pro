@@ -8,8 +8,8 @@ namespace OrderPro.Modules.Finance.Application.Wallets;
 internal static class WalletGetOrCreate
 {
     public static Task<Result<Wallet>> ExecuteAsync(
-        IWalletRepository wallets,
-        IWalletLedgerRepository ledgers,
+        IWalletCommandRepository wallets,
+        IWalletLedgerCommandRepository ledgers,
         IDateTimeProvider clock,
         IUnitOfWork unitOfWork,
         Guid customerId,
@@ -52,8 +52,8 @@ internal static class WalletGetOrCreate
                     return Result.Failure<Wallet>(ledger.Error);
                 }
 
-                wallets.Insert(wallet);
-                ledgers.Insert(ledger.Value);
+                wallets.Add(wallet);
+                ledgers.Add(ledger.Value);
                 Result save = await unitOfWork.SaveAsync(
                     WalletErrors.WriteConflict,
                     WalletErrors.WriteConflict,

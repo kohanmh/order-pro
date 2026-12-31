@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using OrderPro.Modules.Finance.Domain.CreditAccounts;
 using OrderPro.Modules.Finance.Domain.CreditLedgers;
 using OrderPro.Modules.Finance.Domain.CreditReservations;
@@ -24,10 +25,10 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
 {
     public int SaveCount { get; private set; }
 
-    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    public Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         SaveCount++;
-        return Task.FromResult(1);
+        return Task.CompletedTask;
     }
 
     public Task<Result> SaveAsync(
@@ -55,11 +56,31 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
 }
 
 internal sealed class MemoryWallets :
-    IWalletRepository,
-    IWalletLedgerRepository,
-    IWalletTopUpRepository,
-    IWalletTransactionRepository
+    IWalletCommandRepository,
+    IWalletLedgerCommandRepository,
+    IWalletTopUpCommandRepository,
+    IWalletTransactionCommandRepository
 {
+    Task<bool> IGenericCommandRepository<Wallet, Guid>.ExistsAsync(Expression<Func<Wallet, bool>> predicate, CancellationToken cancellationToken) =>
+        Task.FromResult(Wallet is { } row && predicate.Compile()(row));
+    void IGenericCommandRepository<Wallet, Guid>.Delete(Wallet entity) => throw new NotSupportedException();
+
+    Task<bool> IGenericCommandRepository<WalletLedger, Guid>.ExistsAsync(Expression<Func<WalletLedger, bool>> predicate, CancellationToken cancellationToken) =>
+        Task.FromResult(Ledgers.Any(predicate.Compile()));
+    void IGenericCommandRepository<WalletLedger, Guid>.Delete(WalletLedger entity) => throw new NotSupportedException();
+    Task<WalletLedger?> IGenericCommandRepository<WalletLedger, Guid>.GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(Ledgers.SingleOrDefault(row => row.Id == id));
+
+    Task<bool> IGenericCommandRepository<WalletTopUpRequest, Guid>.ExistsAsync(Expression<Func<WalletTopUpRequest, bool>> predicate, CancellationToken cancellationToken) =>
+        Task.FromResult(TopUps.Any(predicate.Compile()));
+    void IGenericCommandRepository<WalletTopUpRequest, Guid>.Delete(WalletTopUpRequest entity) => throw new NotSupportedException();
+
+    Task<bool> IGenericCommandRepository<WalletTransaction, Guid>.ExistsAsync(Expression<Func<WalletTransaction, bool>> predicate, CancellationToken cancellationToken) =>
+        Task.FromResult(Transactions.Any(predicate.Compile()));
+    void IGenericCommandRepository<WalletTransaction, Guid>.Delete(WalletTransaction entity) => throw new NotSupportedException();
+    Task<WalletTransaction?> IGenericCommandRepository<WalletTransaction, Guid>.GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(Transactions.SingleOrDefault(row => row.Id == id));
+
     public Wallet? Wallet { get; set; }
     public List<WalletLedger> Ledgers { get; } = [];
     public List<WalletTopUpRequest> TopUps { get; } = [];
@@ -67,7 +88,7 @@ internal sealed class MemoryWallets :
 
     public static MemoryWallets With(Wallet wallet) => new() { Wallet = wallet };
 
-    Task<Wallet?> IWalletRepository.GetAsync(Guid id, CancellationToken cancellationToken) =>
+    Task<Wallet?> IGenericCommandRepository<Wallet, Guid>.GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         Task.FromResult(Wallet is { } wallet && wallet.Id == id ? wallet : null);
 
     public Task<Wallet?> GetByCustomerIdAsync(Guid customerId, CancellationToken cancellationToken = default) =>
@@ -76,43 +97,45 @@ internal sealed class MemoryWallets :
     public Task<Wallet?> LockByCustomerIdAsync(Guid customerId, CancellationToken cancellationToken = default) =>
         GetByCustomerIdAsync(customerId, cancellationToken);
 
-    public void Insert(Wallet wallet) => Wallet = wallet;
+    public void Add(Wallet wallet) => Wallet = wallet;
 
     public void SetOriginalRowVersion(Wallet wallet, byte[] rowVersion)
     {
     }
 
-    Task<WalletLedger?> IWalletLedgerRepository.GetByIdempotencyKeyAsync(
+    Task<WalletLedger?> IWalletLedgerCommandRepository.GetByIdempotencyKeyAsync(
         string idempotencyKey,
         CancellationToken cancellationToken) =>
         Task.FromResult(Ledgers.SingleOrDefault(x => x.IdempotencyKey == idempotencyKey));
 
-    public void Insert(WalletLedger ledger) => Ledgers.Add(ledger);
+    public void Add(WalletLedger ledger) => Ledgers.Add(ledger);
 
-    Task<WalletTopUpRequest?> IWalletTopUpRepository.GetAsync(Guid id, CancellationToken cancellationToken) =>
+    Task<WalletTopUpRequest?> IGenericCommandRepository<WalletTopUpRequest, Guid>.GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         Task.FromResult(TopUps.SingleOrDefault(x => x.Id == id));
 
-    Task<WalletTopUpRequest?> IWalletTopUpRepository.GetByIdempotencyKeyAsync(
+    Task<WalletTopUpRequest?> IWalletTopUpCommandRepository.GetByIdempotencyKeyAsync(
         string idempotencyKey,
         CancellationToken cancellationToken) =>
         Task.FromResult(TopUps.SingleOrDefault(x => x.IdempotencyKey == idempotencyKey));
 
-    public Task<WalletTopUpRequest?> GetByReceiptKeyAsync(
-        string receiptObjectKey,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(TopUps.SingleOrDefault(x => x.ReceiptObjectKey == receiptObjectKey));
-
-    public void Insert(WalletTopUpRequest request) => TopUps.Add(request);
+    public void Add(WalletTopUpRequest request) => TopUps.Add(request);
 
     public void SetOriginalRowVersion(WalletTopUpRequest request, byte[] rowVersion)
     {
     }
 
-    public void Insert(WalletTransaction transaction) => Transactions.Add(transaction);
+    public void Add(WalletTransaction transaction) => Transactions.Add(transaction);
 }
 
-internal sealed class MemoryInvoices : IInvoiceRepository, IPaymentEntryRepository
+internal sealed class MemoryInvoices : IInvoiceCommandRepository, IPaymentEntryCommandRepository
 {
+    Task<bool> IGenericCommandRepository<Invoice, Guid>.ExistsAsync(Expression<Func<Invoice, bool>> predicate, CancellationToken cancellationToken) =>
+        Task.FromResult(Invoice is { } row && predicate.Compile()(row));
+
+    Task<bool> IGenericCommandRepository<PaymentEntry, Guid>.ExistsAsync(Expression<Func<PaymentEntry, bool>> predicate, CancellationToken cancellationToken) =>
+        Task.FromResult(Payments.Any(predicate.Compile()));
+    void IGenericCommandRepository<PaymentEntry, Guid>.Delete(PaymentEntry entity) => throw new NotSupportedException();
+
     public Invoice? Invoice { get; set; }
     public List<PaymentEntry> Payments { get; } = [];
     public int AddCount { get; private set; }
@@ -122,16 +145,16 @@ internal sealed class MemoryInvoices : IInvoiceRepository, IPaymentEntryReposito
 
     public static MemoryInvoices With(Invoice invoice) => new() { Invoice = invoice };
 
-    public Task<Invoice?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+    public Task<Invoice?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(Invoice is { } invoice && invoice.Id == id ? invoice : null);
 
     public Task<Invoice?> GetWithLinesAsync(Guid id, CancellationToken cancellationToken = default) =>
-        GetAsync(id, cancellationToken);
+        GetByIdAsync(id, cancellationToken);
 
     public Task<Invoice?> GetByOrderIdAsync(Guid orderId, CancellationToken cancellationToken = default) =>
         Task.FromResult(Invoice is { } invoice && invoice.OrderId == orderId ? invoice : null);
 
-    public void Insert(Invoice invoice)
+    public void Add(Invoice invoice)
     {
         AddCount++;
         Invoice = invoice;
@@ -149,7 +172,7 @@ internal sealed class MemoryInvoices : IInvoiceRepository, IPaymentEntryReposito
     {
     }
 
-    Task<PaymentEntry?> IPaymentEntryRepository.GetAsync(Guid id, CancellationToken cancellationToken) =>
+    Task<PaymentEntry?> IGenericCommandRepository<PaymentEntry, Guid>.GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         Task.FromResult(Payments.SingleOrDefault(x => x.Id == id));
 
     public Task<PaymentEntry?> GetByIdempotencyKeyAsync(
@@ -167,7 +190,7 @@ internal sealed class MemoryInvoices : IInvoiceRepository, IPaymentEntryReposito
             .Where(x => x.Type == PaymentEntryType.Reversal && x.ParentPaymentId == paymentId)
             .Sum(x => x.AmountMinorUnits));
 
-    public void Insert(PaymentEntry entry) => Payments.Add(entry);
+    public void Add(PaymentEntry entry) => Payments.Add(entry);
 
     public PaymentEntry AddPayment(long amount, string key, string method = "credit")
     {
@@ -189,8 +212,22 @@ internal sealed class MemoryInvoices : IInvoiceRepository, IPaymentEntryReposito
     }
 }
 
-internal sealed class MemoryCredits : ICreditAccountRepository, ICreditReservationRepository, ICreditLedgerRepository
+internal sealed class MemoryCredits : ICreditAccountCommandRepository, ICreditReservationCommandRepository, ICreditLedgerCommandRepository
 {
+    Task<bool> IGenericCommandRepository<CreditAccount, Guid>.ExistsAsync(Expression<Func<CreditAccount, bool>> predicate, CancellationToken cancellationToken) =>
+        Task.FromResult(Account is { } row && predicate.Compile()(row));
+    void IGenericCommandRepository<CreditAccount, Guid>.Delete(CreditAccount entity) => throw new NotSupportedException();
+
+    Task<bool> IGenericCommandRepository<CreditReservation, Guid>.ExistsAsync(Expression<Func<CreditReservation, bool>> predicate, CancellationToken cancellationToken) =>
+        Task.FromResult(Reservation is { } row && predicate.Compile()(row));
+    void IGenericCommandRepository<CreditReservation, Guid>.Delete(CreditReservation entity) => throw new NotSupportedException();
+
+    Task<bool> IGenericCommandRepository<CreditLedger, Guid>.ExistsAsync(Expression<Func<CreditLedger, bool>> predicate, CancellationToken cancellationToken) =>
+        Task.FromResult(Ledger is { } row && predicate.Compile()(row));
+    void IGenericCommandRepository<CreditLedger, Guid>.Delete(CreditLedger entity) => throw new NotSupportedException();
+    Task<CreditLedger?> IGenericCommandRepository<CreditLedger, Guid>.GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(Ledger is { } row && row.Id == id ? row : null);
+
     public CreditAccount? Account { get; set; }
     public CreditReservation? Reservation { get; set; }
     public CreditLedger? Ledger { get; set; }
@@ -206,27 +243,27 @@ internal sealed class MemoryCredits : ICreditAccountRepository, ICreditReservati
             Ledger = ledger
         };
 
-    public Task<CreditAccount?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+    public Task<CreditAccount?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(Account is { } account && account.Id == id ? account : null);
 
     public Task<CreditAccount?> GetByCustomerIdAsync(Guid customerId, CancellationToken cancellationToken = default) =>
         Task.FromResult(Account is { } account && account.CustomerId == customerId ? account : null);
 
-    public void Insert(CreditAccount account) => Account = account;
+    public void Add(CreditAccount account) => Account = account;
 
     public void SetOriginalRowVersion(CreditAccount account, byte[] rowVersion)
     {
     }
 
-    Task<CreditReservation?> ICreditReservationRepository.GetAsync(Guid id, CancellationToken cancellationToken) =>
+    Task<CreditReservation?> IGenericCommandRepository<CreditReservation, Guid>.GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         Task.FromResult(Reservation is { } reservation && reservation.Id == id ? reservation : null);
 
-    public void Insert(CreditReservation reservation) => Reservation = reservation;
+    public void Add(CreditReservation reservation) => Reservation = reservation;
 
     public Task<CreditLedger?> GetByIdempotencyKeyAsync(
         string idempotencyKey,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(Ledger is { } ledger && ledger.IdempotencyKey == idempotencyKey ? ledger : null);
 
-    public void Insert(CreditLedger ledger) => Ledger = ledger;
+    public void Add(CreditLedger ledger) => Ledger = ledger;
 }

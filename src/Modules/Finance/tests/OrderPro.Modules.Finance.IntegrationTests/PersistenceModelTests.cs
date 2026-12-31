@@ -11,6 +11,9 @@ using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
 using OrderPro.Modules.Finance.Domain.WalletTransactions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
+using OrderPro.BuildingBlocks.Infrastructure.Inbox;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Finance.Infrastructure.Database;
 
 namespace OrderPro.Modules.Finance.IntegrationTests;
@@ -18,13 +21,16 @@ namespace OrderPro.Modules.Finance.IntegrationTests;
 public sealed class PersistenceModelTests
 {
     [Fact]
-    public void ModelContainsOwnedSchemaWithoutInboxOutbox()
+    public void ModelContainsOwnedSchemaAndUnifiedPersistence()
     {
         using FinanceDbContext context = CreateContext();
 
         Assert.Equal("finance", context.Model.GetDefaultSchema());
         Assert.Null(context.Model.FindEntityType("OrderPro.Modules.Finance.Domain.OutboxRecord"));
         Assert.Null(context.Model.FindEntityType("OrderPro.Modules.Finance.Domain.InboxRecord"));
+        Assert.Equal("InboxMessages", context.Model.FindEntityType(typeof(InboxMessage))?.GetTableName());
+        Assert.Equal("OutboxMessages", context.Model.FindEntityType(typeof(OutboxMessage))?.GetTableName());
+        Assert.Equal("IdempotencyRecords", context.Model.FindEntityType(typeof(IdempotencyRecord))?.GetTableName());
 
         IEntityType account = context.Model.FindEntityType(typeof(CreditAccount))!;
         IEntityType reservation = context.Model.FindEntityType(typeof(CreditReservation))!;
@@ -64,7 +70,7 @@ public sealed class PersistenceModelTests
     }
 
     [Fact]
-    public void LedgerRejectsModificationBeforeDatabaseWrite()
+    public async Task LedgerRejectsModificationBeforeDatabaseWrite()
     {
         using FinanceDbContext context = CreateContext();
         CreditLedger entry = CreditLedger.Record(
@@ -79,7 +85,9 @@ public sealed class PersistenceModelTests
         context.Attach(entry);
         context.Entry(entry).State = EntityState.Deleted;
 
-        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new ModelUnitOfWork(context).SaveChangesAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("append-only", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -96,7 +104,7 @@ public sealed class PersistenceModelTests
     }
 
     [Fact]
-    public void PaymentLedgerRejectsDeletion()
+    public async Task PaymentLedgerRejectsDeletion()
     {
         using FinanceDbContext context = CreateContext();
         PaymentEntry row = PaymentEntry.Record(
@@ -111,18 +119,25 @@ public sealed class PersistenceModelTests
             string.Empty).Value;
         context.Attach(row);
         context.Entry(row).State = EntityState.Deleted;
-        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new ModelUnitOfWork(context).SaveChangesAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("append-only", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void CreditNoteLinesRejectDeletion()
+    public async Task CreditNoteLinesRejectDeletion()
     {
         using FinanceDbContext context = CreateContext();
         CreditNoteLine row = CreditNoteLine.Create(Guid.NewGuid(), Guid.NewGuid(), 1, 1, 0, 0, 0).Value;
         context.Attach(row);
         context.Entry(row).State = EntityState.Deleted;
-        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new ModelUnitOfWork(context).SaveChangesAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("append-only", error.Message, StringComparison.Ordinal);
     }
+
+    private sealed class ModelUnitOfWork(FinanceDbContext context)
+        : OrderPro.BuildingBlocks.Infrastructure.Data.EfUnitOfWork<FinanceDbContext>(context);
 
     internal static FinanceDbContext CreateContext()
     {

@@ -1,101 +1,21 @@
-using OrderPro.Modules.Finance.Domain.CreditAccounts;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Finance.Domain.CreditLedgers;
-using OrderPro.Modules.Finance.Domain.CreditNotes;
 using OrderPro.Modules.Finance.Domain.CreditNotes.CreditNoteLines;
-using OrderPro.Modules.Finance.Domain.CreditReservations;
-using OrderPro.Modules.Finance.Domain.FinanceMutationReceipts;
-using OrderPro.Modules.Finance.Domain.Invoices;
-using OrderPro.Modules.Finance.Domain.Invoices.InvoiceLines;
 using OrderPro.Modules.Finance.Domain.Invoices.PaymentEntries;
 using OrderPro.Modules.Finance.Domain.ReconciliationRuns;
 using OrderPro.Modules.Finance.Domain.ReconciliationRuns.ReconciliationIssues;
 using OrderPro.Modules.Finance.Domain.WalletLedgers;
-using OrderPro.Modules.Finance.Domain.Wallets;
-using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
 using OrderPro.Modules.Finance.Domain.WalletTransactions;
-using System.Data;
 using Microsoft.EntityFrameworkCore;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Infrastructure.Inbox;
-using OrderPro.BuildingBlocks.Infrastructure.Outbox;
-using OrderPro.Modules.Finance.Application.Abstractions.Data;
 
 namespace OrderPro.Modules.Finance.Infrastructure.Database;
 
-public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options) : DbContext(options), IUnitOfWork
+public sealed class FinanceDbContext : ModuleDbContext
 {
-    internal DbSet<CreditAccount> CreditAccounts { get; set; }
-    internal DbSet<CreditReservation> CreditReservations { get; set; }
-    internal DbSet<CreditLedger> CreditLedgers { get; set; }
-    internal DbSet<Wallet> Wallets { get; set; }
-    internal DbSet<WalletLedger> WalletLedgers { get; set; }
-    internal DbSet<WalletTopUpRequest> WalletTopUpRequests { get; set; }
-    internal DbSet<WalletTransaction> WalletTransactions { get; set; }
-    internal DbSet<Invoice> Invoices { get; set; }
-    internal DbSet<InvoiceLine> InvoiceLines { get; set; }
-    internal DbSet<PaymentEntry> PaymentEntries { get; set; }
-    internal DbSet<CreditNote> CreditNotes { get; set; }
-    internal DbSet<CreditNoteLine> CreditNoteLines { get; set; }
-    internal DbSet<FinanceMutationReceipt> FinanceMutationReceipts { get; set; }
-    internal DbSet<ReconciliationRun> ReconciliationRuns { get; set; }
-    internal DbSet<ReconciliationIssue> ReconciliationIssues { get; set; }
-
-    public async Task<Result> SaveAsync(
-        Error concurrencyError,
-        Error conflictError,
-        CancellationToken cancellationToken = default)
+    public FinanceDbContext(DbContextOptions<FinanceDbContext> options) : base(options)
     {
-        try
-        {
-            await SaveChangesAsync(cancellationToken);
-            return Result.Success();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return Result.Failure(concurrencyError);
-        }
-        catch (DbUpdateException)
-        {
-            return Result.Failure(conflictError);
-        }
-    }
-
-    public Task<Result<T>> ExecuteSerializableAsync<T>(
-        Func<CancellationToken, Task<Result<T>>> action,
-        Error concurrencyError,
-        Error conflictError,
-        CancellationToken cancellationToken = default) =>
-        ExecuteAsync(action, concurrencyError, conflictError, cancellationToken);
-
-    public async Task<Result> ExecuteSerializableAsync(
-        Func<CancellationToken, Task<Result>> action,
-        Error concurrencyError,
-        Error conflictError,
-        CancellationToken cancellationToken = default)
-    {
-        Result<bool> result = await ExecuteAsync(
-            async ct =>
-            {
-                Result inner = await action(ct);
-                return inner.IsFailure ? Result.Failure<bool>(inner.Error) : Result.Success(true);
-            },
-            concurrencyError,
-            conflictError,
-            cancellationToken);
-
-        return result.IsFailure ? Result.Failure(result.Error) : Result.Success();
-    }
-
-    public override int SaveChanges(bool acceptAllChangesOnSuccess)
-    {
-        EnsureLedgerIsAppendOnly();
-        return base.SaveChanges(acceptAllChangesOnSuccess);
-    }
-
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
-    {
-        EnsureLedgerIsAppendOnly();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        SavingChanges += (_, _) => EnsureLedgerIsAppendOnly();
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -103,42 +23,7 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options)
         modelBuilder.HasDefaultSchema(Schemas.Finance);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(FinanceDbContext).Assembly);
 
-        modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration());
-        modelBuilder.ApplyConfiguration(new OutboxMessageConsumerConfiguration());
-
-        modelBuilder.ApplyConfiguration(new InboxMessageConfiguration());
-        modelBuilder.ApplyConfiguration(new InboxMessageConsumerConfiguration());
-    }
-
-    private async Task<Result<T>> ExecuteAsync<T>(
-        Func<CancellationToken, Task<Result<T>>> action,
-        Error concurrencyError,
-        Error conflictError,
-        CancellationToken cancellationToken)
-    {
-        await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction =
-            await Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-
-        try
-        {
-            Result<T> result = await action(cancellationToken);
-            if (result.IsFailure)
-            {
-                return result;
-            }
-
-            await SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return result;
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return Result.Failure<T>(concurrencyError);
-        }
-        catch (DbUpdateException)
-        {
-            return Result.Failure<T>(conflictError);
-        }
+        modelBuilder.ConfigureModuleMessaging(Schemas.Finance, useCoveringInboxClaimIndex: true);
     }
 
     private void EnsureLedgerIsAppendOnly()
@@ -148,7 +33,7 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options)
             || ChangeTracker.Entries<WalletTransaction>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<PaymentEntry>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<CreditNoteLine>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
-            || ChangeTracker.Entries<FinanceMutationReceipt>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
+            || IdempotencyHistoryIntegrity.HasDestructiveChanges(this)
             || ChangeTracker.Entries<ReconciliationRun>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<ReconciliationIssue>().Any(x => x.State is EntityState.Deleted))
         {

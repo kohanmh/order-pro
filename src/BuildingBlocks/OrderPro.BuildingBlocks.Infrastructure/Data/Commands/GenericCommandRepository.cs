@@ -17,6 +17,18 @@ public abstract class GenericCommandRepository<TEntity, TId, TDbContext>(Command
     /// <summary>Reads command validation facts, including locking reads, in the caller's write transaction.</summary>
     protected Task<List<TResult>> ReadCommandValidationRowsAsync<TResult>(FormattableString sql, CancellationToken ct)
     {
+        ValidateCommandRead(sql);
+        return context.Database.SqlQuery<TResult>(sql).ToListAsync(ct);
+    }
+
+    protected Task<TEntity?> LoadLockedEntityAsync(FormattableString sql, CancellationToken ct)
+    {
+        ValidateCommandRead(sql);
+        return context.Set<TEntity>().FromSql(sql).SingleOrDefaultAsync(ct);
+    }
+
+    private void ValidateCommandRead(FormattableString sql)
+    {
         if (!HasCurrentTransaction)
         {
             throw new InvalidOperationException("Command validation requires an active transaction.");
@@ -25,7 +37,6 @@ public abstract class GenericCommandRepository<TEntity, TId, TDbContext>(Command
         object[] parameters = sql.GetArguments().Select((_, index) => (object)$"@p{index}").ToArray();
         Queries.ReadOnlySqlValidator.Validate(string.Format(System.Globalization.CultureInfo.InvariantCulture, sql.Format, parameters),
             context.Model.GetDefaultSchema() ?? throw new InvalidOperationException("Missing module schema."));
-        return context.Database.SqlQuery<TResult>(sql).ToListAsync(ct);
     }
 
     /// <summary>Serializes a check-and-insert on an aggregate whose predicate has no supporting index.</summary>
@@ -123,6 +134,16 @@ public abstract class GenericCommandRepository<TEntity, TId, TDbContext>(Command
     protected async Task<decimal> SumWhereAsync(Expression<Func<TEntity, bool>> predicate,
         Expression<Func<TEntity, decimal?>> selector, CancellationToken ct) =>
         await context.Set<TEntity>().Where(predicate).SumAsync(selector, ct) ?? 0;
+
+    protected Task<long> SumInt64WhereAsync(Expression<Func<TEntity, bool>> predicate,
+        Expression<Func<TEntity, long>> selector, CancellationToken ct) =>
+        context.Set<TEntity>().Where(predicate).SumAsync(selector, ct);
+
+    protected Task<List<TRelated>> LoadRelatedByKeysAsync<TRelated, TKey>(
+        Expression<Func<TEntity, bool>> predicate, Expression<Func<TEntity, TKey>> key,
+        Expression<Func<TRelated, TKey>> relatedKey, CancellationToken ct) where TRelated : class =>
+        context.Set<TRelated>().AsNoTracking().Join(context.Set<TEntity>().Where(predicate), relatedKey, key,
+            (related, _) => related).ToListAsync(ct);
 
     protected Task<bool> ExistsRelatedJoinAsync<TLeft, TRight, TKey>(
         Expression<Func<TRight, bool>> rightPredicate, Expression<Func<TLeft, TKey>> leftKey,

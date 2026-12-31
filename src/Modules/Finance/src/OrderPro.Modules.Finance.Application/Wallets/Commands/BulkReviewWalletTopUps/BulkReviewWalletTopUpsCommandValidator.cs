@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Validation;
+
 namespace OrderPro.Modules.Finance.Application.Wallets.Commands.BulkReviewWalletTopUps;
 
 internal sealed class BulkReviewWalletTopUpsCommandValidator : AbstractValidator<BulkReviewWalletTopUpsCommand>
@@ -5,7 +7,7 @@ internal sealed class BulkReviewWalletTopUpsCommandValidator : AbstractValidator
     public BulkReviewWalletTopUpsCommandValidator()
     {
         RuleFor(x => x.ActorId).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
         RuleFor(x => x.ReviewNote).MaximumLength(2000);
         RuleFor(x => x.Lines).NotEmpty().Must(x => x.Count <= 100);
         RuleForEach(x => x.Lines).ChildRules(line =>

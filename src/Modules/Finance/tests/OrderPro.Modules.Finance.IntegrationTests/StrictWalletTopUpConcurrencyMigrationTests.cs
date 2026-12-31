@@ -31,8 +31,9 @@ public sealed class StrictWalletTopUpConcurrencyMigrationTests
             "..",
             "src",
             "OrderPro.Modules.Finance.Infrastructure",
-            "Finance",
-            "FinanceRepositories.cs"));
+            "Wallets",
+            "Commands",
+            "WalletRepository.cs"));
         return path;
     }
 }

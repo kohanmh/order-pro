@@ -4,7 +4,7 @@ using OrderPro.Modules.Customers.PublicApi;
 namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletTopUps;
 
 internal sealed class GetWalletTopUpsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IGetWalletTopUpsReadRepository repository,
     ICustomerDirectoryApi customers)
     : IQueryHandler<GetWalletTopUpsQuery, PaginatedResult<WalletTopUpResponse>>
 {
@@ -32,22 +32,6 @@ internal sealed class GetWalletTopUpsQueryHandler(
 
         bool hasCustomerMatch = matchedCustomerIds.Length > 0;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string baseSql =
-            """
-            FROM [finance].WalletTopUpRequests
-            WHERE (@Status IS NULL OR Status = @Status)
-              AND (
-                    @Search IS NULL
-                    OR CONVERT(nvarchar(36), [Id]) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), [CustomerId]) LIKE N'%' + @Search + N'%'
-                    OR [ReferenceNumber] LIKE N'%' + @Search + N'%'
-                    OR [Status] LIKE N'%' + @Search + N'%'
-                    OR ISNULL([ReviewNote], N'') LIKE N'%' + @Search + N'%'
-                    OR (@HasCustomerMatch = 1 AND [CustomerId] IN @CustomerIds)
-                  )
-            """;
-
         var filter = new
         {
             Status = status,
@@ -56,28 +40,8 @@ internal sealed class GetWalletTopUpsQueryHandler(
             CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty]
         };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            $"SELECT COUNT(*) {baseSql};",
-            filter, cancellationToken: cancellationToken));
+        int totalCount = await repository.CountAsync(filter, cancellationToken);
 
-        string dataSql =
-            $"""
-            SELECT
-                [Id]               AS {nameof(Row.Id)}, 
-                [CustomerId]       AS {nameof(Row.CustomerId)}, 
-                [AmountMinorUnits] AS {nameof(Row.AmountMinorUnits)}, 
-                [ReferenceNumber]  AS {nameof(Row.ReferenceNumber)}, 
-                [ReceiptObjectKey] AS {nameof(Row.ReceiptObjectKey)}, 
-                [Status]           AS {nameof(Row.Status)},
-                [ReviewedBy]       AS {nameof(Row.ReviewedBy)}, 
-                [ReviewedAtUtc]    AS {nameof(Row.ReviewedAtUtc)}, 
-                [ReviewNote]       AS {nameof(Row.ReviewNote)}, 
-                [RowVersion]       AS {nameof(Row.RowVersion)}
-            {baseSql}
-            ORDER BY [CreatedAtUtc] DESC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
         var parameters = new
         {
             filter.Status,
@@ -87,9 +51,7 @@ internal sealed class GetWalletTopUpsQueryHandler(
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };
-        List<Row> rows = (await connection.QueryAsync<Row>(new CommandDefinition(
-            dataSql,
-            parameters, cancellationToken: cancellationToken))).AsList();
+        var rows = (await repository.ListAsync(parameters, cancellationToken)).ToList();
 
         var mapped = rows
             .Select(x => new WalletTopUpResponse(
@@ -109,7 +71,7 @@ internal sealed class GetWalletTopUpsQueryHandler(
         return new PaginatedResult<WalletTopUpResponse>(mapped, page, pageSize, totalCount);
     }
 
-    private sealed record Row(
+    internal sealed record Row(
         Guid Id,
         Guid CustomerId,
         long AmountMinorUnits,
@@ -121,3 +83,13 @@ internal sealed class GetWalletTopUpsQueryHandler(
         string ReviewNote,
         byte[] RowVersion);
 }
+
+internal interface IGetWalletTopUpsReadRepository : OrderPro.BuildingBlocks.Application.Data.IQueryRepository
+{
+    Task<WalletTopUpReceiptRow?> FindReceiptAsync(Guid topUpId, CancellationToken cancellationToken);
+    Task<WalletTopUpReceiptRow?> FindReceiptByPathAsync(string receiptObjectKey, CancellationToken cancellationToken);
+    Task<int> CountAsync(object parameters, CancellationToken cancellationToken);
+    Task<IReadOnlyList<GetWalletTopUpsQueryHandler.Row>> ListAsync(object parameters, CancellationToken cancellationToken);
+}
+
+internal sealed record WalletTopUpReceiptRow(Guid CustomerId, Guid RequestedBy, string? ReceiptObjectKey);

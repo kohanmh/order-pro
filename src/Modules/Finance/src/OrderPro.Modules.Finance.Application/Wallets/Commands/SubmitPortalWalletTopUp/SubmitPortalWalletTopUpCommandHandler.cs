@@ -10,8 +10,8 @@ namespace OrderPro.Modules.Finance.Application.Wallets.Commands.SubmitPortalWall
 
 internal sealed class SubmitPortalWalletTopUpCommandHandler(
     ICustomerStoreAccessApi customers,
-    IWalletRepository wallets,
-    IWalletLedgerRepository ledgers,
+    IWalletCommandRepository wallets,
+    IWalletLedgerCommandRepository ledgers,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork,
     ISender sender)

@@ -2,59 +2,21 @@ using OrderPro.Modules.Finance.Domain.ReconciliationRuns;
 
 namespace OrderPro.Modules.Finance.Application.Reconciliation.Queries.GetReconciliationRun;
 
-internal sealed class GetReconciliationRunQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetReconciliationRunQueryHandler(IGetReconciliationRunReadRepository repository)
     : IQueryHandler<GetReconciliationRunQuery, ReconciliationRunDetailResponse>
 {
     public async Task<Result<ReconciliationRunDetailResponse>> Handle(
         GetReconciliationRunQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        string reconciliationSql = $"""
-                SELECT 
-                    [Id] AS {nameof(RunRow.Id)}, 
-                    [StartedBy] AS {nameof(RunRow.StartedBy)}, 
-                    [StartedAtUtc] AS {nameof(RunRow.StartedAtUtc)}, 
-                    [CompletedAtUtc] AS {nameof(RunRow.CompletedAtUtc)},
-                    [AccountsChecked] AS {nameof(RunRow.AccountsChecked)}, 
-                    [WalletsChecked] AS {nameof(RunRow.WalletsChecked)}, 
-                    [InvoicesChecked] AS {nameof(RunRow.InvoicesChecked)}, 
-                    [IssueCount] AS {nameof(RunRow.IssueCount)}
-                FROM [finance].ReconciliationRuns
-                WHERE [Id] = @RunId
-                """;
-        RunRow? run = await connection.QuerySingleOrDefaultAsync<RunRow>(
-            new CommandDefinition(reconciliationSql, new { request.RunId }, cancellationToken: cancellationToken));
+        RunRow? run = await repository.FindAsync(new { request.RunId }, cancellationToken);
 
         if (run is null)
         {
             return Result.Failure<ReconciliationRunDetailResponse>(ReconciliationErrors.NotFound);
         }
 
-        string issuesSql =
-            $"""
-            SELECT 
-                [Id] AS {nameof(IssueRow.Id)}, 
-                [RunId] AS {nameof(IssueRow.RunId)}, 
-                [Scope] AS {nameof(IssueRow.Scope)}, 
-                [ResourceId] AS {nameof(IssueRow.ResourceId)}, 
-                [CachedMinorUnits] AS {nameof(IssueRow.CachedMinorUnits)}, 
-                [LedgerMinorUnits] AS {nameof(IssueRow.LedgerMinorUnits)}, 
-                [DifferenceMinorUnits] AS {nameof(IssueRow.DifferenceMinorUnits)},
-                [Status] AS {nameof(IssueRow.Status)}, 
-                [AssignedTo] AS {nameof(IssueRow.AssignedTo)}, 
-                [AcknowledgedBy] AS {nameof(IssueRow.AcknowledgedBy)}, 
-                [AcknowledgedAtUtc] AS {nameof(IssueRow.AcknowledgedAtUtc)}, 
-                [ResolvedBy] AS {nameof(IssueRow.ResolvedBy)}, 
-                [ResolvedAtUtc] AS {nameof(IssueRow.ResolvedAtUtc)},
-                [ResolutionNote] AS {nameof(IssueRow.ResolutionNote)}, 
-                [RowVersion] AS {nameof(IssueRow.RowVersion)}
-            FROM [finance].[ReconciliationIssues]
-            WHERE [RunId] = @RunId
-            ORDER BY [Scope], [ResourceId];
-            """;
-        List<IssueRow> issues = (await connection.QueryAsync<IssueRow>(
-            new CommandDefinition(issuesSql, new { request.RunId }, cancellationToken: cancellationToken))).AsList();
+        var issues = (await repository.ListAsync(new { request.RunId }, cancellationToken)).ToList();
 
         return new ReconciliationRunDetailResponse(
             run.Id,
@@ -83,7 +45,7 @@ internal sealed class GetReconciliationRunQueryHandler(IDbConnectionFactory dbCo
                 Convert.ToBase64String(x.RowVersion))).ToList());
     }
 
-    private sealed record RunRow(
+    internal sealed record RunRow(
         Guid Id,
         Guid StartedBy,
         DateTime StartedAtUtc,
@@ -93,7 +55,7 @@ internal sealed class GetReconciliationRunQueryHandler(IDbConnectionFactory dbCo
         int InvoicesChecked,
         int IssueCount);
 
-    private sealed record IssueRow(
+    internal sealed record IssueRow(
         Guid Id,
         Guid RunId,
         string Scope,
@@ -109,4 +71,10 @@ internal sealed class GetReconciliationRunQueryHandler(IDbConnectionFactory dbCo
         DateTime? ResolvedAtUtc,
         string ResolutionNote,
         byte[] RowVersion);
+}
+
+internal interface IGetReconciliationRunReadRepository : OrderPro.BuildingBlocks.Application.Data.IQueryRepository
+{
+    Task<GetReconciliationRunQueryHandler.RunRow?> FindAsync(object parameters, CancellationToken cancellationToken);
+    Task<IReadOnlyList<GetReconciliationRunQueryHandler.IssueRow>> ListAsync(object parameters, CancellationToken cancellationToken);
 }

@@ -1,6 +1,6 @@
 namespace OrderPro.Modules.Finance.Domain.CreditAccounts;
 
-public sealed class CreditAccount : Entity
+public sealed class CreditAccount : Entity<Guid>
 {
     private CreditAccount()
     {

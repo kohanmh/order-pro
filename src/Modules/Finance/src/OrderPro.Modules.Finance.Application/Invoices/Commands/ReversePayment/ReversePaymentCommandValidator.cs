@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Validation;
+
 namespace OrderPro.Modules.Finance.Application.Invoices.Commands.ReversePayment;
 
 internal sealed class ReversePaymentCommandValidator : AbstractValidator<ReversePaymentCommand>
@@ -8,6 +10,6 @@ internal sealed class ReversePaymentCommandValidator : AbstractValidator<Reverse
         RuleFor(x => x.PaymentId).NotEmpty();
         RuleFor(x => x.AmountMinorUnits).GreaterThan(0);
         RuleFor(x => x.Reason).NotEmpty().MaximumLength(500);
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

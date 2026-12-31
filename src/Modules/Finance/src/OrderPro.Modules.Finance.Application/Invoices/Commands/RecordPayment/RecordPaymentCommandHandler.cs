@@ -1,14 +1,13 @@
+using OrderPro.Modules.Finance.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Finance.Domain.Invoices;
 using OrderPro.Modules.Finance.Domain.Invoices.PaymentEntries;
-using System.Security.Cryptography;
-using System.Text;
 using OrderPro.Modules.Finance.Application.Abstractions.Data;
 
 namespace OrderPro.Modules.Finance.Application.Invoices.Commands.RecordPayment;
 
 internal sealed class RecordPaymentCommandHandler(
-    IInvoiceRepository invoices,
-    IPaymentEntryRepository payments,
+    IInvoiceCommandRepository invoices,
+    IPaymentEntryCommandRepository payments,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<RecordPaymentCommand, InvoiceOperationResponse>
 {
@@ -16,13 +15,13 @@ internal sealed class RecordPaymentCommandHandler(
         RecordPaymentCommand request,
         CancellationToken cancellationToken)
     {
-        string key = ResolveKey(request);
-        if (string.IsNullOrWhiteSpace(key))
+        string rawKey = IdempotencyKey.IsPresent(request.IdempotencyKey)
+            ? request.IdempotencyKey : FinanceOperations.LegacyPaymentKey(request.Reference);
+        if (!IdempotencyKey.TryCreate(rawKey, out IdempotencyKey? key))
         {
             return Result.Failure<InvoiceOperationResponse>(InvoiceErrors.InvalidIdempotencyKey);
         }
 
-        key = key.Trim();
         return await PaymentMutation.Apply(
             invoices,
             payments,
@@ -33,33 +32,18 @@ internal sealed class RecordPaymentCommandHandler(
             request.AmountMinorUnits,
             request.Method.Trim(),
             (request.Reference ?? string.Empty).Trim(),
-            key,
+            key.Value,
             PaymentEntryType.Payment,
             cancellationToken);
     }
 
-    private static string ResolveKey(RecordPaymentCommand request)
-    {
-        if (!string.IsNullOrWhiteSpace(request.IdempotencyKey))
-        {
-            return request.IdempotencyKey;
-        }
-
-        string reference = request.Reference.Trim();
-        if (string.IsNullOrWhiteSpace(reference))
-        {
-            return string.Empty;
-        }
-
-        return $"legacy-payment:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(reference)))}";
-    }
 }
 
 internal static class PaymentMutation
 {
     public static async Task<Result<InvoiceOperationResponse>> Apply(
-        IInvoiceRepository invoices,
-        IPaymentEntryRepository payments,
+        IInvoiceCommandRepository invoices,
+        IPaymentEntryCommandRepository payments,
         IDateTimeProvider clock,
         IUnitOfWork unitOfWork,
         Guid invoiceId,
@@ -72,7 +56,7 @@ internal static class PaymentMutation
         CancellationToken cancellationToken)
     {
         PaymentEntry? existing = await payments.GetByIdempotencyKeyAsync(key, cancellationToken);
-        Invoice? invoice = await invoices.GetAsync(invoiceId, cancellationToken);
+        Invoice? invoice = await invoices.GetByIdAsync(invoiceId, cancellationToken);
 
         if (existing is not null)
         {
@@ -106,7 +90,7 @@ internal static class PaymentMutation
         else
         {
             PaymentEntry? payment = parentPaymentId.HasValue
-                ? await payments.GetAsync(parentPaymentId.Value, cancellationToken)
+                ? await payments.GetByIdAsync(parentPaymentId.Value, cancellationToken)
                 : null;
             if (payment is null || payment.InvoiceId != invoiceId)
             {
@@ -142,7 +126,7 @@ internal static class PaymentMutation
             return Result.Failure<InvoiceOperationResponse>(entry.Error);
         }
 
-        payments.Insert(entry.Value);
+        payments.Add(entry.Value);
         Result save = await unitOfWork.SaveAsync(
             InvoiceErrors.WriteConflict,
             InvoiceErrors.IdempotencyConflict,

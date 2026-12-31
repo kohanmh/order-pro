@@ -7,8 +7,8 @@ using OrderPro.Modules.Finance.Application.Wallets.Commands.DepositWallet;
 namespace OrderPro.Modules.Finance.Application.Wallets.Commands.WithdrawWallet;
 
 internal sealed class WithdrawWalletCommandHandler(
-    IWalletRepository wallets,
-    IWalletLedgerRepository ledgers,
+    IWalletCommandRepository wallets,
+    IWalletLedgerCommandRepository ledgers,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<WithdrawWalletCommand, WalletOperationResponse>
 {
@@ -22,7 +22,7 @@ internal sealed class WithdrawWalletCommandHandler(
             unitOfWork,
             request.CustomerId,
             request.AmountMinorUnits,
-            request.IdempotencyKey.Trim(),
+            IdempotencyKey.Create(request.IdempotencyKey).Value,
             WalletOperationType.Withdrawn,
             wallet => wallet.Debit(request.AmountMinorUnits),
             cancellationToken);

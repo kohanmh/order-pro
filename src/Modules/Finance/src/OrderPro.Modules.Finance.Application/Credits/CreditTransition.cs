@@ -8,9 +8,9 @@ namespace OrderPro.Modules.Finance.Application.Credits;
 internal static class CreditTransition
 {
     public static async Task<Result<CreditOperationResponse>> Handle(
-        ICreditAccountRepository accounts,
-        ICreditReservationRepository reservations,
-        ICreditLedgerRepository ledgers,
+        ICreditAccountCommandRepository accounts,
+        ICreditReservationCommandRepository reservations,
+        ICreditLedgerCommandRepository ledgers,
         IDateTimeProvider clock,
         IUnitOfWork unitOfWork,
         Guid reservationId,
@@ -19,13 +19,13 @@ internal static class CreditTransition
         CancellationToken cancellationToken)
     {
         CreditLedger? existing = await ledgers.GetByIdempotencyKeyAsync(key, cancellationToken);
-        CreditReservation? reservation = await reservations.GetAsync(reservationId, cancellationToken);
+        CreditReservation? reservation = await reservations.GetByIdAsync(reservationId, cancellationToken);
         if (reservation is null)
         {
             return Result.Failure<CreditOperationResponse>(CreditErrors.ReservationNotFound);
         }
 
-        CreditAccount? account = await accounts.GetAsync(reservation.AccountId, cancellationToken);
+        CreditAccount? account = await accounts.GetByIdAsync(reservation.AccountId, cancellationToken);
         if (account is null)
         {
             return Result.Failure<CreditOperationResponse>(CreditErrors.AccountNotFound);
@@ -66,7 +66,7 @@ internal static class CreditTransition
             return Result.Failure<CreditOperationResponse>(ledger.Error);
         }
 
-        ledgers.Insert(ledger.Value);
+        ledgers.Add(ledger.Value);
         Result save = await unitOfWork.SaveAsync(
             CreditErrors.WriteConflict,
             CreditErrors.WriteConflict,

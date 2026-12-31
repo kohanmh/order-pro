@@ -4,8 +4,8 @@ using OrderPro.Modules.Finance.Application.Abstractions.Data;
 namespace OrderPro.Modules.Finance.Application.Reconciliation.Commands.StartReconciliationRun;
 
 internal sealed class StartReconciliationRunCommandHandler(
-    IDbConnectionFactory dbConnectionFactory,
-    IReconciliationRunRepository runs,
+    IReconciliationScanRepository repository,
+    IReconciliationRunCommandRepository runs,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<StartReconciliationRunCommand, ReconciliationRunResponse>
 {
@@ -14,9 +14,8 @@ internal sealed class StartReconciliationRunCommandHandler(
         CancellationToken cancellationToken)
     {
         DateTime startedAt = clock.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         FinanceReconciliationScanner.Snapshot snapshot =
-            await FinanceReconciliationScanner.ScanAsync(connection, cancellationToken);
+            await FinanceReconciliationScanner.ScanAsync(repository, cancellationToken);
         DateTime completedAt = clock.UtcNow;
 
         Result<ReconciliationRun> created = ReconciliationRun.Create(
@@ -35,7 +34,7 @@ internal sealed class StartReconciliationRunCommandHandler(
             return Result.Failure<ReconciliationRunResponse>(created.Error);
         }
 
-        runs.Insert(created.Value);
+        runs.Add(created.Value);
         Result save = await unitOfWork.SaveAsync(
             ReconciliationErrors.WriteConflict,
             ReconciliationErrors.WriteConflict,
