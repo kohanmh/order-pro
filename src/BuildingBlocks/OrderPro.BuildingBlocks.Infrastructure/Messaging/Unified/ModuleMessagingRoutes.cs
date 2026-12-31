@@ -15,6 +15,7 @@ public sealed class ModuleMessagingRoutes
     private readonly Dictionary<(string Name, int Version), Type> outbound = [];
     private readonly List<InboxRoute> inbound = [];
     private readonly Dictionary<Type, List<Type>> domain = [];
+    private Func<Exception, int, DomainDeliveryFailure>? domainFailurePolicy;
 
     public ModuleMessagingRoutes(string module, bool preserveLegacyTypedInbox = false)
     {
@@ -58,6 +59,29 @@ public sealed class ModuleMessagingRoutes
         }
 
         handlers.Add(typeof(THandler));
+    }
+
+    /// <summary>Optional module policy for classified domain-handler failures and retry timing.</summary>
+    public void SetDomainFailurePolicy(Func<Exception, int, DomainDeliveryFailure> policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        if (domainFailurePolicy is not null)
+        {
+            throw new InvalidOperationException("The domain failure policy is already registered.");
+        }
+
+        domainFailurePolicy = policy;
+    }
+
+    internal DomainDeliveryFailure? ClassifyDomainFailure(Exception exception, int attempt) =>
+        domainFailurePolicy?.Invoke(exception, attempt);
+    /// <summary>Sets the actual source for typed state-machine publications instead of forwarding inbound module headers.</summary>
+    public static void SetTypedPublishSource<T>(PublishContext<T> context, string module, int version = 1) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentOutOfRangeException.ThrowIfLessThan(version, 1);
+        context.Headers.Set(SourceModuleHeader, ValidateModule(module));
+        context.Headers.Set(ContractVersionHeader, version.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     internal static string ValidateModule(string value)

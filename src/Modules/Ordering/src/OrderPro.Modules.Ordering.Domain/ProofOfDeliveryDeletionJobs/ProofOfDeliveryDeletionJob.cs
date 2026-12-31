@@ -1,14 +1,17 @@
-
+using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Ordering.Domain.ProofOfDeliveryDeletionJobs;
 
-public sealed class ProofOfDeliveryDeletionJob
+public sealed class ProofOfDeliveryDeletionJob : Entity<Guid>
 {
     private ProofOfDeliveryDeletionJob()
     {
     }
 
-    public Guid Id { get; private set; }
+    private ProofOfDeliveryDeletionJob(Guid id) : base(id)
+    {
+    }
+
     public string StoredName { get; private set; } = null!;
     public ProofKind ProofKind { get; private set; }
     public int AttemptCount { get; private set; }
@@ -27,9 +30,8 @@ public sealed class ProofOfDeliveryDeletionJob
             return Result.Failure<ProofOfDeliveryDeletionJob>(name.Error);
         }
 
-        return new ProofOfDeliveryDeletionJob
+        return new ProofOfDeliveryDeletionJob(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             StoredName = name.Value,
             ProofKind = kind,
             CreatedAtUtc = now

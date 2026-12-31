@@ -19,8 +19,9 @@ using OrderPro.Modules.Finance.IntegrationEvents;
 using OrderPro.Modules.Inventory.IntegrationEvents;
 using OrderPro.Modules.Ordering.IntegrationEvents;
 using OrderPro.Modules.Ordering.Domain.Orders;
-using OrderPro.Modules.Ordering.Infrastructure;
+using OrderPro.Modules.Ordering.Bootstrapper;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
+using OrderPro.Modules.Engagement.PublicApi;
 using Quartz;
 using Quartz.Impl.Matchers;
 using StackExchange.Redis;
@@ -57,11 +58,10 @@ public sealed class FinanceOrderingMessagingTests
             builder.Configuration["Finance:Messaging:Unified:Delivery:PollMilliseconds"] = "200";
             builder.Configuration["Finance:Messaging:Unified:Delivery:MaxAttempts"] = "3";
             builder.Configuration["Finance:Messaging:Unified:Delivery:InitialRetryMilliseconds"] = "100";
-            builder.Configuration["Ordering:Engagement:BaseUrl"] = "http://127.0.0.1:1";
-            builder.Configuration["Ordering:Inbox:BatchSize"] = "20";
-            builder.Configuration["Ordering:Inbox:IntervalInSeconds"] = "1";
-            builder.Configuration["Ordering:Outbox:BatchSize"] = "20";
-            builder.Configuration["Ordering:Outbox:IntervalInSeconds"] = "1";
+            builder.Configuration["Ordering:Messaging:Unified:Delivery:BatchSize"] = "20";
+            builder.Configuration["Ordering:Messaging:Unified:Delivery:PollMilliseconds"] = "200";
+
+
             builder.Services.AddApplication([FinanceModule.ApplicationAssembly, OrderPro.Modules.Ordering.Application.AssemblyReference.Assembly]);
             builder.Services.AddFinanceModule(builder.Configuration);
             builder.Services.AddOrderingModule(builder.Configuration);
@@ -72,11 +72,12 @@ public sealed class FinanceOrderingMessagingTests
             builder.Services.AddDbContext<FinanceDbContext>(options => options.AddInterceptors(interruption));
             builder.Services.AddSingleton<IDateTimeProvider, Clock>();
             builder.Services.AddSingleton<Signals>();
+            builder.Services.AddSingleton<IEngagementReservationApi>(new NoDiscountReservations());
             builder.Services.AddMassTransit(registration =>
             {
                 registration.SetKebabCaseEndpointNameFormatter();
                 FinanceModule.ConfigureConsumers(builder.Configuration)(registration, "test");
-                OrderingModule.ConfigureConsumers(redis)(registration, "test");
+                OrderingModule.ConfigureConsumers(redis, builder.Configuration)(registration, "test");
                 registration.AddConsumer<ReservationObserver>();
                 registration.AddConsumer<InvoiceRequestObserver>();
                 registration.AddConsumer<CompletionObserver>();
@@ -113,7 +114,7 @@ public sealed class FinanceOrderingMessagingTests
                     100, 0, 0, 100, "IRR", null,
                     [new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 1, 100, 60, "", "", "product", "sku", "unit", "vendor", 0, 0, 0)]);
                 await SeedOrderingOrder(order);
-                await bus.Publish(order, ct);
+                // Submission now comes from the actual Ordering transactional domain and integration outboxes.
                 Assert.Equal(order.OrderId, await signals.Reservations.Reader.ReadAsync(ct));
                 await bus.Publish(new InventoryReservedIntegrationEvent(Guid.NewGuid(), DateTime.UtcNow, order.OrderId), ct);
                 InvoiceIssuanceRequestedIntegrationEvent request = await ReadInvoiceRequest(order.OrderId);
@@ -147,8 +148,7 @@ public sealed class FinanceOrderingMessagingTests
                     FROM finance.OutboxMessages WHERE EventKind=1 AND Type LIKE N'%InvoiceIssuedIntegrationEvent';
                     """, cancellationToken: ct)));
                 using ConnectionMultiplexer redisConnection = await ConnectionMultiplexer.ConnectAsync(redis);
-                string saga = await ReadPersistedSaga(order.OrderId);
-                Assert.Contains("OrderCompletionPending", saga, StringComparison.Ordinal);
+
 
                 var rejected = new OrderSubmittedIntegrationEvent(Guid.NewGuid(), DateTime.UtcNow, Guid.NewGuid(),
                     Guid.NewGuid(), Guid.NewGuid(), null, "customer", "store", "vendor", "", "", "", "", "",
@@ -173,7 +173,7 @@ public sealed class FinanceOrderingMessagingTests
                     [new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 1, 300, 60, "", "", "product", "sku", "unit", "vendor", 0, 0, 0)]);
                 interruption.Block(recoverable.OrderId);
                 await SeedOrderingOrder(recoverable);
-                await bus.Publish(recoverable, ct);
+                // The recovered order also starts through the actual Ordering outbox.
                 Assert.Equal(recoverable.OrderId, await signals.Reservations.Reader.ReadAsync(ct));
                 await bus.Publish(new InventoryReservedIntegrationEvent(Guid.NewGuid(), DateTime.UtcNow, recoverable.OrderId), ct);
                 InvoiceIssuanceRequestedIntegrationEvent recoveryRequest = await ReadInvoiceRequest(recoverable.OrderId);
@@ -210,7 +210,7 @@ public sealed class FinanceOrderingMessagingTests
                 }
                 OrderCompletionRequestedIntegrationEvent recoveredCompletion = await signals.Completions.Reader.ReadAsync(ct);
                 Assert.Equal(recoverable.OrderId, recoveredCompletion.OrderId);
-                Assert.Contains("OrderCompletionPending", await ReadPersistedSaga(recoverable.OrderId), StringComparison.Ordinal);
+
                 Assert.Equal(1, await sql.ExecuteScalarAsync<int>(new CommandDefinition("""
                     SELECT COUNT(*) FROM finance.InboxMessages
                     WHERE Id=@Id AND EventId=@EventId AND MessageId=@EventId AND Status=3 AND ProcessedOnUtc IS NOT NULL;
@@ -240,23 +240,8 @@ public sealed class FinanceOrderingMessagingTests
                     SELECT COUNT(*) FROM finance.OutboxMessages
                     WHERE EventKind=1 AND Status=2 AND Type LIKE N'%InvoiceIssuanceFailedIntegrationEvent';
                     """, cancellationToken: ct)));
-                IScheduler scheduler = await host.Services.GetRequiredService<ISchedulerFactory>().GetScheduler(ct);
-                try
-                {
-                    IReadOnlyCollection<JobKey> jobs = await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), ct);
-                    JobKey inboxJob = Assert.Single(jobs, job => job.Name.EndsWith(".Inbox.ProcessInboxJob", StringComparison.Ordinal));
-                    foreach (JobKey job in jobs.Where(job => !job.Equals(inboxJob)))
-                    {
-                        await scheduler.PauseJob(job, ct);
-                    }
-                    await scheduler.Start(ct);
-                    await VerifyOrderingCompletion(firstCompletion);
-                    await VerifyOrderingCompletion(recoveredCompletion);
-                }
-                finally
-                {
-                    await scheduler.Shutdown(waitForJobsToComplete: true, CancellationToken.None);
-                }
+                await VerifyOrderingCompletion(firstCompletion);
+                await VerifyOrderingCompletion(recoveredCompletion);
 
                 async Task VerifyOrderingCompletion(OrderCompletionRequestedIntegrationEvent completion)
                 {
@@ -265,11 +250,38 @@ public sealed class FinanceOrderingMessagingTests
                     Guid eventId = completion.Id;
                     const string completed = """
                         SELECT COUNT(*) FROM ordering.InboxMessages
-                        WHERE Id=@eventId AND ProcessedOnUtc IS NOT NULL AND Error IS NULL;
+                        WHERE EventId=@eventId AND Status=3 AND ProcessedOnUtc IS NOT NULL AND Error IS NULL;
                         """;
                     while (await sql.ExecuteScalarAsync<int>(new CommandDefinition(completed, new { eventId },
                         cancellationToken: wait.Token)) == 0)
                     {
+                        await Task.Delay(50, wait.Token);
+                    }
+                    const string sent = """
+                        SELECT COUNT(*) FROM ordering.OutboxMessages
+                        WHERE EventKind=1 AND Status=2 AND Type LIKE N'%OrderCompletedIntegrationEvent'
+                          AND TRY_CONVERT(uniqueidentifier, JSON_VALUE(Content, '$.orderId'))=@OrderId;
+                        """;
+                    while (await sql.ExecuteScalarAsync<int>(new CommandDefinition(sent, new { completion.OrderId }, cancellationToken: wait.Token)) != 1)
+                    {
+                        await Task.Delay(50, wait.Token);
+                    }
+                    Assert.Equal(1, await sql.ExecuteScalarAsync<int>(new CommandDefinition("""
+                        SELECT COUNT(*) FROM ordering.OutboxMessages
+                        WHERE EventKind=1 AND Status=2 AND Type LIKE N'%OrderSubmittedIntegrationEvent'
+                          AND TRY_CONVERT(uniqueidentifier, JSON_VALUE(Content, '$.orderId'))=@OrderId;
+                        """, new { completion.OrderId }, cancellationToken: wait.Token)));
+                    // The real broker consumer must receive the completion and finalize the Redis saga.
+                    IServer server = redisConnection.GetServer(redisConnection.GetEndPoints().Single());
+                    while (true)
+                    {
+                        bool exists = false;
+                        await foreach (RedisKey key in server.KeysAsync().WithCancellation(wait.Token))
+                        {
+                            exists |= key.ToString().Replace("-", "", StringComparison.Ordinal)
+                                .Contains(completion.OrderId.ToString("N"), StringComparison.OrdinalIgnoreCase);
+                        }
+                        if (!exists) { break; }
                         await Task.Delay(50, wait.Token);
                     }
                     var identity = new { completion.OrderId, key = $"complete-order:{completion.OrderId:D}" };
@@ -280,8 +292,8 @@ public sealed class FinanceOrderingMessagingTests
                         """, identity, cancellationToken: ct)));
                     Assert.Equal(1, await sql.ExecuteScalarAsync<int>(new CommandDefinition("""
                         SELECT COUNT(*) FROM ordering.OutboxMessages
-                        WHERE Type=N'OrderCompletedDomainEvent'
-                          AND TRY_CONVERT(uniqueidentifier, JSON_VALUE(Content, '$.OrderId'))=@OrderId;
+                        WHERE EventKind=0 AND Type=N'OrderPro.Modules.Ordering.Domain.Orders.Events.OrderCompletedDomainEvent'
+                          AND TRY_CONVERT(uniqueidentifier, JSON_VALUE(Content, '$.orderId'))=@OrderId;
                         """, identity, cancellationToken: ct)));
                 }
 
@@ -294,9 +306,9 @@ public sealed class FinanceOrderingMessagingTests
                     Assert.True(seeded.AddLine(message.Lines[0].ProductId, Guid.NewGuid(), Guid.NewGuid(), 1,
                         message.Lines[0].UnitPriceMinorUnits, "IRR", DateTime.UtcNow, DateTime.UtcNow.Date, null).IsSuccess);
                     Assert.True(seeded.Submit().IsSuccess);
-                    seeded.ClearDomainEvents();
+                    // Keep the submitted domain event for the real shared outbox.
                     db.Add(seeded);
-                    await db.SaveChangesAsync(ct);
+                    await scope.ServiceProvider.GetRequiredService<OrderPro.Modules.Ordering.Application.Abstractions.Data.IUnitOfWork>().SaveChangesAsync(ct);
                 }
 
                 async Task<InvoiceIssuanceRequestedIntegrationEvent> ReadInvoiceRequest(Guid orderId)
@@ -355,6 +367,17 @@ public sealed class FinanceOrderingMessagingTests
                 END;
                 """);
         }
+    }
+
+    private sealed class NoDiscountReservations : IEngagementReservationApi
+    {
+        public Task<IReadOnlyList<EngagementStaleReservation>> ListStaleReservationsAsync(DateTime olderThanUtc, int limit, DateTime? afterExpiresAtUtc = null, Guid? afterReservationId = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<EngagementStaleReservation>>([]);
+        public Task<EngagementReservationCommitResult> ReleaseReservationAsync(Guid reservationId, Guid orderId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("No discounts were reserved.");
+        public Task<EngagementReservationCommitResult> CommitReservationAsync(Guid reservationId, Guid orderId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("No discounts were reserved.");
+        public Task<bool> IsReservationCommittedAsync(Guid reservationId, Guid orderId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("No discounts were reserved.");
+        public Task<EngagementReservationRecoveryStatus> GetReservationRecoveryStatusAsync(Guid reservationId, Guid orderId, CancellationToken cancellationToken = default) => throw new InvalidOperationException("No discounts were reserved.");
+        public Task<EngagementDiscountReservationResult> ReserveDiscountsAsync(Guid orderId, Guid customerId, IReadOnlyList<Guid> customerCategoryIds, IReadOnlyList<Guid> storeCategoryIds, Guid paymentMethodId, IReadOnlyList<string> couponCodes, IReadOnlyList<EngagementCartPriceLine> lines, CancellationToken cancellationToken = default) => throw new InvalidOperationException("No discounts were reserved.");
     }
 
     internal sealed class Signals

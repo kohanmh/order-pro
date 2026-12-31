@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
+using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -12,11 +14,10 @@ namespace OrderPro.Modules.Ordering.IntegrationTests;
 
 /// <summary>
 /// Isolated SQL proof that checkout_cart idempotency replays the same OrderId
-/// and rejects a conflicting payload on the same key — real RoutingOperations + Orders.
+/// and rejects a conflicting payload on the same key — real IdempotencyRecords + Orders.
 /// </summary>
 public sealed class CheckoutDuplicatePreventionSqlTests
 {
-    private static readonly DateTime Now = new(2026, 12, 14, 9, 0, 0, DateTimeKind.Utc);
     private static readonly Guid UserId = Guid.Parse("10000000-0000-0000-0000-000000000001");
     private static readonly Guid CartId = Guid.Parse("20000000-0000-0000-0000-000000000001");
     private static readonly Guid Payment = Guid.Parse("30000000-0000-0000-0000-000000000001");
@@ -58,13 +59,19 @@ public sealed class CheckoutDuplicatePreventionSqlTests
                     """);
                 await setup.ExecuteAsync(
                     """
-                    CREATE TABLE [ordering].[RoutingOperations] (
+                    CREATE TABLE [ordering].[IdempotencyRecords] (
                         Id uniqueidentifier NOT NULL PRIMARY KEY,
-                        Operation nvarchar(50) NOT NULL,
+                        OperationName nvarchar(100) NOT NULL,
+                        ScopeKey nvarchar(160) NOT NULL,
                         IdempotencyKey nvarchar(160) NOT NULL,
-                        RequestFingerprint nchar(64) NOT NULL,
-                        ResourceId uniqueidentifier NOT NULL,
-                        CreatedAtUtc datetime2 NOT NULL
+                        Fingerprint varchar(64) NOT NULL,
+                        ResourceId uniqueidentifier NULL,
+                        Result nvarchar(2000) NULL,
+                        ResultVersion int NOT NULL,
+                        CreatedAtUtc datetime2 NOT NULL DEFAULT SYSUTCDATETIME(),
+                        CompletedAtUtc datetime2 NULL,
+                        ExpiresAtUtc datetime2 NULL,
+                        CONSTRAINT UQ_Ordering_Receipt UNIQUE(OperationName,ScopeKey,IdempotencyKey)
                     );
                     """);
                 await setup.ExecuteAsync(
@@ -76,52 +83,68 @@ public sealed class CheckoutDuplicatePreventionSqlTests
                 .UseSqlServer(testBuilder.ConnectionString)
                 .Options;
 
+            // Exercise the real owning transaction, including reuse of the same scoped context after rollback.
             await using (var context = new OrderingDbContext(options))
             {
-                var operations = new RoutingOperationRepository(context);
-                Result claimed = CartIdempotency.Claim(
-                    operations,
-                    UserId,
-                    "checkout_cart",
-                    "checkout-integrity-key",
-                    Fingerprint(Payment),
-                    orderId,
-                    Now);
-                Assert.True(claimed.IsSuccess);
-                await context.SaveChangesAsync(ct);
+                var owner = new OrderingUnitOfWork(context);
+                IBusinessIdempotency<OrderingWriteModule> executor = OrderingPersistenceFixture.Idempotency(context);
+                IdempotencyExecution<OrderingWriteModule, Result<Guid>> operation = OrderingIdempotency.Define("rollback_checkout", "rollback-key", Fingerprint(Payment));
+                Error error = OrderingErrors.IdempotencyConflict;
+                Result<Guid> failed = await owner.ExecuteSerializableAsync(async token =>
+                {
+                    Result<Guid> result = await executor.ExecuteAsync(operation, _ => Task.FromResult(Result.Success(orderId)), token);
+                    Assert.True(result.IsSuccess);
+                    await owner.SaveChangesAsync(token);
+                    return Result.Failure<Guid>(error);
+                }, error, error, ct);
+                Assert.True(failed.IsFailure);
+                int stages = 0;
+                Result<Guid> retried = await owner.ExecuteSerializableAsync(token => executor.ExecuteAsync(operation, _ =>
+                {
+                    stages++;
+                    return Task.FromResult(Result.Success(orderId));
+                }, token), error, error, ct);
+                Assert.True(retried.IsSuccess);
+                Assert.Equal(1, stages);
+
+                IdempotencyExecution<OrderingWriteModule, Result<Guid>> optional = OrderingIdempotency.Define("optional_cart", "empty-key", Fingerprint(Payment));
+                Result<Guid> noResource = await owner.ExecuteSerializableAsync(token => executor.ExecuteResourceOrReleaseAsync(optional,
+                    _ => Task.FromResult(Result.Success(Guid.Empty)), token), error, error, ct);
+                Assert.True(noResource.IsSuccess);
+                Assert.Equal(Guid.Empty, noResource.Value);
+                Assert.False((await executor.InspectAsync(optional, ct)).HasResult);
             }
 
             await using (var context = new OrderingDbContext(options))
             {
-                var operations = new RoutingOperationRepository(context);
+                IBusinessIdempotency<OrderingWriteModule> operations = OrderingPersistenceFixture.Idempotency(context);
+                Result<string> key = RoutingOperationGuard.ScopedKey(UserId, "checkout-integrity-key");
+                Assert.True(key.IsSuccess);
+                IdempotencyExecution<OrderingWriteModule, Result<Guid>> operation = OrderingIdempotency.Define("checkout_cart", key.Value, Fingerprint(Payment));
+                await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(ct);
+                Result<Guid> claimed = await operations.ExecuteAsync(operation, _ => Task.FromResult(Result.Success(orderId)), ct);
+                Assert.True(claimed.IsSuccess);
+                await new OrderingUnitOfWork(context).SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+            }
 
-                Result<IdempotencyDecision> sameKey = await CartIdempotency.EvaluateScopedAsync(
-                    operations,
-                    UserId,
-                    "checkout_cart",
-                    "checkout-integrity-key",
-                    Fingerprint(Payment),
-                    ct);
+            await using (var context = new OrderingDbContext(options))
+            {
+                IBusinessIdempotency<OrderingWriteModule> operations = OrderingPersistenceFixture.Idempotency(context);
+                Result<EvaluatedIdempotency> sameKey = await CartIdempotency.EvaluateSharedAsync(
+                    operations, UserId, "checkout_cart", "checkout-integrity-key", Fingerprint(Payment), ct);
                 Assert.True(sameKey.IsSuccess);
-                Result<Guid?> replay = CartIdempotency.ReplayOrProceed(sameKey.Value);
-                Assert.True(replay.IsSuccess);
-                Assert.Equal(orderId, replay.Value);
+                Assert.True(sameKey.Value.ShouldReplay);
+                Assert.Equal(orderId, sameKey.Value.ResourceId);
 
-                Result<IdempotencyDecision> conflict = await CartIdempotency.EvaluateScopedAsync(
-                    operations,
-                    UserId,
-                    "checkout_cart",
-                    "checkout-integrity-key",
-                    Fingerprint(OtherPayment),
-                    ct);
-                Assert.True(conflict.IsSuccess);
-                Assert.NotNull(conflict.Value.Error);
-                Assert.Equal(OrderingErrors.IdempotencyConflict.Code, conflict.Value.Error.Code);
-
+                Result<EvaluatedIdempotency> conflict = await CartIdempotency.EvaluateSharedAsync(
+                    operations, UserId, "checkout_cart", "checkout-integrity-key", Fingerprint(OtherPayment), ct);
+                Assert.True(conflict.IsFailure);
+                Assert.Equal(OrderingErrors.IdempotencyConflict.Code, conflict.Error.Code);
                 await using var verify = new SqlConnection(testBuilder.ConnectionString);
                 await verify.OpenAsync(ct);
                 int operationRows = await verify.ExecuteScalarAsync<int>(
-                    "SELECT COUNT(*) FROM [ordering].[RoutingOperations] WHERE Operation = N'checkout_cart'");
+                    "SELECT COUNT(*) FROM [ordering].[IdempotencyRecords] WHERE OperationName = N'checkout_cart'");
                 int orderRows = await verify.ExecuteScalarAsync<int>(
                     "SELECT COUNT(*) FROM [ordering].[Orders]");
                 Assert.Equal(1, operationRows);

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Ordering.Application.Routing.Commands.CompleteRouteStop;
@@ -10,6 +11,6 @@ internal sealed class CompleteRouteStopCommandValidator : AbstractValidator<Comp
         RuleFor(x => x.StopId).NotEmpty();
         RuleFor(x => x.Action).NotEmpty();
         RuleFor(x => x.RowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

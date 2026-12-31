@@ -9,7 +9,7 @@ namespace OrderPro.Modules.Ordering.Application.Carts;
 internal static class CartQuoteApplier
 {
     public static Result<CartItem> Apply(
-        ICartRepository carts,
+        ICartCommandRepository carts,
         Cart cart,
         CartItem? existing,
         VerifiedQuote quote,

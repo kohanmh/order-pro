@@ -1,6 +1,7 @@
-﻿namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetVisitOrderSummaries;
+using OrderPro.Modules.Ordering.Application.Orders.Queries.Persistence;
+namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetVisitOrderSummaries;
 
-internal sealed class GetVisitOrderSummariesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetVisitOrderSummariesQueryHandler(IOrdersQueryRepository repository)
     : IQueryHandler<GetVisitOrderSummariesQuery, IReadOnlyList<VisitOrderSummaryResponse>>
 {
     public async Task<Result<IReadOnlyList<VisitOrderSummaryResponse>>> Handle(
@@ -12,27 +13,6 @@ internal sealed class GetVisitOrderSummariesQueryHandler(IDbConnectionFactory db
             return Array.Empty<VisitOrderSummaryResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        const string sql =
-            """
-            SELECT
-                o.Id,
-                o.CreatedAtUtc,
-                o.TotalMinorUnits,
-                o.Currency
-            FROM [ordering].Orders AS o
-            WHERE o.VisitId = @VisitId
-              AND (@CreatedByUserId IS NULL OR o.CreatedByUserId = @CreatedByUserId)
-            ORDER BY o.CreatedAtUtc DESC, o.Id DESC;
-            """;
-
-        List<VisitOrderSummaryResponse> rows = (await connection.QueryAsync<VisitOrderSummaryResponse>(
-            new CommandDefinition(
-                sql,
-                new { request.VisitId, request.CreatedByUserId },
-                cancellationToken: cancellationToken))).AsList();
-
-        return rows;
+        return Result.Success(await repository.GetVisitOrderSummariesAsync(request.VisitId, request.CreatedByUserId, cancellationToken));
     }
 }

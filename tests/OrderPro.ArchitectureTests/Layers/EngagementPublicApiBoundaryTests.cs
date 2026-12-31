@@ -14,7 +14,7 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Admin;
 using OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminOrderItems;
 using OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminOrderItemsByIds;
-using OrderPro.Modules.Ordering.Infrastructure;
+using OrderPro.Modules.Ordering.Bootstrapper;
 
 namespace OrderPro.ArchitectureTests.Layers;
 

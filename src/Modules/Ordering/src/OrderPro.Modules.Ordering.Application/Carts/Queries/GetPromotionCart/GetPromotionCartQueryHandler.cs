@@ -1,3 +1,4 @@
+using OrderPro.Modules.Ordering.Application.Carts.Queries.Persistence;
 using MediatR;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
@@ -14,7 +15,7 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetPromotionCart;
 
 internal sealed class GetPromotionCartQueryHandler(
     ISender sender,
-    IDbConnectionFactory dbConnectionFactory,
+    ICartQueryRepository repository,
     ICatalogQueryApi catalog,
     IPricingOfferApi pricing,
     IEngagementPricingApi engagement,
@@ -404,12 +405,7 @@ internal sealed class GetPromotionCartQueryHandler(
         string version,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        byte[]? currentVersion = await connection.QuerySingleOrDefaultAsync<byte[]>(
-            new CommandDefinition(
-                "SELECT RowVersion FROM [ordering].Carts WHERE Id = @CartId AND UserId = @ActorUserId",
-                new { request.CartId, request.ActorUserId },
-                cancellationToken: cancellationToken));
+        byte[]? currentVersion = await repository.GetOwnedVersionAsync(request.CartId, request.ActorUserId, cancellationToken);
         return currentVersion is not null
             && string.Equals(Convert.ToBase64String(currentVersion), version, StringComparison.Ordinal);
     }

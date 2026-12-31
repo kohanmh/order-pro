@@ -13,6 +13,6 @@ internal sealed class OrderStatusHistoryConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.FromStatus).HasConversion<int>();
         builder.Property(x => x.ToStatus).HasConversion<int>();
-        builder.Property(x => x.IdempotencyKey).HasMaxLength(160).IsRequired();
+        builder.Property(x => x.IdempotencyKey).HasMaxLength(OrderPro.BuildingBlocks.Domain.IdempotencyKey.MaxLength).IsRequired();
     }
 }

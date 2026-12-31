@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Ordering.Application.VendorOrders.Commands.CreateVendorOrder;
@@ -12,6 +13,6 @@ internal sealed class CreateVendorOrderCommandValidator : AbstractValidator<Crea
         RuleFor(x => x.DeliveryMethodId).NotEmpty();
         RuleFor(x => x.SubtotalMinorUnits).GreaterThanOrEqualTo(0);
         RuleFor(x => x.Notes).MaximumLength(4000);
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

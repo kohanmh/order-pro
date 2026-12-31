@@ -1,8 +1,8 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.Orders.OrderLines;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
@@ -17,9 +17,9 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Ordering.Application.Orders.Commands.ReorderOrder;
 
 internal sealed class ReorderOrderCommandHandler(
-    IOrderRepository orders,
-    ICartRepository carts,
-    IRoutingOperationRepository operations,
+    IOrderCommandRepository orders,
+    ICartCommandRepository carts,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     ICustomerCheckoutApi customers,
     IPricingOfferApi pricing,
     ICatalogQueryApi catalog,
@@ -37,7 +37,7 @@ internal sealed class ReorderOrderCommandHandler(
         }
 
         var fingerprint = new { request.OrderId, request.StoreId };
-        Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+        Result<EvaluatedIdempotency> evaluated = await CartIdempotency.EvaluateSharedAsync(
             operations,
             request.ActorUserId,
             "reorder_to_cart",
@@ -50,7 +50,7 @@ internal sealed class ReorderOrderCommandHandler(
             return Result.Failure<ReorderResultResponse>(evaluated.Error);
         }
 
-        Result<Guid?> replay = CartIdempotency.ReplayOrProceed(evaluated.Value);
+        var replay = Result.Success<Guid?>(evaluated.Value.ShouldReplay ? evaluated.Value.ResourceId : null);
         if (replay.IsFailure)
         {
             return Result.Failure<ReorderResultResponse>(replay.Error);
@@ -79,7 +79,8 @@ internal sealed class ReorderOrderCommandHandler(
             order.CustomerId,
             request.StoreId,
             gateToken => unitOfWork.ExecuteSerializableAsync(
-                ct => ExecuteAsync(request, fingerprint, order.CustomerId, prepared.Value, ct),
+                ct => OrderingIdempotency.ExecuteWithinTransactionAsync(operations, IdempotencyDecision.Proceed() with { Definition = evaluated.Value.Definition },
+                (claim, token) => ExecuteAsync(request, claim, order.CustomerId, prepared.Value, token), (replayId, token) => Task.FromResult<Result<ReorderResultResponse>>(new ReorderResultResponse(replayId, [], [], true)), ct),
                 CartErrors.ConcurrencyConflict,
                 CartErrors.Conflict,
                 gateToken),
@@ -343,7 +344,7 @@ internal sealed class ReorderOrderCommandHandler(
 
     private async Task<Result<ReorderResultResponse>> ExecuteAsync(
         ReorderOrderCommand request,
-        object fingerprint,
+        Action<Guid> claim,
         Guid customerId,
         PreparedReorder prepared,
         CancellationToken cancellationToken)
@@ -367,7 +368,7 @@ internal sealed class ReorderOrderCommandHandler(
             }
 
             cart = created.Value;
-            carts.Insert(cart);
+            carts.Add(cart);
         }
 
         var added = new List<ReorderLineResponse>();
@@ -401,18 +402,8 @@ internal sealed class ReorderOrderCommandHandler(
         }
 
         cart.Touch(now);
-        Result claimed = CartIdempotency.Claim(
-            operations,
-            request.ActorUserId,
-            "reorder_to_cart",
-            request.IdempotencyKey,
-            fingerprint,
-            cart.Id,
-            now);
-
-        return claimed.IsFailure
-            ? Result.Failure<ReorderResultResponse>(claimed.Error)
-            : new ReorderResultResponse(cart.Id, added, skipped, false);
+        claim(cart.Id);
+        return new ReorderResultResponse(cart.Id, added, skipped, false);
     }
 
     private async Task<Result<VerifiedQuote>> ResolveQuoteAsync(

@@ -1,61 +1,27 @@
+using OrderPro.Modules.Ordering.Application.Intelligence.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.Orders;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Intelligence.Queries.GetIntelligenceOrders;
 
 namespace OrderPro.Modules.Ordering.Application.Intelligence.Queries.GetIntelligenceOrder;
 
-internal sealed class GetIntelligenceOrderQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetIntelligenceOrderQueryHandler(IIntelligenceQueryRepository repository)
     : IQueryHandler<GetIntelligenceOrderQuery, IntelligenceOrderResponse>
 {
     public async Task<Result<IntelligenceOrderResponse>> Handle(
         GetIntelligenceOrderQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
-        const string sql =
-            """
-            SELECT
-                o.Id,
-                o.UserId,
-                o.CustomerId,
-                o.Status,
-                o.SubtotalMinorUnits,
-                o.DiscountMinorUnits,
-                o.TaxMinorUnits,
-                o.TotalMinorUnits,
-                o.Currency,
-                o.CreatedAtUtc
-            FROM [ordering].Orders AS o
-            WHERE o.Id = @OrderId;
-
-            SELECT
-                l.Id,
-                l.ProductId,
-                l.VendorProductId,
-                l.VendorBranchId,
-                l.Quantity,
-                l.UnitPriceMinorUnits,
-                l.DiscountMinorUnits,
-                l.TaxMinorUnits,
-                l.Currency
-            FROM [ordering].OrderLines AS l
-            WHERE l.OrderId = @OrderId
-            ORDER BY l.Id;
-            """;
-
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(new CommandDefinition(sql, new { request.OrderId }, cancellationToken: cancellationToken));
-        OrderRow? order = await grid.ReadSingleOrDefaultAsync<OrderRow>();
+        (OrderRow? order, IReadOnlyList<IntelligenceOrderLineResponse> lines) batch = await repository.GetIntelligenceOrderAsync(request.OrderId, cancellationToken);
+        OrderRow? order = batch.order;
         if (order is null)
         {
             return Result.Failure<IntelligenceOrderResponse>(OrderErrors.NotFound(request.OrderId));
         }
 
-        List<IntelligenceOrderLineResponse> lines = (await grid.ReadAsync<IntelligenceOrderLineResponse>()).AsList();
+        IReadOnlyList<IntelligenceOrderLineResponse> lines = batch.lines;
         return new IntelligenceOrderResponse(
             order.Id,
             order.UserId,
@@ -70,7 +36,7 @@ internal sealed class GetIntelligenceOrderQueryHandler(IDbConnectionFactory dbCo
             lines);
     }
 
-    private sealed record OrderRow(
+    internal sealed record OrderRow(
         Guid Id,
         Guid UserId,
         Guid CustomerId,

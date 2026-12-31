@@ -1,3 +1,4 @@
+using OrderPro.Modules.Ordering.Application.Admin.Queries.Persistence;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
@@ -5,7 +6,7 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminReturns;
 
 internal sealed class GetAdminReturnsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IAdminQueryRepository repository,
     ICustomerDirectoryApi customers)
     : IQueryHandler<GetAdminReturnsQuery, IReadOnlyList<AdminReturnListItemResponse>>
 {
@@ -34,44 +35,7 @@ internal sealed class GetAdminReturnsQueryHandler(
         string[] matchedStatuses = search is null ? [] : OrderingStatusDisplay.ReturnRequestStatusesMatching(search);
         bool hasStatusMatch = matchedStatuses.Length > 0;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT TOP (@Limit)
-                r.Id,
-                r.OrderId,
-                r.CustomerId,
-                r.Status,
-                r.CreatedAtUtc,
-                (SELECT COUNT(1) FROM [ordering].ReturnLines AS l WHERE l.ReturnId = r.Id) AS LineCount
-            FROM [ordering].ReturnRequests AS r
-            WHERE (@OrderId IS NULL OR r.OrderId = @OrderId)
-              AND (@Status IS NULL OR r.Status = @Status)
-              AND (
-                    @Search IS NULL
-                    OR CONVERT(nvarchar(36), r.Id) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), r.OrderId) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), r.CustomerId) LIKE N'%' + @Search + N'%'
-                    OR ISNULL(r.Status, N'') LIKE N'%' + @Search + N'%'
-                    OR (@HasCustomerMatch = 1 AND r.CustomerId IN @CustomerIds)
-                    OR (@HasStatusMatch = 1 AND r.Status IN @Statuses)
-                  )
-            ORDER BY r.CreatedAtUtc DESC, r.Id DESC;
-            """;
-
-        List<AdminReturnListItemResponse> rows = (await connection.QueryAsync<AdminReturnListItemResponse>(new CommandDefinition(
-            sql,
-            new
-            {
-                Limit = limit,
-                request.OrderId,
-                Status = status,
-                Search = search,
-                HasCustomerMatch = hasCustomerMatch ? 1 : 0,
-                CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty],
-                HasStatusMatch = hasStatusMatch ? 1 : 0,
-                Statuses = hasStatusMatch ? matchedStatuses : [string.Empty]
-            }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<AdminReturnListItemResponse> rows = await repository.GetAdminReturnsAsync(limit, request.OrderId, status, search, hasCustomerMatch, matchedCustomerIds, hasStatusMatch, matchedStatuses, cancellationToken);
         return rows
             .Select(row => row with { Status = OrderingStatusDisplay.ReturnRequest(row.Status) })
             .ToArray();

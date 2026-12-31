@@ -1,7 +1,7 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.Checkout;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
@@ -15,8 +15,8 @@ using OrderPro.Modules.Engagement.PublicApi;
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.ValidateCartCoupon;
 
 internal sealed class ValidateCartCouponCommandHandler(
-    ICartRepository carts,
-    IRoutingOperationRepository operations,
+    ICartCommandRepository carts,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     ICustomerStoreAccessApi customers,
     ICatalogQueryApi catalog,
     IEngagementPricingApi engagement,
@@ -34,7 +34,7 @@ internal sealed class ValidateCartCouponCommandHandler(
         }
 
         var fingerprint = new { request.CartId, Code = code };
-        Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+        Result<EvaluatedIdempotency> evaluated = await CartIdempotency.EvaluateSharedAsync(
             operations,
             request.ActorUserId,
             "validate_cart_coupon",
@@ -47,7 +47,7 @@ internal sealed class ValidateCartCouponCommandHandler(
             return Result.Failure<CartCouponValidationResponse>(evaluated.Error);
         }
 
-        Result<Guid?> replay = CartIdempotency.ReplayOrProceed(evaluated.Value);
+        var replay = Result.Success<Guid?>(evaluated.Value.ShouldReplay ? evaluated.Value.ResourceId : null);
         if (replay.IsFailure)
         {
             return Result.Failure<CartCouponValidationResponse>(replay.Error);
@@ -194,43 +194,59 @@ internal sealed class ValidateCartCouponCommandHandler(
                 false);
         }
 
-        Result coupons = cart.SetCoupons(codes, now);
-        if (coupons.IsFailure)
-        {
-            return Result.Failure<CartCouponValidationResponse>(coupons.Error);
-        }
+        return await OrderingIdempotency.ExecuteResourceAsync(
+            operations, evaluated.Value, unitOfWork,
+            async (claim, ct) =>
+            {
+                Result coupons = cart.SetCoupons(codes, now);
+                if (coupons.IsFailure)
+                {
+                    return Result.Failure<CartCouponValidationResponse>(coupons.Error);
+                }
 
-        Result claimed = CartIdempotency.Claim(
-            operations,
-            request.ActorUserId,
-            "validate_cart_coupon",
-            request.IdempotencyKey,
-            fingerprint,
-            request.CartId,
-            now);
+                claim(request.CartId);
 
-        if (claimed.IsFailure)
-        {
-            return Result.Failure<CartCouponValidationResponse>(claimed.Error);
-        }
+                Result saved = await unitOfWork.SaveAsync(
+                    CartErrors.ConcurrencyConflict,
+                    CartErrors.Conflict,
+                    ct);
 
-        Result saved = await unitOfWork.SaveAsync(
-            CartErrors.ConcurrencyConflict,
-            CartErrors.Conflict,
-            cancellationToken);
+                if (saved.IsFailure)
+                {
+                    return Result.Failure<CartCouponValidationResponse>(saved.Error);
+                }
 
-        if (saved.IsFailure)
-        {
-            return Result.Failure<CartCouponValidationResponse>(saved.Error);
-        }
+                return new CartCouponValidationResponse(
+                    true,
+                    code,
+                    "applied",
+                    applied.AmountMinorUnits,
+                    CartResponseFactory.Create(cart, items, false),
+                    false);
+            },
+            async (replayId, ct) =>
+            {
+            Result<CartResponse> replayCart = await CartResponseFactory.LoadOwnedAsync(
+                carts,
+                request.ActorUserId,
+                request.CartId,
+                true,
+                ct);
 
-        return new CartCouponValidationResponse(
-            true,
-            code,
-            "applied",
-            applied.AmountMinorUnits,
-            CartResponseFactory.Create(cart, items, false),
-            false);
+            if (replayCart.IsFailure)
+            {
+                return Result.Failure<CartCouponValidationResponse>(replayCart.Error);
+            }
+
+            return new CartCouponValidationResponse(
+                replayCart.Value.CouponCodes.Contains(code, StringComparer.Ordinal),
+                code,
+                "replayed",
+                0,
+                replayCart.Value,
+                true);
+            },
+            CartErrors.ConcurrencyConflict, CartErrors.Conflict, cancellationToken);
     }
 
     private static CustomerDiscountFacts Map(CustomerDiscountAudience audience) =>

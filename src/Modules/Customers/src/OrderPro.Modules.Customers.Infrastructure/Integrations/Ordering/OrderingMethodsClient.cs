@@ -4,7 +4,7 @@ using OrderPro.Modules.Customers.Application.Integrations.Ordering;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Integrations.Ordering;
 
-internal sealed class OrderingMethodsClient(IOrderingApi ordering) : IOrderingMethodsClient
+internal sealed class OrderingMethodsClient(IOrderingMethodsApi ordering) : IOrderingMethodsClient
 {
     public async Task<OrderingMethodValidationResult> ValidateAsync(
         IReadOnlyCollection<Guid> paymentMethodIds,

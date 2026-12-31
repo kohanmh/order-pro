@@ -1,10 +1,11 @@
+using OrderPro.Modules.Ordering.Application.Routing.Queries.Persistence;
 using OrderPro.Modules.Identity.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Routing.Queries.GetDeliveryRoute;
 
 internal sealed class GetDeliveryRouteQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IRoutingQueryRepository repository,
     IPricingQueryApi pricing,
     IIdentityUserDirectoryApi identity)
     : IQueryHandler<GetDeliveryRouteQuery, DeliveryRouteResponse>
@@ -14,15 +15,14 @@ internal sealed class GetDeliveryRouteQueryHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        Result<DeliveryRouteResponse> loaded = await RoutingQueries.LoadRouteAsync(connection, request.Id, false, cancellationToken);
-        if (loaded.IsFailure)
+        DeliveryRouteResponse? loaded = await repository.LoadRouteAsync(request.Id, false, cancellationToken);
+        if (loaded is null)
         {
-            return loaded;
+            return Result.Failure<DeliveryRouteResponse>(OrderPro.Modules.Ordering.Domain.DeliveryRoutes.RoutingErrors.RouteNotFound(request.Id));
         }
 
         return await RoutingMaps.WithPartyNamesAsync(
-            loaded.Value,
+            loaded,
             pricing,
             identity,
             cancellationToken);

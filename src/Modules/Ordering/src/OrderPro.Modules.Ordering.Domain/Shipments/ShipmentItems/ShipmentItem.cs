@@ -2,7 +2,7 @@ using OrderPro.Modules.Ordering.Domain.ProductSubstitutions;
 
 namespace OrderPro.Modules.Ordering.Domain.Shipments.ShipmentItems;
 
-public sealed class ShipmentItem : AggregateRoot
+public sealed class ShipmentItem : AggregateRoot<Guid>
 {
     private ShipmentItem()
     {

@@ -1,10 +1,11 @@
+using OrderPro.Modules.Ordering.Application.Methods.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.Methods;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Ordering.Application.Methods.Queries.GetOrderMethods;
 
-internal sealed class GetOrderMethodsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetOrderMethodsQueryHandler(IOrderMethodQueryRepository repository)
     : IQueryHandler<GetOrderMethodsQuery, IReadOnlyList<OrderMethodResponse>>
 {
     public async Task<Result<IReadOnlyList<OrderMethodResponse>>> Handle(
@@ -20,40 +21,10 @@ internal sealed class GetOrderMethodsQueryHandler(IDbConnectionFactory dbConnect
 
         (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
         string? search = term.Length == 0 ? null : term;
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         if (kind == "payment")
         {
-            const string sql =
-                """
-                SELECT
-                    m.[Id],
-                    m.[Code],
-                    m.[Name],
-                    m.[Description],
-                    m.[SortOrder],
-                    m.[IsDefault],
-                    m.[IsActive],
-                    m.[UsesCustomerCredit],
-                    m.[UsesWallet],
-                    m.[RowVersion]
-                FROM [ordering].PaymentMethods AS m
-                WHERE (@ActiveOnly = 0 OR m.[IsActive] = 1)
-                  AND (
-                        @Search IS NULL
-                        OR CONVERT(nvarchar(36), m.[Id]) LIKE N'%' + @Search + N'%'
-                        OR m.[Code] LIKE N'%' + @Search + N'%'
-                        OR m.[Name] LIKE N'%' + @Search + N'%'
-                        OR ISNULL(m.[Description], N'') LIKE N'%' + @Search + N'%'
-                      )
-                ORDER BY m.[IsDefault] DESC, m.[Id];
-                """;
 
-            List<PaymentRow> rows = (await connection.QueryAsync<PaymentRow>(
-                new CommandDefinition(
-                    sql,
-                    new { request.ActiveOnly, Search = search },
-                    cancellationToken: cancellationToken))).AsList();
+            IReadOnlyList<PaymentRow> rows = await repository.PaymentListAsync(request.ActiveOnly, search, cancellationToken);
             return rows.Select(row => new OrderMethodResponse(
                 row.Id,
                 "payment",
@@ -69,34 +40,7 @@ internal sealed class GetOrderMethodsQueryHandler(IDbConnectionFactory dbConnect
                 false)).ToArray();
         }
 
-        const string deliverySql =
-            """
-            SELECT
-                m.Id,
-                m.Code,
-                m.Name,
-                m.Description,
-                m.SortOrder,
-                m.IsDefault,
-                m.IsActive,
-                m.RowVersion
-            FROM [ordering].DeliveryMethods AS m
-            WHERE (@ActiveOnly = 0 OR m.IsActive = 1)
-              AND (
-                    @Search IS NULL
-                    OR CONVERT(nvarchar(36), m.Id) LIKE N'%' + @Search + N'%'
-                    OR m.Code LIKE N'%' + @Search + N'%'
-                    OR m.Name LIKE N'%' + @Search + N'%'
-                    OR ISNULL(m.Description, N'') LIKE N'%' + @Search + N'%'
-                  )
-            ORDER BY m.IsDefault DESC, m.SortOrder, m.Id;
-            """;
-
-        List<DeliveryRow> deliveries = (await connection.QueryAsync<DeliveryRow>(
-            new CommandDefinition(
-                deliverySql,
-                new { request.ActiveOnly, Search = search },
-                cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<DeliveryRow> deliveries = await repository.DeliveryListAsync(request.ActiveOnly, search, cancellationToken);
         return deliveries.Select(row => new OrderMethodResponse(
             row.Id,
             "delivery",
@@ -112,7 +56,7 @@ internal sealed class GetOrderMethodsQueryHandler(IDbConnectionFactory dbConnect
             false)).ToArray();
     }
 
-    private sealed record PaymentRow(
+    internal sealed record PaymentRow(
         Guid Id,
         string Code,
         string Name,
@@ -124,7 +68,7 @@ internal sealed class GetOrderMethodsQueryHandler(IDbConnectionFactory dbConnect
         bool UsesWallet,
         byte[] RowVersion);
 
-    private sealed record DeliveryRow(
+    internal sealed record DeliveryRow(
         Guid Id,
         string Code,
         string Name,

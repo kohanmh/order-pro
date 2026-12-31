@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.Carts.CartVolumeGiftChoices;
@@ -7,7 +8,6 @@ using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.Orders.OrderLines;
 using OrderPro.Modules.Ordering.Domain.Orders.OrderVolumeGiftDecisions;
 using OrderPro.Modules.Ordering.Domain.PaymentMethods;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
@@ -27,12 +27,12 @@ using Microsoft.Extensions.Logging;
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 
 internal sealed class CheckoutCartCommandHandler(
-    ICartRepository carts,
-    IOrderRepository orders,
-    IVendorOrderRepository vendorOrders,
-    IRoutingOperationRepository operations,
-    IPaymentMethodRepository payments,
-    IDeliveryMethodRepository deliveries,
+    ICartCommandRepository carts,
+    IOrderCommandRepository orders,
+    IVendorOrderCommandRepository vendorOrders,
+    IBusinessIdempotency<OrderingWriteModule> operations,
+    IPaymentMethodCommandRepository payments,
+    IDeliveryMethodCommandRepository deliveries,
     ICustomerStoreAccessApi customers,
     ICustomerCheckoutApi checkoutCustomers,
     ICatalogQueryApi catalog,
@@ -60,7 +60,7 @@ internal sealed class CheckoutCartCommandHandler(
             Notes = notes
         };
 
-        Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+        Result<EvaluatedIdempotency> evaluated = await CartIdempotency.EvaluateSharedAsync(
             operations,
             request.ActorUserId,
             "checkout_cart",
@@ -73,7 +73,7 @@ internal sealed class CheckoutCartCommandHandler(
             return Result.Failure<CheckoutResponse>(evaluated.Error);
         }
 
-        Result<Guid?> replay = CartIdempotency.ReplayOrProceed(evaluated.Value);
+        var replay = Result.Success<Guid?>(evaluated.Value.ShouldReplay ? evaluated.Value.ResourceId : null);
         if (replay.IsFailure)
         {
             return Result.Failure<CheckoutResponse>(replay.Error);
@@ -81,7 +81,7 @@ internal sealed class CheckoutCartCommandHandler(
 
         if (replay.Value.HasValue)
         {
-            Order? existingOrder = await orders.GetAsync(replay.Value.Value, cancellationToken);
+            Order? existingOrder = await orders.GetByIdAsync(replay.Value.Value, cancellationToken);
             if (existingOrder is null)
             {
                 return Result.Failure<CheckoutResponse>(OrderErrors.NotFound(replay.Value.Value));
@@ -258,7 +258,7 @@ internal sealed class CheckoutCartCommandHandler(
         try
         {
             persisted = await PersistWithActiveStoreAsync(
-                request, fingerprint, notes, payment.Value, delivery.Value, context.Value, order, reservation, cancellationToken);
+                request, evaluated.Value, notes, payment.Value, delivery.Value, context.Value, order, reservation, cancellationToken);
         }
         catch (Exception exception)
         {
@@ -410,16 +410,18 @@ internal sealed class CheckoutCartCommandHandler(
             InProcessEngagementDiscountClient.MapQuote(reserved.Quote!));
 
     private Task<Result<CheckoutResponse>> PersistWithActiveStoreAsync(
-        CheckoutCartCommand request, object fingerprint, string notes, Guid paymentMethodId, Guid deliveryMethodId,
+        CheckoutCartCommand request, EvaluatedIdempotency evaluated, string notes, Guid paymentMethodId, Guid deliveryMethodId,
         CheckoutContext preview, Order order, CheckoutDiscountReservation reservation, CancellationToken cancellationToken)
         => checkoutCustomers.WithActiveStoreAsync(order.CustomerId, order.StoreId.GetValueOrDefault(),
             gateToken => unitOfWork.ExecuteSerializableAsync(
-                ct => PersistAsync(request, fingerprint, notes, paymentMethodId, deliveryMethodId, preview, order, reservation, ct),
+                ct => OrderingIdempotency.ExecuteWithinTransactionAsync(operations, IdempotencyDecision.Proceed() with { Definition = evaluated.Definition },
+                    (claim, token) => PersistAsync(request, claim, notes, paymentMethodId, deliveryMethodId, preview, order, reservation, token),
+                    (replayId, token) => Task.FromResult(Result.Failure<CheckoutResponse>(CartErrors.Conflict)), ct),
                 CartErrors.ConcurrencyConflict, CartErrors.Conflict, gateToken), cancellationToken);
 
     private async Task<Result<CheckoutResponse>> PersistAsync(
         CheckoutCartCommand request,
-        object fingerprint,
+        Action<Guid> claim,
         string notes,
         Guid paymentMethodId,
         Guid deliveryMethodId,
@@ -576,7 +578,7 @@ internal sealed class CheckoutCartCommandHandler(
             return Result.Failure<CheckoutResponse>(submitted.Error);
         }
 
-        orders.Insert(order);
+        orders.Add(order);
 
         foreach (IGrouping<Guid?, OrderLine> group in order.Lines.GroupBy(x => x.VendorBranchId))
         {
@@ -609,22 +611,10 @@ internal sealed class CheckoutCartCommandHandler(
                 return Result.Failure<CheckoutResponse>(snapshot.Error);
             }
 
-            vendorOrders.Insert(vendorOrder.Value);
+            vendorOrders.Add(vendorOrder.Value);
         }
 
-        Result claimed = CartIdempotency.Claim(
-            operations,
-            request.ActorUserId,
-            "checkout_cart",
-            request.IdempotencyKey,
-            fingerprint,
-            order.Id,
-            now);
-
-        if (claimed.IsFailure)
-        {
-            return Result.Failure<CheckoutResponse>(claimed.Error);
-        }
+        claim(order.Id);
 
         HashSet<Guid> consumedIds = [.. scoped.Value.Select(item => item.Id)];
         CartItem[] consumed = cart.Items.Where(item => consumedIds.Contains(item.Id)).ToArray();

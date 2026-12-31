@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Ordering.Application.Methods.Commands.SaveOrderMethod;
@@ -12,6 +13,6 @@ internal sealed class SaveOrderMethodCommandValidator : AbstractValidator<SaveOr
         RuleFor(x => x.Name).NotEmpty().MaximumLength(150);
         RuleFor(x => x.Description).MaximumLength(4000);
         RuleFor(x => x.SortOrder).GreaterThanOrEqualTo(0);
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

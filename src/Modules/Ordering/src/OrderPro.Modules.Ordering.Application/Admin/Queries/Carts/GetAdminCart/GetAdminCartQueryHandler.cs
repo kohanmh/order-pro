@@ -1,7 +1,5 @@
+using OrderPro.Modules.Ordering.Application.Admin.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.Carts;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
@@ -15,7 +13,7 @@ using CatalogProductLookupItem = OrderPro.Modules.Ordering.Application.Abstracti
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminCart;
 
 internal sealed class GetAdminCartQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IAdminQueryRepository repository,
     IIdentityUserDirectoryApi identity,
     ICustomerDirectoryApi customers,
     IPricingQueryApi pricing,
@@ -27,47 +25,10 @@ internal sealed class GetAdminCartQueryHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                c.Id,
-                c.UserId,
-                c.CustomerId,
-                c.StoreId,
-                c.CouponCodes,
-                c.CreatedAtUtc,
-                c.UpdatedAtUtc,
-                c.RowVersion
-            FROM [ordering].Carts AS c
-            WHERE c.Id = @Id;
 
-            SELECT
-                i.Id,
-                i.ProductId,
-                i.VendorProductId,
-                i.VendorId,
-                i.VendorBranchId,
-                i.PriceId,
-                i.Quantity,
-                i.ProductMinimumQuantity,
-                i.ProductMaximumQuantity,
-                i.PackSize,
-                i.OfferMinimumQuantity,
-                i.UnitPriceMinorUnits,
-                i.Currency,
-                i.PricedAtUtc,
-                i.PriceValidFromUtc,
-                i.PriceValidUntilUtc,
-                i.RowVersion
-            FROM [ordering].CartItems AS i
-            WHERE i.CartId = @Id
-            ORDER BY i.VendorId, i.Id;
-            """;
-
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
-        CartRow? cart = await grid.ReadSingleOrDefaultAsync<CartRow>();
-        List<ItemRow> itemRows = (await grid.ReadAsync<ItemRow>()).AsList();
+        (CartRow? cart, IReadOnlyList<ItemRow> itemRows) batch = await repository.GetAdminCartAsync(request.Id, cancellationToken);
+        CartRow? cart = batch.cart;
+        IReadOnlyList<ItemRow> itemRows = batch.itemRows;
         if (cart is null)
         {
             return Result.Failure<AdminCartDetailResponse>(CartErrors.NotFound(request.Id));
@@ -188,7 +149,7 @@ internal sealed class GetAdminCartQueryHandler(
             RowVersionParser.ToBase64(row.RowVersion));
     }
 
-    private sealed record CartRow(
+    internal sealed record CartRow(
         Guid Id,
         Guid UserId,
         Guid CustomerId,
@@ -198,7 +159,7 @@ internal sealed class GetAdminCartQueryHandler(
         DateTime UpdatedAtUtc,
         byte[] RowVersion);
 
-    private sealed record ItemRow(
+    internal sealed record ItemRow(
         Guid Id,
         Guid ProductId,
         Guid VendorProductId,

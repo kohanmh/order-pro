@@ -32,30 +32,6 @@ public sealed class GetVendorOrdersSearchSqlTests
                 .Select(property => property.Name));
     }
 
-    private static string HandlerSource()
-    {
-        DirectoryInfo? dir = new(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            string candidate = Path.Combine(
-                dir.FullName,
-                "src",
-                "Modules",
-                "Ordering",
-                "src",
-                "OrderPro.Modules.Ordering.Application",
-                "VendorOrders",
-                "Queries",
-                "GetVendorOrders",
-                "GetVendorOrdersQueryHandler.cs");
-            if (File.Exists(candidate))
-            {
-                return File.ReadAllText(candidate);
-            }
-
-            dir = dir.Parent;
-        }
-
-        throw new InvalidOperationException("GetVendorOrdersQueryHandler.cs not found from test output directory.");
-    }
+    private static string HandlerSource() =>
+        OrderPro.Modules.Ordering.UnitTests.Admin.GetOrderMethodsSearchSqlTests.ReadHandler("VendorOrders", "Queries", "GetVendorOrders", "GetVendorOrdersQueryHandler.cs");
 }

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.Ordering.Domain\OrderPro.Modules.Ordering.Domain.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.Ordering.PublicApi\OrderPro.Modules.Ordering.PublicApi.csproj" />
@@ -15,5 +15,6 @@
     <InternalsVisibleTo Include="OrderPro.Modules.Ordering.UnitTests" />
     <InternalsVisibleTo Include="OrderPro.Modules.Ordering.IntegrationTests" />
     <InternalsVisibleTo Include="OrderPro.Modules.Ordering.Infrastructure" />
+    <InternalsVisibleTo Include="OrderPro.Modules.Ordering.Bootstrapper" />
   </ItemGroup>
 </Project>

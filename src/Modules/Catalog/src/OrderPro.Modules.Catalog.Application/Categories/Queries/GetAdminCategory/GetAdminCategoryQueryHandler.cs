@@ -6,7 +6,7 @@ namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetAdminCatego
 
 internal sealed class GetAdminCategoryQueryHandler(
     ICategoryQueryRepository repository,
-    IOrderingApi ordering,
+    IOrderingMethodsApi ordering,
     IStorageProvider storage)
     : IQueryHandler<GetAdminCategoryQuery, CategoryAdminDetailResponse>
 {

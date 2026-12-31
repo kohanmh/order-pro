@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Ordering.Application.Returns.Commands.PrepareReturnItems;
@@ -8,7 +9,7 @@ internal sealed class PrepareReturnItemsCommandValidator : AbstractValidator<Pre
     {
         RuleFor(x => x.ActorId).NotEmpty();
         RuleFor(x => x.ReturnId).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
         RuleFor(x => x.Items).NotEmpty().Must(x => x.Count <= 500);
         RuleForEach(x => x.Items).ChildRules(item =>
         {

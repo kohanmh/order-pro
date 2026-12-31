@@ -1,6 +1,6 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
 using OrderPro.Modules.Ordering.Domain.RouteStops;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -10,9 +10,9 @@ using OrderPro.Modules.Ordering.Application.Routing;
 namespace OrderPro.Modules.Ordering.Application.Routing.Commands.CompleteDriverRouteStop;
 
 internal sealed class CompleteDriverRouteStopCommandHandler(
-    IDeliveryRouteRepository routes,
-    IRouteStopRepository stops,
-    IRoutingOperationRepository operations,
+    IDeliveryRouteCommandRepository routes,
+    IRouteStopCommandRepository stops,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<CompleteDriverRouteStopCommand, RouteStopResponse>
 {
@@ -20,13 +20,13 @@ internal sealed class CompleteDriverRouteStopCommandHandler(
         CompleteDriverRouteStopCommand request,
         CancellationToken cancellationToken)
     {
-        RouteStop? stop = await stops.GetAsync(request.StopId, cancellationToken);
+        RouteStop? stop = await stops.GetByIdAsync(request.StopId, cancellationToken);
         if (stop is null)
         {
             return Result.Failure<RouteStopResponse>(RoutingErrors.StopNotFound(request.StopId));
         }
 
-        DeliveryRoute? route = await routes.GetAsync(stop.RouteId, cancellationToken);
+        DeliveryRoute? route = await routes.GetByIdAsync(stop.RouteId, cancellationToken);
         if (route is null || route.DriverId != request.DriverId)
         {
             return Result.Failure<RouteStopResponse>(RoutingErrors.StopNotFound(request.StopId));

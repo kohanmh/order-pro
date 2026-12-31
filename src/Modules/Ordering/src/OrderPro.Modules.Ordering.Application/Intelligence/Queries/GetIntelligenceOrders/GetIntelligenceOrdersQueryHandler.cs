@@ -1,14 +1,12 @@
+using OrderPro.Modules.Ordering.Application.Intelligence.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.Orders;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Intelligence.Queries.GetIntelligenceOrders;
 
-internal sealed class GetIntelligenceOrdersQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetIntelligenceOrdersQueryHandler(IIntelligenceQueryRepository repository)
     : IQueryHandler<GetIntelligenceOrdersQuery, IReadOnlyList<IntelligenceOrderResponse>>
 {
     public async Task<Result<IReadOnlyList<IntelligenceOrderResponse>>> Handle(
@@ -24,79 +22,15 @@ internal sealed class GetIntelligenceOrdersQueryHandler(IDbConnectionFactory dbC
                 .Select(status => (int)status)];
         bool hasStatusMatch = statusMatches.Length > 0;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        const string orderSql =
-            """
-            SELECT TOP (500)
-                o.[Id],
-                o.[UserId],
-                o.[CustomerId],
-                o.[Status],
-                o.[SubtotalMinorUnits],
-                o.[DiscountMinorUnits],
-                o.[TaxMinorUnits],
-                o.[TotalMinorUnits],
-                o.[Currency],
-                o.[CreatedAtUtc]
-            FROM [ordering].Orders AS o
-            WHERE (@CustomerId IS NULL OR o.[CustomerId] = @CustomerId)
-              AND (
-                    @Search IS NULL
-                    OR CONVERT(nvarchar(36), o.[Id]) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), o.[UserId]) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), o.[CustomerId]) LIKE N'%' + @Search + N'%'
-                    OR LOWER(o.[Currency]) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR (@HasStatusMatch = 1 AND o.[Status] IN @StatusMatches)
-                    OR EXISTS (
-                        SELECT 1
-                        FROM [ordering].OrderLines AS l
-                        WHERE l.[OrderId] = o.[Id]
-                          AND (
-                                CONVERT(nvarchar(36), l.[Id]) LIKE N'%' + @Search + N'%'
-                                OR CONVERT(nvarchar(36), l.[ProductId]) LIKE N'%' + @Search + N'%'
-                              )
-                    )
-                  )
-            ORDER BY o.[CreatedAtUtc] DESC;
-            """;
-
-        List<OrderRow> orders = (await connection.QueryAsync<OrderRow>(
-            new CommandDefinition(
-                orderSql,
-                new
-                {
-                    request.CustomerId,
-                    Search = search,
-                    HasStatusMatch = hasStatusMatch ? 1 : 0,
-                    StatusMatches = hasStatusMatch ? statusMatches : [int.MinValue]
-                },
-                cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<OrderRow> orders = await repository.GetIntelligenceOrdersHeadersAsync(request.CustomerId, search, hasStatusMatch, statusMatches, cancellationToken);
         if (orders.Count == 0)
         {
             return Array.Empty<IntelligenceOrderResponse>();
         }
 
         Guid[] orderIds = orders.Select(x => x.Id).ToArray();
-        const string lineSql =
-            """
-            SELECT
-                l.[Id],
-                l.[OrderId],
-                l.[ProductId],
-                l.[VendorProductId],
-                l.[VendorBranchId],
-                l.[Quantity],
-                l.[UnitPriceMinorUnits],
-                l.[DiscountMinorUnits],
-                l.[TaxMinorUnits],
-                l.[Currency]
-            FROM [ordering].OrderLines AS l
-            WHERE l.[OrderId] IN @OrderIds
-            ORDER BY l.[Id];
-            """;
 
-        List<LineRow> lines = (await connection.QueryAsync<LineRow>(new CommandDefinition(lineSql, new { OrderIds = orderIds }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<LineRow> lines = await repository.GetIntelligenceOrdersLinesAsync(orderIds, cancellationToken);
         ILookup<Guid, LineRow> grouped = lines.ToLookup(x => x.OrderId);
 
         return orders.Select(order => new IntelligenceOrderResponse(
@@ -122,7 +56,7 @@ internal sealed class GetIntelligenceOrdersQueryHandler(IDbConnectionFactory dbC
                 line.Currency)).ToArray())).ToArray();
     }
 
-    private sealed record OrderRow(
+    internal sealed record OrderRow(
         Guid Id,
         Guid UserId,
         Guid CustomerId,
@@ -134,7 +68,7 @@ internal sealed class GetIntelligenceOrdersQueryHandler(IDbConnectionFactory dbC
         string Currency,
         DateTime CreatedAtUtc);
 
-    private sealed record LineRow(
+    internal sealed record LineRow(
         Guid Id,
         Guid OrderId,
         Guid ProductId,

@@ -15,7 +15,7 @@ internal sealed class ApplyRouteReturnCommandHandler(
     IStockReservationLotAllocationCommandRepository allocations,
     IStockMovementCommandRepository movements,
     IRouteReturnReceiptCommandRepository receipts,
-    IOrderingApi orderingApi,
+    IOrderingFulfillmentLookupApi orderingApi,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ApplyRouteReturnCommand, RouteReturnReceiptResponse>
 {

@@ -2,7 +2,7 @@ using OrderPro.Modules.Ordering.Domain.Methods;
 
 namespace OrderPro.Modules.Ordering.Domain.DeliveryMethods;
 
-public sealed class DeliveryMethod : AggregateRoot
+public sealed class DeliveryMethod : AggregateRoot<Guid>
 {
     private DeliveryMethod()
     {

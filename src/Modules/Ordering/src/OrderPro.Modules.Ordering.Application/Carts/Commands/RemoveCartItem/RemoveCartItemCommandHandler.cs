@@ -1,6 +1,6 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using Microsoft.Extensions.Logging;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
@@ -15,8 +15,8 @@ using CartProductLookup = OrderPro.Modules.Ordering.Application.Abstractions.Cat
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.RemoveCartItem;
 
 internal sealed class RemoveCartItemCommandHandler(
-    ICartRepository carts,
-    IRoutingOperationRepository operations,
+    ICartCommandRepository carts,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     ICatalogQueryApi catalog,
     ICustomerStoreAccessApi customers,
     IEngagementPricingApi engagement,
@@ -28,7 +28,7 @@ internal sealed class RemoveCartItemCommandHandler(
     public async Task<Result<CartResponse>> Handle(RemoveCartItemCommand request, CancellationToken cancellationToken)
     {
         var fingerprint = new { request.CartId, request.ItemId };
-        Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+        Result<EvaluatedIdempotency> evaluated = await CartIdempotency.EvaluateSharedAsync(
             operations,
             request.ActorUserId,
             "remove_cart_item",
@@ -41,7 +41,7 @@ internal sealed class RemoveCartItemCommandHandler(
             return Result.Failure<CartResponse>(evaluated.Error);
         }
 
-        Result<Guid?> replay = CartIdempotency.ReplayOrProceed(evaluated.Value);
+        var replay = Result.Success<Guid?>(evaluated.Value.ShouldReplay ? evaluated.Value.ResourceId : null);
         if (replay.IsFailure)
         {
             return Result.Failure<CartResponse>(replay.Error);
@@ -67,35 +67,33 @@ internal sealed class RemoveCartItemCommandHandler(
             return Result.Failure<CartResponse>(CartErrors.ItemNotFound);
         }
 
-        carts.RemoveItem(item);
-        cart.RemoveItem(item);
-        DateTime now = dateTimeProvider.UtcNow;
-        cart.Touch(now);
-        Result claimed = CartIdempotency.Claim(
-            operations,
-            request.ActorUserId,
-            "remove_cart_item",
-            request.IdempotencyKey,
-            fingerprint,
-            request.ItemId,
-            now);
-
-        if (claimed.IsFailure)
+        bool mutated = false;
+        Result<Guid> receipt = await unitOfWork.ExecuteSerializableAsync(
+            ct => operations.ExecuteAsync(evaluated.Value.Definition ?? throw new InvalidOperationException("Missing shared receipt definition."), token =>
+            {
+                carts.RemoveItem(item);
+                cart.RemoveItem(item);
+                DateTime now = dateTimeProvider.UtcNow;
+                cart.Touch(now);
+                mutated = true;
+                return Task.FromResult(Result.Success(request.ItemId));
+            }, ct), CartErrors.ConcurrencyConflict, CartErrors.Conflict, cancellationToken);
+        if (receipt.IsFailure)
         {
-            return Result.Failure<CartResponse>(claimed.Error);
+            return Result.Failure<CartResponse>(receipt.Error);
+        }
+        if (!mutated)
+        {
+            // A concurrent request completed after the original inspection; refresh the resource response below.
+            Cart? replayedCart = await carts.GetOwnedAsync(request.ActorUserId, request.CartId, cancellationToken);
+            if (replayedCart is null)
+            {
+                return Result.Failure<CartResponse>(CartErrors.NotFound(request.CartId));
+            }
+            cart = replayedCart;
         }
 
-        Result saved = await unitOfWork.SaveAsync(
-            CartErrors.ConcurrencyConflict,
-            CartErrors.Conflict,
-            cancellationToken);
-
-        if (saved.IsFailure)
-        {
-            return Result.Failure<CartResponse>(saved.Error);
-        }
-
-        return await BuildPricedResponseAsync(cart, request, false, cancellationToken);
+        return await BuildPricedResponseAsync(cart, request, !mutated, cancellationToken);
     }
 
     private async Task<CartResponse> BuildPricedResponseAsync(

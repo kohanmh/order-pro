@@ -37,6 +37,16 @@ public static class BusinessIdempotencyFingerprint
     public static string ComputeLegacyJsonValue(object value, bool upperCase) =>
         FormatHex(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)), upperCase);
 
+    /// <summary>Upgrades an already-computed historical digest without rehashing or changing its exact casing.</summary>
+    public static VersionedBusinessFingerprint UpgradeLegacyDigest(string digest)
+    {
+        if (!IsLegacyHexDigest(digest))
+        {
+            throw new ArgumentException("Expected a complete previous SHA-256 digest.", nameof(digest));
+        }
+        return new(FormatCurrent(Convert.FromHexString(digest)), digest);
+    }
+
     public static bool IsVersion2(string? fingerprint)
     {
         if (fingerprint is null || fingerprint.Length != CurrentPrefix.Length + CurrentEncodedLength

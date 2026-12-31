@@ -17,9 +17,9 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
 
 internal sealed class PreviewCheckoutCommandHandler(
-    ICartRepository carts,
-    IPaymentMethodRepository payments,
-    IDeliveryMethodRepository deliveries,
+    ICartCommandRepository carts,
+    IPaymentMethodCommandRepository payments,
+    IDeliveryMethodCommandRepository deliveries,
     ICustomerStoreAccessApi customers,
     ICatalogQueryApi catalog,
     IPricingQueryApi pricing,

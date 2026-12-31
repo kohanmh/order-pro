@@ -3,7 +3,7 @@ using OrderPro.Modules.Ordering.Domain.Shipments;
 
 namespace OrderPro.Modules.Ordering.Domain.ProductSubstitutions;
 
-public sealed class ProductSubstitution : AggregateRoot
+public sealed class ProductSubstitution : AggregateRoot<Guid>
 {
     private ProductSubstitution()
     {

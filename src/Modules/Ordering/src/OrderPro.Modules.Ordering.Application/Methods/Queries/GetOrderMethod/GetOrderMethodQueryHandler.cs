@@ -1,9 +1,10 @@
+using OrderPro.Modules.Ordering.Application.Methods.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.Methods;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Ordering.Application.Methods.Queries.GetOrderMethod;
 
-internal sealed class GetOrderMethodQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetOrderMethodQueryHandler(IOrderMethodQueryRepository repository)
     : IQueryHandler<GetOrderMethodQuery, OrderMethodDetailResponse>
 {
     public async Task<Result<OrderMethodDetailResponse>> Handle(
@@ -21,31 +22,10 @@ internal sealed class GetOrderMethodQueryHandler(IDbConnectionFactory dbConnecti
         {
             return Result.Failure<OrderMethodDetailResponse>(MethodErrors.NotFound(request.Id));
         }
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         if (kind == "payment")
         {
-            const string sql =
-                """
-                SELECT
-                    m.[Id],
-                    m.[Code],
-                    m.[Name],
-                    m.[Description],
-                    m.[SortOrder],
-                    m.[IsDefault],
-                    m.[IsActive],
-                    m.[UsesCustomerCredit],
-                    m.[UsesWallet],
-                    m.[CreatedAtUtc],
-                    m.[UpdatedAtUtc],
-                    m.[RowVersion]
-                FROM [ordering].PaymentMethods AS m
-                WHERE m.[Id] = @Id;
-                """;
 
-            PaymentRow? payment = await connection.QuerySingleOrDefaultAsync<PaymentRow>(
-                new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+            PaymentRow? payment = await repository.PaymentDetailAsync(request.Id, cancellationToken);
             if (payment is null)
             {
                 return Result.Failure<OrderMethodDetailResponse>(MethodErrors.NotFound(request.Id));
@@ -67,25 +47,7 @@ internal sealed class GetOrderMethodQueryHandler(IDbConnectionFactory dbConnecti
                 RowVersionParser.ToBase64(payment.RowVersion));
         }
 
-        const string deliverySql =
-            """
-            SELECT
-                m.[Id],
-                m.[Code],
-                m.[Name],
-                m.[Description],
-                m.[SortOrder],
-                m.[IsDefault],
-                m.[IsActive],
-                m.[CreatedAtUtc],
-                m.[UpdatedAtUtc],
-                m.[RowVersion]
-            FROM [ordering].DeliveryMethods AS m
-            WHERE m.Id = @Id;
-            """;
-
-        DeliveryRow? delivery = await connection.QuerySingleOrDefaultAsync<DeliveryRow>(
-            new CommandDefinition(deliverySql, new { request.Id }, cancellationToken: cancellationToken));
+        DeliveryRow? delivery = await repository.DeliveryDetailAsync(request.Id, cancellationToken);
         if (delivery is null)
         {
             return Result.Failure<OrderMethodDetailResponse>(MethodErrors.NotFound(request.Id));
@@ -107,7 +69,7 @@ internal sealed class GetOrderMethodQueryHandler(IDbConnectionFactory dbConnecti
             RowVersionParser.ToBase64(delivery.RowVersion));
     }
 
-    private sealed record PaymentRow(
+    internal sealed record PaymentRow(
         Guid Id,
         string Code,
         string Name,
@@ -121,7 +83,7 @@ internal sealed class GetOrderMethodQueryHandler(IDbConnectionFactory dbConnecti
         DateTime UpdatedAtUtc,
         byte[] RowVersion);
 
-    private sealed record DeliveryRow(
+    internal sealed record DeliveryRow(
         Guid Id,
         string Code,
         string Name,

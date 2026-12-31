@@ -1,5 +1,6 @@
+using OrderPro.Modules.Ordering.Application.Orders.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.Orders;
-using System.Data;
+
 using OrderPro.Modules.Ordering.Application.Admin.Queries.SearchAdminOrders;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Customers.PublicApi;
@@ -7,12 +8,11 @@ using OrderPro.Modules.Customers.PublicApi;
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrders;
 
 internal sealed class GetOrdersQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IOrdersQueryRepository repository,
     ICustomerStoreAccessApi customers)
     : IQueryHandler<GetOrdersQuery, GetOrdersPageResponse>
 {
     private const int DefaultLimit = 20;
-    private static readonly int[] EmptyStatuses = [-1];
 
     public async Task<Result<GetOrdersPageResponse>> Handle(GetOrdersQuery request, CancellationToken cancellationToken)
     {
@@ -55,67 +55,10 @@ internal sealed class GetOrdersQueryHandler(
 
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT TOP (@Take)
-                o.Id,
-                o.Status,
-                o.CreatedAtUtc,
-                o.TotalMinorUnits AS TotalAmount,
-                o.VendorNameSnapshot AS Vendor
-            FROM [ordering].Orders AS o
-            WHERE (@FilterByCreator = 0 OR (
-                    o.CreatedByUserId = @ActorUserId
-                    OR (
-                        o.CreatedByUserId IS NULL
-                        AND (o.UserId = @ActorUserId OR o.UserId = @SessionActorUserId)
-                    )
-                  ))
-              AND o.CustomerId = @CustomerId
-              AND o.StoreId = @StoreId
-              AND (@HasStatuses = 0 OR o.Status IN @Statuses)
-              AND (
-                    @Search IS NULL
-                    OR CONVERT(nvarchar(36), o.Id) LIKE N'%' + @Search + N'%'
-                    OR o.StoreNameSnapshot LIKE N'%' + @Search + N'%'
-                    OR o.VendorNameSnapshot LIKE N'%' + @Search + N'%'
-                    OR o.CustomerNameSnapshot LIKE N'%' + @Search + N'%'
-                    OR (
-                        N'ORD-' + CONVERT(char(8), o.CreatedAtUtc, 112) + N'-'
-                        + UPPER(LEFT(REPLACE(CONVERT(nvarchar(36), o.Id), N'-', N''), 8))
-                    ) LIKE N'%' + @Search + N'%'
-                  )
-              AND (
-                    @CreatedAtUtc IS NULL
-                    OR o.CreatedAtUtc < @CreatedAtUtc
-                    OR (
-                        o.CreatedAtUtc = @CreatedAtUtc
-                        AND o.Id < @Id
-                    )
-                  )
-            ORDER BY o.CreatedAtUtc DESC, o.Id DESC;
-            """;
-
-        int[] statusValues = statuses.Value;
-        var parameters = new DynamicParameters();
-        parameters.Add("ActorUserId", request.ActorUserId);
-        parameters.Add("SessionActorUserId", request.SessionActorUserId);
-        parameters.Add("CustomerId", request.CustomerId);
-        parameters.Add("StoreId", request.StoreId);
-        parameters.Add("FilterByCreator", request.FilterByCreator ? 1 : 0);
-        parameters.Add("HasStatuses", statusValues.Length > 0 ? 1 : 0);
-        parameters.Add("Statuses", statusValues.Length > 0 ? statusValues : EmptyStatuses);
-        parameters.Add("Search", search);
-        parameters.Add("CreatedAtUtc", cursor?.CreatedAtUtc);
-        parameters.Add("Id", cursor?.Id);
-        parameters.Add("Take", limit + 1, DbType.Int32);
-
-        List<OrderListRow> orders = (await connection.QueryAsync<OrderListRow>(
-            new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))).AsList();
+        var orders = (await repository.GetOrdersPageAsync(request, statuses.Value, search, cursor, limit + 1, cancellationToken)).ToList();
 
         IReadOnlyList<OrderStatusCountResponse> statusCounts =
-            await ReadStatusCountsAsync(connection, request, search, cancellationToken);
+            await ReadStatusCountsAsync(request, search, cancellationToken);
 
         bool hasNextPage = orders.Count > limit;
 
@@ -148,53 +91,12 @@ internal sealed class GetOrdersQueryHandler(
         return new GetOrdersPageResponse(items, nextCursor, hasNextPage, statusCounts);
     }
 
-    private static async Task<IReadOnlyList<OrderStatusCountResponse>> ReadStatusCountsAsync(
-        DbConnection connection,
+    private async Task<IReadOnlyList<OrderStatusCountResponse>> ReadStatusCountsAsync(
         GetOrdersQuery request,
         string? search,
         CancellationToken cancellationToken)
     {
-        const string sql =
-            """
-            SELECT
-                o.[Status],
-                COUNT(*) AS Total
-            FROM [ordering].Orders AS o
-            WHERE (@FilterByCreator = 0 OR (
-                    o.CreatedByUserId = @ActorUserId
-                    OR (
-                        o.CreatedByUserId IS NULL
-                        AND (o.UserId = @ActorUserId OR o.UserId = @SessionActorUserId)
-                    )
-                  ))
-              AND o.[CustomerId] = @CustomerId
-              AND o.[StoreId] = @StoreId
-              AND (
-                    @Search IS NULL
-                    OR CONVERT(nvarchar(36), o.Id) LIKE N'%' + @Search + N'%'
-                    OR o.[StoreNameSnapshot] LIKE N'%' + @Search + N'%'
-                    OR o.[VendorNameSnapshot] LIKE N'%' + @Search + N'%'
-                    OR o.[CustomerNameSnapshot] LIKE N'%' + @Search + N'%'
-                    OR (
-                        N'ORD-' + CONVERT(char(8), o.CreatedAtUtc, 112) + N'-'
-                        + UPPER(LEFT(REPLACE(CONVERT(nvarchar(36), o.Id), N'-', N''), 8))
-                    ) LIKE N'%' + @Search + N'%'
-                  )
-            GROUP BY o.[Status];
-            """;
-
-        var parameters = new
-        {
-            request.ActorUserId,
-            request.SessionActorUserId,
-            request.CustomerId,
-            request.StoreId,
-            FilterByCreator = request.FilterByCreator ? 1 : 0,
-            Search = search
-        };
-
-        List<StatusCountRow> rows = (await connection.QueryAsync<StatusCountRow>(
-            new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<StatusCountRow> rows = await repository.GetOrderStatusCountsAsync(request, search, cancellationToken);
 
         return rows
             .Select(row => new OrderStatusCountResponse(
@@ -204,14 +106,14 @@ internal sealed class GetOrdersQueryHandler(
             .ToArray();
     }
 
-    private sealed record OrderListRow(
+    internal sealed record OrderListRow(
         Guid Id,
         int Status,
         DateTime CreatedAtUtc,
         long TotalAmount,
         string? Vendor);
 
-    private sealed record StatusCountRow(int Status, int Total);
+    internal sealed record StatusCountRow(int Status, int Total);
 
     private static Result<int[]> ParseStatuses(string? raw)
     {

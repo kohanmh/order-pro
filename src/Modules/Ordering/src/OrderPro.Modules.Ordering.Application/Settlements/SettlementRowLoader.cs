@@ -12,9 +12,9 @@ namespace OrderPro.Modules.Ordering.Application.Settlements;
 internal static class SettlementRowLoader
 {
     public static async Task<Result<IReadOnlyList<SettlementRow>>> LoadAsync(
-        IRouteStopRepository stops,
-        IShipmentRepository shipments,
-        IOrderRepository orders,
+        IRouteStopCommandRepository stops,
+        IShipmentCommandRepository shipments,
+        IOrderCommandRepository orders,
         Guid routeId,
         CancellationToken cancellationToken)
     {
@@ -28,7 +28,7 @@ internal static class SettlementRowLoader
         {
             if (!orderCache.TryGetValue(stop.OrderId, out Order? order))
             {
-                order = await orders.GetAsync(stop.OrderId, cancellationToken);
+                order = await orders.GetByIdAsync(stop.OrderId, cancellationToken);
                 if (order is null)
                 {
                     return Result.Failure<IReadOnlyList<SettlementRow>>(OrderErrors.NotFound(stop.OrderId));

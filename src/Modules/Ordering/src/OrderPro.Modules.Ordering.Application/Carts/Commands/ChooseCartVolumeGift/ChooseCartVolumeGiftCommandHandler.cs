@@ -32,7 +32,7 @@ public sealed record ChooseCartVolumeGiftCommand(
     bool IsVisitorSession = false) : ICommand;
 
 internal sealed class ChooseCartVolumeGiftCommandHandler(
-    ICartRepository carts,
+    ICartCommandRepository carts,
     ICustomerStoreAccessApi customers,
     ICatalogQueryApi catalog,
     IPricingQueryApi pricing,

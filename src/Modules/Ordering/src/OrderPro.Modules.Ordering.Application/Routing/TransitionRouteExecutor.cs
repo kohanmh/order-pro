@@ -1,6 +1,6 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
 using OrderPro.Modules.Ordering.Domain.RouteStops;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
@@ -11,9 +11,9 @@ namespace OrderPro.Modules.Ordering.Application.Routing;
 internal static class TransitionRouteExecutor
 {
     public static Task<Result<DeliveryRouteResponse>> ExecuteAsync(
-        IDeliveryRouteRepository routes,
-        IRouteStopRepository stops,
-        IRoutingOperationRepository operations,
+        IDeliveryRouteCommandRepository routes,
+        IRouteStopCommandRepository stops,
+        IBusinessIdempotency<OrderingWriteModule> operations,
         IUnitOfWork unitOfWork,
         IDateTimeProvider clock,
         Guid routeId,
@@ -52,40 +52,45 @@ internal static class TransitionRouteExecutor
                     return await LoadAsync(routes, stops, routeId, true, token);
                 }
 
-                DeliveryRoute? route = await routes.GetAsync(routeId, token);
-                if (route is null)
-                {
-                    return Result.Failure<DeliveryRouteResponse>(RoutingErrors.RouteNotFound(routeId));
-                }
+                return await OrderingIdempotency.ExecuteWithinTransactionAsync(
+                    operations, decision, async (claim, ct) =>
+                    {
+                        DeliveryRoute? route = await routes.GetByIdAsync(routeId, ct);
+                        if (route is null)
+                        {
+                            return Result.Failure<DeliveryRouteResponse>(RoutingErrors.RouteNotFound(routeId));
+                        }
 
-                IReadOnlyList<RouteStop> routeStops = await stops.ListByRouteAsync(routeId, token);
-                DateTime now = clock.UtcNow;
-                if (normalized == "dispatch" && route.Status == DeliveryRouteStatus.Dispatched)
-                {
-                    operations.Insert(RoutingOperation.Create(operation, key.Value, fingerprint, routeId, now));
-                    return RoutingMaps.Route(route, routeStops, false);
-                }
+                        IReadOnlyList<RouteStop> routeStops = await stops.ListByRouteAsync(routeId, ct);
+                        DateTime now = clock.UtcNow;
+                        if (normalized == "dispatch" && route.Status == DeliveryRouteStatus.Dispatched)
+                        {
+                            claim(routeId);
+                            return RoutingMaps.Route(route, routeStops, false);
+                        }
 
-                Result version = RowVersionParser.EnsureMatch(route.RowVersion, rowVersion);
-                if (version.IsFailure)
-                {
-                    return Result.Failure<DeliveryRouteResponse>(version.Error);
-                }
+                        Result version = RowVersionParser.EnsureMatch(route.RowVersion, rowVersion);
+                        if (version.IsFailure)
+                        {
+                            return Result.Failure<DeliveryRouteResponse>(version.Error);
+                        }
 
-                Result transitioned = normalized switch
-                {
-                    "dispatch" => Dispatch(route, actorId, administrator, routeStops.Count, now),
-                    "complete" => route.Complete(now, routeStops.All(x => x.Status != RouteStopStatus.Pending)),
-                    "cancel" => route.Cancel(),
-                    _ => Result.Failure(RoutingErrors.InvalidAction)
-                };
-                if (transitioned.IsFailure)
-                {
-                    return Result.Failure<DeliveryRouteResponse>(transitioned.Error);
-                }
+                        Result transitioned = normalized switch
+                        {
+                            "dispatch" => Dispatch(route, actorId, administrator, routeStops.Count, now),
+                            "complete" => route.Complete(now, routeStops.All(x => x.Status != RouteStopStatus.Pending)),
+                            "cancel" => route.Cancel(),
+                            _ => Result.Failure(RoutingErrors.InvalidAction)
+                        };
+                        if (transitioned.IsFailure)
+                        {
+                            return Result.Failure<DeliveryRouteResponse>(transitioned.Error);
+                        }
 
-                operations.Insert(RoutingOperation.Create(operation, key.Value, fingerprint, routeId, now));
-                return RoutingMaps.Route(route, routeStops, false);
+                        claim(routeId);
+                        return RoutingMaps.Route(route, routeStops, false);
+                    },
+                    (replayId, ct) => LoadAsync(routes, stops, routeId, true, ct), token);
             },
             RoutingErrors.ConcurrencyConflict,
             RoutingErrors.Conflict,
@@ -104,13 +109,13 @@ internal static class TransitionRouteExecutor
     }
 
     private static async Task<Result<DeliveryRouteResponse>> LoadAsync(
-        IDeliveryRouteRepository routes,
-        IRouteStopRepository stops,
+        IDeliveryRouteCommandRepository routes,
+        IRouteStopCommandRepository stops,
         Guid routeId,
         bool replayed,
         CancellationToken cancellationToken)
     {
-        DeliveryRoute? route = await routes.GetAsync(routeId, cancellationToken);
+        DeliveryRoute? route = await routes.GetByIdAsync(routeId, cancellationToken);
         if (route is null)
         {
             return Result.Failure<DeliveryRouteResponse>(RoutingErrors.RouteNotFound(routeId));

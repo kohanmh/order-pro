@@ -1,6 +1,6 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
 using OrderPro.Modules.Ordering.Domain.DeliverySlots;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -10,10 +10,9 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Ordering.Application.Routing.Commands.CreateDeliverySlot;
 
 internal sealed class CreateDeliverySlotCommandHandler(
-    IDeliverySlotRepository slots,
-    IRoutingOperationRepository operations,
-    IUnitOfWork unitOfWork,
-    IDateTimeProvider clock) : ICommandHandler<CreateDeliverySlotCommand, DeliverySlotResponse>
+    IDeliverySlotCommandRepository slots,
+    IBusinessIdempotency<OrderingWriteModule> operations,
+    IUnitOfWork unitOfWork) : ICommandHandler<CreateDeliverySlotCommand, DeliverySlotResponse>
 {
     public Task<Result<DeliverySlotResponse>> Handle(
         CreateDeliverySlotCommand request,
@@ -50,34 +49,40 @@ internal sealed class CreateDeliverySlotCommandHandler(
 
                 if (decision.ShouldReplay)
                 {
-                    DeliverySlot? replayed = await slots.GetAsync(decision.ResourceId, token);
+                    DeliverySlot? replayed = await slots.GetByIdAsync(decision.ResourceId, token);
                     return replayed is null
                         ? Result.Failure<DeliverySlotResponse>(RoutingErrors.SlotNotFound(decision.ResourceId))
                         : RoutingMaps.Slot(replayed, true);
                 }
 
-                Result<DeliverySlot> created = DeliverySlot.Create(
-                    request.VendorBranchId,
-                    request.ServiceDate,
-                    request.StartsAt,
-                    request.EndsAt,
-                    request.CapacityOrders);
+                return await OrderingIdempotency.ExecuteWithinTransactionAsync(
+                    operations, decision, async (claim, ct) =>
+                    {
+                        Result<DeliverySlot> created = DeliverySlot.Create(
+                            request.VendorBranchId,
+                            request.ServiceDate,
+                            request.StartsAt,
+                            request.EndsAt,
+                            request.CapacityOrders);
 
-                if (created.IsFailure)
-                {
-                    return Result.Failure<DeliverySlotResponse>(created.Error);
-                }
+                        if (created.IsFailure)
+                        {
+                            return Result.Failure<DeliverySlotResponse>(created.Error);
+                        }
 
-                slots.Insert(created.Value);
+                        slots.Add(created.Value);
 
-                operations.Insert(RoutingOperation.Create(
-                    "create_slot",
-                    key.Value,
-                    fingerprint,
-                    created.Value.Id,
-                    clock.UtcNow));
+                        claim(created.Value.Id);
 
-                return RoutingMaps.Slot(created.Value, false);
+                        return RoutingMaps.Slot(created.Value, false);
+                    },
+                    async (replayId, ct) =>
+                    {
+                        DeliverySlot? replayed = await slots.GetByIdAsync(replayId, ct);
+                        return replayed is null
+                            ? Result.Failure<DeliverySlotResponse>(RoutingErrors.SlotNotFound(replayId))
+                            : RoutingMaps.Slot(replayed, true);
+                    }, token);
             },
             RoutingErrors.ConcurrencyConflict,
             RoutingErrors.Conflict,

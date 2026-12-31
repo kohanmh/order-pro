@@ -11,12 +11,16 @@ internal static class CheckoutOrderIdentity
 {
     internal static Guid FromCheckoutKey(Guid actorUserId, Guid cartId, string idempotencyKey)
     {
+        if (!IdempotencyKey.TryCreate(idempotencyKey, out IdempotencyKey? canonical))
+        {
+            throw new ArgumentException("Checkout key must be valid.", nameof(idempotencyKey));
+        }
         string material = "checkout_cart:"
             + actorUserId.ToString("N")
             + ":"
             + cartId.ToString("N")
             + ":"
-            + idempotencyKey.Trim();
+            + canonical.Value;
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(material));
         Span<byte> bytes = stackalloc byte[16];
         hash.AsSpan(0, 16).CopyTo(bytes);

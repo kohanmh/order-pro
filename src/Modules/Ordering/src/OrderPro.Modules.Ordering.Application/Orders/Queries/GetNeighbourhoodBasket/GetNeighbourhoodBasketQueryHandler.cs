@@ -1,6 +1,4 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.Modules.Ordering.Application.Orders.Queries.Persistence;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Ordering.Domain.Checkout;
 using OrderPro.Modules.Ordering.Application.Orders.Queries.GetTypicalBasket;
@@ -8,7 +6,7 @@ using OrderPro.Modules.Ordering.Application.Orders.Queries.GetTypicalBasket;
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetNeighbourhoodBasket;
 
 internal sealed class GetNeighbourhoodBasketQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IOrdersQueryRepository repository,
     ICustomerDirectoryApi customers,
     NeighbourhoodBasketOptions options)
     : IQueryHandler<GetNeighbourhoodBasketQuery, NeighbourhoodBasketResponse>
@@ -64,33 +62,7 @@ internal sealed class GetNeighbourhoodBasketQueryHandler(
                 []);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT TOP (10000)
-                l.ProductId,
-                l.Quantity,
-                o.CreatedAtUtc,
-                o.StoreId
-            FROM [ordering].Orders AS o
-            INNER JOIN [ordering].OrderLines AS l ON l.OrderId = o.Id
-            WHERE o.StoreId IN @StoreIds
-              AND o.StoreId <> @StoreId
-              AND o.CreatedAtUtc >= @SinceUtc
-              AND o.Status NOT IN (0, 8, 9) -- exclude Draft, Cancelled, Rejected
-            ORDER BY o.CreatedAtUtc DESC;
-            """;
-
-        List<HistoryRow> history = (await connection.QueryAsync<HistoryRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    StoreIds = nearbyStores.AsList(),
-                    request.StoreId,
-                    SinceUtc = sinceUtc
-                },
-                cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<HistoryRow> history = await repository.GetNeighbourhoodBasketAsync(nearbyStores, request.StoreId, sinceUtc, cancellationToken);
 
         int independentStores = history.Select(row => row.StoreId).Distinct().Count();
         bool sufficient = independentStores >= minStores;
@@ -133,5 +105,5 @@ internal sealed class GetNeighbourhoodBasketQueryHandler(
             items);
     }
 
-    private sealed record HistoryRow(Guid ProductId, int Quantity, DateTime CreatedAtUtc, Guid StoreId);
+    internal sealed record HistoryRow(Guid ProductId, int Quantity, DateTime CreatedAtUtc, Guid StoreId);
 }

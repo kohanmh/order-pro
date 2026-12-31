@@ -223,6 +223,36 @@ public abstract class GenericCommandRepository<TEntity, TId, TDbContext>(Command
         Expression<Func<TRelated, bool>> predicate, CancellationToken ct, bool tracked = true)
         where TRelated : class => RelatedQuery<TRelated>(tracked).Where(predicate).ToListAsync(ct);
 
+    // Typed command-side reads on the current write scope. The caller chooses tracking
+    // and order explicitly; no unrestricted IQueryable or DbContext is exposed.
+    protected Task<List<TRelated>> LoadRelatedOrderedAsync<TRelated, TOrder>(
+        Expression<Func<TRelated, bool>> predicate, Expression<Func<TRelated, TOrder>> orderBy,
+        bool descending, bool tracked, CancellationToken ct) where TRelated : class
+    {
+        IQueryable<TRelated> query = RelatedQuery<TRelated>(tracked).Where(predicate);
+        return (descending ? query.OrderByDescending(orderBy) : query.OrderBy(orderBy)).ToListAsync(ct);
+    }
+
+    protected Task<List<TRelated>> LoadRelatedOrderedAsync<TRelated, TFirst, TSecond>(
+        Expression<Func<TRelated, bool>> predicate, Expression<Func<TRelated, TFirst>> orderBy,
+        Expression<Func<TRelated, TSecond>> thenBy, bool tracked, CancellationToken ct) where TRelated : class =>
+        RelatedQuery<TRelated>(tracked).Where(predicate).OrderBy(orderBy).ThenBy(thenBy).ToListAsync(ct);
+
+    protected Task<List<TEntity>> LoadDescendingWithAsync<TOrder>(
+        Expression<Func<TEntity, bool>> predicate, Expression<Func<TEntity, TOrder>> orderBy,
+        CancellationToken ct, params Expression<Func<TEntity, object?>>[] navigations) =>
+        WithNavigations(navigations).Where(predicate).OrderByDescending(orderBy).ToListAsync(ct);
+
+    protected Task<List<TRelated>> LoadRelatedTopAsync<TRelated>(int take, bool tracked, CancellationToken ct)
+        where TRelated : class => RelatedQuery<TRelated>(tracked).Take(take).ToListAsync(ct);
+
+    // Used by a legacy staged child upsert which deliberately checks the local
+    // tracker before the database (including not-yet-persisted choices).
+    protected TRelated? FirstLocalOrPersistedRelated<TRelated>(Expression<Func<TRelated, bool>> predicate)
+        where TRelated : class =>
+        context.Set<TRelated>().Local.FirstOrDefault(predicate.Compile())
+        ?? context.Set<TRelated>().FirstOrDefault(predicate);
+
     protected Task<List<TResult>> ProjectRelatedAsync<TRelated, TResult>(
         Expression<Func<TRelated, bool>> predicate, Expression<Func<TRelated, TResult>> projection, CancellationToken ct)
         where TRelated : class => context.Set<TRelated>().AsNoTracking().Where(predicate).Select(projection).ToListAsync(ct);

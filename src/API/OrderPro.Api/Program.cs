@@ -20,7 +20,7 @@ using OrderPro.Modules.FieldSales.Bootstrapper;
 using OrderPro.Modules.Finance.Bootstrapper;
 using OrderPro.Modules.Identity.Bootstrapper;
 using OrderPro.Modules.Inventory.Bootstrapper;
-using OrderPro.Modules.Ordering.Infrastructure;
+using OrderPro.Modules.Ordering.Bootstrapper;
 using OrderPro.Modules.Pricing.Bootstrapper;
 using OrderPro.Modules.DataImport.Infrastructure;
 using Serilog;
@@ -87,7 +87,7 @@ IConfiguration customersConfiguration = builder.Configuration.ForCustomers(build
 builder.Services.AddInfrastructure(
     DiagnosticsConfig.ServiceName,
     [
-        OrderingModule.ConfigureConsumers(redisConnectionString),
+        OrderingModule.ConfigureConsumers(redisConnectionString, builder.Configuration.ForModule("ordering")),
         CustomersModule.ConfigureConsumers(customersConfiguration),
         CatalogModule.ConfigureConsumers(catalogConfiguration),
         PricingModule.ConfigureConsumers(builder.Configuration.ForModule("pricing")),

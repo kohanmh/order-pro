@@ -28,7 +28,7 @@ internal static class CartResponseFactory
     }
 
     public static async Task<Result<CartResponse>> LoadOwnedAsync(
-        ICartRepository carts,
+        ICartCommandRepository carts,
         Guid userId,
         Guid cartId,
         bool replayed,

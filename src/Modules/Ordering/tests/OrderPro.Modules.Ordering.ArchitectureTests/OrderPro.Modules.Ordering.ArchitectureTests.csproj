@@ -17,10 +17,13 @@
   <ItemGroup>
     <PackageReference Include="FluentAssertions" />
     <PackageReference Include="NetArchTest.Rules" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="xunit.v3.mtp-v2" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\OrderPro.Modules.Ordering.Infrastructure\OrderPro.Modules.Ordering.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\OrderPro.Modules.Ordering.Bootstrapper\OrderPro.Modules.Ordering.Bootstrapper.csproj" />
+    <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Analyzers\OrderPro.BuildingBlocks.Analyzers.csproj" />
   </ItemGroup>
 </Project>

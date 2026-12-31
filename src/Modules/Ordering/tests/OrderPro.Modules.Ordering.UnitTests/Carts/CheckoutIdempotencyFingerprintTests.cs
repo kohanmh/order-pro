@@ -34,6 +34,7 @@ public sealed class CheckoutIdempotencyFingerprintTests
         });
 
         Assert.Equal(left, right);
+        Assert.Equal("C8936FA6F6691F890FD856B408A947D6DDA200A0DB833CB2E493D2AAC866D6DC", left);
     }
 
     [Fact]

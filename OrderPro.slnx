@@ -176,6 +176,7 @@
     <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.Application/OrderPro.Modules.Ordering.Application.csproj" />
     <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.Domain/OrderPro.Modules.Ordering.Domain.csproj" />
     <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.Infrastructure/OrderPro.Modules.Ordering.Infrastructure.csproj" />
+    <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.Bootstrapper/OrderPro.Modules.Ordering.Bootstrapper.csproj" />
     <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.IntegrationEvents/OrderPro.Modules.Ordering.IntegrationEvents.csproj" />
     <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.Presentation/OrderPro.Modules.Ordering.Presentation.csproj" />
     <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.PublicApi/OrderPro.Modules.Ordering.PublicApi.csproj" />

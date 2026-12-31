@@ -1,7 +1,6 @@
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.Carts.CartVolumeGiftChoices;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Carts;
@@ -47,7 +46,7 @@ public sealed class AddActiveProductToCartTests
     {
         var pricing = new MemoryPricing(true);
         AddProductsToCartCommandHandler handler = new(
-            new MemoryCarts(OwnedCart()), new MemoryOperations(), pricing,
+            new MemoryCarts(OwnedCart()), OrderingIdempotencyFixture.Create(), pricing,
             new MemoryFacts(), new MemoryInventory(Result.Success(5m)),
             new ImmediateUnitOfWork(), new FixedClock());
 
@@ -65,7 +64,7 @@ public sealed class AddActiveProductToCartTests
     public async Task Repeating_add_products_with_the_same_idempotency_key_does_not_add_or_increment_again()
     {
         Cart cart = OwnedCart();
-        var operations = new MemoryOperations();
+        OrderPro.BuildingBlocks.Application.Idempotency.IBusinessIdempotency<OrderPro.Modules.Ordering.Application.Abstractions.Data.OrderingWriteModule> operations = OrderingIdempotencyFixture.Create();
         AddProductsToCartCommandHandler handler = new(
             new MemoryCarts(cart), operations, new MemoryPricing(true),
             new MemoryFacts(), new MemoryInventory(Result.Success(5m)),
@@ -95,7 +94,7 @@ public sealed class AddActiveProductToCartTests
         Cart cart = OwnedCart();
         var pricing = new MemoryPricing(true) { Tiered = true };
         AddProductsToCartCommandHandler handler = new(
-            new MemoryCarts(cart), new MemoryOperations(), pricing,
+            new MemoryCarts(cart), OrderingIdempotencyFixture.Create(), pricing,
             new MemoryFacts(packSize: 6), new MemoryInventory(Result.Success(50m)),
             new ImmediateUnitOfWork(), new FixedClock());
 
@@ -139,7 +138,7 @@ public sealed class AddActiveProductToCartTests
     {
         AddProductsToCartCommandHandler handler = new(
             new MemoryCarts(OwnedCart()),
-            new MemoryOperations(),
+            OrderingIdempotencyFixture.Create(),
             new MemoryPricing(offer: true),
             new MemoryFacts(),
             new MemoryInventory(Result.Success(0m)),
@@ -210,7 +209,7 @@ public sealed class AddActiveProductToCartTests
         Cart cart = OwnedCart();
         AddCartItemCommandHandler handler = new(
             new MemoryCarts(cart),
-            new MemoryOperations(),
+            OrderingIdempotencyFixture.Create(),
             new MemoryPricing(offer),
             new MemoryFacts(),
             new MemoryInventory(stock),
@@ -225,7 +224,7 @@ public sealed class AddActiveProductToCartTests
     {
         AddProductsToCartCommandHandler handler = new(
             new MemoryCarts(OwnedCart()),
-            new MemoryOperations(),
+            OrderingIdempotencyFixture.Create(),
             new MemoryPricing(offer),
             new MemoryFacts(),
             new MemoryInventory(stock),
@@ -261,8 +260,10 @@ public sealed class AddActiveProductToCartTests
 
     private sealed class ImmediateUnitOfWork : IUnitOfWork
     {
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(0);
+        public void ReleaseCommittedTracking() { }
+
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
 
         public Task<Result> SaveAsync(
             Error concurrencyError,
@@ -285,25 +286,6 @@ public sealed class AddActiveProductToCartTests
             await action(cancellationToken);
     }
 
-    private sealed class MemoryOperations : IRoutingOperationRepository
-    {
-        private RoutingOperation? stored;
-
-        public Task<RoutingOperation?> GetAsync(
-            string operation,
-            string idempotencyKey,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(stored is not null
-                && stored.Operation == operation
-                && stored.IdempotencyKey == idempotencyKey
-                    ? stored
-                    : null);
-
-        public void Insert(RoutingOperation operation)
-        {
-            stored = operation;
-        }
-    }
 
     private sealed class MemoryInventory(Result<decimal> stock) : IInventoryAvailabilityApi
     {
@@ -543,9 +525,9 @@ public sealed class AddActiveProductToCartTests
                 null);
     }
 
-    private sealed class MemoryCarts(Cart cart) : ICartRepository
+    private sealed class MemoryCarts(Cart cart) : ICartCommandRepository
     {
-        public Task<Cart?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<Cart?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult<Cart?>(cart);
 
         public Task<Cart?> GetOwnedAsync(Guid userId, Guid id, CancellationToken cancellationToken = default) =>
@@ -581,7 +563,7 @@ public sealed class AddActiveProductToCartTests
         public Task<IReadOnlyList<CartItem>> ListItemsAsync(Guid cartId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<CartItem>>([]);
 
-        public void Insert(Cart cart)
+        public void Add(Cart cart)
         {
         }
 
@@ -604,5 +586,7 @@ public sealed class AddActiveProductToCartTests
         public void UpsertVolumeGiftChoice(CartVolumeGiftChoice choice)
         {
         }
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<Cart, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public void Delete(Cart entity) => throw new NotSupportedException();
     }
 }

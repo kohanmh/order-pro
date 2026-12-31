@@ -23,30 +23,6 @@ public sealed class GetDeliverySlotsSearchTests
         Assert.Contains("ORDER BY s.ServiceDate, s.StartsAt", source, StringComparison.Ordinal);
     }
 
-    private static string HandlerSource()
-    {
-        DirectoryInfo? dir = new(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            string candidate = Path.Combine(
-                dir.FullName,
-                "src",
-                "Modules",
-                "Ordering",
-                "src",
-                "OrderPro.Modules.Ordering.Application",
-                "Routing",
-                "Queries",
-                "GetDeliverySlots",
-                "GetDeliverySlotsQueryHandler.cs");
-            if (File.Exists(candidate))
-            {
-                return File.ReadAllText(candidate);
-            }
-
-            dir = dir.Parent;
-        }
-
-        throw new InvalidOperationException("GetDeliverySlotsQueryHandler.cs not found from test output directory.");
-    }
+    private static string HandlerSource() =>
+        OrderPro.Modules.Ordering.UnitTests.Admin.GetOrderMethodsSearchSqlTests.ReadHandler("Routing", "Queries", "GetDeliverySlots", "GetDeliverySlotsQueryHandler.cs");
 }

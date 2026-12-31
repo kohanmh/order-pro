@@ -25,5 +25,6 @@
     <ProjectReference Include="..\..\..\Engagement\src\OrderPro.Modules.Engagement.Bootstrapper\OrderPro.Modules.Engagement.Bootstrapper.csproj" />
     <ProjectReference Include="..\..\..\Assistant\src\OrderPro.Modules.Assistant.Infrastructure\OrderPro.Modules.Assistant.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\Ordering\src\OrderPro.Modules.Ordering.Presentation\OrderPro.Modules.Ordering.Presentation.csproj" />
+    <ProjectReference Include="..\..\..\Ordering\src\OrderPro.Modules.Ordering.Infrastructure\OrderPro.Modules.Ordering.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

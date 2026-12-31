@@ -1,8 +1,6 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
+using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Domain;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
@@ -10,17 +8,14 @@ namespace OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 internal static class IdempotencyFingerprint
 {
     public static string Compute(object value) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value))));
+        BusinessIdempotencyFingerprint.ComputeLegacyJsonValue(value, upperCase: true);
 }
 
 internal static class RoutingOperationGuard
 {
     public static Result<string> NormalizeKey(string? key)
     {
-        string value = (key ?? string.Empty).Trim();
-        return value.Length is 0 or > 160
-            ? Result.Failure<string>(OrderingErrors.IdempotencyKeyRequired)
-            : value;
+        return IdempotencyKey.TryCreate(key, out IdempotencyKey? value) ? value.Value : Result.Failure<string>(OrderingErrors.IdempotencyKeyRequired);
     }
 
     public static Result<string> ScopedKey(Guid userId, string? key)
@@ -32,30 +27,26 @@ internal static class RoutingOperationGuard
         }
 
         string scoped = userId.ToString("N") + ":" + normalized.Value;
-        return scoped.Length > 160
+        return scoped.Length > IdempotencyKey.MaxLength
             ? Result.Failure<string>(OrderingErrors.IdempotencyKeyTooLong)
             : scoped;
     }
 
     public static async Task<IdempotencyDecision> EvaluateAsync(
-        IRoutingOperationRepository operations,
-        string operation,
-        string key,
-        string fingerprint,
+        IBusinessIdempotency<OrderingWriteModule> executor, string operation, string key, string fingerprint,
         CancellationToken cancellationToken)
     {
-        RoutingOperation? existing = await operations.GetAsync(operation, key, cancellationToken);
-        if (existing is null)
+        IdempotencyExecution<OrderingWriteModule, Result<Guid>> definition = IdempotencyExecution<OrderingWriteModule>.Resource(
+            new IdempotencyOperation<OrderingWriteModule>(operation, key, BusinessIdempotencyFingerprint.UpgradeLegacyDigest(fingerprint)));
+        IdempotencyInspection<Result<Guid>> inspected = await executor.InspectAsync(definition, cancellationToken);
+        if (!inspected.HasResult)
         {
-            return IdempotencyDecision.Proceed();
+            return IdempotencyDecision.Proceed() with { Definition = definition };
         }
-
-        return existing.RequestFingerprint == fingerprint
-            ? IdempotencyDecision.Replay(existing.ResourceId)
-            : IdempotencyDecision.Fail(OrderingErrors.IdempotencyConflict);
+        return inspected.Result.IsFailure ? IdempotencyDecision.Fail(inspected.Result.Error)
+            : IdempotencyDecision.Replay(inspected.Result.Value) with { Definition = definition };
     }
 }
-
 internal static class RowVersionParser
 {
     public static Result<byte[]> Parse(string? rowVersion)

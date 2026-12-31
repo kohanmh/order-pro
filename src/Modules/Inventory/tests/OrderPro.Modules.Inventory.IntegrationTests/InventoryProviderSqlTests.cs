@@ -128,11 +128,11 @@ public sealed class InventoryProviderSqlTests
         builder.Services.AddSingleton(Stub<ICatalogProductDirectoryApi>((method, args) => method.Name == nameof(ICatalogProductDirectoryApi.LookupProductsAsync)
             ? Task.FromResult<IReadOnlyList<CatalogProductLookupItem>>([.. ((IEnumerable<Guid>)args[0]!).Select(id => new CatalogProductLookupItem(id, "Product", "sku", 1, 100, 1, 25m))])
             : throw new NotSupportedException(method.Name)));
-        builder.Services.AddSingleton(Stub<IOrderingApi>((method, _) => method.Name switch
+        builder.Services.AddSingleton(Stub<IOrderingFulfillmentLookupApi>((method, _) => method.Name switch
         {
-            nameof(IOrderingApi.GetShipmentItemAsync) => Task.FromResult(Result.Success(new OrderingShipmentItemLookup(shipmentItemId,
+            nameof(IOrderingFulfillmentLookupApi.GetShipmentItemAsync) => Task.FromResult(Result.Success(new OrderingShipmentItemLookup(shipmentItemId,
                 shipmentId, returnedOrderId, returnedOrderLine, null, "Delivered", 2, 2, 0, null))),
-            nameof(IOrderingApi.GetRouteAsync) => Task.FromResult(Result.Success(new OrderingRouteLookup(routeId, "Delivered", [returnedOrderId]))),
+            nameof(IOrderingFulfillmentLookupApi.GetRouteAsync) => Task.FromResult(Result.Success(new OrderingRouteLookup(routeId, "Delivered", [returnedOrderId]))),
             _ => throw new NotSupportedException(method.Name)
         }));
         builder.Services.AddMassTransit(registration =>

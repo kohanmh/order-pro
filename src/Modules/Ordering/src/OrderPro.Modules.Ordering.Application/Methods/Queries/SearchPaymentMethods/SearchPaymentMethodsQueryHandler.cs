@@ -1,3 +1,4 @@
+using OrderPro.Modules.Ordering.Application.Methods.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.Methods;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -5,7 +6,7 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Ordering.Application.Methods.Queries.SearchPaymentMethods;
 
 internal sealed class SearchPaymentMethodsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IOrderMethodQueryRepository repository,
     IPricingQueryApi pricing)
     : IQueryHandler<SearchPaymentMethodsQuery, SearchPaymentMethodsResponse>
 {
@@ -41,40 +42,7 @@ internal sealed class SearchPaymentMethodsQueryHandler(
             return new SearchPaymentMethodsResponse([], null, false);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                m.Id,
-                m.Name
-            FROM [ordering].PaymentMethods AS m
-            WHERE (@Active IS NULL OR m.IsActive = @Active)
-              AND (@Search IS NULL OR m.Name LIKE N'%' + @Search + N'%')
-              AND (@Restrict = 0 OR m.Id IN @AllowedIds)
-              AND (
-                    @Name IS NULL
-                    OR m.Name > @Name
-                    OR (m.Name = @Name AND m.Id > @Id)
-                  )
-            ORDER BY m.Name, m.Id
-            OFFSET 0 ROWS
-            FETCH NEXT @Take ROWS ONLY;
-            """;
-
-        List<PaymentMethodRow> items = (await connection.QueryAsync<PaymentMethodRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    Search = search,
-                    request.Active,
-                    Restrict = allowed.Value is null ? 0 : 1,
-                    AllowedIds = allowed.Value ?? [Guid.Empty],
-                    Name = request.All ? null : cursor?.Name,
-                    Id = request.All ? null : cursor?.Id,
-                    Take = request.All ? MaxLimit : limit + 1
-                },
-                cancellationToken: cancellationToken))).AsList();
+        var items = (await repository.SearchPaymentAsync(search, request.Active, allowed.Value, request.All ? null : cursor?.Name, request.All ? null : cursor?.Id, request.All ? MaxLimit : limit + 1, cancellationToken)).ToList();
 
         if (request.All)
         {
@@ -101,5 +69,5 @@ internal sealed class SearchPaymentMethodsQueryHandler(
             hasNextPage);
     }
 
-    private sealed record PaymentMethodRow(Guid Id, string Name);
+    internal sealed record PaymentMethodRow(Guid Id, string Name);
 }

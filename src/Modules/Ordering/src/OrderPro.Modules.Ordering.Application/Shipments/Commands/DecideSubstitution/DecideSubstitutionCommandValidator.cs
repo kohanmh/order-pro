@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Ordering.Application.Shipments.Commands.DecideSubstitution;
@@ -8,6 +9,6 @@ internal sealed class DecideSubstitutionCommandValidator : AbstractValidator<Dec
     {
         RuleFor(x => x.ActorId).NotEmpty();
         RuleFor(x => x.SubstitutionId).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

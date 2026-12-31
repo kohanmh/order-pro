@@ -1,7 +1,7 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.PaymentMethods;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -12,11 +12,11 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Ordering.Application.VendorOrders.Commands.CreateVendorOrder;
 
 internal sealed class CreateVendorOrderCommandHandler(
-    IOrderRepository orders,
-    IPaymentMethodRepository payments,
-    IDeliveryMethodRepository deliveries,
-    IVendorOrderRepository vendorOrders,
-    IRoutingOperationRepository operations,
+    IOrderCommandRepository orders,
+    IPaymentMethodCommandRepository payments,
+    IDeliveryMethodCommandRepository deliveries,
+    IVendorOrderCommandRepository vendorOrders,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<CreateVendorOrderCommand, VendorOrderResponse>
 {
@@ -45,48 +45,59 @@ internal sealed class CreateVendorOrderCommandHandler(
 
         if (evaluated.Value.ShouldReplay)
         {
-            VendorOrder? replayed = await vendorOrders.GetAsync(evaluated.Value.ResourceId, cancellationToken);
+            return await ReplayAsync(evaluated.Value.ResourceId, cancellationToken);
+        }
+
+        return await OrderingIdempotency.ExecuteResourceAsync(
+            operations, evaluated.Value, unitOfWork,
+            async (claim, ct) =>
+            {
+                if (!await orders.ExistsAsync(request.OrderId, ct))
+                {
+                    return Result.Failure<VendorOrderResponse>(VendorOrderErrors.OrderNotFound);
+                }
+
+                PaymentMethod? payment = await payments.GetByIdAsync(request.PaymentMethodId, ct);
+                DeliveryMethod? delivery = await deliveries.GetByIdAsync(request.DeliveryMethodId, ct);
+                if (payment is null || !payment.IsActive || delivery is null || !delivery.IsActive)
+                {
+                    return Result.Failure<VendorOrderResponse>(VendorOrderErrors.MethodNotFound);
+                }
+
+                Result<VendorOrder> created = VendorOrder.Create(
+                    request.OrderId,
+                    request.VendorBranchId,
+                    request.PaymentMethodId,
+                    request.DeliveryMethodId,
+                    request.SubtotalMinorUnits,
+                    request.Notes ?? string.Empty,
+                    clock.UtcNow);
+                if (created.IsFailure)
+                {
+                    return Result.Failure<VendorOrderResponse>(created.Error);
+                }
+
+                VendorOrder vendorOrder = created.Value;
+                vendorOrders.Add(vendorOrder);
+                claim(vendorOrder.Id);
+
+                Result save = await unitOfWork.SaveAsync(
+                    VendorOrderErrors.ConcurrencyConflict,
+                    VendorOrderErrors.Conflict,
+                    ct);
+
+                return save.IsFailure
+                    ? Result.Failure<VendorOrderResponse>(save.Error)
+                    : VendorOrderMaps.Map(vendorOrder, false);
+            },
+            ReplayAsync, VendorOrderErrors.ConcurrencyConflict, VendorOrderErrors.Conflict, cancellationToken);
+
+        async Task<Result<VendorOrderResponse>> ReplayAsync(Guid replayId, CancellationToken ct)
+        {
+            VendorOrder? replayed = await vendorOrders.GetByIdAsync(replayId, ct);
             return replayed is null
-                ? Result.Failure<VendorOrderResponse>(VendorOrderErrors.NotFound(evaluated.Value.ResourceId))
+                ? Result.Failure<VendorOrderResponse>(VendorOrderErrors.NotFound(replayId))
                 : VendorOrderMaps.Map(replayed, true);
         }
-
-        if (!await orders.ExistsAsync(request.OrderId, cancellationToken))
-        {
-            return Result.Failure<VendorOrderResponse>(VendorOrderErrors.OrderNotFound);
-        }
-
-        PaymentMethod? payment = await payments.GetAsync(request.PaymentMethodId, cancellationToken);
-        DeliveryMethod? delivery = await deliveries.GetAsync(request.DeliveryMethodId, cancellationToken);
-        if (payment is null || !payment.IsActive || delivery is null || !delivery.IsActive)
-        {
-            return Result.Failure<VendorOrderResponse>(VendorOrderErrors.MethodNotFound);
-        }
-
-        Result<VendorOrder> created = VendorOrder.Create(
-            request.OrderId,
-            request.VendorBranchId,
-            request.PaymentMethodId,
-            request.DeliveryMethodId,
-            request.SubtotalMinorUnits,
-            request.Notes ?? string.Empty,
-            clock.UtcNow);
-        if (created.IsFailure)
-        {
-            return Result.Failure<VendorOrderResponse>(created.Error);
-        }
-
-        VendorOrder vendorOrder = created.Value;
-        vendorOrders.Insert(vendorOrder);
-        OrderingIdempotency.Claim(operations, evaluated.Value, "vendor-order-create", vendorOrder.Id, clock.UtcNow);
-
-        Result save = await unitOfWork.SaveAsync(
-            VendorOrderErrors.ConcurrencyConflict,
-            VendorOrderErrors.Conflict,
-            cancellationToken);
-
-        return save.IsFailure
-            ? Result.Failure<VendorOrderResponse>(save.Error)
-            : VendorOrderMaps.Map(vendorOrder, false);
     }
 }

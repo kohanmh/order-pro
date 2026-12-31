@@ -1,8 +1,9 @@
+using OrderPro.Modules.Ordering.Application.Shipments.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.Shipments;
 
 namespace OrderPro.Modules.Ordering.Application.Shipments.Queries.GetShipment;
 
-internal sealed class GetShipmentQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetShipmentQueryHandler(IShipmentsQueryRepository repository)
     : IQueryHandler<GetShipmentQuery, ShipmentResponse>
 {
     public async Task<Result<ShipmentResponse>> Handle(
@@ -10,33 +11,13 @@ internal sealed class GetShipmentQueryHandler(IDbConnectionFactory dbConnectionF
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                s.[Id],
-                s.[ShipmentNumber],
-                s.[OrderId],
-                s.[RouteStopId],
-                s.[WarehouseId],
-                s.[WarehouseCode],
-                s.[Status],
-                s.[PackedAtUtc],
-                s.[ShippedAtUtc],
-                s.[DeliveredAtUtc],
-                s.[RowVersion]
-            FROM [ordering].Shipments AS s
-            WHERE s.Id = @ShipmentId;
-            """;
-
-        ShipmentRow? row = await connection.QuerySingleOrDefaultAsync<ShipmentRow>(
-            new CommandDefinition(sql, new { request.ShipmentId }, cancellationToken: cancellationToken));
+        ShipmentRow? row = await repository.GetShipmentAsync(request.ShipmentId, cancellationToken);
         if (row is null)
         {
             return Result.Failure<ShipmentResponse>(ShipmentErrors.NotFound(request.ShipmentId));
         }
 
-        IReadOnlyList<ShipmentResponse> composed = await ShipmentReadComposer.LoadAsync(connection, [row], cancellationToken);
+        IReadOnlyList<ShipmentResponse> composed = await ShipmentReadComposer.LoadAsync(repository, [row], cancellationToken);
         return composed[0];
     }
 }

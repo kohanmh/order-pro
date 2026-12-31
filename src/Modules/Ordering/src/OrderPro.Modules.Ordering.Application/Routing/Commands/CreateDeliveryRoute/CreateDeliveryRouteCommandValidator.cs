@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Ordering.Application.Routing.Commands.CreateDeliveryRoute;
@@ -10,6 +11,6 @@ internal sealed class CreateDeliveryRouteCommandValidator : AbstractValidator<Cr
         RuleFor(x => x.VendorBranchId).NotEmpty();
         RuleFor(x => x.DriverId).NotEmpty();
         RuleFor(x => x.Stops).NotNull();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

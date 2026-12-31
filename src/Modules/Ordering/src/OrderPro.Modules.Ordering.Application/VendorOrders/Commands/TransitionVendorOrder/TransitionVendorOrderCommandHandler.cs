@@ -1,4 +1,4 @@
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -9,8 +9,8 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Ordering.Application.VendorOrders.Commands.TransitionVendorOrder;
 
 internal sealed class TransitionVendorOrderCommandHandler(
-    IVendorOrderRepository vendorOrders,
-    IRoutingOperationRepository operations,
+    IVendorOrderCommandRepository vendorOrders,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<TransitionVendorOrderCommand, VendorOrderResponse>
 {
@@ -30,43 +30,50 @@ internal sealed class TransitionVendorOrderCommandHandler(
             return Result.Failure<VendorOrderResponse>(evaluated.Error);
         }
 
-        VendorOrder? entity = await vendorOrders.GetAsync(request.VendorOrderId, cancellationToken);
-        if (entity is null)
-        {
-            return Result.Failure<VendorOrderResponse>(VendorOrderErrors.NotFound(request.VendorOrderId));
-        }
-
         if (evaluated.Value.ShouldReplay)
         {
-            return VendorOrderMaps.Map(entity, true);
+            return await ReplayAsync(evaluated.Value.ResourceId, cancellationToken);
         }
 
-        Result version = RowVersionParser.EnsureMatch(entity.RowVersion, request.RowVersion);
-        if (version.IsFailure)
+        return await OrderingIdempotency.ExecuteResourceAsync(
+            operations, evaluated.Value, unitOfWork,
+            async (claim, ct) =>
+            {
+                VendorOrder? entity = await vendorOrders.GetByIdAsync(request.VendorOrderId, ct);
+                if (entity is null)
+                {
+                    return Result.Failure<VendorOrderResponse>(VendorOrderErrors.NotFound(request.VendorOrderId));
+                }
+                Result version = RowVersionParser.EnsureMatch(entity.RowVersion, request.RowVersion);
+                if (version.IsFailure)
+                {
+                    return Result.Failure<VendorOrderResponse>(version.Error);
+                }
+
+                Result transitioned = entity.Transition(action, clock.UtcNow);
+                if (transitioned.IsFailure)
+                {
+                    return Result.Failure<VendorOrderResponse>(transitioned.Error);
+                }
+
+                claim(entity.Id);
+
+                Result save = await unitOfWork.SaveAsync(
+                    VendorOrderErrors.ConcurrencyConflict,
+                    VendorOrderErrors.Conflict,
+                    ct);
+
+                return save.IsFailure
+                    ? Result.Failure<VendorOrderResponse>(save.Error)
+                    : VendorOrderMaps.Map(entity, false);
+            }, ReplayAsync, VendorOrderErrors.ConcurrencyConflict, VendorOrderErrors.Conflict, cancellationToken);
+
+        async Task<Result<VendorOrderResponse>> ReplayAsync(Guid replayId, CancellationToken ct)
         {
-            return Result.Failure<VendorOrderResponse>(version.Error);
+            VendorOrder? entity = await vendorOrders.GetByIdAsync(request.VendorOrderId, ct);
+            return entity is null
+                ? Result.Failure<VendorOrderResponse>(VendorOrderErrors.NotFound(request.VendorOrderId))
+                : VendorOrderMaps.Map(entity, true);
         }
-
-        Result transitioned = entity.Transition(action, clock.UtcNow);
-        if (transitioned.IsFailure)
-        {
-            return Result.Failure<VendorOrderResponse>(transitioned.Error);
-        }
-
-        OrderingIdempotency.Claim(
-            operations,
-            evaluated.Value,
-            "vendor-order-transition",
-            entity.Id,
-            clock.UtcNow);
-
-        Result save = await unitOfWork.SaveAsync(
-            VendorOrderErrors.ConcurrencyConflict,
-            VendorOrderErrors.Conflict,
-            cancellationToken);
-
-        return save.IsFailure
-            ? Result.Failure<VendorOrderResponse>(save.Error)
-            : VendorOrderMaps.Map(entity, false);
     }
 }

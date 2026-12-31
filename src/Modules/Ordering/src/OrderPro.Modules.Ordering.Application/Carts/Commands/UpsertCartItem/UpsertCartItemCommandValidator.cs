@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.UpsertCartItem;
 
 internal sealed class UpsertCartItemCommandValidator : AbstractValidator<UpsertCartItemCommand>
@@ -9,7 +10,7 @@ internal sealed class UpsertCartItemCommandValidator : AbstractValidator<UpsertC
         RuleFor(x => x.CartId).NotEmpty();
         RuleFor(x => x.VendorProductId).NotEmpty();
         RuleFor(x => x.Quantity).GreaterThan(0);
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
         RuleFor(x => x.MutationSource).MaximumLength(64);
     }
 }

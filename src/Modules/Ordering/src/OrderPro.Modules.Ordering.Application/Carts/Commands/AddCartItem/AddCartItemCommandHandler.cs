@@ -1,7 +1,7 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
@@ -13,8 +13,8 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.AddCartItem;
 
 internal sealed class AddCartItemCommandHandler(
-    ICartRepository carts,
-    IRoutingOperationRepository operations,
+    ICartCommandRepository carts,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     IPricingOfferApi pricing,
     ICatalogQueryApi catalog,
     IInventoryAvailabilityApi inventory,
@@ -24,7 +24,7 @@ internal sealed class AddCartItemCommandHandler(
     public async Task<Result<CartResponse>> Handle(AddCartItemCommand request, CancellationToken cancellationToken)
     {
         var fingerprint = new { request.CartId, request.ProductId, request.Quantity };
-        Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+        Result<EvaluatedIdempotency> evaluated = await CartIdempotency.EvaluateSharedAsync(
             operations,
             request.ActorUserId,
             "add_cart_item",
@@ -37,7 +37,7 @@ internal sealed class AddCartItemCommandHandler(
             return Result.Failure<CartResponse>(evaluated.Error);
         }
 
-        Result<Guid?> replay = CartIdempotency.ReplayOrProceed(evaluated.Value);
+        var replay = Result.Success<Guid?>(evaluated.Value.ShouldReplay ? evaluated.Value.ResourceId : null);
         if (replay.IsFailure)
         {
             return Result.Failure<CartResponse>(replay.Error);
@@ -104,7 +104,8 @@ internal sealed class AddCartItemCommandHandler(
         }
 
         return await unitOfWork.ExecuteSerializableAsync(
-            ct => PersistAsync(request, fingerprint, prepared.Value, ct),
+            ct => OrderingIdempotency.ExecuteWithinTransactionAsync(operations, IdempotencyDecision.Proceed() with { Definition = evaluated.Value.Definition },
+                (claim, token) => PersistAsync(request, claim, prepared.Value, token), (replayId, token) => CartResponseFactory.LoadOwnedAsync(carts, request.ActorUserId, request.CartId, true, token), ct),
             CartErrors.ConcurrencyConflict,
             CartErrors.Conflict,
             cancellationToken);
@@ -202,7 +203,7 @@ internal sealed class AddCartItemCommandHandler(
 
     private async Task<Result<CartResponse>> PersistAsync(
         AddCartItemCommand request,
-        object fingerprint,
+        Action<Guid> claim,
         PreparedAdd prepared,
         CancellationToken cancellationToken)
     {
@@ -239,18 +240,8 @@ internal sealed class AddCartItemCommandHandler(
 
         DateTime now = dateTimeProvider.UtcNow;
         cart.Touch(now);
-        Result claimed = CartIdempotency.Claim(
-            operations,
-            request.ActorUserId,
-            "add_cart_item",
-            request.IdempotencyKey,
-            fingerprint,
-            savedItem.Value.Id,
-            now);
-
-        return claimed.IsFailure
-            ? Result.Failure<CartResponse>(claimed.Error)
-            : CartResponseFactory.Create(cart, cart.Items.ToArray(), false);
+        claim(savedItem.Value.Id);
+        return CartResponseFactory.Create(cart, cart.Items.ToArray(), false);
     }
 
     private static CatalogDiscountFacts Map(CatalogProductDiscountFacts facts) =>

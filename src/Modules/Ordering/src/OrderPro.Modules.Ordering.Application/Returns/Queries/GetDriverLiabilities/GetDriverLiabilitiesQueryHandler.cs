@@ -1,8 +1,6 @@
+using OrderPro.Modules.Ordering.Application.Returns.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.DriverLiabilities;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
@@ -10,7 +8,7 @@ using OrderPro.Modules.Ordering.Application.Returns;
 
 namespace OrderPro.Modules.Ordering.Application.Returns.Queries.GetDriverLiabilities;
 
-internal sealed class GetDriverLiabilitiesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetDriverLiabilitiesQueryHandler(IReturnsQueryRepository repository)
     : IQueryHandler<GetDriverLiabilitiesQuery, IReadOnlyList<DriverLiabilityResponse>>
 {
     public async Task<Result<IReadOnlyList<DriverLiabilityResponse>>> Handle(
@@ -25,31 +23,7 @@ internal sealed class GetDriverLiabilitiesQueryHandler(IDbConnectionFactory dbCo
             status = parsed.ToString();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                l.Id,
-                l.DriverId,
-                l.RouteId,
-                l.OrderLineId,
-                l.ProductId,
-                l.Quantity,
-                l.UnitPriceMinorUnits,
-                l.AmountMinorUnits,
-                l.Reason,
-                l.Status,
-                l.Note,
-                l.RowVersion
-            FROM [ordering].DriverLiabilities AS l
-            WHERE (@DriverId IS NULL OR l.DriverId = @DriverId)
-              AND (@Status IS NULL OR l.Status = @Status)
-            ORDER BY l.CreatedAtUtc DESC, l.Id DESC;
-            """;
-
-        List<LiabilityRow> rows = (await connection.QueryAsync<LiabilityRow>(new CommandDefinition(
-            sql,
-            new { request.DriverId, Status = status }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<LiabilityRow> rows = await repository.GetDriverLiabilitiesAsync(request.DriverId, status, cancellationToken);
 
         return rows.Select(row => new DriverLiabilityResponse(
             row.Id,
@@ -67,7 +41,7 @@ internal sealed class GetDriverLiabilitiesQueryHandler(IDbConnectionFactory dbCo
             false)).ToArray();
     }
 
-    private sealed record LiabilityRow(
+    internal sealed record LiabilityRow(
         Guid Id,
         Guid DriverId,
         Guid RouteId,

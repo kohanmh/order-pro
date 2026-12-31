@@ -1,13 +1,11 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.Modules.Ordering.Application.Returns.Queries.Persistence;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Returns;
 
 namespace OrderPro.Modules.Ordering.Application.Returns.Queries.GetReturnReceipts;
 
-internal sealed class GetReturnReceiptsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetReturnReceiptsQueryHandler(IReturnsQueryRepository repository)
     : IQueryHandler<GetReturnReceiptsQuery, IReadOnlyList<ReturnReceiptResponse>>
 {
     public async Task<Result<IReadOnlyList<ReturnReceiptResponse>>> Handle(
@@ -15,47 +13,16 @@ internal sealed class GetReturnReceiptsQueryHandler(IDbConnectionFactory dbConne
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string receiptSql =
-            """
-            SELECT
-                r.Id,
-                r.ReceiptNumber,
-                r.ReturnRequestId,
-                r.WarehouseId,
-                r.ReceivedBy,
-                r.ReceivedAtUtc
-            FROM [ordering].ReturnReceipts AS r
-            WHERE (@ReturnRequestId IS NULL OR r.ReturnRequestId = @ReturnRequestId)
-            ORDER BY r.ReceivedAtUtc DESC, r.Id DESC;
-            """;
 
-        List<ReceiptRow> receipts = (await connection.QueryAsync<ReceiptRow>(
-            new CommandDefinition(receiptSql, new { request.ReturnRequestId }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<ReceiptRow> receipts = await repository.GetReturnReceiptsHeadersAsync(request.ReturnRequestId, cancellationToken);
         if (receipts.Count == 0)
         {
             return Array.Empty<ReturnReceiptResponse>();
         }
 
         Guid[] receiptIds = receipts.Select(x => x.Id).ToArray();
-        const string lineSql =
-            """
-            SELECT
-                l.Id,
-                l.ReturnReceiptId,
-                l.ReturnItemId,
-                l.Quantity,
-                l.InspectedCondition,
-                l.OriginalLotId,
-                l.ReceivedLotId,
-                l.Notes
-            FROM [ordering].ReturnReceiptLines AS l
-            WHERE l.ReturnReceiptId IN @ReceiptIds
-            ORDER BY l.Id;
-            """;
 
-        List<LineRow> lines =
-            (await connection.QueryAsync<LineRow>(new CommandDefinition(lineSql, new { ReceiptIds = receiptIds }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<LineRow> lines = await repository.GetReturnReceiptsLinesAsync(receiptIds, cancellationToken);
         ILookup<Guid, LineRow> grouped = lines.ToLookup(x => x.ReturnReceiptId);
 
         return receipts.Select(receipt => new ReturnReceiptResponse(
@@ -76,7 +43,7 @@ internal sealed class GetReturnReceiptsQueryHandler(IDbConnectionFactory dbConne
                 line.Notes)).ToArray())).ToArray();
     }
 
-    private sealed record ReceiptRow(
+    internal sealed record ReceiptRow(
         Guid Id,
         string ReceiptNumber,
         Guid ReturnRequestId,
@@ -84,7 +51,7 @@ internal sealed class GetReturnReceiptsQueryHandler(IDbConnectionFactory dbConne
         Guid ReceivedBy,
         DateTime ReceivedAtUtc);
 
-    private sealed record LineRow(
+    internal sealed record LineRow(
         Guid Id,
         Guid ReturnReceiptId,
         Guid ReturnItemId,

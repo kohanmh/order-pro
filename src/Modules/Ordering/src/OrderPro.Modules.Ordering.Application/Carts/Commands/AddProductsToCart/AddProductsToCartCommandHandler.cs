@@ -1,6 +1,6 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
@@ -19,8 +19,8 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.AddProductsToCart;
 
 internal sealed class AddProductsToCartCommandHandler(
-    ICartRepository carts,
-    IRoutingOperationRepository operations,
+    ICartCommandRepository carts,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     IPricingQueryApi pricing,
     ICatalogQueryApi catalog,
     IInventoryAvailabilityApi inventory,
@@ -65,7 +65,7 @@ internal sealed class AddProductsToCartCommandHandler(
                 request.ExpectedCartRowVersion
             }
             : new { request.CustomerId, request.StoreId, Lines = canonical };
-        Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+        Result<EvaluatedIdempotency> evaluated = await CartIdempotency.EvaluateSharedAsync(
             operations,
             request.ActorUserId,
             request.IdempotencyOperation,
@@ -78,7 +78,7 @@ internal sealed class AddProductsToCartCommandHandler(
             return Result.Failure<ReorderResultResponse>(evaluated.Error);
         }
 
-        Result<Guid?> replay = CartIdempotency.ReplayOrProceed(evaluated.Value);
+        var replay = Result.Success<Guid?>(evaluated.Value.ShouldReplay ? evaluated.Value.ResourceId : null);
         if (replay.IsFailure)
         {
             return Result.Failure<ReorderResultResponse>(replay.Error);
@@ -131,10 +131,15 @@ internal sealed class AddProductsToCartCommandHandler(
         }
 
         Result<PersistOutcome> committed = await unitOfWork.ExecuteSerializableAsync(
-            ct => PersistAsync(request, fingerprint, prepared.Value, ct),
+            ct => OrderingIdempotency.ExecuteWithinTransactionAsync(operations, IdempotencyDecision.Proceed() with { Definition = evaluated.Value.Definition },
+                (claim, token) => PersistAsync(request, claim, prepared.Value, token), (replayId, token) => Task.FromResult<Result<PersistOutcome>>(new PersistOutcome(new ReorderResultResponse(replayId, [], [], true), null)), ct, allowNoReceipt: true),
             CartErrors.ConcurrencyConflict,
             CartErrors.Conflict,
             cancellationToken);
+        if (committed.IsSuccess && committed.Value.Response.Replayed)
+        {
+            return await AttachCartAsync(committed.Value.Response, request, null, cancellationToken);
+        }
         if (committed.IsFailure || committed.Value.Response.Added.Count == 0)
         {
             return committed.IsFailure
@@ -438,7 +443,7 @@ internal sealed class AddProductsToCartCommandHandler(
 
     private async Task<Result<PersistOutcome>> PersistAsync(
         AddProductsToCartCommand request,
-        object fingerprint,
+        Action<Guid> claim,
         PreparedBatch prepared,
         CancellationToken cancellationToken)
     {
@@ -473,7 +478,7 @@ internal sealed class AddProductsToCartCommandHandler(
             }
 
             cart = created.Value;
-            carts.Insert(cart);
+            carts.Add(cart);
         }
 
         var added = new List<ReorderLineResponse>();
@@ -527,21 +532,11 @@ internal sealed class AddProductsToCartCommandHandler(
         }
 
         cart.Touch(now);
-        Result claimed = CartIdempotency.Claim(
-            operations,
-            request.ActorUserId,
-            request.IdempotencyOperation,
-            request.IdempotencyKey,
-            fingerprint,
-            cart.Id,
-            now);
-
-        return claimed.IsFailure
-            ? Result.Failure<PersistOutcome>(claimed.Error)
-            : new PersistOutcome(new ReorderResultResponse(cart.Id, added, skipped, false), cart);
+        claim(cart.Id);
+        return new PersistOutcome(new ReorderResultResponse(cart.Id, added, skipped, false), cart);
     }
 
-    private sealed record PersistOutcome(ReorderResultResponse Response, Cart Cart);
+    private sealed record PersistOutcome(ReorderResultResponse Response, Cart? Cart);
 
     private sealed record PreparedLine(
         Guid ProductId,

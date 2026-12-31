@@ -1,6 +1,6 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using Microsoft.Extensions.Logging;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
@@ -16,8 +16,8 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.UpsertCartItem;
 
 internal sealed class UpsertCartItemCommandHandler(
-    ICartRepository carts,
-    IRoutingOperationRepository operations,
+    ICartCommandRepository carts,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     IPricingQueryApi pricing,
     ICatalogQueryApi catalog,
     ICustomerStoreAccessApi customers,
@@ -36,7 +36,7 @@ internal sealed class UpsertCartItemCommandHandler(
             request.Quantity,
             request.MutationSource
         };
-        Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+        Result<EvaluatedIdempotency> evaluated = await CartIdempotency.EvaluateSharedAsync(
             operations,
             request.ActorUserId,
             "upsert_cart_item",
@@ -49,7 +49,7 @@ internal sealed class UpsertCartItemCommandHandler(
             return Result.Failure<CartResponse>(evaluated.Error);
         }
 
-        Result<Guid?> replay = CartIdempotency.ReplayOrProceed(evaluated.Value);
+        var replay = Result.Success<Guid?>(evaluated.Value.ShouldReplay ? evaluated.Value.ResourceId : null);
         if (replay.IsFailure)
         {
             return Result.Failure<CartResponse>(replay.Error);
@@ -144,50 +144,48 @@ internal sealed class UpsertCartItemCommandHandler(
             }
         }
 
-        Result<CartItem> savedItem = CartQuoteApplier.Apply(
-            carts,
-            cart,
-            existing,
-            quote,
-            facts,
-            request.Quantity);
+        bool mutated = false;
+        Result<Guid> receipt = await unitOfWork.ExecuteSerializableAsync(
+            ct => operations.ExecuteAsync(evaluated.Value.Definition ?? throw new InvalidOperationException("Missing shared receipt definition."), token =>
+            {
+                Result<CartItem> savedItem = CartQuoteApplier.Apply(
+                    carts,
+                    cart,
+                    existing,
+                    quote,
+                    facts,
+                    request.Quantity);
 
-        if (savedItem.IsFailure)
+                if (savedItem.IsFailure)
+                {
+                    return Task.FromResult(Result.Failure<Guid>(savedItem.Error));
+                }
+
+                DateTime now = dateTimeProvider.UtcNow;
+                cart.Touch(now);
+                mutated = true;
+                return Task.FromResult(Result.Success(savedItem.Value.Id));
+            }, ct), CartErrors.ConcurrencyConflict, CartErrors.Conflict, cancellationToken);
+        if (receipt.IsFailure)
         {
-            return Result.Failure<CartResponse>(savedItem.Error);
+            return Result.Failure<CartResponse>(receipt.Error);
         }
-
-        DateTime now = dateTimeProvider.UtcNow;
-        cart.Touch(now);
-        Result claimed = CartIdempotency.Claim(
-            operations,
-            request.ActorUserId,
-            "upsert_cart_item",
-            request.IdempotencyKey,
-            fingerprint,
-            savedItem.Value.Id,
-            now);
-
-        if (claimed.IsFailure)
+        if (!mutated)
         {
-            return Result.Failure<CartResponse>(claimed.Error);
-        }
-
-        Result saved = await unitOfWork.SaveAsync(
-            CartErrors.ConcurrencyConflict,
-            CartErrors.Conflict,
-            cancellationToken);
-
-        if (saved.IsFailure)
-        {
-            return Result.Failure<CartResponse>(saved.Error);
+            // A concurrent request completed after the original inspection; refresh the resource response below.
+            Cart? replayedCart = await carts.GetOwnedAsync(request.ActorUserId, request.CartId, cancellationToken);
+            if (replayedCart is null)
+            {
+                return Result.Failure<CartResponse>(CartErrors.NotFound(request.CartId));
+            }
+            cart = replayedCart;
         }
 
         return await BuildResponseAsync(
             cart,
             request.ActorUserId,
             request.BearerToken,
-            false,
+            !mutated,
             new Dictionary<Guid, CatalogDiscountFacts> { [facts.ProductId] = facts },
             cancellationToken);
     }

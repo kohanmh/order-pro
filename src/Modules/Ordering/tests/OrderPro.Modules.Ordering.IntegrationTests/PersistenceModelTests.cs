@@ -147,7 +147,8 @@ public sealed class PersistenceModelTests
         Assert.NotNull(context.Model.FindEntityType(typeof(RouteStop)));
         Assert.True(context.Model.FindEntityType(typeof(RouteStop))!
             .FindProperty(nameof(RouteStop.RowVersion))!.IsConcurrencyToken);
-        Assert.DoesNotContain(context.Model.FindEntityType(typeof(RoutingOperation))!.GetIndexes(), x => x.IsUnique);
+        Assert.Null(context.Model.FindEntityType(typeof(RoutingOperation)));
+        Assert.Contains(context.Model.FindEntityType(typeof(OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified.IdempotencyRecord))!.GetIndexes(), x => x.IsUnique);
         Assert.NotNull(context.Model.FindEntityType(typeof(Shipment)));
         Assert.True(context.Model.FindEntityType(typeof(Shipment))!
             .FindProperty(nameof(Shipment.RowVersion))!.IsConcurrencyToken);

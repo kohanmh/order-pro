@@ -4,7 +4,7 @@ using OrderPro.Modules.Ordering.Domain.Shipments;
 namespace OrderPro.Modules.Ordering.Domain.OrderExceptions;
 
 #pragma warning disable CA1711, S2166 // The name intentionally preserves the source-domain ubiquitous language.
-public sealed class OrderException : AggregateRoot
+public sealed class OrderException : AggregateRoot<Guid>
 {
     private OrderException()
     {

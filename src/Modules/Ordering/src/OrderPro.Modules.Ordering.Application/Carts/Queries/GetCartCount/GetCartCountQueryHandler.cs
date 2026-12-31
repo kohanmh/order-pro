@@ -1,8 +1,9 @@
+using OrderPro.Modules.Ordering.Application.Carts.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.Carts;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartCount;
 
-internal sealed class GetCartCountQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetCartCountQueryHandler(ICartQueryRepository repository)
     : IQueryHandler<GetCartCountQuery, CartCountResponse>
 {
     public async Task<Result<CartCountResponse>> Handle(
@@ -14,35 +15,11 @@ internal sealed class GetCartCountQueryHandler(IDbConnectionFactory dbConnection
             return Result.Failure<CartCountResponse>(OrderingErrors.ActorRequired);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        const string existsSql =
-            """
-            SELECT CASE WHEN EXISTS (
-                SELECT 1 FROM [ordering].Carts
-                WHERE Id = @CartId AND UserId = @ActorUserId
-            ) THEN 1 ELSE 0 END;
-            """;
-
-        int exists = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition(existsSql, new { request.CartId, request.ActorUserId }, cancellationToken: cancellationToken));
-
-        if (exists == 0)
+        if (!await repository.IsOwnedAsync(request.CartId, request.ActorUserId, cancellationToken))
         {
             return Result.Failure<CartCountResponse>(CartErrors.NotFound(request.CartId));
         }
 
-        const string sql =
-            $"""
-            SELECT
-                COUNT(*) AS {nameof(CartCountResponse.LineCount)},
-                ISNULL(SUM(Quantity), 0) AS {nameof(CartCountResponse.TotalQuantity)}
-            FROM [ordering].CartItems
-            WHERE [CartId] = @CartId;
-            """;
-
-        CartCountResponse row = await connection.QuerySingleAsync<CartCountResponse>(
-            new CommandDefinition(sql, new { request.CartId }, cancellationToken: cancellationToken));
-        return row;
+        return await repository.CountAsync(request.CartId, cancellationToken);
     }
 }

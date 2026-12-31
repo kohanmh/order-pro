@@ -1,3 +1,4 @@
+using OrderPro.Modules.Ordering.Application.Admin.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Identity.PublicApi;
@@ -6,7 +7,7 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.Orders.GetAdminOrder;
 
 internal sealed class GetAdminOrderQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IAdminQueryRepository repository,
     IIdentityUserDirectoryApi identity,
     IPricingVendorDirectoryApi pricing)
     : IQueryHandler<GetAdminOrderQuery, AdminOrderDetailResponse>
@@ -16,78 +17,12 @@ internal sealed class GetAdminOrderQueryHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            $"""
-            SELECT
-                o.[Id]                      AS {nameof(OrderRow.Id)},
-                o.[CustomerId]              AS {nameof(OrderRow.CustomerId)},
-                o.[UserId]                  AS {nameof(OrderRow.UserId)},
-                o.[StoreId]                 AS {nameof(OrderRow.StoreId)},
-                o.[Status]                  AS {nameof(OrderRow.Status)},
-                o.[SubtotalMinorUnits]      AS {nameof(OrderRow.SubtotalMinorUnits)},
-                o.[DiscountMinorUnits]      AS {nameof(OrderRow.DiscountMinorUnits)},
-                o.[TaxMinorUnits]           AS {nameof(OrderRow.TaxMinorUnits)},
-                o.[TotalMinorUnits]         AS {nameof(OrderRow.TotalMinorUnits)},
-                o.[Currency]                AS {nameof(OrderRow.Currency)},
-                o.[CreatedAtUtc]            AS {nameof(OrderRow.CreatedAtUtc)},
-                o.[DiscountReservationId]   AS {nameof(OrderRow.DiscountReservationId)},
-                o.[RowVersion]              AS {nameof(OrderRow.RowVersion)},
-                o.[CustomerNameSnapshot]    AS {nameof(OrderRow.CustomerNameSnapshot)},
-                o.[StoreNameSnapshot]       AS {nameof(OrderRow.StoreNameSnapshot)},
-                o.[VendorNameSnapshot]      AS {nameof(OrderRow.VendorNameSnapshot)},
-                o.[RecipientNameSnapshot]   AS {nameof(OrderRow.RecipientNameSnapshot)},
-                o.[RecipientPhoneSnapshot]  AS {nameof(OrderRow.RecipientPhoneSnapshot)},
-                o.[DeliveryAddressSnapshot] AS {nameof(OrderRow.DeliveryAddressSnapshot)}
-            FROM [ordering].Orders AS o
-            WHERE o.Id = @OrderId;
 
-            SELECT
-                l.[Id]                      AS {nameof(LineRow.Id)},
-                l.[ProductId]               AS {nameof(LineRow.ProductId)},
-                l.[VendorProductId]         AS {nameof(LineRow.VendorProductId)},
-                l.[VendorBranchId]          AS {nameof(LineRow.VendorBranchId)},
-                l.[PriceId]                 AS {nameof(LineRow.PriceId)},
-                l.[Quantity]                AS {nameof(LineRow.Quantity)},
-                l.[UnitPriceMinorUnits]     AS {nameof(LineRow.UnitPriceMinorUnits)},
-                l.[UnitCostMinorUnits]      AS {nameof(LineRow.UnitCostMinorUnits)},
-                l.[DiscountMinorUnits]      AS {nameof(LineRow.DiscountMinorUnits)},
-                l.[TaxPercent]              AS {nameof(LineRow.TaxPercent)},
-                l.[TaxMinorUnits]           AS {nameof(LineRow.TaxMinorUnits)},
-                l.[Currency]                AS {nameof(LineRow.Currency)},
-                l.[PricingSource]           AS {nameof(LineRow.PricingSource)},
-                l.[PricingReference]        AS {nameof(LineRow.PricingReference)},
-                l.[ProductNameSnapshot]     AS {nameof(LineRow.ProductNameSnapshot)},
-                l.[ProductSkuSnapshot]      AS {nameof(LineRow.ProductSkuSnapshot)},
-                l.[UnitSnapshot]            AS {nameof(LineRow.UnitSnapshot)},
-                l.[VendorNameSnapshot]      AS {nameof(LineRow.VendorNameSnapshot)},
-                l.[PricedAtUtc]             AS {nameof(LineRow.PricedAtUtc)},
-                l.[PriceValidFromUtc]       AS {nameof(LineRow.PriceValidFromUtc)},
-                l.[PriceValidUntilUtc]      AS {nameof(LineRow.PriceValidUntilUtc)},
-                l.[FulfilledQuantity]       AS {nameof(LineRow.FulfilledQuantity)},
-                l.[BackorderedQuantity]     AS {nameof(LineRow.BackorderedQuantity)},
-                l.[DamagedQuantity]         AS {nameof(LineRow.DamagedQuantity)}
-            FROM [ordering].OrderLines AS l
-            WHERE l.OrderId = @OrderId
-            ORDER BY l.VendorBranchId, l.Id;
+        (OrderRow? order, IReadOnlyList<LineRow> lineRows, IReadOnlyList<StatusHistoryRow> historyRows) batch = await repository.GetAdminOrderAsync(request.OrderId, cancellationToken);
 
-            SELECT
-                h.[Id]                AS {nameof(StatusHistoryRow.Id)},
-                h.[FromStatus]        AS {nameof(StatusHistoryRow.FromStatus)},
-                h.[ToStatus]          AS {nameof(StatusHistoryRow.ToStatus)},
-                h.[OccurredAtUtc]     AS {nameof(StatusHistoryRow.OccurredAtUtc)}
-            FROM [ordering].OrderStatusHistory AS h
-            WHERE h.OrderId = @OrderId
-            ORDER BY h.OccurredAtUtc, h.Id;
-            """;
-
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(new CommandDefinition(
-            sql,
-            new { request.OrderId }, cancellationToken: cancellationToken));
-
-        OrderRow? order = await grid.ReadSingleOrDefaultAsync<OrderRow>();
-        List<LineRow> lineRows = (await grid.ReadAsync<LineRow>()).AsList();
-        List<StatusHistoryRow> historyRows = (await grid.ReadAsync<StatusHistoryRow>()).AsList();
+        OrderRow? order = batch.order;
+        IReadOnlyList<LineRow> lineRows = batch.lineRows;
+        IReadOnlyList<StatusHistoryRow> historyRows = batch.historyRows;
         AdminOrderStatusHistoryResponse[] history =
         [
             .. historyRows.Select(row => new AdminOrderStatusHistoryResponse(
@@ -230,7 +165,7 @@ internal sealed class GetAdminOrderQueryHandler(
             line.DamagedQuantity);
     }
 
-    private sealed record OrderRow(
+    internal sealed record OrderRow(
         Guid Id,
         Guid CustomerId,
         Guid UserId,
@@ -251,7 +186,7 @@ internal sealed class GetAdminOrderQueryHandler(
         string? RecipientPhoneSnapshot,
         string? DeliveryAddressSnapshot);
 
-    private sealed record LineRow(
+    internal sealed record LineRow(
         Guid Id,
         Guid ProductId,
         Guid VendorProductId,
@@ -277,7 +212,7 @@ internal sealed class GetAdminOrderQueryHandler(
         int BackorderedQuantity,
         int DamagedQuantity);
 
-    private sealed record StatusHistoryRow(
+    internal sealed record StatusHistoryRow(
         Guid Id,
         int FromStatus,
         int ToStatus,

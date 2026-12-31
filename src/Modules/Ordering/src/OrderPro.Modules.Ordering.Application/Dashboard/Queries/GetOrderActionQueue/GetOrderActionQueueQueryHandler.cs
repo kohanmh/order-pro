@@ -1,15 +1,13 @@
+using OrderPro.Modules.Ordering.Application.Dashboard.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.Orders;
-using System.Data.Common;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Dashboard.Queries.GetOrderActionQueue;
 
 internal sealed class GetOrderActionQueueQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IDashboardQueryRepository repository,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<GetOrderActionQueueQuery, OrderActionQueueResponse>
 {
@@ -38,26 +36,7 @@ internal sealed class GetOrderActionQueueQueryHandler(
             (fromUtc, toUtc) = (toUtc, fromUtc);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        const string openSql =
-            """
-            SELECT
-                o.Status,
-                COUNT(*) AS Count,
-                ISNULL(SUM(o.TotalMinorUnits), 0) AS TotalMinorUnits
-            FROM [ordering].Orders AS o
-            WHERE o.Status IN @OpenStatuses
-            GROUP BY o.Status;
-            """;
-
-        List<StatusCountRow> openRows =
-            (await connection.QueryAsync<StatusCountRow>(
-                new CommandDefinition(
-                    openSql,
-                    new { OpenStatuses },
-                    cancellationToken: cancellationToken)))
-            .AsList();
+        IReadOnlyList<StatusCountRow> openRows = await repository.OpenCountsAsync(OpenStatuses, cancellationToken);
 
         var openByStatus = openRows.ToDictionary(x => x.Status);
         IReadOnlyList<OrderActionQueueStatusCount> openCounts =
@@ -67,50 +46,9 @@ internal sealed class GetOrderActionQueueQueryHandler(
             CountFor(OrderStatus.Shipped)
         ];
 
-        const string cancelledSql =
-            """
-            SELECT COUNT(*)
-            FROM [ordering].Orders AS o
-            WHERE o.Status = @Cancelled
-              AND o.CreatedAtUtc >= @FromUtc
-              AND o.CreatedAtUtc < @ToUtc;
-            """;
+        int cancelledInPeriod = await repository.CancelledCountAsync(fromUtc, toUtc, (int)OrderStatus.Cancelled, cancellationToken);
 
-        int cancelledInPeriod = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition(
-                cancelledSql,
-                new
-                {
-                    Cancelled = (int)OrderStatus.Cancelled,
-                    FromUtc = fromUtc,
-                    ToUtc = toUtc
-                },
-                cancellationToken: cancellationToken));
-
-        const string attentionSql =
-            """
-            SELECT
-                o.Id,
-                o.CustomerNameSnapshot AS Customer,
-                o.StoreNameSnapshot AS Store,
-                o.Status,
-                o.TotalMinorUnits,
-                o.Currency,
-                o.CreatedAtUtc
-            FROM [ordering].Orders AS o
-            WHERE o.Status = @Pending
-            ORDER BY o.CreatedAtUtc ASC, o.Id ASC
-            OFFSET 0 ROWS
-            FETCH NEXT @Take ROWS ONLY;
-            """;
-
-        List<AttentionRow> attentionRows =
-            (await connection.QueryAsync<AttentionRow>(
-                new CommandDefinition(
-                    attentionSql,
-                    new { Pending = (int)OrderStatus.Pending, Take = attentionLimit },
-                    cancellationToken: cancellationToken)))
-            .AsList();
+        IReadOnlyList<AttentionRow> attentionRows = await repository.AttentionAsync((int)OrderStatus.Pending, attentionLimit, cancellationToken);
 
         List<OrderActionQueueItemResponse> attention =
         [
@@ -140,9 +78,9 @@ internal sealed class GetOrderActionQueueQueryHandler(
         }
     }
 
-    private sealed record StatusCountRow(int Status, int Count, long TotalMinorUnits);
+    internal sealed record StatusCountRow(int Status, int Count, long TotalMinorUnits);
 
-    private sealed record AttentionRow(
+    internal sealed record AttentionRow(
         Guid Id,
         string Customer,
         string Store,

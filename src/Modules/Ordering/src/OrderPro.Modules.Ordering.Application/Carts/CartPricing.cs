@@ -219,7 +219,7 @@ internal static class CartPricing
     }
 
     public static string ItemsFingerprint(IEnumerable<CartItem> items) =>
-        IdempotencyFingerprint.Compute(
+        OrderingIdempotency.SnapshotFingerprint(
             items.OrderBy(x => x.Id).Select(x => new
             {
                 x.Id,
@@ -238,7 +238,7 @@ internal static class CartPricing
                 x.PricedAtUtc,
                 x.PriceValidFromUtc,
                 x.PriceValidUntilUtc,
-                Version = Convert.ToBase64String(x.RowVersion)
+                Version = RowVersionParser.ToBase64(x.RowVersion)
             }).ToArray());
 
     public static bool IsSkippableOfferError(Error error) =>

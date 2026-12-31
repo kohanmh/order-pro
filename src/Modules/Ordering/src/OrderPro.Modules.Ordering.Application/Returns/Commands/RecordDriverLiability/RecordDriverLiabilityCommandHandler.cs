@@ -1,11 +1,9 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
+using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
 using OrderPro.Modules.Ordering.Domain.DriverLiabilities;
 using OrderPro.Modules.Ordering.Domain.ReturnRequests;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
-using System.Data.Common;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
@@ -14,10 +12,10 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Ordering.Application.Returns.Commands.RecordDriverLiability;
 
 internal sealed class RecordDriverLiabilityCommandHandler(
-    IDeliveryRouteRepository routes,
-    IDriverLiabilityRepository liabilities,
-    IRoutingOperationRepository operations,
-    IDbConnectionFactory dbConnectionFactory,
+    IDeliveryRouteCommandRepository routes,
+    IDriverLiabilityCommandRepository liabilities,
+    IBusinessIdempotency<OrderingWriteModule> operations,
+    IOrderCommandRepository orders,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<RecordDriverLiabilityCommand, DriverLiabilityResponse>
 {
@@ -53,78 +51,62 @@ internal sealed class RecordDriverLiabilityCommandHandler(
 
         if (evaluated.Value.ShouldReplay)
         {
-            DriverLiability? replayed = await liabilities.GetAsync(evaluated.Value.ResourceId, cancellationToken);
+            return await ReplayAsync(evaluated.Value.ResourceId, cancellationToken);
+        }
+
+        return await OrderingIdempotency.ExecuteResourceAsync(
+            operations, evaluated.Value, unitOfWork,
+            async (claim, ct) =>
+            {
+                DeliveryRoute? route = await routes.GetByIdAsync(request.RouteId, ct);
+                if (route is null || route.DriverId != request.DriverId)
+                {
+                    return Result.Failure<DriverLiabilityResponse>(ReturnErrors.LiabilityRouteMismatch);
+                }
+
+                if (!await orders.MatchesOrderPriceAsync(request.OrderLineId, request.ProductId, request.UnitPriceMinorUnits, ct))
+                {
+                    return Result.Failure<DriverLiabilityResponse>(ReturnErrors.LiabilityPriceMismatch);
+                }
+
+                Result<DriverLiability> recorded = DriverLiability.Record(
+                    request.DriverId,
+                    route.Id,
+                    request.OrderLineId,
+                    request.ProductId,
+                    request.Quantity,
+                    request.UnitPriceMinorUnits,
+                    reason,
+                    request.Note ?? string.Empty,
+                    request.ActorId,
+                    clock.UtcNow);
+                if (recorded.IsFailure)
+                {
+                    return Result.Failure<DriverLiabilityResponse>(recorded.Error);
+                }
+
+                DriverLiability liability = recorded.Value;
+                liabilities.Add(liability);
+                claim(liability.Id);
+
+                Result save = await unitOfWork.SaveAsync(
+                    ReturnErrors.ConcurrencyConflict,
+                    ReturnErrors.Conflict,
+                    ct);
+
+                return save.IsFailure
+                    ? Result.Failure<DriverLiabilityResponse>(save.Error)
+                    : ReturnMaps.Liability(liability, false);
+            },
+            ReplayAsync, ReturnErrors.ConcurrencyConflict, ReturnErrors.Conflict, cancellationToken);
+
+        async Task<Result<DriverLiabilityResponse>> ReplayAsync(Guid replayId, CancellationToken ct)
+        {
+            DriverLiability? replayed = await liabilities.GetByIdAsync(replayId, ct);
             return replayed is null
-                ? Result.Failure<DriverLiabilityResponse>(ReturnErrors.LiabilityNotFound(evaluated.Value.ResourceId))
+                ? Result.Failure<DriverLiabilityResponse>(ReturnErrors.LiabilityNotFound(replayId))
                 : ReturnMaps.Liability(replayed, true);
         }
-
-        DeliveryRoute? route = await routes.GetAsync(request.RouteId, cancellationToken);
-        if (route is null || route.DriverId != request.DriverId)
-        {
-            return Result.Failure<DriverLiabilityResponse>(ReturnErrors.LiabilityRouteMismatch);
-        }
-
-        if (!await MatchesOrderPriceAsync(request, cancellationToken))
-        {
-            return Result.Failure<DriverLiabilityResponse>(ReturnErrors.LiabilityPriceMismatch);
-        }
-
-        Result<DriverLiability> recorded = DriverLiability.Record(
-            request.DriverId,
-            route.Id,
-            request.OrderLineId,
-            request.ProductId,
-            request.Quantity,
-            request.UnitPriceMinorUnits,
-            reason,
-            request.Note ?? string.Empty,
-            request.ActorId,
-            clock.UtcNow);
-        if (recorded.IsFailure)
-        {
-            return Result.Failure<DriverLiabilityResponse>(recorded.Error);
-        }
-
-        DriverLiability liability = recorded.Value;
-        liabilities.Insert(liability);
-        OrderingIdempotency.Claim(operations, evaluated.Value, "record_liability", liability.Id, clock.UtcNow);
-
-        Result save = await unitOfWork.SaveAsync(
-            ReturnErrors.ConcurrencyConflict,
-            ReturnErrors.Conflict,
-            cancellationToken);
-
-        return save.IsFailure
-            ? Result.Failure<DriverLiabilityResponse>(save.Error)
-            : ReturnMaps.Liability(liability, false);
     }
 
-    private async Task<bool> MatchesOrderPriceAsync(
-        RecordDriverLiabilityCommand request,
-        CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT TOP (1) 1
-            FROM [ordering].OrderLines AS l
-            INNER JOIN [ordering].Orders AS o ON o.Id = l.OrderId
-            WHERE l.Id = @OrderLineId
-              AND l.ProductId = @ProductId
-              AND l.UnitPriceMinorUnits = @UnitPriceMinorUnits;
-            """;
-
-        int? exists = await connection.QuerySingleOrDefaultAsync<int?>(new CommandDefinition(
-            sql,
-            new
-            {
-                request.OrderLineId,
-                request.ProductId,
-                request.UnitPriceMinorUnits
-            }, cancellationToken: cancellationToken));
-
-        return exists.HasValue;
-    }
 }

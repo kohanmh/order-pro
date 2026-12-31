@@ -7,13 +7,13 @@ namespace OrderPro.Modules.Ordering.Application.Routing;
 internal static class RouteOrderLoader
 {
     public static async Task<Result<Order>> LoadAsync(
-        IOrderRepository orders,
-        IVendorOrderRepository vendorOrders,
+        IOrderCommandRepository orders,
+        IVendorOrderCommandRepository vendorOrders,
         Guid orderId,
         Guid branchId,
         CancellationToken cancellationToken)
     {
-        Order? order = await orders.GetAsync(orderId, cancellationToken);
+        Order? order = await orders.GetByIdAsync(orderId, cancellationToken);
         if (order is null)
         {
             return Result.Failure<Order>(OrderErrors.NotFound(orderId));

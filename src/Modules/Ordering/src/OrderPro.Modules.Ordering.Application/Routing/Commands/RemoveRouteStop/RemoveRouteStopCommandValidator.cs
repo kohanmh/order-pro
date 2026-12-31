@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Ordering.Application.Routing.Commands.RemoveRouteStop;
@@ -8,6 +9,6 @@ internal sealed class RemoveRouteStopCommandValidator : AbstractValidator<Remove
     {
         RuleFor(x => x.RouteId).NotEmpty();
         RuleFor(x => x.StopId).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

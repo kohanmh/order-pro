@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Data;
 using System.Data.Common;
 using System.Text.Json;
@@ -141,7 +142,11 @@ internal sealed class UnifiedDomainOutboxProcessor<TDbContext, TUnitOfWork>(
     private async Task RecordFailureAsync(string table, DomainWork row, Exception exception,
         DbConnection connection, DbTransaction? transaction, CancellationToken ct)
     {
-        bool exhausted = exception is JsonException || row.AttemptCount + 1 >= settings.Delivery.MaxAttempts;
+        int attempt = row.AttemptCount + 1;
+        DomainDeliveryFailure? policy = routes.ClassifyDomainFailure(exception, attempt);
+        bool exhausted = exception is JsonException || policy?.Terminal == true || attempt >= settings.Delivery.MaxAttempts;
+        string failure = policy?.Error ?? exception.GetType().Name;
+        int delay = policy is null ? settings.Delivery.RetryDelay(attempt) : Math.Clamp(policy.RetryMilliseconds, 1, 3_600_000);
         int updated = await connection.ExecuteAsync(new CommandDefinition($"""
             UPDATE {table}
             SET Status=CASE WHEN @exhausted=1 THEN 6 ELSE 5 END, Error=@failure,
@@ -149,11 +154,21 @@ internal sealed class UnifiedDomainOutboxProcessor<TDbContext, TUnitOfWork>(
                 DeadLetteredAtUtc=CASE WHEN @exhausted=1 THEN SYSUTCDATETIME() ELSE DeadLetteredAtUtc END,
                 NextAttemptAtUtc=CASE WHEN @exhausted=0 THEN DATEADD(millisecond,@delay,SYSUTCDATETIME()) END
             WHERE Id=@Id AND EventKind=0 AND Status IN (0,5) AND AttemptCount=@AttemptCount;
-            """, new { row.Id, row.AttemptCount, exhausted, failure = exception.GetType().Name,
-            delay = settings.Delivery.RetryDelay(row.AttemptCount + 1) }, transaction, cancellationToken: ct));
+            """, new { row.Id, row.AttemptCount, exhausted, failure,
+            delay }, transaction, cancellationToken: ct));
         if (updated == 1 && exhausted)
         {
             UnifiedMessagingDiagnostics.DeadLetters.Add(1, new("module", routes.Module), new("kind", "domain"));
+            if (policy is not null)
+            {
+                ILogger<UnifiedDomainOutboxProcessor<TDbContext, TUnitOfWork>> logger =
+                    services.GetRequiredService<ILogger<UnifiedDomainOutboxProcessor<TDbContext, TUnitOfWork>>>();
+                if (logger.IsEnabled(LogLevel.Critical))
+                {
+                    logger.LogCritical("Domain outbox requires manual recovery: Module={Module}, OutboxMessageId={OutboxMessageId}, Contract={Contract}, AttemptCount={AttemptCount}, Reason={Reason}",
+                    routes.Module, row.Id, row.Type, attempt, failure);
+                }
+            }
         }
     }
 

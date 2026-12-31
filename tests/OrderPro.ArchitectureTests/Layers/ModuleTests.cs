@@ -190,7 +190,7 @@ public class ModuleTests : BaseTest
             typeof(Order).Assembly,
             Modules.Ordering.Application.AssemblyReference.Assembly,
             Modules.Ordering.Presentation.AssemblyReference.Assembly,
-            typeof(OrderingModule).Assembly
+            typeof(OrderingInfrastructure).Assembly
         ];
 
         Types.InAssemblies(orderingAssemblies)

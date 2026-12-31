@@ -709,7 +709,8 @@ public sealed partial class CatalogProductFlowsSqlTests
         builder.Services.AddSingleton(Stub<IIdentityCategoryGrantApi>((method, _) => method.Name == nameof(IIdentityCategoryGrantApi.GetUserProductCategoryGrantAsync)
             ? Task.FromResult(OrderPro.BuildingBlocks.Domain.Result.Success(new IdentityProductCategoryGrant(false, [])))
             : throw new NotSupportedException(method.Name)));
-        builder.Services.AddSingleton(Stub<IOrderingApi>((method, _) => throw new NotSupportedException(method.Name)));
+        builder.Services.AddSingleton(Stub<IIdentityUserDirectoryApi>((method, _) => throw new NotSupportedException(method.Name)));
+        builder.Services.AddSingleton(Stub<IOrderingMethodsApi>((method, _) => throw new NotSupportedException(method.Name)));
         builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, CatalogHttpAuthentication>("Test", null);
         builder.Services.AddAuthorization();
         builder.Services.AddSingleton<IAuthorizationPolicyProvider, CatalogHttpPolicies>();

@@ -1,3 +1,6 @@
+using OrderPro.Modules.Ordering.Infrastructure;
+using OrderPro.Modules.Ordering.Infrastructure.Carts.Queries;
+using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using System.Data.Common;
 using Dapper;
 using Microsoft.Data.SqlClient;
@@ -662,7 +665,9 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
         {
             customers ??= new FakeCustomerApi();
             return new(
-                new SqlFactory(_connectionString),
+                new CartQueryRepository(new DapperQueryExecutor<OrderingQueryModule>(new SqlFactory(_connectionString),
+                    new ModuleQueryOptions<OrderingQueryModule>("ordering", "ordering", 30, 500) { EnforceSchemaOwnership = true },
+                    NullLogger<DapperQueryExecutor<OrderingQueryModule>>.Instance, null)),
                 catalog,
                 customers,
                 customers,

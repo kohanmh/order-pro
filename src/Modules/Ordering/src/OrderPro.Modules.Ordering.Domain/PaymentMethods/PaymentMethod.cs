@@ -2,7 +2,7 @@ using OrderPro.Modules.Ordering.Domain.Methods;
 
 namespace OrderPro.Modules.Ordering.Domain.PaymentMethods;
 
-public sealed class PaymentMethod : AggregateRoot
+public sealed class PaymentMethod : AggregateRoot<Guid>
 {
     private PaymentMethod()
     {

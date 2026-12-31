@@ -1,3 +1,6 @@
+using System.Text.Json;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Outbox;
 using System.Data;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +19,56 @@ public sealed class UnifiedMessagingRecovery<TDbContext>(
     TDbContext context, ICommandUnitOfWork unitOfWork, ModuleIdempotencyStore<TDbContext> idempotency,
     ILogger<UnifiedMessagingRecovery<TDbContext>> logger) where TDbContext : DbContext
 {
+    /// <summary>Reads a dead-lettered domain event without exposing a mutable message entity.</summary>
+    public async Task<TEvent?> FindDeadLetterDomainEventAsync<TEvent>(Guid id, CancellationToken ct)
+        where TEvent : class, IDomainEvent
+    {
+        string? payload = await context.Set<OutboxMessage>().AsNoTracking()
+            .Where(x => x.Id == id && x.EventKind == EventKind.Domain
+                && x.Status == OutboxStatus.DeadLetter && x.Type == typeof(TEvent).FullName
+                && x.ProcessedOnUtc == null)
+            .Select(x => x.Content).SingleOrDefaultAsync(ct);
+        return payload is null ? null : DeserializeDomain<TEvent>(payload, id);
+    }
+
+    /// <summary>Requeues a business-authorized domain recovery, preserving the original event and claim identity.</summary>
+    public async Task<bool> TryRequeueDomainEventAsync<TEvent>(
+        Guid id, Func<TEvent, CancellationToken, Task<bool>> validateOwnedResource, CancellationToken ct)
+        where TEvent : class, IDomainEvent
+    {
+        ArgumentNullException.ThrowIfNull(validateOwnedResource);
+        string table = MessagingSql.Table<OutboxMessage>(context);
+        await using IDbContextTransaction tx = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        System.Data.Common.DbConnection connection = context.Database.GetDbConnection();
+        string? payload = await connection.QuerySingleOrDefaultAsync<string>(new CommandDefinition($"""
+            SELECT Content FROM {table} WITH (UPDLOCK, HOLDLOCK)
+            WHERE Id=@id AND EventKind=0 AND Status=6 AND Type=@type AND ProcessedOnUtc IS NULL;
+            """, new { id, type = typeof(TEvent).FullName }, tx.GetDbTransaction(), cancellationToken: ct));
+        if (payload is null || !await validateOwnedResource(DeserializeDomain<TEvent>(payload, id), ct))
+        {
+            return false;
+        }
+
+        int rows = await connection.ExecuteAsync(new CommandDefinition($"""
+            UPDATE {table}
+            SET Status=5, AttemptCount=0, NextAttemptAtUtc=NULL, DeadLetteredAtUtc=NULL,
+                LeaseId=NULL, LeaseUntilUtc=NULL, Error=NULL
+            WHERE Id=@id AND EventKind=0 AND Status=6 AND Type=@type AND ProcessedOnUtc IS NULL;
+            """, new { id, type = typeof(TEvent).FullName }, tx.GetDbTransaction(), cancellationToken: ct));
+        await tx.CommitAsync(ct);
+        return rows == 1;
+    }
+
+    private static TEvent DeserializeDomain<TEvent>(string payload, Guid id) where TEvent : class, IDomainEvent
+    {
+        TEvent value = JsonSerializer.Deserialize<TEvent>(payload, ModuleOutboxContracts.Serializer)
+            ?? throw new InvalidOperationException("The stored domain recovery event is invalid.");
+        if (value.Id != id)
+        {
+            throw new InvalidOperationException("The stored domain recovery event has a different identity.");
+        }
+        return value;
+    }
     /// <summary>Applies one authorized and journaled retry cycle. Returns true only for a new state transition.</summary>
     public async Task<bool> RequeueDeadLetterAsync(Guid messageId, Guid recoveryOperationId, bool outbox, CancellationToken ct)
     {

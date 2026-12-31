@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Ordering.Application.Shipments.Commands.TransitionShipment;
@@ -10,6 +11,6 @@ internal sealed class TransitionShipmentCommandValidator : AbstractValidator<Tra
         RuleFor(x => x.ShipmentId).NotEmpty();
         RuleFor(x => x.Action).NotEmpty().MaximumLength(40);
         RuleFor(x => x.RowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

@@ -10,7 +10,7 @@ namespace OrderPro.Modules.FieldSales.Application.Visits.Queries.GetVisitActivit
 
 internal sealed class GetVisitActivitiesQueryHandler(
     IVisitQueryRepository queries,
-    IOrderingApi ordering)
+    IOrderingVisitOrdersApi ordering)
     : IQueryHandler<GetVisitActivitiesQuery, IReadOnlyList<VisitActivityResponse>>
 {
     public async Task<Result<IReadOnlyList<VisitActivityResponse>>> Handle(

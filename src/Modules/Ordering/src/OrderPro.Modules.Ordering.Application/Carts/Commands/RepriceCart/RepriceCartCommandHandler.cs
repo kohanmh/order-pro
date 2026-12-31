@@ -1,6 +1,6 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
@@ -12,8 +12,8 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.RepriceCart;
 
 internal sealed class RepriceCartCommandHandler(
-    ICartRepository carts,
-    IRoutingOperationRepository operations,
+    ICartCommandRepository carts,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     IPricingOfferApi pricing,
     ICatalogQueryApi catalog,
     IUnitOfWork unitOfWork,
@@ -22,7 +22,7 @@ internal sealed class RepriceCartCommandHandler(
     public async Task<Result<CartResponse>> Handle(RepriceCartCommand request, CancellationToken cancellationToken)
     {
         var fingerprint = new { request.CartId, request.VendorBranchId };
-        Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+        Result<EvaluatedIdempotency> evaluated = await CartIdempotency.EvaluateSharedAsync(
             operations,
             request.ActorUserId,
             "reprice_cart",
@@ -34,7 +34,7 @@ internal sealed class RepriceCartCommandHandler(
             return Result.Failure<CartResponse>(evaluated.Error);
         }
 
-        Result<Guid?> replay = CartIdempotency.ReplayOrProceed(evaluated.Value);
+        var replay = Result.Success<Guid?>(evaluated.Value.ShouldReplay ? evaluated.Value.ResourceId : null);
         if (replay.IsFailure)
         {
             return Result.Failure<CartResponse>(replay.Error);
@@ -63,6 +63,7 @@ internal sealed class RepriceCartCommandHandler(
                 || item.VendorBranchId == branch)
             .ToArray();
 
+        var prepared = new List<(CartItem Item, VerifiedQuote Quote, CatalogDiscountFacts Facts)>();
         foreach (CartItem item in targets)
         {
             Result<PricingVerifiedOffer> offer = await pricing.ResolveVerifiedOfferAsync(
@@ -95,39 +96,25 @@ internal sealed class RepriceCartCommandHandler(
                 continue;
             }
 
-            CartQuoteApplier.Apply(
-                carts,
-                cart,
-                item,
-                Map(offer.Value),
-                Map(catalogFacts.Value),
-                item.Quantity);
+            prepared.Add((item, Map(offer.Value), Map(catalogFacts.Value)));
         }
 
-        DateTime now = dateTimeProvider.UtcNow;
-        cart.Touch(now);
-        Result claimed = CartIdempotency.Claim(
-            operations,
-            request.ActorUserId,
-            "reprice_cart",
-            request.IdempotencyKey,
-            fingerprint,
-            cart.Id,
-            now);
-        if (claimed.IsFailure)
-        {
-            return Result.Failure<CartResponse>(claimed.Error);
-        }
-
-        Result saved = await unitOfWork.SaveAsync(
-            CartErrors.ConcurrencyConflict,
-            CartErrors.Conflict,
-            cancellationToken);
-        return saved.IsFailure
-            ? Result.Failure<CartResponse>(saved.Error)
-            : CartResponseFactory.Create(cart, cart.Items.ToArray(), false);
+        return await OrderingIdempotency.ExecuteResourceAsync(
+            operations, evaluated.Value, unitOfWork,
+            async (claim, ct) =>
+            {
+                foreach ((CartItem Item, VerifiedQuote Quote, CatalogDiscountFacts Facts) plan in prepared)
+                {
+                    CartQuoteApplier.Apply(carts, cart, plan.Item, plan.Quote, plan.Facts, plan.Item.Quantity);
+                }
+                cart.Touch(dateTimeProvider.UtcNow);
+                claim(cart.Id);
+                Result saved = await unitOfWork.SaveAsync(CartErrors.ConcurrencyConflict, CartErrors.Conflict, ct);
+                return saved.IsFailure ? Result.Failure<CartResponse>(saved.Error) : CartResponseFactory.Create(cart, cart.Items.ToArray(), false);
+            },
+            (replayId, ct) => CartResponseFactory.LoadOwnedAsync(carts, request.ActorUserId, request.CartId, true, ct),
+            CartErrors.ConcurrencyConflict, CartErrors.Conflict, cancellationToken);
     }
-
     private static CatalogDiscountFacts Map(CatalogProductDiscountFacts facts) =>
         new(
             facts.ProductId,

@@ -2,7 +2,7 @@ using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentItems;
 
 namespace OrderPro.Modules.Ordering.Domain.Shipments.ShipmentAllocations;
 
-public sealed class ShipmentAllocation : AggregateRoot
+public sealed class ShipmentAllocation : AggregateRoot<Guid>
 {
     private ShipmentAllocation()
     {

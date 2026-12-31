@@ -1,6 +1,6 @@
 namespace OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 
-public sealed class CartItem : Entity
+public sealed class CartItem : Entity<Guid>
 {
     private CartItem()
     {

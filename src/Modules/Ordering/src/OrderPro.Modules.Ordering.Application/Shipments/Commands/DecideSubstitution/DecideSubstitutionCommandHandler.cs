@@ -1,5 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.ProductSubstitutions;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Domain.Shipments;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -10,8 +10,8 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Ordering.Application.Shipments.Commands.DecideSubstitution;
 
 internal sealed class DecideSubstitutionCommandHandler(
-    IProductSubstitutionRepository substitutions,
-    IRoutingOperationRepository operations,
+    IProductSubstitutionCommandRepository substitutions,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<DecideSubstitutionCommand, ProductSubstitutionResponse>
 {
@@ -32,32 +32,43 @@ internal sealed class DecideSubstitutionCommandHandler(
 
         if (evaluated.Value.ShouldReplay)
         {
-            ProductSubstitution? replayed = await substitutions.GetAsync(request.SubstitutionId, cancellationToken);
+            return await ReplayAsync(evaluated.Value.ResourceId, cancellationToken);
+        }
+
+        return await OrderingIdempotency.ExecuteResourceAsync(
+            operations, evaluated.Value, unitOfWork,
+            async (claim, ct) =>
+            {
+                ProductSubstitution? value = await substitutions.GetByIdAsync(request.SubstitutionId, ct);
+                if (value is null)
+                {
+                    return Result.Failure<ProductSubstitutionResponse>(ShipmentErrors.SubstitutionNotFound(request.SubstitutionId));
+                }
+
+                Result decided = value.Decide(request.Accept, request.ActorId, clock.UtcNow);
+                if (decided.IsFailure)
+                {
+                    return Result.Failure<ProductSubstitutionResponse>(decided.Error);
+                }
+
+                claim(value.Id);
+                Result save = await unitOfWork.SaveAsync(
+                    ShipmentErrors.ConcurrencyConflict,
+                    ShipmentErrors.Conflict,
+                    ct);
+
+                return save.IsFailure
+                    ? Result.Failure<ProductSubstitutionResponse>(save.Error)
+                    : ShipmentMaps.Substitution(value);
+            },
+            ReplayAsync, ShipmentErrors.ConcurrencyConflict, ShipmentErrors.Conflict, cancellationToken);
+
+        async Task<Result<ProductSubstitutionResponse>> ReplayAsync(Guid replayId, CancellationToken ct)
+        {
+            ProductSubstitution? replayed = await substitutions.GetByIdAsync(request.SubstitutionId, ct);
             return replayed is null
                 ? Result.Failure<ProductSubstitutionResponse>(ShipmentErrors.SubstitutionNotFound(request.SubstitutionId))
                 : ShipmentMaps.Substitution(replayed);
         }
-
-        ProductSubstitution? value = await substitutions.GetAsync(request.SubstitutionId, cancellationToken);
-        if (value is null)
-        {
-            return Result.Failure<ProductSubstitutionResponse>(ShipmentErrors.SubstitutionNotFound(request.SubstitutionId));
-        }
-
-        Result decided = value.Decide(request.Accept, request.ActorId, clock.UtcNow);
-        if (decided.IsFailure)
-        {
-            return Result.Failure<ProductSubstitutionResponse>(decided.Error);
-        }
-
-        OrderingIdempotency.Claim(operations, evaluated.Value, "decide_substitution", value.Id, clock.UtcNow);
-        Result save = await unitOfWork.SaveAsync(
-            ShipmentErrors.ConcurrencyConflict,
-            ShipmentErrors.Conflict,
-            cancellationToken);
-
-        return save.IsFailure
-            ? Result.Failure<ProductSubstitutionResponse>(save.Error)
-            : ShipmentMaps.Substitution(value);
     }
 }

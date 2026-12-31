@@ -8,14 +8,14 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 namespace OrderPro.Modules.Ordering.Application.Orders.Commands.CancelOrder;
 
 internal sealed class CancelOrderCommandHandler(
-    IOrderRepository orders,
+    IOrderCommandRepository orders,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider)
     : ICommandHandler<CancelOrderCommand>
 {
     public async Task<Result> Handle(CancelOrderCommand request, CancellationToken cancellationToken)
     {
-        Order? order = await orders.GetAsync(request.OrderId, cancellationToken);
+        Order? order = await orders.GetByIdAsync(request.OrderId, cancellationToken);
         if (order is null)
         {
             return Result.Failure(OrderErrors.NotFound(request.OrderId));

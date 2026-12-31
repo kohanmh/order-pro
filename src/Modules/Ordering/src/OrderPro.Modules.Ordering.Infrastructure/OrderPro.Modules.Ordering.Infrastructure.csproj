@@ -1,8 +1,8 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.Ordering.Application\OrderPro.Modules.Ordering.Application.csproj" />
-    <ProjectReference Include="..\OrderPro.Modules.Ordering.Presentation\OrderPro.Modules.Ordering.Presentation.csproj" />
+    <ProjectReference Include="..\OrderPro.Modules.Ordering.PublicApi\OrderPro.Modules.Ordering.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Infrastructure\OrderPro.BuildingBlocks.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>
@@ -13,4 +13,9 @@
     <InternalsVisibleTo Include="OrderPro.Modules.Ordering.IntegrationTests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Inventory\src\OrderPro.Modules.Inventory.IntegrationEvents\OrderPro.Modules.Inventory.IntegrationEvents.csproj" />
+    <ProjectReference Include="..\..\..\Finance\src\OrderPro.Modules.Finance.IntegrationEvents\OrderPro.Modules.Finance.IntegrationEvents.csproj" />
+    <ProjectReference Include="..\..\..\Notification\src\OrderPro.Modules.Notification.IntegrationEvents\OrderPro.Modules.Notification.IntegrationEvents.csproj" />
+  </ItemGroup>
 </Project>

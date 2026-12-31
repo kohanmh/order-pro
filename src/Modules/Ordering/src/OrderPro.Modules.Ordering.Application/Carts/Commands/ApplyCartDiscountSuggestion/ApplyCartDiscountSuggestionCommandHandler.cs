@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using MediatR;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
@@ -6,13 +7,12 @@ using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.ApplyCartDiscountSuggestion;
 
 internal sealed class ApplyCartDiscountSuggestionCommandHandler(
-    ICartRepository carts,
-    IRoutingOperationRepository operations,
+    ICartCommandRepository carts,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     ISender sender) : ICommandHandler<ApplyCartDiscountSuggestionCommand, CartResponse>
 {
     public async Task<Result<CartResponse>> Handle(
@@ -26,7 +26,7 @@ internal sealed class ApplyCartDiscountSuggestionCommandHandler(
             request.VendorBranchId,
             request.ExpectedCartRowVersion
         };
-        Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+        Result<EvaluatedIdempotency> evaluated = await CartIdempotency.EvaluateSharedAsync(
             operations,
             request.ActorUserId,
             "apply_discount_suggestion",
@@ -38,7 +38,7 @@ internal sealed class ApplyCartDiscountSuggestionCommandHandler(
             return Result.Failure<CartResponse>(evaluated.Error);
         }
 
-        Result<Guid?> replay = CartIdempotency.ReplayOrProceed(evaluated.Value);
+        var replay = Result.Success<Guid?>(evaluated.Value.ShouldReplay ? evaluated.Value.ResourceId : null);
         if (replay.IsFailure)
         {
             return Result.Failure<CartResponse>(replay.Error);

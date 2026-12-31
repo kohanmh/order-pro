@@ -1,3 +1,4 @@
+using OrderPro.Modules.Ordering.Application.VendorOrders.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
@@ -8,7 +9,7 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Ordering.Application.VendorOrders.Queries.GetVendorOrder;
 
 internal sealed class GetVendorOrderQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IVendorOrdersQueryRepository repository,
     IPricingVendorDirectoryApi pricing,
     IIdentityUserDirectoryApi identity)
     : IQueryHandler<GetVendorOrderQuery, VendorOrderDetailResponse>
@@ -18,79 +19,12 @@ internal sealed class GetVendorOrderQueryHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            $"""
-            SELECT
-                v.[Id] AS {nameof(VendorOrderRow.Id)},
-                v.[OrderId] AS {nameof(VendorOrderRow.OrderId)},
-                v.[VendorBranchId] AS {nameof(VendorOrderRow.VendorBranchId)},
-                v.[Status] AS {nameof(VendorOrderRow.Status)},
-                v.[PaymentMethodId] AS {nameof(VendorOrderRow.PaymentMethodId)},
-                v.[DeliveryMethodId] AS {nameof(VendorOrderRow.DeliveryMethodId)},
-                v.[Notes] AS {nameof(VendorOrderRow.Notes)},
-                v.[SubtotalMinorUnits] AS {nameof(VendorOrderRow.SubtotalMinorUnits)},
-                v.[DiscountMinorUnits] AS {nameof(VendorOrderRow.DiscountMinorUnits)},
-                v.[TaxMinorUnits] AS {nameof(VendorOrderRow.TaxMinorUnits)},
-                v.[TotalMinorUnits] AS {nameof(VendorOrderRow.TotalMinorUnits)},
-                v.[CreatedAtUtc] AS {nameof(VendorOrderRow.CreatedAtUtc)},
-                v.[UpdatedAtUtc] AS {nameof(VendorOrderRow.UpdatedAtUtc)},
-                v.[RowVersion] AS {nameof(VendorOrderRow.RowVersion)},
-                pm.[Name] AS {nameof(VendorOrderRow.PaymentMethodName)},
-                dm.[Name] AS {nameof(VendorOrderRow.DeliveryMethodName)},
-                o.[Status] AS {nameof(VendorOrderRow.OrderStatus)},
-                o.[Currency] AS {nameof(VendorOrderRow.Currency)},
-                o.[UserId] AS {nameof(VendorOrderRow.UserId)},
-                o.[CustomerId] AS {nameof(VendorOrderRow.CustomerId)},
-                o.[StoreId] AS {nameof(VendorOrderRow.StoreId)},
-                o.[CustomerNameSnapshot] AS {nameof(VendorOrderRow.CustomerName)},
-                o.[StoreNameSnapshot] AS {nameof(VendorOrderRow.StoreName)},
-                o.[RecipientNameSnapshot] AS {nameof(VendorOrderRow.RecipientNameSnapshot)},
-                o.[RecipientPhoneSnapshot] AS {nameof(VendorOrderRow.RecipientPhoneSnapshot)},
-                o.[DeliveryAddressSnapshot] AS {nameof(VendorOrderRow.DeliveryAddressSnapshot)}
-            FROM [ordering].[VendorOrders] AS v
-            LEFT JOIN [ordering].[PaymentMethods] AS pm ON pm.[Id] = v.[PaymentMethodId]
-            LEFT JOIN [ordering].[DeliveryMethods] AS dm ON dm.[Id] = v.[DeliveryMethodId]
-            LEFT JOIN [ordering].[Orders] AS o ON o.[Id] = v.[OrderId]
-            WHERE v.[Id] = @Id;
 
-            SELECT
-                l.[Id] AS {nameof(LineRow.Id)},
-                l.[ProductId] AS {nameof(LineRow.ProductId)},
-                l.[VendorProductId] AS {nameof(LineRow.VendorProductId)},
-                l.[PriceId] AS {nameof(LineRow.PriceId)},
-                l.[Quantity] AS {nameof(LineRow.Quantity)},
-                l.[UnitPriceMinorUnits] AS {nameof(LineRow.UnitPriceMinorUnits)},
-                l.[UnitCostMinorUnits] AS {nameof(LineRow.UnitCostMinorUnits)},
-                l.[DiscountMinorUnits] AS {nameof(LineRow.DiscountMinorUnits)},
-                l.[TaxPercent] AS {nameof(LineRow.TaxPercent)},
-                l.[TaxMinorUnits] AS {nameof(LineRow.TaxMinorUnits)},
-                l.[Currency] AS {nameof(LineRow.Currency)},
-                l.[PricingSource] AS {nameof(LineRow.PricingSource)},
-                l.[PricingReference] AS {nameof(LineRow.PricingReference)},
-                l.[ProductNameSnapshot] AS {nameof(LineRow.ProductNameSnapshot)},
-                l.[ProductSkuSnapshot] AS {nameof(LineRow.ProductSkuSnapshot)},
-                l.[UnitSnapshot] AS {nameof(LineRow.UnitSnapshot)},
-                l.[PricedAtUtc] AS {nameof(LineRow.PricedAtUtc)},
-                l.[PriceValidFromUtc] AS {nameof(LineRow.PriceValidFromUtc)},
-                l.[PriceValidUntilUtc] AS {nameof(LineRow.PriceValidUntilUtc)},
-                l.[FulfilledQuantity] AS {nameof(LineRow.FulfilledQuantity)},
-                l.[BackorderedQuantity] AS {nameof(LineRow.BackorderedQuantity)},
-                l.[DamagedQuantity] AS {nameof(LineRow.DamagedQuantity)}
-            FROM [ordering].[OrderLines] AS l
-            INNER JOIN [ordering].[VendorOrders] AS v
-                ON v.[OrderId] = l.[OrderId]
-               AND v.[VendorBranchId] = l.[VendorBranchId]
-            WHERE v.[Id] = @Id
-            ORDER BY l.[Id];
-            """;
+        (VendorOrderRow? row, IReadOnlyList<LineRow> lines) batch = await repository.GetVendorOrderAsync(request.Id, cancellationToken);
 
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(
-            new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+        VendorOrderRow? row = batch.row;
 
-        VendorOrderRow? row = await grid.ReadSingleOrDefaultAsync<VendorOrderRow>();
-
-        List<LineRow> lines = (await grid.ReadAsync<LineRow>()).AsList();
+        IReadOnlyList<LineRow> lines = batch.lines;
 
         if (row is null)
         {
@@ -181,7 +115,7 @@ internal sealed class GetVendorOrderQueryHandler(
             line.BackorderedQuantity,
             line.DamagedQuantity);
 
-    private sealed record VendorOrderRow(
+    internal sealed record VendorOrderRow(
         Guid Id,
         Guid OrderId,
         Guid VendorBranchId,
@@ -209,7 +143,7 @@ internal sealed class GetVendorOrderQueryHandler(
         string? RecipientPhoneSnapshot,
         string? DeliveryAddressSnapshot);
 
-    private sealed record LineRow(
+    internal sealed record LineRow(
         Guid Id,
         Guid ProductId,
         Guid VendorProductId,

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Ordering.Application.Returns.Commands.CreateReturnReceipt;
@@ -10,7 +11,7 @@ internal sealed class CreateReturnReceiptCommandValidator : AbstractValidator<Cr
         RuleFor(x => x.ReturnId).NotEmpty();
         RuleFor(x => x.ReceiptNumber).NotEmpty().MaximumLength(60);
         RuleFor(x => x.WarehouseId).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
         RuleFor(x => x.Lines).NotEmpty().Must(x => x.Count <= 500);
         RuleForEach(x => x.Lines).ChildRules(line =>
         {

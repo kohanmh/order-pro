@@ -1,3 +1,4 @@
+using OrderPro.Modules.Ordering.Application.Carts.Queries.Persistence;
 using System.Diagnostics;
 using System.Net.Http;
 using System.Text.Json;
@@ -18,7 +19,7 @@ using CatalogProductLookupItem = OrderPro.Modules.Ordering.Application.Abstracti
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
 
 internal sealed class GetCartDiscountSuggestionsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    ICartQueryRepository repository,
     ICatalogQueryApi catalog,
     ICustomerStoreAccessApi customers,
     ICustomerDirectoryApi customerDirectory,
@@ -1570,25 +1571,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         GetCartDiscountSuggestionsQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT c.CustomerId, c.StoreId, c.CouponCodes, c.RowVersion
-            FROM [ordering].Carts AS c
-            WHERE c.Id = @CartId AND c.UserId = @ActorUserId;
-
-            SELECT i.Id, i.ProductId, i.VendorProductId, i.VendorBranchId, i.Quantity
-            FROM [ordering].CartItems AS i
-            WHERE i.CartId = @CartId;
-            """;
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(
-            new CommandDefinition(
-                sql,
-                new { request.CartId, request.ActorUserId },
-                cancellationToken: cancellationToken));
-        CartScope? scope = await grid.ReadSingleOrDefaultAsync<CartScope>();
-        CurrentCartItem[] items = scope is null ? [] : (await grid.ReadAsync<CurrentCartItem>()).ToArray();
-        return (scope, items);
+        return await repository.LoadDiscountScopeAsync(request.CartId, request.ActorUserId, cancellationToken);
     }
 
     private async Task<Result<(Guid[] ProductIds, IReadOnlyDictionary<Guid, ResolvedProductOffer> Offers)>>

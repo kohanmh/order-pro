@@ -6,7 +6,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Methods;
 using OrderPro.Modules.Ordering.Application.Methods.Queries.GetOrderMethods;
-using OrderPro.Modules.Ordering.Infrastructure.PublicApi;
+using OrderPro.Modules.Ordering.Application.PublicApi;
+using OrderPro.Modules.Ordering.Infrastructure.Identity;
 
 namespace OrderPro.Modules.Ordering.IntegrationTests;
 
@@ -23,7 +24,7 @@ public sealed class OrderingApiMethodTests
             .BuildServiceProvider();
         var identity = new ClaimsIdentity("fixture");
         var context = new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity) } };
-        var api = new OrderingApi(new Mediator(services), NullLogger<OrderingApi>.Instance, context);
+        var api = new OrderingApi(new Mediator(services), NullLogger<OrderingApi>.Instance, new OrderingCaller(context));
         CancellationToken ct = TestContext.Current.CancellationToken;
         Assert.True((await api.GetActiveMethodIdsAsync(kind, ct)).IsFailure);
         identity.AddClaim(new Claim("permission", "orders-read"));

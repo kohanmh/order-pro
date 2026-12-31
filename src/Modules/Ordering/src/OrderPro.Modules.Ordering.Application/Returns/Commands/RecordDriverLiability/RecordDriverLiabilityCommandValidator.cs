@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Ordering.Application.Returns.Commands.RecordDriverLiability;
@@ -14,7 +15,7 @@ internal sealed class RecordDriverLiabilityCommandValidator : AbstractValidator<
         RuleFor(x => x.Quantity).GreaterThan(0);
         RuleFor(x => x.UnitPriceMinorUnits).GreaterThanOrEqualTo(0);
         RuleFor(x => x.Reason).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
         RuleFor(x => x.Note).MaximumLength(300);
     }
 }

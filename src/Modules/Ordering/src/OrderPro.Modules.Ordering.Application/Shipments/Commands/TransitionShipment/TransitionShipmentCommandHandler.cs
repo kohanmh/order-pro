@@ -1,9 +1,9 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.OrderExceptions;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.Orders.OrderLines;
 using OrderPro.Modules.Ordering.Domain.Orders.OrderStatusHistories;
 using OrderPro.Modules.Ordering.Domain.RouteSettlements;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Domain.Shipments;
 using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentAllocations;
 using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentItems;
@@ -16,10 +16,10 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Ordering.Application.Shipments.Commands.TransitionShipment;
 
 internal sealed class TransitionShipmentCommandHandler(
-    IOrderRepository orders,
-    IShipmentRepository shipments,
-    IOrderExceptionRepository exceptions,
-    IRoutingOperationRepository operations,
+    IOrderCommandRepository orders,
+    IShipmentCommandRepository shipments,
+    IOrderExceptionCommandRepository exceptions,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<TransitionShipmentCommand, ShipmentResponse>
 {
@@ -58,56 +58,62 @@ internal sealed class TransitionShipmentCommandHandler(
             return await LoadAsync(request.ShipmentId, true, cancellationToken);
         }
 
-        Domain.Shipments.Shipment? shipment = await shipments.GetAsync(request.ShipmentId, cancellationToken);
-        if (shipment is null)
-        {
-            return Result.Failure<ShipmentResponse>(ShipmentErrors.NotFound(request.ShipmentId));
-        }
+        return await OrderingIdempotency.ExecuteWithinTransactionAsync(
+            operations, IdempotencyDecision.Proceed() with { Definition = evaluated.Value.Definition },
+            async (claim, ct) =>
+            {
+                Domain.Shipments.Shipment? shipment = await shipments.GetByIdAsync(request.ShipmentId, ct);
+                if (shipment is null)
+                {
+                    return Result.Failure<ShipmentResponse>(ShipmentErrors.NotFound(request.ShipmentId));
+                }
 
-        Order? order = await orders.GetAsync(shipment.OrderId, cancellationToken);
-        if (order is null)
-        {
-            return Result.Failure<ShipmentResponse>(OrderErrors.NotFound(shipment.OrderId));
-        }
+                Order? order = await orders.GetByIdAsync(shipment.OrderId, ct);
+                if (order is null)
+                {
+                    return Result.Failure<ShipmentResponse>(OrderErrors.NotFound(shipment.OrderId));
+                }
 
-        Result version = RowVersionParser.EnsureMatch(shipment.RowVersion, request.RowVersion);
-        if (version.IsFailure)
-        {
-            return Result.Failure<ShipmentResponse>(version.Error);
-        }
+                Result version = RowVersionParser.EnsureMatch(shipment.RowVersion, request.RowVersion);
+                if (version.IsFailure)
+                {
+                    return Result.Failure<ShipmentResponse>(version.Error);
+                }
 
-        IReadOnlyList<ShipmentItem> items = await shipments.ListItemsAsync(request.ShipmentId, cancellationToken);
-        IReadOnlyList<ShipmentAllocation> allocations = await shipments.ListAllocationsAsync(
-            items.Select(x => x.Id).ToArray(),
-            cancellationToken);
-        DateTime now = clock.UtcNow;
+                IReadOnlyList<ShipmentItem> items = await shipments.ListItemsAsync(request.ShipmentId, ct);
+                IReadOnlyList<ShipmentAllocation> allocations = await shipments.ListAllocationsAsync(
+                    items.Select(x => x.Id).ToArray(),
+                    ct);
+                DateTime now = clock.UtcNow;
 
-        Result applied = action switch
-        {
-            "pack" => shipment.Pack(
-                now,
-                items.Count > 0,
-                items.All(item => allocations.Where(a => a.ShipmentItemId == item.Id).Sum(a => a.Quantity) >= item.Quantity)),
-            "ship" => ApplyShip(shipment, order, request.ActorId, allocations, now),
-            "deliver" or "partial" => await ApplyDeliverAsync(
-                shipment,
-                order,
-                request.ActorId,
-                action,
-                items,
-                request.Outcomes,
-                now,
-                cancellationToken),
-            "cancel" => shipment.Cancel(),
-            _ => Result.Failure(ShipmentErrors.InvalidAction)
-        };
-        if (applied.IsFailure)
-        {
-            return Result.Failure<ShipmentResponse>(applied.Error);
-        }
+                Result applied = action switch
+                {
+                    "pack" => shipment.Pack(
+                        now,
+                        items.Count > 0,
+                        items.All(item => allocations.Where(a => a.ShipmentItemId == item.Id).Sum(a => a.Quantity) >= item.Quantity)),
+                    "ship" => ApplyShip(shipment, order, request.ActorId, allocations, now),
+                    "deliver" or "partial" => await ApplyDeliverAsync(
+                        shipment,
+                        order,
+                        request.ActorId,
+                        action,
+                        items,
+                        request.Outcomes,
+                        now,
+                        ct),
+                    "cancel" => shipment.Cancel(),
+                    _ => Result.Failure(ShipmentErrors.InvalidAction)
+                };
+                if (applied.IsFailure)
+                {
+                    return Result.Failure<ShipmentResponse>(applied.Error);
+                }
 
-        OrderingIdempotency.Claim(operations, evaluated.Value, "shipment_" + action, request.ShipmentId, now);
-        return ShipmentMaps.Shipment(shipment, items, allocations, false);
+                claim(request.ShipmentId);
+                return ShipmentMaps.Shipment(shipment, items, allocations, false);
+            },
+            (replayId, ct) => LoadAsync(request.ShipmentId, true, ct), cancellationToken);
     }
 
     private static Result ApplyShip(
@@ -230,7 +236,7 @@ internal sealed class TransitionShipmentCommandHandler(
                     return Result.Failure(shortage.Error);
                 }
 
-                exceptions.Insert(shortage.Value);
+                exceptions.Add(shortage.Value);
             }
 
             if (outcome.DamagedQuantity > 0)
@@ -246,7 +252,7 @@ internal sealed class TransitionShipmentCommandHandler(
                     return Result.Failure(damage.Error);
                 }
 
-                exceptions.Insert(damage.Value);
+                exceptions.Add(damage.Value);
             }
         }
 
@@ -326,7 +332,7 @@ internal sealed class TransitionShipmentCommandHandler(
         bool replayed,
         CancellationToken cancellationToken)
     {
-        Domain.Shipments.Shipment? shipment = await shipments.GetAsync(shipmentId, cancellationToken);
+        Domain.Shipments.Shipment? shipment = await shipments.GetByIdAsync(shipmentId, cancellationToken);
         if (shipment is null)
         {
             return Result.Failure<ShipmentResponse>(ShipmentErrors.NotFound(shipmentId));

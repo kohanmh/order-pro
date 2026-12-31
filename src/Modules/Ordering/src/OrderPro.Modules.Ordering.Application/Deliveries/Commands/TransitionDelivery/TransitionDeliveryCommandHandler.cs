@@ -10,8 +10,8 @@ using OrderPro.Modules.Ordering.Application.Deliveries;
 namespace OrderPro.Modules.Ordering.Application.Deliveries.Commands.TransitionDelivery;
 
 internal sealed class TransitionDeliveryCommandHandler(
-    IDeliveryAssignmentRepository assignments,
-    IDeliveryStatusHistoryRepository history,
+    IDeliveryAssignmentCommandRepository assignments,
+    IDeliveryStatusHistoryCommandRepository history,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<TransitionDeliveryCommand, DeliveryAssignmentResponse>
 {
@@ -22,13 +22,13 @@ internal sealed class TransitionDeliveryCommandHandler(
         DeliveryStatusHistory? prior = await history.GetByOperationAsync(request.ClientOperationId, cancellationToken);
         if (prior is not null)
         {
-            DeliveryAssignment? replayed = await assignments.GetAsync(prior.AssignmentId, cancellationToken);
+            DeliveryAssignment? replayed = await assignments.GetByIdAsync(prior.AssignmentId, cancellationToken);
             return replayed is null || replayed.DriverId != request.DriverId
                 ? Result.Failure<DeliveryAssignmentResponse>(DeliveryErrors.NotFound(prior.AssignmentId))
                 : Map(replayed);
         }
 
-        DeliveryAssignment? assignment = await assignments.GetAsync(request.AssignmentId, cancellationToken);
+        DeliveryAssignment? assignment = await assignments.GetByIdAsync(request.AssignmentId, cancellationToken);
         if (assignment is null || assignment.DriverId != request.DriverId)
         {
             return Result.Failure<DeliveryAssignmentResponse>(DeliveryErrors.NotFound(request.AssignmentId));
@@ -51,7 +51,7 @@ internal sealed class TransitionDeliveryCommandHandler(
             return Result.Failure<DeliveryAssignmentResponse>(transitioned.Error);
         }
 
-        history.Insert(DeliveryStatusHistory.Create(
+        history.Add(DeliveryStatusHistory.Create(
             assignment.Id,
             request.DriverId,
             from,

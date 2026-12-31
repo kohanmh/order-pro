@@ -36,4 +36,9 @@ public interface IBusinessIdempotency<TModule>
         Func<CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken) where TResult : Result;
     Task<TResult> ExecuteAsync<TResult>(IdempotencyExecution<TModule, TResult> operation,
         Func<IIdempotencyReservationScope<TModule>, CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken) where TResult : Result;
+    // Explicit legacy path: a successful mutation may deliberately produce no resource receipt.
+    // Guid.Empty means release this new reservation, leaving the owning transaction responsible for the business result.
+    Task<Result<Guid>> ExecuteResourceOrReleaseAsync(IdempotencyExecution<TModule, Result<Guid>> operation,
+        Func<CancellationToken, Task<Result<Guid>>> stage, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("The executor does not support an optional resource receipt.");
 }

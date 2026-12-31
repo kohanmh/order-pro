@@ -2,7 +2,7 @@ using OrderPro.Modules.Ordering.Domain.ReturnRequests;
 
 namespace OrderPro.Modules.Ordering.Domain.DriverLiabilities;
 
-public sealed class DriverLiability : AggregateRoot
+public sealed class DriverLiability : AggregateRoot<Guid>
 {
     private DriverLiability()
     {

@@ -1,7 +1,7 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.ProductSubstitutions;
 using OrderPro.Modules.Ordering.Domain.RouteStops;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Domain.Shipments;
 using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentAllocations;
 using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentItems;
@@ -14,11 +14,11 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Ordering.Application.Shipments.Commands.CreateShipment;
 
 internal sealed class CreateShipmentCommandHandler(
-    IOrderRepository orders,
-    IRouteStopRepository stops,
-    IProductSubstitutionRepository substitutions,
-    IShipmentRepository shipments,
-    IRoutingOperationRepository operations,
+    IOrderCommandRepository orders,
+    IRouteStopCommandRepository stops,
+    IProductSubstitutionCommandRepository substitutions,
+    IShipmentCommandRepository shipments,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<CreateShipmentCommand, ShipmentResponse>
 {
@@ -71,98 +71,104 @@ internal sealed class CreateShipmentCommandHandler(
             return await LoadAsync(evaluated.Value.ResourceId, true, cancellationToken);
         }
 
-        if (!await orders.ExistsAsync(request.OrderId, cancellationToken))
-        {
-            return Result.Failure<ShipmentResponse>(OrderErrors.NotFound(request.OrderId));
-        }
-
-        if (request.RouteStopId.HasValue)
-        {
-            RouteStop? stop = await stops.GetAsync(request.RouteStopId.Value, cancellationToken);
-            if (stop is null || stop.OrderId != request.OrderId)
+        return await OrderingIdempotency.ExecuteWithinTransactionAsync(
+            operations, IdempotencyDecision.Proceed() with { Definition = evaluated.Value.Definition },
+            async (claim, ct) =>
             {
-                return Result.Failure<ShipmentResponse>(ShipmentErrors.RouteStopOrderMismatch);
-            }
-        }
-
-        Order? order = await orders.GetAsync(request.OrderId, cancellationToken);
-        if (order is null)
-        {
-            return Result.Failure<ShipmentResponse>(OrderErrors.NotFound(request.OrderId));
-        }
-
-        DateTime now = clock.UtcNow;
-        Result<Domain.Shipments.Shipment> created = Domain.Shipments.Shipment.Create(
-            request.ShipmentNumber,
-            request.OrderId,
-            request.RouteStopId,
-            request.WarehouseId,
-            request.WarehouseCode,
-            request.ActorId,
-            now);
-        if (created.IsFailure)
-        {
-            return Result.Failure<ShipmentResponse>(created.Error);
-        }
-
-        Domain.Shipments.Shipment shipment = created.Value;
-        shipments.Insert(shipment);
-        List<ShipmentItem> items = [];
-        List<ShipmentAllocation> allocations = [];
-
-        foreach (CreateShipmentItem requested in request.Items)
-        {
-            if (!order.Lines.Any(x => x.Id == requested.OrderLineId))
-            {
-                return Result.Failure<ShipmentResponse>(ShipmentErrors.LineNotFound);
-            }
-
-            if (requested.SubstitutionId.HasValue)
-            {
-                ProductSubstitution? substitution =
-                    await substitutions.GetAsync(requested.SubstitutionId.Value, cancellationToken);
-                if (substitution is null
-                    || substitution.OrderLineId != requested.OrderLineId
-                    || substitution.Status != SubstitutionStatus.Accepted)
+                if (!await orders.ExistsAsync(request.OrderId, ct))
                 {
-                    return Result.Failure<ShipmentResponse>(ShipmentErrors.SubstitutionNotAccepted);
-                }
-            }
-
-            Result<ShipmentItem> item = ShipmentItem.Create(
-                shipment.Id,
-                requested.OrderLineId,
-                requested.SubstitutionId,
-                requested.Quantity);
-            if (item.IsFailure)
-            {
-                return Result.Failure<ShipmentResponse>(item.Error);
-            }
-
-            shipments.InsertItem(item.Value);
-            items.Add(item.Value);
-
-            foreach (CreateShipmentAllocation allocationRequest in requested.Allocations)
-            {
-                Result<ShipmentAllocation> allocation = ShipmentAllocation.Create(
-                    item.Value.Id,
-                    allocationRequest.ReservationId,
-                    allocationRequest.Quantity,
-                    allocationRequest.LotNumber,
-                    allocationRequest.ExpiresAt,
-                    allocationRequest.UnitCostMinorUnits);
-                if (allocation.IsFailure)
-                {
-                    return Result.Failure<ShipmentResponse>(allocation.Error);
+                    return Result.Failure<ShipmentResponse>(OrderErrors.NotFound(request.OrderId));
                 }
 
-                shipments.InsertAllocation(allocation.Value);
-                allocations.Add(allocation.Value);
-            }
-        }
+                if (request.RouteStopId.HasValue)
+                {
+                    RouteStop? stop = await stops.GetByIdAsync(request.RouteStopId.Value, ct);
+                    if (stop is null || stop.OrderId != request.OrderId)
+                    {
+                        return Result.Failure<ShipmentResponse>(ShipmentErrors.RouteStopOrderMismatch);
+                    }
+                }
 
-        OrderingIdempotency.Claim(operations, evaluated.Value, "create_shipment", shipment.Id, now);
-        return ShipmentMaps.Shipment(shipment, items, allocations, false);
+                Order? order = await orders.GetByIdAsync(request.OrderId, ct);
+                if (order is null)
+                {
+                    return Result.Failure<ShipmentResponse>(OrderErrors.NotFound(request.OrderId));
+                }
+
+                DateTime now = clock.UtcNow;
+                Result<Domain.Shipments.Shipment> created = Domain.Shipments.Shipment.Create(
+                    request.ShipmentNumber,
+                    request.OrderId,
+                    request.RouteStopId,
+                    request.WarehouseId,
+                    request.WarehouseCode,
+                    request.ActorId,
+                    now);
+                if (created.IsFailure)
+                {
+                    return Result.Failure<ShipmentResponse>(created.Error);
+                }
+
+                Domain.Shipments.Shipment shipment = created.Value;
+                shipments.Add(shipment);
+                List<ShipmentItem> items = [];
+                List<ShipmentAllocation> allocations = [];
+
+                foreach (CreateShipmentItem requested in request.Items)
+                {
+                    if (!order.Lines.Any(x => x.Id == requested.OrderLineId))
+                    {
+                        return Result.Failure<ShipmentResponse>(ShipmentErrors.LineNotFound);
+                    }
+
+                    if (requested.SubstitutionId.HasValue)
+                    {
+                        ProductSubstitution? substitution =
+                            await substitutions.GetByIdAsync(requested.SubstitutionId.Value, ct);
+                        if (substitution is null
+                            || substitution.OrderLineId != requested.OrderLineId
+                            || substitution.Status != SubstitutionStatus.Accepted)
+                        {
+                            return Result.Failure<ShipmentResponse>(ShipmentErrors.SubstitutionNotAccepted);
+                        }
+                    }
+
+                    Result<ShipmentItem> item = ShipmentItem.Create(
+                        shipment.Id,
+                        requested.OrderLineId,
+                        requested.SubstitutionId,
+                        requested.Quantity);
+                    if (item.IsFailure)
+                    {
+                        return Result.Failure<ShipmentResponse>(item.Error);
+                    }
+
+                    shipments.InsertItem(item.Value);
+                    items.Add(item.Value);
+
+                    foreach (CreateShipmentAllocation allocationRequest in requested.Allocations)
+                    {
+                        Result<ShipmentAllocation> allocation = ShipmentAllocation.Create(
+                            item.Value.Id,
+                            allocationRequest.ReservationId,
+                            allocationRequest.Quantity,
+                            allocationRequest.LotNumber,
+                            allocationRequest.ExpiresAt,
+                            allocationRequest.UnitCostMinorUnits);
+                        if (allocation.IsFailure)
+                        {
+                            return Result.Failure<ShipmentResponse>(allocation.Error);
+                        }
+
+                        shipments.InsertAllocation(allocation.Value);
+                        allocations.Add(allocation.Value);
+                    }
+                }
+
+                claim(shipment.Id);
+                return ShipmentMaps.Shipment(shipment, items, allocations, false);
+            },
+            (replayId, ct) => LoadAsync(replayId, true, ct), cancellationToken);
     }
 
     private async Task<Result<ShipmentResponse>> LoadAsync(
@@ -170,7 +176,7 @@ internal sealed class CreateShipmentCommandHandler(
         bool replayed,
         CancellationToken cancellationToken)
     {
-        Domain.Shipments.Shipment? shipment = await shipments.GetAsync(shipmentId, cancellationToken);
+        Domain.Shipments.Shipment? shipment = await shipments.GetByIdAsync(shipmentId, cancellationToken);
         if (shipment is null)
         {
             return Result.Failure<ShipmentResponse>(ShipmentErrors.NotFound(shipmentId));

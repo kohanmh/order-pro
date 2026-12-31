@@ -1,6 +1,6 @@
 namespace OrderPro.Modules.Ordering.Domain.RoutingOperations;
 
-public sealed class RoutingOperation : Entity
+public sealed class RoutingOperation : Entity<Guid>
 {
     private RoutingOperation()
     {

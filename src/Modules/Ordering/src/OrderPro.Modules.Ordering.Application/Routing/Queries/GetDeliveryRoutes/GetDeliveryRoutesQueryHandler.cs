@@ -1,3 +1,4 @@
+using OrderPro.Modules.Ordering.Application.Routing.Queries.Persistence;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Identity.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -5,7 +6,7 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Ordering.Application.Routing.Queries.GetDeliveryRoutes;
 
 internal sealed class GetDeliveryRoutesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IRoutingQueryRepository repository,
     IPricingQueryApi pricing,
     IIdentityUserDirectoryApi identity)
     : IQueryHandler<GetDeliveryRoutesQuery, IReadOnlyList<DeliveryRouteResponse>>
@@ -15,9 +16,7 @@ internal sealed class GetDeliveryRoutesQueryHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        IReadOnlyList<DeliveryRouteResponse> routes = await RoutingQueries.LoadRoutesAsync(
-            connection,
+        IReadOnlyList<DeliveryRouteResponse> routes = await repository.LoadRoutesAsync(
             request.ServiceDate,
             request.DriverId,
             request.Status,

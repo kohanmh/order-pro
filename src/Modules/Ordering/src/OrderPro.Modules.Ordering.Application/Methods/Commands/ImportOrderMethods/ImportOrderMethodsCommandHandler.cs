@@ -1,4 +1,5 @@
 using OrderPro.Modules.Ordering.Domain.Methods;
+using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using MediatR;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -6,7 +7,7 @@ using OrderPro.Modules.Ordering.Application.Methods.Commands.SaveOrderMethod;
 
 namespace OrderPro.Modules.Ordering.Application.Methods.Commands.ImportOrderMethods;
 
-internal sealed class ImportOrderMethodsCommandHandler(ISender sender)
+internal sealed class ImportOrderMethodsCommandHandler(ISender sender, IUnitOfWork unitOfWork)
     : ICommandHandler<ImportOrderMethodsCommand, ImportOrderMethodsResponse>
 {
     public async Task<Result<ImportOrderMethodsResponse>> Handle(
@@ -79,6 +80,9 @@ internal sealed class ImportOrderMethodsCommandHandler(ISender sender)
                     null,
                     $"{request.IdempotencyKey}:{index:D4}"),
                 cancellationToken);
+            // The child command owns its transaction; avoid O(n²) EF tracking across committed rows.
+            unitOfWork.ReleaseCommittedTracking();
+
             if (saved.IsFailure)
             {
                 failed++;

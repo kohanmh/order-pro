@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Ordering.Application.Routing.Commands.CompleteDriverRouteStop;
@@ -10,6 +11,6 @@ internal sealed class CompleteDriverRouteStopCommandValidator : AbstractValidato
         RuleFor(x => x.DriverId).NotEmpty();
         RuleFor(x => x.Action).NotEmpty();
         RuleFor(x => x.RowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

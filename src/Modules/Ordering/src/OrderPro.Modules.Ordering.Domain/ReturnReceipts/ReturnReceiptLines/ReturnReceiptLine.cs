@@ -3,7 +3,7 @@ using OrderPro.Modules.Ordering.Domain.ReturnRequests;
 
 namespace OrderPro.Modules.Ordering.Domain.ReturnReceipts.ReturnReceiptLines;
 
-public sealed class ReturnReceiptLine : AggregateRoot
+public sealed class ReturnReceiptLine : AggregateRoot<Guid>
 {
     private ReturnReceiptLine()
     {

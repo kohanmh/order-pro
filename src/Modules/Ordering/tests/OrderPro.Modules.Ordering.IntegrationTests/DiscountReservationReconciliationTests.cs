@@ -137,7 +137,7 @@ public sealed class DiscountReservationReconciliationTests
             throw new NotSupportedException();
     }
 
-    private sealed class FakeOrders(bool exists) : IOrderRepository
+    private sealed class FakeOrders(bool exists) : IOrderCommandRepository
     {
         public int ExistsCalls { get; private set; }
 
@@ -148,7 +148,7 @@ public sealed class DiscountReservationReconciliationTests
             return Task.FromResult(exists);
         }
 
-        public Task<Order?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<Order?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
         public Task<Order?> GetOwnedAsync(Guid userId, Guid id, CancellationToken cancellationToken = default) =>
@@ -158,10 +158,14 @@ public sealed class DiscountReservationReconciliationTests
             Guid? storeId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public void Insert(Order order) => throw new NotSupportedException();
+        public void Add(Order order) => throw new NotSupportedException();
 
         public void InsertVolumeGiftDecision(OrderVolumeGiftDecision decision) => throw new NotSupportedException();
 
         public void Delete(Order order) => throw new NotSupportedException();
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<Order, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> OrderLineExistsAsync(Guid orderLineId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> MatchesOrderPriceAsync(Guid orderLineId, Guid productId, long unitPriceMinorUnits, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Guid?> FindDiscountReservationAsync(Guid orderId, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

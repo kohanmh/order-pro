@@ -1,16 +1,20 @@
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
 using OrderPro.Modules.Ordering.Domain.RouteSettlements;
 using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentItems;
 
 namespace OrderPro.Modules.Ordering.Domain.RouteSettlements.RouteSettlementLines;
 
-public sealed class RouteSettlementLine
+public sealed class RouteSettlementLine : Entity<Guid>
 {
     private RouteSettlementLine()
     {
     }
 
-    public Guid Id { get; private set; }
+    private RouteSettlementLine(Guid id) : base(id)
+    {
+    }
+
     public Guid RouteId { get; private set; }
     public Guid ShipmentItemId { get; private set; }
     public Guid OrderLineId { get; private set; }
@@ -44,9 +48,8 @@ public sealed class RouteSettlementLine
             return Result.Failure<RouteSettlementLine>(SettlementErrors.OutcomeInconsistent);
         }
 
-        return new RouteSettlementLine
+        return new RouteSettlementLine(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             RouteId = routeId,
             ShipmentItemId = shipmentItemId,
             OrderLineId = orderLineId,

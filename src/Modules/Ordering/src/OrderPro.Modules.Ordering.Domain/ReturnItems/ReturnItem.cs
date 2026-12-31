@@ -2,7 +2,7 @@ using OrderPro.Modules.Ordering.Domain.ReturnRequests;
 
 namespace OrderPro.Modules.Ordering.Domain.ReturnItems;
 
-public sealed class ReturnItem : AggregateRoot
+public sealed class ReturnItem : AggregateRoot<Guid>
 {
     private ReturnItem()
     {

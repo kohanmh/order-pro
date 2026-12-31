@@ -1,3 +1,4 @@
+using OrderPro.Modules.Ordering.Application.VendorOrders.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
 using OrderPro.BuildingBlocks.Application.Pagination;
@@ -7,7 +8,7 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Ordering.Application.VendorOrders.Queries.GetVendorOrders;
 
 internal sealed class GetVendorOrdersQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IVendorOrdersQueryRepository repository,
     IPricingVendorDirectoryApi pricing)
     : IQueryHandler<GetVendorOrdersQuery, PaginatedResult<VendorOrderListItemResponse>>
 {
@@ -45,88 +46,7 @@ internal sealed class GetVendorOrdersQueryHandler(
         string[] matchedStatuses = search is null ? [] : OrderingStatusDisplay.VendorOrderStatusesMatching(search);
         bool hasStatusMatch = matchedStatuses.Length > 0;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string baseSql =
-            """
-            FROM [ordering].VendorOrders AS v
-            LEFT JOIN [ordering].PaymentMethods AS pm ON pm.Id = v.PaymentMethodId
-            LEFT JOIN [ordering].DeliveryMethods AS dm ON dm.Id = v.DeliveryMethodId
-            LEFT JOIN [ordering].Orders AS o ON o.Id = v.OrderId
-            WHERE (@OrderId IS NULL OR v.OrderId = @OrderId)
-              AND (@VendorBranchId IS NULL OR v.VendorBranchId = @VendorBranchId)
-              AND (@Status IS NULL OR v.Status = @Status)
-              AND (
-                    @Search IS NULL
-                    OR CONVERT(nvarchar(36), v.Id) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), v.OrderId) LIKE N'%' + @Search + N'%'
-                    OR o.CustomerNameSnapshot LIKE N'%' + @Search + N'%'
-                    OR o.StoreNameSnapshot LIKE N'%' + @Search + N'%'
-                    OR o.VendorNameSnapshot LIKE N'%' + @Search + N'%'
-                    OR pm.Name LIKE N'%' + @Search + N'%'
-                    OR dm.Name LIKE N'%' + @Search + N'%'
-                    OR (@HasBranchMatch = 1 AND v.VendorBranchId IN @BranchIds)
-                    OR (@HasStatusMatch = 1 AND v.Status IN @Statuses)
-                  )
-            """;
-
-        var filter = new
-        {
-            request.OrderId,
-            request.VendorBranchId,
-            Status = status,
-            Search = search,
-            HasBranchMatch = hasBranchMatch ? 1 : 0,
-            BranchIds = hasBranchMatch ? matchedBranchIds : [Guid.Empty],
-            HasStatusMatch = hasStatusMatch ? 1 : 0,
-            Statuses = hasStatusMatch ? matchedStatuses : [string.Empty]
-        };
-
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            $"SELECT COUNT(*) {baseSql};",
-            filter,
-            cancellationToken: cancellationToken));
-
-        string dataSql =
-            $"""
-            SELECT
-                v.Id AS {nameof(Row.Id)},
-                v.VendorBranchId AS {nameof(Row.VendorBranchId)},
-                v.Status AS {nameof(Row.Status)},
-                v.PaymentMethodId AS {nameof(Row.PaymentMethodId)},
-                v.DeliveryMethodId AS {nameof(Row.DeliveryMethodId)},
-                v.SubtotalMinorUnits AS {nameof(Row.SubtotalMinorUnits)},
-                v.RowVersion AS {nameof(Row.RowVersion)},
-                v.CreatedAtUtc AS {nameof(Row.CreatedAtUtc)},
-                pm.Name AS {nameof(Row.PaymentMethodName)},
-                dm.Name AS {nameof(Row.DeliveryMethodName)},
-                o.CustomerId AS {nameof(Row.CustomerId)},
-                o.StoreId AS {nameof(Row.StoreId)},
-                o.CustomerNameSnapshot AS {nameof(Row.CustomerName)},
-                o.StoreNameSnapshot AS {nameof(Row.StoreName)}
-            {baseSql}
-            ORDER BY v.CreatedAtUtc DESC, v.Id DESC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
-        var parameters = new
-        {
-            request.OrderId,
-            request.VendorBranchId,
-            Status = status,
-            Search = search,
-            filter.HasBranchMatch,
-            filter.BranchIds,
-            filter.HasStatusMatch,
-            filter.Statuses,
-            Offset = (page - 1) * pageSize,
-            PageSize = pageSize
-        };
-
-        List<Row> rows = (await connection.QueryAsync<Row>(new CommandDefinition(
-            dataSql,
-            parameters,
-            cancellationToken: cancellationToken))).AsList();
+        (int totalCount, IReadOnlyList<Row> rows) = await repository.GetVendorOrdersAsync(request, status, search, hasBranchMatch, matchedBranchIds, hasStatusMatch, matchedStatuses, page, pageSize, cancellationToken);
 
         Guid[] branchIds =
         [
@@ -170,7 +90,7 @@ internal sealed class GetVendorOrdersQueryHandler(
             ? new VendorOrderNamedRef(value, name ?? string.Empty)
             : null;
 
-    private sealed record Row(
+    internal sealed record Row(
         Guid Id,
         Guid VendorBranchId,
         string Status,

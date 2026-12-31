@@ -3,7 +3,7 @@ using OrderPro.Modules.Ordering.Domain.ProofOfDeliveryDeletionJobs;
 
 namespace OrderPro.Modules.Ordering.Domain.RouteStops;
 
-public sealed class RouteStop : AggregateRoot
+public sealed class RouteStop : AggregateRoot<Guid>
 {
     private RouteStop()
     {

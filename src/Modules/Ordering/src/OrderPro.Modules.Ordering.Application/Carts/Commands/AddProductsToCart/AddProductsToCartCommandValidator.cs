@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.AddProductsToCart;
 
 internal sealed class AddProductsToCartCommandValidator : AbstractValidator<AddProductsToCartCommand>
@@ -14,6 +15,6 @@ internal sealed class AddProductsToCartCommandValidator : AbstractValidator<AddP
             .WithMessage("Maximum 500 lines are allowed.")
             .Must(lines => lines.All(l => l.ProductId != Guid.Empty && l.Quantity > 0))
             .WithMessage("All lines must have a valid ProductId and a positive quantity.");
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

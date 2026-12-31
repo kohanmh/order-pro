@@ -1,9 +1,10 @@
+using OrderPro.Modules.Ordering.Application.Admin.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.SearchAdminOrders;
 
-internal sealed class SearchAdminOrdersQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class SearchAdminOrdersQueryHandler(IAdminQueryRepository repository)
     : IQueryHandler<SearchAdminOrdersQuery, SearchAdminOrdersResponse>
 {
     private const int DefaultLimit = 20;
@@ -33,64 +34,10 @@ internal sealed class SearchAdminOrdersQueryHandler(IDbConnectionFactory dbConne
             ? branchId
             : null;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                o.[Id],
-                o.[CustomerNameSnapshot],
-                o.[StoreNameSnapshot],
-                o.[CreatedAtUtc]
-            FROM [ordering].Orders AS o
-            WHERE
-                (
-                    @Search IS NULL
-                    OR LOWER(o.[CustomerNameSnapshot]) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR LOWER(o.[StoreNameSnapshot]) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR LOWER(o.[RecipientNameSnapshot]) LIKE N'%' + LOWER(@Search) + N'%'
-                )
-                AND (@Status IS NULL OR o.[Status] = @Status)
-                AND (
-                    @VendorBranchId IS NULL
-                    OR EXISTS (
-                        SELECT 1
-                        FROM [ordering].VendorOrders AS v
-                        WHERE v.OrderId = o.Id
-                          AND v.VendorBranchId = @VendorBranchId
-                    )
-                )
-                AND (
-                    @CreatedAtUtc IS NULL
-                    OR o.[CreatedAtUtc] < @CreatedAtUtc
-                    OR (
-                        o.[CreatedAtUtc] = @CreatedAtUtc
-                        AND o.[Id] < @Id
-                    )
-                )
-            ORDER BY
-                o.[CreatedAtUtc] DESC,
-                o.[Id] DESC
-            OFFSET 0 ROWS
-            FETCH NEXT @Take ROWS ONLY;
-            """;
-
         DateTime? createdAtUtc = request.All ? null : cursor?.CreatedAtUtc;
         Guid? id = request.All ? null : cursor?.Id;
 
-        List<OrderRow> items = (await connection.QueryAsync<OrderRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    Search = search,
-                    Status = status.Value,
-                    VendorBranchId = vendorBranchId,
-                    CreatedAtUtc = createdAtUtc,
-                    Id = id,
-                    Take = request.All ? MaxLimit : limit + 1
-                },
-                cancellationToken: cancellationToken)))
-            .AsList();
+        var items = (await repository.SearchAdminOrdersAsync(search, status.Value, vendorBranchId, createdAtUtc, id, request.All ? MaxLimit : limit + 1, cancellationToken)).ToList();
 
         if (request.All)
         {
@@ -137,7 +84,7 @@ internal sealed class SearchAdminOrdersQueryHandler(IDbConnectionFactory dbConne
             : Result.Failure<int?>(OrderErrors.InvalidSearchStatus);
     }
 
-    private sealed record OrderRow(
+    internal sealed record OrderRow(
         Guid Id,
         string CustomerNameSnapshot,
         string StoreNameSnapshot,

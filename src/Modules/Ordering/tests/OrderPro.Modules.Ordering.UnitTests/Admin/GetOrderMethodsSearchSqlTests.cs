@@ -106,7 +106,19 @@ public sealed class GetOrderMethodsSearchSqlTests
                 [dir.FullName, "src", "Modules", "Ordering", "src", "OrderPro.Modules.Ordering.Application", .. relativeParts]);
             if (File.Exists(candidate))
             {
-                return File.ReadAllText(candidate);
+                string queryName = Path.GetFileNameWithoutExtension(relativeParts[^1]).Replace("QueryHandler", string.Empty, StringComparison.Ordinal);
+                string repoDirectory = Path.Combine(dir.FullName, "src", "Modules", "Ordering", "src", "OrderPro.Modules.Ordering.Infrastructure", relativeParts[0], "Queries");
+                string pattern = queryName switch
+                {
+                    "GetAllOrderMethods" => "OrderMethodQueryRepository.cs",
+                    "GetIntelligenceOrders" => "*QueryRepository.GetIntelligenceOrders*Async.cs",
+                    "GetShipments" => "ShipmentsQueryRepository.Shipments.cs",
+                    "GetDeliveryRoutes" => "RoutingQueryRepository.Routes.cs",
+                    _ => $"*QueryRepository.{queryName}.cs"
+                };
+                string[] files = Directory.GetFiles(repoDirectory, pattern);
+                Assert.NotEmpty(files);
+                return File.ReadAllText(candidate) + Environment.NewLine + string.Join(Environment.NewLine, files.Select(File.ReadAllText));
             }
 
             dir = dir.Parent;

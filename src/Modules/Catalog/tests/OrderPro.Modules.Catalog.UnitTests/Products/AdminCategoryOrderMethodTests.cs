@@ -42,7 +42,7 @@ public sealed class AdminCategoryOrderMethodTests
         }
     }
 
-    private sealed class Ordering(Guid payment, Guid missing, Guid delivery, CancellationToken token) : IOrderingApi
+    private sealed class Ordering(Guid payment, Guid missing, Guid delivery, CancellationToken token) : IOrderingMethodsApi
     {
         public int PaymentCalls { get; private set; }
         public int DeliveryCalls { get; private set; }

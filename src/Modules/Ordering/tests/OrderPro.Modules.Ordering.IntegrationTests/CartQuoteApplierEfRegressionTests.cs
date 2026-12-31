@@ -1,3 +1,5 @@
+using OrderPro.Modules.Ordering.Infrastructure.Orders.Queries;
+using OrderPro.Modules.Ordering.Infrastructure.Deliveries.Queries;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.Data.SqlClient;
@@ -75,13 +77,13 @@ public sealed class CartQuoteApplierEfRegressionTests
             await context.Database.MigrateAsync(ct);
             Assert.Null((await context.Set<CartVolumeGiftChoice>().SingleAsync(ct)).PurchaseFingerprint);
 
-            (Cart cart, CartRepository repository) = CreateTrackedCart(context);
+            (Cart cart, CartCommandRepository repository) = CreateTrackedCart(context);
             Assert.True(CartQuoteApplier.Apply(repository, cart, null, Quote(TargetProductId, TargetUnitPrice),
                 Facts(TargetProductId, TargetBarcode) with { PiecesPerCarton = 12 }, 120).IsSuccess);
             PaymentMethod payment = PaymentMethod.Create("cash", "Cash", "", 0, true, true, false, false, At).Value;
             DeliveryMethod delivery = DeliveryMethod.Create("courier", "Courier", "", 0, true, true, At).Value;
             context.AddRange(payment, delivery);
-            await context.SaveChangesAsync(ct);
+            await new OrderingUnitOfWork(context).SaveChangesAsync(ct);
             context.ChangeTracker.Clear();
 
             var reward = new EngagementVolumeReward(Guid.NewGuid(), VendorId, Guid.NewGuid(), "Carton", "GiftChoice",
@@ -111,7 +113,7 @@ public sealed class CartQuoteApplierEfRegressionTests
             Assert.All(gift.Options[0].Items, line => Assert.NotEmpty(line.Name));
 
             var chooseHandler = new ChooseCartVolumeGiftCommandHandler(repository, customer, catalog, pricing, stock,
-                engagement, context, clock);
+                engagement, new OrderingUnitOfWork(context), clock);
             stock.UnknownProductId = TargetProductId;
             Result<CheckoutPreviewResponse> partial = await previewHandler.Handle(previewCommand, ct);
             Assert.Equal(["InventoryError", "Available"],
@@ -130,7 +132,7 @@ public sealed class CartQuoteApplierEfRegressionTests
             Assert.True(adjusted.ReplaceQuote(132, adjusted.PriceId, adjusted.UnitPriceMinorUnits, adjusted.Currency,
                 adjusted.PricedAtUtc, adjusted.PriceValidFromUtc, adjusted.PriceValidUntilUtc).IsSuccess);
             loadedCart.Touch(loadedCart.UpdatedAtUtc.AddSeconds(1));
-            await context.SaveChangesAsync(ct);
+            await new OrderingUnitOfWork(context).SaveChangesAsync(ct);
             context.ChangeTracker.Clear();
             Result<CheckoutPreviewResponse> changed = await previewHandler.Handle(previewCommand, ct);
             Assert.Equal("RequireWaiver", Assert.Single(changed.Value.VolumeGifts).Status);
@@ -150,9 +152,9 @@ public sealed class CartQuoteApplierEfRegressionTests
             Assert.NotEqual(restored.Value.CartRowVersion, updated.Value.CartRowVersion);
             Assert.Equal("ConfirmGift", Assert.Single(updated.Value.VolumeGifts).Status);
 
-            var checkoutHandler = new CheckoutCartCommandHandler(repository, new OrderRepository(context),
-                new VendorOrderRepository(context), new RoutingOperationRepository(context),
-                payments, deliveries, customer, customer, catalog, pricing, stock, engagement, context,
+            var checkoutHandler = new CheckoutCartCommandHandler(repository, new OrderCommandRepository(OrderingPersistenceFixture.RepositoryContext(context)),
+                new VendorOrderCommandRepository(OrderingPersistenceFixture.RepositoryContext(context)), OrderingPersistenceFixture.Idempotency(context),
+                payments, deliveries, customer, customer, catalog, pricing, stock, engagement, new OrderingUnitOfWork(context),
                 clock, NullLogger<CheckoutCartCommandHandler>.Instance);
             var checkout = new CheckoutCartCommand(UserId, UserId, null, "token", cart.Id, payment.Id,
                 delivery.Id, VendorId, VendorBranchId, null, updated.Value.CartRowVersion, "gift-checkout-integration");
@@ -165,7 +167,7 @@ public sealed class CartQuoteApplierEfRegressionTests
             Assert.Equal(1, engagement.ReserveCalls);
 
             var orderReader = new GetOrderQueryHandler(
-                new DbConnectionFactory(db.ConnectionString),
+                new OrdersQueryRepository(OrderingPersistenceFixture.QueryExecutor(new DbConnectionFactory(db.ConnectionString))),
                 new GiftIdentity(),
                 customer);
             Result<OrderResponse> read = await orderReader.Handle(
@@ -183,8 +185,8 @@ public sealed class CartQuoteApplierEfRegressionTests
             Assert.Equal(updated.Value.PayableMinorUnits, read.Value.TotalMinorUnits);
             var driverId = Guid.NewGuid();
             context.Add(DeliveryAssignment.Assign(submitted.Value.OrderId, driverId, At).Value);
-            await context.SaveChangesAsync(ct);
-            var deliveriesReader = new GetDriverDeliveriesQueryHandler(new DbConnectionFactory(db.ConnectionString));
+            await new OrderingUnitOfWork(context).SaveChangesAsync(ct);
+            var deliveriesReader = new GetDriverDeliveriesQueryHandler(new DeliveriesQueryRepository(OrderingPersistenceFixture.QueryExecutor(new DbConnectionFactory(db.ConnectionString))));
             Result<IReadOnlyList<DeliveryAssignmentResponse>> delivered = await deliveriesReader.Handle(
                 new GetDriverDeliveriesQuery(driverId), ct);
             Assert.True(delivered.IsSuccess, delivered.Error.ToString());
@@ -201,7 +203,7 @@ public sealed class CartQuoteApplierEfRegressionTests
     public async Task Methods_only_preview_does_not_calculate_discount_quote()
     {
         using OrderingDbContext context = PersistenceModelTests.CreateContext();
-        (Cart cart, CartRepository repository) = CreateTrackedCart(context, includeOtherProduct: true);
+        (Cart cart, CartCommandRepository repository) = CreateTrackedCart(context, includeOtherProduct: true);
         Result<CartItem> added = CartQuoteApplier.Apply(
             repository, cart, existing: null,
             Quote(TargetProductId, TargetUnitPrice),
@@ -242,7 +244,7 @@ public sealed class CartQuoteApplierEfRegressionTests
     public async Task Checkout_preflight_reads_distinct_catalog_facts_in_one_request()
     {
         using OrderingDbContext context = PersistenceModelTests.CreateContext();
-        (Cart cart, CartRepository repository) = CreateTrackedCart(context, includeOtherProduct: true);
+        (Cart cart, CartCommandRepository repository) = CreateTrackedCart(context, includeOtherProduct: true);
         Result<CartItem> added = CartQuoteApplier.Apply(
             repository, cart, existing: null,
             Quote(TargetProductId, TargetUnitPrice),
@@ -267,7 +269,7 @@ public sealed class CartQuoteApplierEfRegressionTests
     public void New_item_is_present_once_in_tracked_cart_and_once_as_added_entity()
     {
         using OrderingDbContext context = PersistenceModelTests.CreateContext();
-        (Cart cart, CartRepository repository) = CreateTrackedCart(context);
+        (Cart cart, CartCommandRepository repository) = CreateTrackedCart(context);
 
         Result<CartItem> applied = CartQuoteApplier.Apply(
             repository,
@@ -291,7 +293,7 @@ public sealed class CartQuoteApplierEfRegressionTests
     public async Task Immediate_add_response_matches_persisted_shape_before_discount_threshold()
     {
         using OrderingDbContext context = PersistenceModelTests.CreateContext();
-        (Cart cart, CartRepository repository) = CreateTrackedCart(context, includeOtherProduct: true);
+        (Cart cart, CartCommandRepository repository) = CreateTrackedCart(context, includeOtherProduct: true);
 
         Result<CartItem> applied = CartQuoteApplier.Apply(
             repository,
@@ -358,7 +360,7 @@ public sealed class CartQuoteApplierEfRegressionTests
     public async Task Increasing_target_quantity_to_two_applies_four_percent_once()
     {
         using OrderingDbContext context = PersistenceModelTests.CreateContext();
-        (Cart cart, CartRepository repository) = CreateTrackedCart(context, includeOtherProduct: true);
+        (Cart cart, CartCommandRepository repository) = CreateTrackedCart(context, includeOtherProduct: true);
         Result<CartItem> first = CartQuoteApplier.Apply(
             repository,
             cart,
@@ -395,7 +397,7 @@ public sealed class CartQuoteApplierEfRegressionTests
     public async Task Cart_and_checkout_forward_the_same_carton_share_lines_to_engagement()
     {
         using OrderingDbContext context = PersistenceModelTests.CreateContext();
-        (Cart cart, CartRepository repository) = CreateTrackedCart(context);
+        (Cart cart, CartCommandRepository repository) = CreateTrackedCart(context);
         CatalogDiscountFacts firstFacts = Facts(TargetProductId, TargetBarcode) with { PiecesPerCarton = 12 };
         CatalogDiscountFacts secondFacts = Facts(OtherProductId, "OTHER") with { PiecesPerCarton = 15 };
         Assert.True(CartQuoteApplier.Apply(
@@ -437,7 +439,7 @@ public sealed class CartQuoteApplierEfRegressionTests
         Assert.Equal(displayed.DiscountMinorUnits, preview.Value.DiscountMinorUnits);
     }
 
-    private static (Cart Cart, CartRepository Repository) CreateTrackedCart(
+    private static (Cart Cart, CartCommandRepository Repository) CreateTrackedCart(
         OrderingDbContext context,
         bool includeOtherProduct = false)
     {
@@ -460,8 +462,8 @@ public sealed class CartQuoteApplierEfRegressionTests
             cart.AddItem(other);
         }
 
-        context.Carts.Add(cart);
-        return (cart, new CartRepository(context));
+        context.Set<Cart>().Add(cart);
+        return (cart, new CartCommandRepository(OrderingPersistenceFixture.RepositoryContext(context)));
     }
 
     private static async Task<CartResponse> PriceAsync(Cart cart, IReadOnlyList<CartItem> items)
@@ -1097,12 +1099,12 @@ public sealed class CartQuoteApplierEfRegressionTests
     {
     }
 
-    private sealed class PreviewCartRepository(Cart cart) : ICartRepository
+    private sealed class PreviewCartRepository(Cart cart) : ICartCommandRepository
     {
         public Task<Cart?> GetOwnedAsync(Guid userId, Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult<Cart?>(userId == cart.UserId && id == cart.Id ? cart : null);
 
-        public Task<Cart?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<Cart?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
         public Task<Cart?> GetByOwnerScopeAsync(Guid userId, Guid customerId, Guid? storeId,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -1116,7 +1118,7 @@ public sealed class CartQuoteApplierEfRegressionTests
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<CartItem>> ListItemsAsync(Guid cartId,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public void Insert(Cart cart) => throw new NotSupportedException();
+        public void Add(Cart cart) => throw new NotSupportedException();
         public void InsertItem(CartItem item) => throw new NotSupportedException();
         public void RemoveItem(CartItem item) => throw new NotSupportedException();
         public void RemoveItems(IEnumerable<CartItem> items) => throw new NotSupportedException();
@@ -1124,28 +1126,34 @@ public sealed class CartQuoteApplierEfRegressionTests
             Guid cartId, Guid vendorBranchId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
         public void UpsertVolumeGiftChoice(CartVolumeGiftChoice choice) => throw new NotSupportedException();
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<Cart, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public void Delete(Cart entity) => throw new NotSupportedException();
     }
 
-    private sealed class PreviewPaymentMethods(PaymentMethod payment) : IPaymentMethodRepository
+    private sealed class PreviewPaymentMethods(PaymentMethod payment) : IPaymentMethodCommandRepository
     {
         public Task<IReadOnlyList<PaymentMethod>> ListAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<PaymentMethod>>([payment]);
-        public Task<PaymentMethod?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<PaymentMethod?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
         public Task<PaymentMethod?> GetByCodeAsync(string code, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-        public void Insert(PaymentMethod method) => throw new NotSupportedException();
+        public void Add(PaymentMethod method) => throw new NotSupportedException();
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<PaymentMethod, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public void Delete(PaymentMethod entity) => throw new NotSupportedException();
     }
 
-    private sealed class PreviewDeliveryMethods(DeliveryMethod delivery) : IDeliveryMethodRepository
+    private sealed class PreviewDeliveryMethods(DeliveryMethod delivery) : IDeliveryMethodCommandRepository
     {
         public Task<IReadOnlyList<DeliveryMethod>> ListAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<DeliveryMethod>>([delivery]);
-        public Task<DeliveryMethod?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<DeliveryMethod?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
         public Task<DeliveryMethod?> GetByCodeAsync(string code, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-        public void Insert(DeliveryMethod method) => throw new NotSupportedException();
+        public void Add(DeliveryMethod method) => throw new NotSupportedException();
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<DeliveryMethod, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public void Delete(DeliveryMethod entity) => throw new NotSupportedException();
     }
 
     private sealed class PreviewClock : IDateTimeProvider

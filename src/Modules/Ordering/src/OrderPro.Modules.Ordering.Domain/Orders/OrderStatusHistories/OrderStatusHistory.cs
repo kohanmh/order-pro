@@ -1,6 +1,6 @@
 namespace OrderPro.Modules.Ordering.Domain.Orders.OrderStatusHistories;
 
-public sealed class OrderStatusHistory : Entity
+public sealed class OrderStatusHistory : Entity<Guid>
 {
     private OrderStatusHistory()
     {

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Ordering.Application.Returns.Commands.CreateReturn;
@@ -8,7 +9,7 @@ internal sealed class CreateReturnCommandValidator : AbstractValidator<CreateRet
     {
         RuleFor(x => x.ActorId).NotEmpty();
         RuleFor(x => x.OrderId).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
         RuleFor(x => x.Lines).NotEmpty().Must(x => x.Count <= 500);
         RuleForEach(x => x.Lines).ChildRules(line =>
         {

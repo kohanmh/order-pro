@@ -1,6 +1,6 @@
 namespace OrderPro.Modules.Ordering.Domain.Carts.CartVolumeGiftChoices;
 
-public sealed class CartVolumeGiftChoice : Entity
+public sealed class CartVolumeGiftChoice : Entity<Guid>
 {
     private CartVolumeGiftChoice()
     {

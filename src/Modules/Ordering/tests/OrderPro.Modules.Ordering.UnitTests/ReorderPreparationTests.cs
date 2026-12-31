@@ -8,7 +8,6 @@ using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.Carts.CartVolumeGiftChoices;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.Orders.OrderVolumeGiftDecisions;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -36,7 +35,7 @@ public sealed class ReorderPreparationTests
         var facts = new FakeCatalog(work);
         var inventory = new FakeInventory(work);
         var handler = new ReorderOrderCommandHandler(new FakeOrders(order), new FakeCarts(cart),
-            new FakeOperations(), new Carts.CheckoutUncertainResponseTests.MemoryCustomers(), pricing, facts, inventory, work, new FixedClock());
+            OrderingIdempotencyFixture.Create(), new Carts.CheckoutUncertainResponseTests.MemoryCustomers(), pricing, facts, inventory, work, new FixedClock());
         ReorderOrderCommand command = new(UserId, "token", order.Id, StoreId, "reorder-key");
 
         Result<ReorderResultResponse> first = await handler.Handle(command, CancellationToken.None);
@@ -65,7 +64,7 @@ public sealed class ReorderPreparationTests
             Assert.True(item.ReplaceQuote(3, PriceId, 1000, "IRR", At, At, null).IsSuccess);
         });
         var handler = new ReorderOrderCommandHandler(new FakeOrders(order), new FakeCarts(cart),
-            new FakeOperations(), new Carts.CheckoutUncertainResponseTests.MemoryCustomers(), new FakePricing(work), new FakeCatalog(work), new FakeInventory(work), work,
+            OrderingIdempotencyFixture.Create(), new Carts.CheckoutUncertainResponseTests.MemoryCustomers(), new FakePricing(work), new FakeCatalog(work), new FakeInventory(work), work,
             new FixedClock());
 
         Result<ReorderResultResponse> result = await handler.Handle(
@@ -83,7 +82,7 @@ public sealed class ReorderPreparationTests
         (Order order, Cart cart) = CreateScenario();
         var work = new FakeUnitOfWork();
         var handler = new ReorderOrderCommandHandler(new FakeOrders(order), new FakeCarts(cart),
-            new FakeOperations(), new Carts.CheckoutUncertainResponseTests.MemoryCustomers(), new FakePricing(work, Guid.NewGuid()), new FakeCatalog(work),
+            OrderingIdempotencyFixture.Create(), new Carts.CheckoutUncertainResponseTests.MemoryCustomers(), new FakePricing(work, Guid.NewGuid()), new FakeCatalog(work),
             new FakeInventory(work), work, new FixedClock());
 
         Result<ReorderResultResponse> result = await handler.Handle(
@@ -102,7 +101,7 @@ public sealed class ReorderPreparationTests
         (Order order, Cart cart) = CreateScenario();
         var work = new FakeUnitOfWork();
         var handler = new ReorderOrderCommandHandler(new FakeOrders(order), new FakeCarts(cart),
-            new FakeOperations(), new Carts.CheckoutUncertainResponseTests.MemoryCustomers(), new FakePricing(work), new FakeCatalog(work),
+            OrderingIdempotencyFixture.Create(), new Carts.CheckoutUncertainResponseTests.MemoryCustomers(), new FakePricing(work), new FakeCatalog(work),
             new FakeInventory(work, 1m), work, new FixedClock());
 
         Result<ReorderResultResponse> result = await handler.Handle(
@@ -134,6 +133,8 @@ public sealed class ReorderPreparationTests
 
     private sealed class FakeUnitOfWork(Action? before = null) : IUnitOfWork
     {
+        public void ReleaseCommittedTracking() { }
+
         public int TransactionCalls { get; private set; }
         public bool InTransaction { get; private set; }
 
@@ -151,29 +152,33 @@ public sealed class ReorderPreparationTests
             Error concurrencyError, Error conflictError, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
         public Task<Result> SaveAsync(Error concurrencyError, Error conflictError,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
-    private sealed class FakeOrders(Order order) : IOrderRepository
+    private sealed class FakeOrders(Order order) : IOrderCommandRepository
     {
         public Task<Order?> GetOwnedAsync(Guid userId, Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult<Order?>(userId == UserId && id == order.Id ? order : null);
-        public Task<Order?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<Order?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
         public Task<IReadOnlyList<Order>> ListOwnedAsync(Guid userId, Guid? customerId, Guid? storeId,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-        public void Insert(Order order) => throw new NotSupportedException();
+        public void Add(Order order) => throw new NotSupportedException();
         public void InsertVolumeGiftDecision(OrderVolumeGiftDecision decision) => throw new NotSupportedException();
         public void Delete(Order order) => throw new NotSupportedException();
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<Order, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> OrderLineExistsAsync(Guid orderLineId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> MatchesOrderPriceAsync(Guid orderLineId, Guid productId, long unitPriceMinorUnits, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Guid?> FindDiscountReservationAsync(Guid orderId, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
-    private sealed class FakeCarts(Cart cart) : ICartRepository
+    private sealed class FakeCarts(Cart cart) : ICartCommandRepository
     {
         public Task<Cart?> GetByOwnerScopeAsync(Guid userId, Guid customerId, Guid? storeId,
             CancellationToken cancellationToken = default) =>
@@ -183,7 +188,7 @@ public sealed class ReorderPreparationTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<CartItem>>(cart.Items.ToArray());
         public void InsertItem(CartItem item) => throw new NotSupportedException();
-        public Task<Cart?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<Cart?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
         public Task<Cart?> GetOwnedAsync(Guid userId, Guid id, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
@@ -195,22 +200,17 @@ public sealed class ReorderPreparationTests
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<CartItem?> GetItemByVendorProductAsync(Guid cartId, Guid vendorProductId,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public void Insert(Cart cart) => throw new NotSupportedException();
+        public void Add(Cart cart) => throw new NotSupportedException();
         public void RemoveItem(CartItem item) => throw new NotSupportedException();
         public void RemoveItems(IEnumerable<CartItem> items) => throw new NotSupportedException();
         public Task<IReadOnlyList<CartVolumeGiftChoice>> ListVolumeGiftChoicesAsync(
             Guid cartId, Guid vendorBranchId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
         public void UpsertVolumeGiftChoice(CartVolumeGiftChoice choice) => throw new NotSupportedException();
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<Cart, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public void Delete(Cart entity) => throw new NotSupportedException();
     }
 
-    private sealed class FakeOperations : IRoutingOperationRepository
-    {
-        private RoutingOperation? stored;
-        public Task<RoutingOperation?> GetAsync(string operation, string idempotencyKey,
-            CancellationToken cancellationToken = default) => Task.FromResult(stored);
-        public void Insert(RoutingOperation operation) => stored = operation;
-    }
 
     private sealed class FakePricing(FakeUnitOfWork work, Guid? branchId = null) : IPricingQueryApi, IPricingImportApi
     {

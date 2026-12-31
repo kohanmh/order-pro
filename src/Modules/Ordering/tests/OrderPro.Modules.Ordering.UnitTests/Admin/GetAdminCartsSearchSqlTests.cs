@@ -1,4 +1,4 @@
-﻿using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminCarts;
 
 namespace OrderPro.Modules.Ordering.UnitTests.Admin;
@@ -52,31 +52,6 @@ public sealed class GetAdminCartsSearchSqlTests
         Assert.Contains("ORDER BY c.[UpdatedAtUtc] DESC, c.[Id] DESC", source, StringComparison.Ordinal);
     }
 
-    private static string HandlerSource()
-    {
-        DirectoryInfo? dir = new(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            string candidate = Path.Combine(
-                dir.FullName,
-                "src",
-                "Modules",
-                "Ordering",
-                "src",
-                "OrderPro.Modules.Ordering.Application",
-                "Admin",
-                "Queries",
-                "Carts",
-                "GetAdminCarts",
-                "GetAdminCartsQueryHandler.cs");
-            if (File.Exists(candidate))
-            {
-                return File.ReadAllText(candidate);
-            }
-
-            dir = dir.Parent;
-        }
-
-        throw new InvalidOperationException("GetAdminCartsQueryHandler.cs not found from test output directory.");
-    }
+    private static string HandlerSource() =>
+        OrderPro.Modules.Ordering.UnitTests.Admin.GetOrderMethodsSearchSqlTests.ReadHandler("Admin", "Queries", "Carts", "GetAdminCarts", "GetAdminCartsQueryHandler.cs");
 }

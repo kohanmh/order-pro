@@ -299,9 +299,15 @@ public sealed class CommandPersistenceTests : BaseTest
     public void Executor_exposes_only_operation_definitions_and_typed_execution_or_inspection()
     {
         Type contract = typeof(IBusinessIdempotency<CustomersWriteModule>);
-        Assert.All(contract.GetMethods(), method => Assert.True(method.Name is "ExecuteAsync" or "ExecuteBatchAsync" or "InspectAsync" or "InspectBatchAsync" or "ValidateKey", method.Name));
+        Assert.All(contract.GetMethods(), method => Assert.True(method.Name is "ExecuteAsync" or "ExecuteBatchAsync" or "InspectAsync" or "InspectBatchAsync" or "ValidateKey" or "ExecuteResourceOrReleaseAsync", method.Name));
         Assert.All(contract.GetMethods().Where(method => method.Name != "ValidateKey"), method =>
         {
+            if (method.Name == "ExecuteResourceOrReleaseAsync")
+            {
+                Assert.Equal(typeof(Task<Result<Guid>>), method.ReturnType);
+                Assert.Equal(new[] { typeof(IdempotencyExecution<CustomersWriteModule, Result<Guid>>), typeof(Func<CancellationToken, Task<Result<Guid>>>), typeof(CancellationToken) }, method.GetParameters().Select(parameter => parameter.ParameterType));
+                return;
+            }
             Assert.True(method.IsGenericMethodDefinition);
             Type operation = method.GetParameters()[0].ParameterType;
             if (method.Name is "InspectBatchAsync" or "ExecuteBatchAsync")

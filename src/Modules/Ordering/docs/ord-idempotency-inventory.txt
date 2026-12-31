@@ -1,0 +1,81 @@
+Abstractions\Idempotency\OrderingIdempotency.cs:15: Result<string> key = RoutingOperationGuard.NormalizeKey(idempotencyKey);
+Abstractions\Idempotency\OrderingIdempotency.cs:22: IdempotencyDecision decision = await RoutingOperationGuard.EvaluateAsync(
+Carts\CartIdempotency.cs:16: Result<string> scoped = RoutingOperationGuard.ScopedKey(userId, key);
+Carts\CartIdempotency.cs:23: return await RoutingOperationGuard.EvaluateAsync(
+Carts\CartIdempotency.cs:40: Result<string> scoped = RoutingOperationGuard.ScopedKey(userId, key);
+Carts\Commands\AddCartItem\AddCartItemCommandHandler.cs:27: Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+Carts\Commands\AddCartItem\AddCartItemCommandHandler.cs:242: Result claimed = CartIdempotency.Claim(
+Carts\Commands\AddProductsToCart\AddProductsToCartCommandHandler.cs:68: Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+Carts\Commands\AddProductsToCart\AddProductsToCartCommandHandler.cs:530: Result claimed = CartIdempotency.Claim(
+Carts\Commands\ApplyCartDiscountSuggestion\ApplyCartDiscountSuggestionCommandHandler.cs:29: Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+Carts\Commands\CheckoutCart\CheckoutCartCommandHandler.cs:63: Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+Carts\Commands\CheckoutCart\CheckoutCartCommandHandler.cs:615: Result claimed = CartIdempotency.Claim(
+Carts\Commands\ClearCart\ClearCartCommandHandler.cs:19: Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+Carts\Commands\ClearCart\ClearCartCommandHandler.cs:68: Result claimed = CartIdempotency.Claim(
+Carts\Commands\ClearCartGroup\ClearCartGroupCommandHandler.cs:26: Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+Carts\Commands\ClearCartGroup\ClearCartGroupCommandHandler.cs:70: Result claimed = CartIdempotency.Claim(
+Carts\Commands\OpenCart\OpenCartCommandHandler.cs:32: Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+Carts\Commands\OpenCart\OpenCartCommandHandler.cs:70: Result claimedExisting = CartIdempotency.Claim(
+Carts\Commands\OpenCart\OpenCartCommandHandler.cs:106: Result claimed = CartIdempotency.Claim(
+Carts\Commands\RemoveCartItem\RemoveCartItemCommandHandler.cs:31: Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+Carts\Commands\RemoveCartItem\RemoveCartItemCommandHandler.cs:74: Result claimed = CartIdempotency.Claim(
+Carts\Commands\RepriceCart\RepriceCartCommandHandler.cs:25: Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+Carts\Commands\RepriceCart\RepriceCartCommandHandler.cs:109: Result claimed = CartIdempotency.Claim(
+Carts\Commands\SetCartCoupons\SetCartCouponsCommandHandler.cs:23: Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+Carts\Commands\SetCartCoupons\SetCartCouponsCommandHandler.cs:71: Result claimed = CartIdempotency.Claim(
+Carts\Commands\UpsertCartItem\UpsertCartItemCommandHandler.cs:39: Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+Carts\Commands\UpsertCartItem\UpsertCartItemCommandHandler.cs:162: Result claimed = CartIdempotency.Claim(
+Carts\Commands\ValidateCartCoupon\ValidateCartCouponCommandHandler.cs:37: Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+Carts\Commands\ValidateCartCoupon\ValidateCartCouponCommandHandler.cs:203: Result claimed = CartIdempotency.Claim(
+Methods\Commands\SaveOrderMethod\SaveOrderMethodCommandHandler.cs:30: Result<EvaluatedIdempotency> evaluated = await OrderingIdempotency.EvaluateAsync(
+Methods\Commands\SaveOrderMethod\SaveOrderMethodCommandHandler.cs:67: OrderingIdempotency.Claim(
+Orders\Commands\ReorderOrder\ReorderOrderCommandHandler.cs:40: Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
+Orders\Commands\ReorderOrder\ReorderOrderCommandHandler.cs:404: Result claimed = CartIdempotency.Claim(
+Orders\Commands\TransitionOrder\TransitionOrderCommandHandler.cs:24: Result<string> key = RoutingOperationGuard.NormalizeKey(request.IdempotencyKey);
+Orders\Commands\TransitionOrder\TransitionOrderCommandHandler.cs:32: IdempotencyDecision decision = await RoutingOperationGuard.EvaluateAsync(
+Returns\Commands\CreateReturn\CreateReturnCommandHandler.cs:25: Result<EvaluatedIdempotency> evaluated = await OrderingIdempotency.EvaluateAsync(
+Returns\Commands\CreateReturn\CreateReturnCommandHandler.cs:103: OrderingIdempotency.Claim(operations, evaluated.Value, "create_return", requestEntity.Id, clock.UtcNow);
+Returns\Commands\CreateReturnReceipt\CreateReturnReceiptCommandHandler.cs:35: Result<EvaluatedIdempotency> evaluated = await OrderingIdempotency.EvaluateAsync(
+Returns\Commands\CreateReturnReceipt\CreateReturnReceiptCommandHandler.cs:139: OrderingIdempotency.Claim(operations, evaluated.Value, "create_return_receipt", receipt.Id, now);
+Returns\Commands\PrepareReturnItems\PrepareReturnItemsCommandHandler.cs:24: Result<EvaluatedIdempotency> evaluated = await OrderingIdempotency.EvaluateAsync(
+Returns\Commands\PrepareReturnItems\PrepareReturnItemsCommandHandler.cs:91: OrderingIdempotency.Claim(
+Returns\Commands\RecordDriverLiability\RecordDriverLiabilityCommandHandler.cs:31: Result<EvaluatedIdempotency> evaluated = await OrderingIdempotency.EvaluateAsync(
+Returns\Commands\RecordDriverLiability\RecordDriverLiabilityCommandHandler.cs:89: OrderingIdempotency.Claim(operations, evaluated.Value, "record_liability", liability.Id, clock.UtcNow);
+Returns\Commands\ResolveDriverLiability\ResolveDriverLiabilityCommandHandler.cs:22: Result<EvaluatedIdempotency> evaluated = await OrderingIdempotency.EvaluateAsync(
+Returns\Commands\ResolveDriverLiability\ResolveDriverLiabilityCommandHandler.cs:59: OrderingIdempotency.Claim(operations, evaluated.Value, "resolve_liability", value.Id, clock.UtcNow);
+Returns\Commands\TransitionReturn\TransitionReturnCommandHandler.cs:23: Result<EvaluatedIdempotency> evaluated = await OrderingIdempotency.EvaluateAsync(
+Returns\Commands\TransitionReturn\TransitionReturnCommandHandler.cs:65: OrderingIdempotency.Claim(operations, evaluated.Value, "transition_return", value.Id, clock.UtcNow);
+Routing\CompleteRouteStopExecutor.cs:37: Result<string> key = RoutingOperationGuard.NormalizeKey(idempotencyKey);
+Routing\CompleteRouteStopExecutor.cs:57: IdempotencyDecision decision = await RoutingOperationGuard.EvaluateAsync(
+Routing\TransitionRouteExecutor.cs:31: Result<string> key = RoutingOperationGuard.NormalizeKey(idempotencyKey);
+Routing\TransitionRouteExecutor.cs:39: IdempotencyDecision decision = await RoutingOperationGuard.EvaluateAsync(
+Routing\Commands\AddRouteStops\AddRouteStopsCommandHandler.cs:46: Result<string> key = RoutingOperationGuard.NormalizeKey(fingerprint);
+Routing\Commands\AddRouteStops\AddRouteStopsCommandHandler.cs:52: IdempotencyDecision decision = await RoutingOperationGuard.EvaluateAsync(
+Routing\Commands\AssignRouteOrder\AssignRouteOrderCommandHandler.cs:35: Result<string> key = RoutingOperationGuard.NormalizeKey(request.IdempotencyKey);
+Routing\Commands\AssignRouteOrder\AssignRouteOrderCommandHandler.cs:47: IdempotencyDecision decision = await RoutingOperationGuard.EvaluateAsync(
+Routing\Commands\ChangeDeliverySlotCapacity\ChangeDeliverySlotCapacityCommandHandler.cs:25: Result<string> key = RoutingOperationGuard.NormalizeKey(request.IdempotencyKey);
+Routing\Commands\ChangeDeliverySlotCapacity\ChangeDeliverySlotCapacityCommandHandler.cs:32: IdempotencyDecision decision = await RoutingOperationGuard.EvaluateAsync(
+Routing\Commands\CreateDeliveryRoute\CreateDeliveryRouteCommandHandler.cs:47: Result<string> key = RoutingOperationGuard.NormalizeKey(request.IdempotencyKey);
+Routing\Commands\CreateDeliveryRoute\CreateDeliveryRouteCommandHandler.cs:62: IdempotencyDecision decision = await RoutingOperationGuard.EvaluateAsync(
+Routing\Commands\CreateDeliverySlot\CreateDeliverySlotCommandHandler.cs:24: Result<string> key = RoutingOperationGuard.NormalizeKey(request.IdempotencyKey);
+Routing\Commands\CreateDeliverySlot\CreateDeliverySlotCommandHandler.cs:39: IdempotencyDecision decision = await RoutingOperationGuard.EvaluateAsync(
+Routing\Commands\RemoveRouteStop\RemoveRouteStopCommandHandler.cs:26: Result<string> key = RoutingOperationGuard.NormalizeKey(request.IdempotencyKey);
+Routing\Commands\RemoveRouteStop\RemoveRouteStopCommandHandler.cs:37: IdempotencyDecision decision = await RoutingOperationGuard.EvaluateAsync(
+Routing\Commands\ReorderRouteStops\ReorderRouteStopsCommandHandler.cs:28: Result<EvaluatedIdempotency> evaluated = await OrderingIdempotency.EvaluateAsync(
+Routing\Commands\ReorderRouteStops\ReorderRouteStopsCommandHandler.cs:77: OrderingIdempotency.Claim(operations, evaluated.Value, "reorder_route_stops", route.Id, dateTimeProvider.UtcNow);
+Settlements\Commands\SettleDeliveryRoute\SettleDeliveryRouteCommandHandler.cs:44: Result<string> key = RoutingOperationGuard.NormalizeKey(request.IdempotencyKey);
+Settlements\Commands\SettleDeliveryRoute\SettleDeliveryRouteCommandHandler.cs:56: IdempotencyDecision decision = await RoutingOperationGuard.EvaluateAsync(
+Shipments\Commands\CreateShipment\CreateShipmentCommandHandler.cs:44: Result<EvaluatedIdempotency> evaluated = await OrderingIdempotency.EvaluateAsync(
+Shipments\Commands\CreateShipment\CreateShipmentCommandHandler.cs:164: OrderingIdempotency.Claim(operations, evaluated.Value, "create_shipment", shipment.Id, now);
+Shipments\Commands\CreateShipmentsFromRoute\CreateShipmentsFromRouteCommandHandler.cs:26: Result<EvaluatedIdempotency> evaluated = await OrderingIdempotency.EvaluateAsync(
+Shipments\Commands\CreateShipmentsFromRoute\CreateShipmentsFromRouteCommandHandler.cs:86: OrderingIdempotency.Claim(operations, evaluated.Value, "create_shipments_from_route", request.RouteId, now);
+Shipments\Commands\DecideSubstitution\DecideSubstitutionCommandHandler.cs:22: Result<EvaluatedIdempotency> evaluated = await OrderingIdempotency.EvaluateAsync(
+Shipments\Commands\DecideSubstitution\DecideSubstitutionCommandHandler.cs:53: OrderingIdempotency.Claim(operations, evaluated.Value, "decide_substitution", value.Id, clock.UtcNow);
+Shipments\Commands\ProposeSubstitution\ProposeSubstitutionCommandHandler.cs:24: Result<EvaluatedIdempotency> evaluated = await OrderingIdempotency.EvaluateAsync(
+Shipments\Commands\ProposeSubstitution\ProposeSubstitutionCommandHandler.cs:69: OrderingIdempotency.Claim(operations, evaluated.Value, "propose_substitution", value.Id, clock.UtcNow);
+Shipments\Commands\TransitionShipment\TransitionShipmentCommandHandler.cs:40: Result<EvaluatedIdempotency> evaluated = await OrderingIdempotency.EvaluateAsync(
+Shipments\Commands\TransitionShipment\TransitionShipmentCommandHandler.cs:109: OrderingIdempotency.Claim(operations, evaluated.Value, "shipment_" + action, request.ShipmentId, now);
+VendorOrders\Commands\CreateVendorOrder\CreateVendorOrderCommandHandler.cs:27: Result<EvaluatedIdempotency> evaluated = await OrderingIdempotency.EvaluateAsync(
+VendorOrders\Commands\CreateVendorOrder\CreateVendorOrderCommandHandler.cs:81: OrderingIdempotency.Claim(operations, evaluated.Value, "vendor-order-create", vendorOrder.Id, clock.UtcNow);
+VendorOrders\Commands\TransitionVendorOrder\TransitionVendorOrderCommandHandler.cs:22: Result<EvaluatedIdempotency> evaluated = await OrderingIdempotency.EvaluateAsync(
+VendorOrders\Commands\TransitionVendorOrder\TransitionVendorOrderCommandHandler.cs:56: OrderingIdempotency.Claim(

@@ -1,6 +1,6 @@
 namespace OrderPro.Modules.Ordering.Domain.Orders.OrderVolumeGiftDecisions;
 
-public sealed class OrderVolumeGiftDecision : Entity
+public sealed class OrderVolumeGiftDecision : Entity<Guid>
 {
     private OrderVolumeGiftDecision()
     {

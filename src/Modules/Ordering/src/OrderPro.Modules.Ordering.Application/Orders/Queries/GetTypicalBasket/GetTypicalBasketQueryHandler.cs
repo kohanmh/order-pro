@@ -1,8 +1,9 @@
+using OrderPro.Modules.Ordering.Application.Orders.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.Checkout;
 
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetTypicalBasket;
 
-internal sealed class GetTypicalBasketQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetTypicalBasketQueryHandler(IOrdersQueryRepository repository)
     : IQueryHandler<GetTypicalBasketQuery, IReadOnlyList<TypicalBasketLineResponse>>
 {
     public async Task<Result<IReadOnlyList<TypicalBasketLineResponse>>> Handle(
@@ -14,8 +15,6 @@ internal sealed class GetTypicalBasketQueryHandler(IDbConnectionFactory dbConnec
             return Result.Failure<IReadOnlyList<TypicalBasketLineResponse>>(OrderingErrors.ActorRequired);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
         DateTime? sinceUtc = null;
         if (request.PeriodDays is int days && days > 0)
         {
@@ -23,32 +22,7 @@ internal sealed class GetTypicalBasketQueryHandler(IDbConnectionFactory dbConnec
             sinceUtc = DateTime.UtcNow.AddDays(-clamped);
         }
 
-        const string sql =
-            """
-            SELECT TOP (10000)
-                l.[ProductId],
-                l.[Quantity],
-                o.[CreatedAtUtc]
-            FROM [ordering].Orders AS o
-            INNER JOIN [ordering].OrderLines AS l ON l.OrderId = o.Id
-            WHERE o.UserId = @ActorUserId
-              AND (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
-              AND (@StoreId IS NULL OR o.StoreId = @StoreId)
-              AND (@SinceUtc IS NULL OR o.CreatedAtUtc >= @SinceUtc)
-              AND o.Status NOT IN (0, 8, 9); -- exclude Draft, Cancelled, Rejected
-            """;
-
-        List<HistoryRow> history = (await connection.QueryAsync<HistoryRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    request.ActorUserId,
-                    request.CustomerId,
-                    request.StoreId,
-                    SinceUtc = sinceUtc
-                },
-                cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<HistoryRow> history = await repository.GetTypicalBasketAsync(request.ActorUserId, request.CustomerId, request.StoreId, sinceUtc, cancellationToken);
 
         Result<IReadOnlyList<TypicalBasketLine>> calculated = TypicalBasketCalculator.Calculate(
             history.Select(x => new HistoricalOrderLine(
@@ -66,5 +40,5 @@ internal sealed class GetTypicalBasketQueryHandler(IDbConnectionFactory dbConnec
             .ToArray();
     }
 
-    private sealed record HistoryRow(Guid ProductId, int Quantity, DateTime CreatedAtUtc);
+    internal sealed record HistoryRow(Guid ProductId, int Quantity, DateTime CreatedAtUtc);
 }

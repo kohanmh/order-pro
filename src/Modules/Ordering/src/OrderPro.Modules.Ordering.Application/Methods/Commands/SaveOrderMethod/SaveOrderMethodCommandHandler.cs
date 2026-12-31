@@ -1,7 +1,7 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
 using OrderPro.Modules.Ordering.Domain.Methods;
 using OrderPro.Modules.Ordering.Domain.PaymentMethods;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -11,9 +11,9 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 namespace OrderPro.Modules.Ordering.Application.Methods.Commands.SaveOrderMethod;
 
 internal sealed class SaveOrderMethodCommandHandler(
-    IPaymentMethodRepository payments,
-    IDeliveryMethodRepository deliveries,
-    IRoutingOperationRepository operations,
+    IPaymentMethodCommandRepository payments,
+    IDeliveryMethodCommandRepository deliveries,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<SaveOrderMethodCommand, OrderMethodResponse>
 {
@@ -52,33 +52,30 @@ internal sealed class SaveOrderMethodCommandHandler(
 
         if (evaluated.Value.ShouldReplay)
         {
-            return await LoadAsync(kind, evaluated.Value.ResourceId, true, cancellationToken);
+            return await ReplayAsync(evaluated.Value.ResourceId, cancellationToken);
         }
 
-        DateTime now = clock.UtcNow;
-        Result<OrderMethodResponse> saved = kind == "payment"
-            ? await SavePaymentAsync(request, now, cancellationToken)
-            : await SaveDeliveryAsync(request, now, cancellationToken);
-        if (saved.IsFailure)
-        {
-            return saved;
-        }
+        return await OrderingIdempotency.ExecuteResourceAsync(
+            operations, evaluated.Value, unitOfWork,
+            async (claim, ct) =>
+            {
+                DateTime now = clock.UtcNow;
+                Result<OrderMethodResponse> saved = kind == "payment"
+                    ? await SavePaymentAsync(request, now, ct)
+                    : await SaveDeliveryAsync(request, now, ct);
+                if (saved.IsFailure)
+                {
+                    return saved;
+                }
 
-        OrderingIdempotency.Claim(
-            operations,
-            evaluated.Value,
-            "save_" + kind + "_method",
-            saved.Value.Id,
-            now);
+                claim(saved.Value.Id);
 
-        Result persist = await unitOfWork.SaveAsync(
-            MethodErrors.ConcurrencyConflict,
-            MethodErrors.Conflict,
-            cancellationToken);
+                // The owner flushes the method and completed receipt together before commit.
+                return saved;
+            },
+            ReplayAsync, MethodErrors.ConcurrencyConflict, MethodErrors.Conflict, cancellationToken);
 
-        return persist.IsFailure
-            ? Result.Failure<OrderMethodResponse>(persist.Error)
-            : saved;
+        Task<Result<OrderMethodResponse>> ReplayAsync(Guid replayId, CancellationToken ct) => LoadAsync(kind, replayId, true, ct);
     }
 
     private async Task<Result<OrderMethodResponse>> SavePaymentAsync(
@@ -89,7 +86,7 @@ internal sealed class SaveOrderMethodCommandHandler(
         PaymentMethod item;
         if (request.MethodId.HasValue)
         {
-            PaymentMethod? existing = await payments.GetAsync(request.MethodId.Value, cancellationToken);
+            PaymentMethod? existing = await payments.GetByIdAsync(request.MethodId.Value, cancellationToken);
             if (existing is null)
             {
                 return Result.Failure<OrderMethodResponse>(MethodErrors.NotFound(request.MethodId.Value));
@@ -150,7 +147,7 @@ internal sealed class SaveOrderMethodCommandHandler(
             }
 
             item = created.Value;
-            payments.Insert(item);
+            payments.Add(item);
         }
 
         if (request.IsDefault)
@@ -170,7 +167,7 @@ internal sealed class SaveOrderMethodCommandHandler(
         DeliveryMethod item;
         if (request.MethodId.HasValue)
         {
-            DeliveryMethod? existing = await deliveries.GetAsync(request.MethodId.Value, cancellationToken);
+            DeliveryMethod? existing = await deliveries.GetByIdAsync(request.MethodId.Value, cancellationToken);
             if (existing is null)
             {
                 return Result.Failure<OrderMethodResponse>(MethodErrors.NotFound(request.MethodId.Value));
@@ -223,7 +220,7 @@ internal sealed class SaveOrderMethodCommandHandler(
             }
 
             item = created.Value;
-            deliveries.Insert(item);
+            deliveries.Add(item);
         }
 
         if (request.IsDefault)
@@ -243,13 +240,13 @@ internal sealed class SaveOrderMethodCommandHandler(
     {
         if (kind == "payment")
         {
-            PaymentMethod? method = await payments.GetAsync(id, cancellationToken);
+            PaymentMethod? method = await payments.GetByIdAsync(id, cancellationToken);
             return method is null
                 ? Result.Failure<OrderMethodResponse>(MethodErrors.NotFound(id))
                 : OrderMethodMaps.Payment(method, replayed);
         }
 
-        DeliveryMethod? delivery = await deliveries.GetAsync(id, cancellationToken);
+        DeliveryMethod? delivery = await deliveries.GetByIdAsync(id, cancellationToken);
         return delivery is null
             ? Result.Failure<OrderMethodResponse>(MethodErrors.NotFound(id))
             : OrderMethodMaps.Delivery(delivery, replayed);

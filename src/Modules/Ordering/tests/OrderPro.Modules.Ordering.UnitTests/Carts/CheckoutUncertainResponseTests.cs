@@ -16,7 +16,6 @@ using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.Orders.OrderVolumeGiftDecisions;
 using OrderPro.Modules.Ordering.Domain.PaymentMethods;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
 using OrderPro.Modules.Pricing.PublicApi;
 
@@ -227,7 +226,7 @@ public sealed class CheckoutUncertainResponseTests
                 new MemoryCarts(cart),
                 new MemoryOrders(),
                 new MemoryVendorOrders(),
-                new MemoryOperations(),
+                OrderingIdempotencyFixture.Create(),
                 new MemoryPayments(payment),
                 new MemoryDeliveries(delivery),
                 new MemoryCustomers(storeActiveAtCommit, storeStatusAvailable),
@@ -371,7 +370,9 @@ public sealed class CheckoutUncertainResponseTests
 
     private sealed class ImmediateUnitOfWork : IUnitOfWork
     {
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
+        public void ReleaseCommittedTracking() { }
+
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
         public Task<Result> SaveAsync(Error concurrencyError, Error conflictError, CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success());
@@ -391,25 +392,16 @@ public sealed class CheckoutUncertainResponseTests
             action(cancellationToken);
     }
 
-    private sealed class MemoryOperations : IRoutingOperationRepository
-    {
-        private readonly List<RoutingOperation> stored = [];
 
-        public Task<RoutingOperation?> GetAsync(string operation, string idempotencyKey, CancellationToken cancellationToken = default) =>
-            Task.FromResult(stored.FirstOrDefault(item => item.Operation == operation && item.IdempotencyKey == idempotencyKey));
-
-        public void Insert(RoutingOperation operation) => stored.Add(operation);
-    }
-
-    private sealed class MemoryOrders : IOrderRepository
+    private sealed class MemoryOrders : IOrderCommandRepository
     {
         private readonly Dictionary<Guid, Order> orders = [];
 
-        public Task<Order?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<Order?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(orders.GetValueOrDefault(id));
 
         public Task<Order?> GetOwnedAsync(Guid userId, Guid id, CancellationToken cancellationToken = default) =>
-            GetAsync(id, cancellationToken);
+            GetByIdAsync(id, cancellationToken);
 
         public Task<IReadOnlyList<Order>> ListOwnedAsync(
             Guid userId, Guid? customerId, Guid? storeId, CancellationToken cancellationToken = default) =>
@@ -418,32 +410,38 @@ public sealed class CheckoutUncertainResponseTests
         public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(orders.ContainsKey(id));
 
-        public void Insert(Order order) => orders[order.Id] = order;
+        public void Add(Order order) => orders[order.Id] = order;
 
         public void InsertVolumeGiftDecision(OrderVolumeGiftDecision decision)
         {
         }
 
         public void Delete(Order order) => orders.Remove(order.Id);
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<Order, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> OrderLineExistsAsync(Guid orderLineId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> MatchesOrderPriceAsync(Guid orderLineId, Guid productId, long unitPriceMinorUnits, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Guid?> FindDiscountReservationAsync(Guid orderId, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
-    private sealed class MemoryVendorOrders : IVendorOrderRepository
+    private sealed class MemoryVendorOrders : IVendorOrderCommandRepository
     {
-        public Task<VendorOrder?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<VendorOrder?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult<VendorOrder?>(null);
 
         public Task<IReadOnlyList<VendorOrder>> ListAsync(
             Guid? orderId, Guid? vendorBranchId, VendorOrderStatus? status, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<VendorOrder>>([]);
 
-        public void Insert(VendorOrder vendorOrder)
+        public void Add(VendorOrder vendorOrder)
         {
         }
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<VendorOrder, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public void Delete(VendorOrder entity) => throw new NotSupportedException();
     }
 
-    private sealed class MemoryPayments(PaymentMethod method) : IPaymentMethodRepository
+    private sealed class MemoryPayments(PaymentMethod method) : IPaymentMethodCommandRepository
     {
-        public Task<PaymentMethod?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<PaymentMethod?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult<PaymentMethod?>(method.Id == id ? method : null);
 
         public Task<PaymentMethod?> GetByCodeAsync(string code, CancellationToken cancellationToken = default) =>
@@ -452,14 +450,16 @@ public sealed class CheckoutUncertainResponseTests
         public Task<IReadOnlyList<PaymentMethod>> ListAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<PaymentMethod>>([method]);
 
-        public void Insert(PaymentMethod method)
+        public void Add(PaymentMethod method)
         {
         }
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<PaymentMethod, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public void Delete(PaymentMethod entity) => throw new NotSupportedException();
     }
 
-    private sealed class MemoryDeliveries(DeliveryMethod method) : IDeliveryMethodRepository
+    private sealed class MemoryDeliveries(DeliveryMethod method) : IDeliveryMethodCommandRepository
     {
-        public Task<DeliveryMethod?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<DeliveryMethod?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult<DeliveryMethod?>(method.Id == id ? method : null);
 
         public Task<DeliveryMethod?> GetByCodeAsync(string code, CancellationToken cancellationToken = default) =>
@@ -468,14 +468,16 @@ public sealed class CheckoutUncertainResponseTests
         public Task<IReadOnlyList<DeliveryMethod>> ListAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<DeliveryMethod>>([method]);
 
-        public void Insert(DeliveryMethod method)
+        public void Add(DeliveryMethod method)
         {
         }
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<DeliveryMethod, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public void Delete(DeliveryMethod entity) => throw new NotSupportedException();
     }
 
-    private sealed class MemoryCarts(Cart cart) : ICartRepository
+    private sealed class MemoryCarts(Cart cart) : ICartCommandRepository
     {
-        public Task<Cart?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        public Task<Cart?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult<Cart?>(cart.Id == id ? cart : null);
 
         public Task<Cart?> GetOwnedAsync(Guid userId, Guid id, CancellationToken cancellationToken = default) =>
@@ -502,7 +504,7 @@ public sealed class CheckoutUncertainResponseTests
         public Task<IReadOnlyList<CartItem>> ListItemsAsync(Guid cartId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<CartItem>>(cart.Items.ToArray());
 
-        public void Insert(Cart cart)
+        public void Add(Cart cart)
         {
         }
 
@@ -525,6 +527,8 @@ public sealed class CheckoutUncertainResponseTests
         public void UpsertVolumeGiftChoice(CartVolumeGiftChoice choice)
         {
         }
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<Cart, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public void Delete(Cart entity) => throw new NotSupportedException();
     }
 
     internal sealed class MemoryCustomers(bool active = true, bool statusAvailable = true) : ICustomerStoreAccessApi, ICustomerCheckoutApi

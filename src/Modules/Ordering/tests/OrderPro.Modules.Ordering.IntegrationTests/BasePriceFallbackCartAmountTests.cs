@@ -45,7 +45,7 @@ public sealed class BasePriceFallbackCartAmountTests
     public void Apply_rejects_card_display_net_and_does_not_insert_item()
     {
         using OrderingDbContext context = PersistenceModelTests.CreateContext();
-        (Cart cart, CartRepository repository) = CreateCart(context);
+        (Cart cart, CartCommandRepository repository) = CreateCart(context);
 
         Result<CartItem> applied = CartQuoteApplier.Apply(
             repository,
@@ -65,7 +65,7 @@ public sealed class BasePriceFallbackCartAmountTests
     public async Task Apply_persists_registered_base_price_and_matches_get_cart_shape()
     {
         using OrderingDbContext context = PersistenceModelTests.CreateContext();
-        (Cart cart, CartRepository repository) = CreateCart(context);
+        (Cart cart, CartCommandRepository repository) = CreateCart(context);
 
         Result<CartItem> applied = CartQuoteApplier.Apply(
             repository,
@@ -122,7 +122,7 @@ public sealed class BasePriceFallbackCartAmountTests
     public void Apply_keeps_vendor_price_when_present_and_ignores_card_net()
     {
         using OrderingDbContext context = PersistenceModelTests.CreateContext();
-        (Cart cart, CartRepository repository) = CreateCart(context);
+        (Cart cart, CartCommandRepository repository) = CreateCart(context);
         const long vendorPrice = 6_900_000;
 
         Result<CartItem> applied = CartQuoteApplier.Apply(
@@ -142,7 +142,7 @@ public sealed class BasePriceFallbackCartAmountTests
     public void Base_price_validity_timestamp_is_not_a_price_change_signal()
     {
         using OrderingDbContext context = PersistenceModelTests.CreateContext();
-        (Cart cart, CartRepository repository) = CreateCart(context);
+        (Cart cart, CartCommandRepository repository) = CreateCart(context);
         VerifiedQuote stored = QuoteAt(RegisteredBasePrice, "base_price", At);
 
         Result<CartItem> applied = CartQuoteApplier.Apply(
@@ -165,7 +165,7 @@ public sealed class BasePriceFallbackCartAmountTests
     public void Unknown_empty_price_source_is_not_treated_as_base_price()
     {
         using OrderingDbContext context = PersistenceModelTests.CreateContext();
-        (Cart cart, CartRepository repository) = CreateCart(context);
+        (Cart cart, CartCommandRepository repository) = CreateCart(context);
         Result<CartItem> applied = CartQuoteApplier.Apply(
             repository,
             cart,
@@ -183,11 +183,11 @@ public sealed class BasePriceFallbackCartAmountTests
         Assert.Equal(CartErrors.PriceChanged.Code, liveValidation.Error.Code);
     }
 
-    private static (Cart Cart, CartRepository Repository) CreateCart(OrderingDbContext context)
+    private static (Cart Cart, CartCommandRepository Repository) CreateCart(OrderingDbContext context)
     {
         Cart cart = Cart.Create(UserId, CustomerId, StoreId, At).Value;
-        context.Carts.Add(cart);
-        return (cart, new CartRepository(context));
+        context.Set<Cart>().Add(cart);
+        return (cart, new CartCommandRepository(OrderingPersistenceFixture.RepositoryContext(context)));
     }
 
     private static CatalogDiscountFacts Facts() =>

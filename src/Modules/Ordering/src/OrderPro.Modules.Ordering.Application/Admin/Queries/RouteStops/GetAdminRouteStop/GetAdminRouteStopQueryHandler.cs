@@ -1,3 +1,4 @@
+using OrderPro.Modules.Ordering.Application.Admin.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Identity.PublicApi;
@@ -5,7 +6,7 @@ using OrderPro.Modules.Identity.PublicApi;
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminRouteStop;
 
 internal sealed class GetAdminRouteStopQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IAdminQueryRepository repository,
     IIdentityUserDirectoryApi identity)
     : IQueryHandler<GetAdminRouteStopQuery, AdminRouteStopDetailResponse>
 {
@@ -14,40 +15,8 @@ internal sealed class GetAdminRouteStopQueryHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                s.Id,
-                s.Sequence,
-                s.Status,
-                s.DeliveryAddressSnapshot,
-                s.RecipientName,
-                s.RecipientPhone,
-                s.ProofSignatureObjectKey,
-                s.ProofPhotoObjectKey,
-                s.Latitude,
-                s.Longitude,
-                s.FailureReason,
-                s.DeliveredAtUtc,
-                s.RowVersion,
-                r.Id AS RouteId,
-                r.RouteNumber AS RouteName,
-                r.ServiceDate,
-                r.DriverId,
-                r.VehicleNumber,
-                r.Status AS RouteStatus,
-                o.Id AS OrderId,
-                o.CustomerNameSnapshot AS Customer
-            FROM [ordering].RouteStops AS s
-            INNER JOIN [ordering].DeliveryRoutes AS r ON r.Id = s.RouteId
-            INNER JOIN [ordering].Orders AS o ON o.Id = s.OrderId
-            WHERE s.Id = @Id;
-            """;
 
-        StopDetailRow? row = await connection.QuerySingleOrDefaultAsync<StopDetailRow>(new CommandDefinition(
-            sql,
-            new { request.Id }, cancellationToken: cancellationToken));
+        StopDetailRow? row = await repository.GetAdminRouteStopAsync(request.Id, cancellationToken);
         if (row is null)
         {
             return Result.Failure<AdminRouteStopDetailResponse>(RoutingErrors.StopNotFound(request.Id));
@@ -88,7 +57,7 @@ internal sealed class GetAdminRouteStopQueryHandler(
             RowVersionParser.ToBase64(row.RowVersion));
     }
 
-    private sealed record StopDetailRow(
+    internal sealed record StopDetailRow(
         Guid Id,
         int Sequence,
         string Status,

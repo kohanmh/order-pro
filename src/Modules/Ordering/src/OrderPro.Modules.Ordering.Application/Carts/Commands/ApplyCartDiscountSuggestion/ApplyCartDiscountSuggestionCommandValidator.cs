@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.ApplyCartDiscountSuggestion;
 
 internal sealed class ApplyCartDiscountSuggestionCommandValidator
@@ -11,6 +12,6 @@ internal sealed class ApplyCartDiscountSuggestionCommandValidator
         RuleFor(x => x.SuggestionId).NotEmpty();
         RuleFor(x => x.VendorBranchId).NotEmpty();
         RuleFor(x => x.ExpectedCartRowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

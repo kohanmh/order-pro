@@ -1,9 +1,10 @@
+using OrderPro.Modules.Ordering.Application.Admin.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.Orders;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.IntelOrderCounts;
 
 internal sealed class GetIntelOrderCountsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IAdminQueryRepository repository,
     IDateTimeProvider clock)
     : IQueryHandler<GetIntelOrderCountsQuery, IReadOnlyList<IntelOrderCountResponse>>
 {
@@ -24,24 +25,7 @@ internal sealed class GetIntelOrderCountsQueryHandler(
         int days = request.Days < 1 ? 1 : Math.Min(request.Days, 3650);
         DateTime since = clock.UtcNow.AddDays(-days);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                o.CustomerId,
-                COUNT(*) AS Count
-            FROM [ordering].Orders AS o
-            WHERE o.CreatedAtUtc >= @Since
-              AND o.Status NOT IN @ExcludedStatuses
-              AND o.CustomerId IN @CustomerIds
-            GROUP BY o.CustomerId;
-            """;
-
         int[] excludedStatuses = [(int)OrderStatus.Cancelled, (int)OrderStatus.Rejected];
-        List<IntelOrderCountResponse> rows =
-            (await connection.QueryAsync<IntelOrderCountResponse>(new CommandDefinition(
-                sql,
-                new { Since = since, CustomerIds = ids, ExcludedStatuses = excludedStatuses }, cancellationToken: cancellationToken))).AsList();
-        return rows;
+        return Result.Success(await repository.GetIntelOrderCountsAsync(since, ids, excludedStatuses, cancellationToken));
     }
 }

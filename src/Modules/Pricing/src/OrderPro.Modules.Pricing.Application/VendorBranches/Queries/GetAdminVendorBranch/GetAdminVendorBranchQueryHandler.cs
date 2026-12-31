@@ -6,7 +6,7 @@ namespace OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetAdminVe
 
 internal sealed class GetAdminVendorBranchQueryHandler(
     IVendorBranchQueryRepository repository,
-    IOrderingApi orderingApi)
+    IOrderingMethodsApi orderingApi)
     : IQueryHandler<GetAdminVendorBranchQuery, VendorBranchAdminResponse>
 {
     public async Task<Result<VendorBranchAdminResponse>> Handle(

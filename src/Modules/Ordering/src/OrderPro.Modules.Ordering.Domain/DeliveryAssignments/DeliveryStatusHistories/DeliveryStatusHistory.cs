@@ -1,6 +1,7 @@
+using OrderPro.BuildingBlocks.Domain;
 namespace OrderPro.Modules.Ordering.Domain.DeliveryAssignments.DeliveryStatusHistories;
 
-public sealed class DeliveryStatusHistory
+public sealed class DeliveryStatusHistory : Entity<Guid>
 {
     private DeliveryStatusHistory()
     {
@@ -14,8 +15,8 @@ public sealed class DeliveryStatusHistory
         DeliveryStatus toStatus,
         string operation,
         DateTime now)
+        : base(id)
     {
-        Id = id;
         AssignmentId = assignmentId;
         DriverId = driverId;
         FromStatus = fromStatus;
@@ -24,7 +25,6 @@ public sealed class DeliveryStatusHistory
         OccurredAtUtc = now;
     }
 
-    public Guid Id { get; private set; }
     public Guid AssignmentId { get; private set; }
     public Guid DriverId { get; private set; }
     public DeliveryStatus FromStatus { get; private set; }

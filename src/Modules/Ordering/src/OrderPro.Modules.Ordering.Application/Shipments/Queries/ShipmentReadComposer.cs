@@ -1,7 +1,6 @@
+using OrderPro.Modules.Ordering.Application.Shipments.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Shipments;
-using System.Data.Common;
-using Dapper;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Shipments;
 
@@ -10,7 +9,7 @@ namespace OrderPro.Modules.Ordering.Application.Shipments.Queries;
 internal static class ShipmentReadComposer
 {
     public static async Task<IReadOnlyList<ShipmentResponse>> LoadAsync(
-        DbConnection connection,
+        IShipmentsQueryRepository repository,
         IReadOnlyList<ShipmentRow> shipments,
         CancellationToken cancellationToken = default)
     {
@@ -20,45 +19,12 @@ internal static class ShipmentReadComposer
         }
 
         Guid[] shipmentIds = shipments.Select(x => x.Id).ToArray();
-        const string itemSql =
-            """
-            SELECT
-                i.Id,
-                i.ShipmentId,
-                i.OrderLineId,
-                i.SubstitutionId,
-                i.Quantity,
-                i.DeliveredQuantity,
-                i.ShortQuantity,
-                i.DamagedQuantity
-            FROM [ordering].ShipmentItems AS i
-            WHERE i.ShipmentId IN @ShipmentIds
-            ORDER BY i.Id;
-            """;
-
-        List<ItemRow> items =
-            (await connection.QueryAsync<ItemRow>(new CommandDefinition(itemSql, new { ShipmentIds = shipmentIds }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<ItemRow> items = await repository.LoadItemsAsync(shipmentIds, cancellationToken);
         Guid[] itemIds = items.Select(x => x.Id).ToArray();
-        List<AllocationRow> allocations = [];
+        IReadOnlyList<AllocationRow> allocations = [];
         if (itemIds.Length > 0)
         {
-            const string allocationSql =
-                """
-                SELECT
-                    a.Id,
-                    a.ShipmentItemId,
-                    a.ReservationId,
-                    a.Quantity,
-                    a.LotNumberSnapshot,
-                    a.ExpiresAtSnapshot,
-                    a.UnitCostMinorUnitsSnapshot,
-                    a.CommittedAtUtc
-                FROM [ordering].ShipmentAllocations AS a
-                WHERE a.ShipmentItemId IN @ItemIds
-                ORDER BY a.Id;
-                """;
-
-            allocations = (await connection.QueryAsync<AllocationRow>(new CommandDefinition(allocationSql, new { ItemIds = itemIds }, cancellationToken: cancellationToken))).AsList();
+            allocations = await repository.LoadAllocationsAsync(itemIds, cancellationToken);
         }
 
         ILookup<Guid, ItemRow> itemsByShipment = items.ToLookup(x => x.ShipmentId);

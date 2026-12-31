@@ -1,7 +1,7 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.Orders.OrderStatusHistories;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -12,8 +12,8 @@ using OrderPro.Modules.Ordering.Application.Carts;
 namespace OrderPro.Modules.Ordering.Application.Orders.Commands.TransitionOrder;
 
 internal sealed class TransitionOrderCommandHandler(
-    IOrderRepository orders,
-    IRoutingOperationRepository operations,
+    IOrderCommandRepository orders,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<TransitionOrderCommand, OrderStateResponse>
 {
@@ -49,7 +49,7 @@ internal sealed class TransitionOrderCommandHandler(
                 return Result.Failure<OrderStateResponse>(OrderingErrors.IdempotencyConflict);
             }
 
-            Order? replayed = await orders.GetAsync(request.OrderId, cancellationToken);
+            Order? replayed = await orders.GetByIdAsync(request.OrderId, cancellationToken);
             return replayed is null
                 ? Result.Failure<OrderStateResponse>(OrderErrors.NotFound(request.OrderId))
                 : new OrderStateResponse(
@@ -71,9 +71,10 @@ internal sealed class TransitionOrderCommandHandler(
         }
 
         return await unitOfWork.ExecuteSerializableAsync(
-            async ct =>
-            {
-                Order? order = await orders.GetAsync(request.OrderId, ct);
+            ct => OrderingIdempotency.ExecuteWithinTransactionAsync(
+                operations, decision, async (claim, token) =>
+                {
+                Order? order = await orders.GetByIdAsync(request.OrderId, token);
                 if (order is null)
                 {
                     return Result.Failure<OrderStateResponse>(OrderErrors.NotFound(request.OrderId));
@@ -101,20 +102,31 @@ internal sealed class TransitionOrderCommandHandler(
                     key.Value,
                     now));
 
-                await unitOfWork.SaveChangesAsync(ct);
-                operations.Insert(RoutingOperation.Create(
-                    "transition_order",
-                    key.Value,
-                    fingerprint,
-                    order.Id,
-                    now));
+                await unitOfWork.SaveChangesAsync(token);
+                claim(order.Id);
 
                 return new OrderStateResponse(
                     order.Id,
                     OrderStatusDisplay.ToFa(order.Status),
                     RowVersionParser.ToBase64(order.RowVersion),
                     false);
-            },
+                },
+                async (replayId, token) =>
+                {
+            if (replayId != request.OrderId)
+            {
+                return Result.Failure<OrderStateResponse>(OrderingErrors.IdempotencyConflict);
+            }
+
+            Order? replayed = await orders.GetByIdAsync(request.OrderId, token);
+            return replayed is null
+                ? Result.Failure<OrderStateResponse>(OrderErrors.NotFound(request.OrderId))
+                : new OrderStateResponse(
+                    replayed.Id,
+                    OrderStatusDisplay.ToFa(replayed.Status),
+                    RowVersionParser.ToBase64(replayed.RowVersion),
+                    true);
+                }, ct),
             OrderErrors.ConcurrencyConflict,
             OrderErrors.Conflict,
             cancellationToken);

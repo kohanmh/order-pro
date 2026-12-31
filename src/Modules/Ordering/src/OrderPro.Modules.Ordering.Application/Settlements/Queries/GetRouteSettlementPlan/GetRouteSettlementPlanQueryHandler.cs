@@ -1,14 +1,12 @@
+using OrderPro.Modules.Ordering.Application.Settlements.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Settlements;
 
 namespace OrderPro.Modules.Ordering.Application.Settlements.Queries.GetRouteSettlementPlan;
 
-internal sealed class GetRouteSettlementPlanQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetRouteSettlementPlanQueryHandler(ISettlementQueryRepository repository)
     : IQueryHandler<GetRouteSettlementPlanQuery, IReadOnlyList<RouteSettlementPlanLineResponse>>
 {
     public async Task<Result<IReadOnlyList<RouteSettlementPlanLineResponse>>> Handle(
@@ -16,10 +14,7 @@ internal sealed class GetRouteSettlementPlanQueryHandler(IDbConnectionFactory db
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        Guid? routeId = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
-            "SELECT TOP (1) Id FROM [ordering].DeliveryRoutes WHERE Id = @RouteId",
-            new { request.RouteId }, cancellationToken: cancellationToken));
+        Guid? routeId = await repository.FindRouteAsync(request.RouteId, cancellationToken);
         if (routeId is null)
         {
             return Result.Failure<IReadOnlyList<RouteSettlementPlanLineResponse>>(
@@ -27,8 +22,7 @@ internal sealed class GetRouteSettlementPlanQueryHandler(IDbConnectionFactory db
         }
 
         IReadOnlyList<RouteSettlementPlanLineResponse> lines =
-            await RouteSettlementPlanLoader.LoadAsync(connection, request.RouteId, cancellationToken);
+            await RouteSettlementPlanLoader.LoadAsync(repository, request.RouteId, cancellationToken);
         return Result.Success(lines);
     }
 }
-

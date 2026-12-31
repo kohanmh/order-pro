@@ -1,6 +1,6 @@
 namespace OrderPro.Modules.Ordering.Domain.Orders.OrderLines;
 
-public sealed class OrderLine : Entity
+public sealed class OrderLine : Entity<Guid>
 {
     private OrderLine()
     {

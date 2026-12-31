@@ -1,7 +1,5 @@
+using OrderPro.Modules.Ordering.Application.Proofs.Queries.Persistence;
 using OrderPro.Modules.Ordering.Domain.ProofOfDeliveryDeletionJobs;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Proofs;
@@ -10,7 +8,7 @@ using OrderPro.Modules.Ordering.Application.Proofs;
 namespace OrderPro.Modules.Ordering.Application.Proofs.Queries.GetProofOfDeliveryByPath;
 
 internal sealed class GetProofOfDeliveryByPathQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IProofsQueryRepository repository,
     IProofObjectStore? store = null)
     : IQueryHandler<GetProofOfDeliveryByPathQuery, ProofDownload>
 {
@@ -46,20 +44,7 @@ internal sealed class GetProofOfDeliveryByPathQueryHandler(
             return Result.Failure<ProofDownload>(ProofErrors.NotFound);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        string sql =
-        """
-            SELECT TOP (1)
-                r.DriverId,
-                o.UserId AS OwnerId
-            FROM [ordering].RouteStops AS s
-            INNER JOIN [ordering].DeliveryRoutes AS r ON r.Id = s.RouteId
-            INNER JOIN [ordering].Orders AS o ON o.Id = s.OrderId
-            WHERE (@Kind = 'Signature' AND s.ProofSignatureObjectKey = @Key)
-               OR (@Kind = 'Photo' AND s.ProofPhotoObjectKey = @Key)
-        """;
-        ProofPathAccessRow? row = await connection.QuerySingleOrDefaultAsync<ProofPathAccessRow>(
-            new CommandDefinition(sql, new { Kind = kind.ToString(), Key = key.Value }, cancellationToken: cancellationToken));
+        ProofPathAccessRow? row = await repository.GetProofOfDeliveryByPathAsync(kind.ToString(), key.Value, cancellationToken);
         if (row is null || !ProofAccessPolicy.CanRead(request.UserId, request.IsAdmin, row.DriverId, row.OwnerId))
         {
             return Result.Failure<ProofDownload>(ProofErrors.NotFound);
@@ -68,5 +53,5 @@ internal sealed class GetProofOfDeliveryByPathQueryHandler(
         return await ProofDownloadOpener.OpenAsync(store, key.Value, kind, cancellationToken);
     }
 
-    private sealed record ProofPathAccessRow(Guid DriverId, Guid OwnerId);
+    internal sealed record ProofPathAccessRow(Guid DriverId, Guid OwnerId);
 }

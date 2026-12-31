@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 using FluentValidation;
 
 namespace OrderPro.Modules.Ordering.Application.Returns.Commands.TransitionReturn;
@@ -10,6 +11,6 @@ internal sealed class TransitionReturnCommandValidator : AbstractValidator<Trans
         RuleFor(x => x.ReturnId).NotEmpty();
         RuleFor(x => x.Action).NotEmpty().MaximumLength(40);
         RuleFor(x => x.RowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
     }
 }

@@ -1,3 +1,4 @@
+using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.Orders.Events;
 using OrderPro.Modules.Ordering.Domain.PaymentMethods;
@@ -10,17 +11,17 @@ using OrderPro.Modules.Engagement.PublicApi;
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 
 internal sealed class OrderSubmittedDomainEventHandler(
-    IOrderRepository orders,
-    IPaymentMethodRepository payments,
+    IOrderCommandRepository orders,
+    IPaymentMethodCommandRepository payments,
     IEngagementReservationApi engagement,
-    IEventBus bus,
+    ITransactionalEventPublisher<OrderingWriteModule> bus,
     ILogger<OrderSubmittedDomainEventHandler> logger) : DomainEventHandler<OrderSubmittedDomainEvent>
 {
     public override async Task Handle(
         OrderSubmittedDomainEvent domainEvent,
         CancellationToken cancellationToken = default)
     {
-        Order? order = await orders.GetAsync(domainEvent.OrderId, cancellationToken);
+        Order? order = await orders.GetByIdAsync(domainEvent.OrderId, cancellationToken);
         if (order is null)
         {
             throw new OrderProException(nameof(OrderSubmittedDomainEvent), OrderErrors.NotFound(domainEvent.OrderId));
@@ -31,7 +32,7 @@ internal sealed class OrderSubmittedDomainEventHandler(
             EngagementReservationCommitResult commit = await engagement.CommitReservationAsync(
                 reservationId,
                 order.Id,
-                cancellationToken);
+            cancellationToken);
             if (!commit.Succeeded)
             {
                 throw new DiscountCommitException(commit.ErrorCode ?? "unknown", commit.IsTerminal);
@@ -42,7 +43,7 @@ internal sealed class OrderSubmittedDomainEventHandler(
 
         Guid? paymentMethodId = order.VendorOrders.Select(x => x.PaymentMethodId).FirstOrDefault();
         PaymentMethod? payment = paymentMethodId is Guid methodId && methodId != Guid.Empty
-            ? await payments.GetAsync(methodId, cancellationToken)
+            ? await payments.GetByIdAsync(methodId, cancellationToken)
             : null;
 
         await bus.PublishAsync(
@@ -86,6 +87,7 @@ internal sealed class OrderSubmittedDomainEventHandler(
                 paymentMethodId,
                 payment?.UsesCustomerCredit ?? false,
                 payment?.UsesWallet ?? false),
+            new EventDeliveryOptions { SeparateBroadcastDeliveryId = true },
             cancellationToken);
     }
 }

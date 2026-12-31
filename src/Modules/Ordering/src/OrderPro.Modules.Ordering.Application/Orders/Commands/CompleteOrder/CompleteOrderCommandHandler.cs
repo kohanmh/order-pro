@@ -7,15 +7,15 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 namespace OrderPro.Modules.Ordering.Application.Orders.Commands.CompleteOrder;
 
 internal sealed class CompleteOrderCommandHandler(
-    IOrderRepository orders,
-    ICartRepository carts,
+    IOrderCommandRepository orders,
+    ICartCommandRepository carts,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider)
     : ICommandHandler<CompleteOrderCommand>
 {
     public async Task<Result> Handle(CompleteOrderCommand request, CancellationToken cancellationToken)
     {
-        Order? order = await orders.GetAsync(request.OrderId, cancellationToken);
+        Order? order = await orders.GetByIdAsync(request.OrderId, cancellationToken);
         if (order is null)
         {
             return Result.Failure(OrderErrors.NotFound(request.OrderId));

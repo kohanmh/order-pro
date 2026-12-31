@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Validation;
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 
 internal sealed class CheckoutCartCommandValidator : AbstractValidator<CheckoutCartCommand>
@@ -11,7 +12,7 @@ internal sealed class CheckoutCartCommandValidator : AbstractValidator<CheckoutC
         RuleFor(x => x.PaymentMethodId).NotEmpty();
         RuleFor(x => x.DeliveryMethodId).NotEmpty();
         RuleFor(x => x.CartRowVersion).NotEmpty();
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
         RuleFor(x => x.Notes)
             .MaximumLength(4000)
             .When(x => !string.IsNullOrWhiteSpace(x.Notes));

@@ -1,80 +1,28 @@
-using System.Data.Common;
-using Dapper;
-using Microsoft.EntityFrameworkCore;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.Modules.Ordering.Application.Abstractions.DiscountRecovery;
+using OrderPro.Modules.Ordering.Domain.Orders;
+using OrderPro.Modules.Ordering.Domain.Orders.Events;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Outbox;
 
-internal sealed class DiscountCommitRecoveryStore(OrderingDbContext context)
+internal sealed class DiscountCommitRecoveryStore(
+    UnifiedMessagingRecovery<OrderingDbContext> recovery, IOrderCommandRepository orders)
     : IDiscountCommitRecoveryStore
 {
-    public async Task<DiscountCommitRecoveryMessage?> FindDeadLetterAsync(
-        Guid outboxMessageId,
-        CancellationToken cancellationToken)
+    public async Task<DiscountCommitRecoveryMessage?> FindDeadLetterAsync(Guid outboxMessageId, CancellationToken cancellationToken)
     {
-        const string sql =
-            """
-            SELECT o.Id AS OrderId, o.DiscountReservationId AS ReservationId
-            FROM [ordering].OutboxMessages AS m
-            INNER JOIN [ordering].Orders AS o
-                ON o.Id = TRY_CONVERT(uniqueidentifier, JSON_VALUE(m.Content, '$.OrderId'))
-            WHERE m.Id = @OutboxMessageId
-              AND m.ProcessedOnUtc IS NULL
-              AND m.DeadLetteredAtUtc IS NOT NULL
-              AND m.Type = 'OrderSubmittedDomainEvent';
-            """;
-
-        await context.Database.OpenConnectionAsync(cancellationToken);
-        try
+        OrderSubmittedDomainEvent? submitted = await recovery.FindDeadLetterDomainEventAsync<OrderSubmittedDomainEvent>(outboxMessageId, cancellationToken);
+        if (submitted is null || !await orders.ExistsAsync(submitted.OrderId, cancellationToken))
         {
-            DbConnection connection = context.Database.GetDbConnection();
-            return await connection.QuerySingleOrDefaultAsync<DiscountCommitRecoveryMessage>(
-                new CommandDefinition(sql, new { OutboxMessageId = outboxMessageId },
-                    cancellationToken: cancellationToken));
+            return null;
         }
-        finally
-        {
-            await context.Database.CloseConnectionAsync();
-        }
+        return new DiscountCommitRecoveryMessage(submitted.OrderId,
+            await orders.FindDiscountReservationAsync(submitted.OrderId, cancellationToken));
     }
 
-    public async Task<bool> TryRequeueAsync(
-        Guid outboxMessageId,
-        Guid orderId,
-        Guid reservationId,
-        CancellationToken cancellationToken)
-    {
-        const string sql =
-            """
-            UPDATE m
-            SET DeadLetteredAtUtc = NULL,
-                NextAttemptAtUtc = NULL,
-                AttemptCount = 0,
-                Error = NULL
-            FROM [ordering].OutboxMessages AS m
-            INNER JOIN [ordering].Orders AS o
-                ON o.Id = TRY_CONVERT(uniqueidentifier, JSON_VALUE(m.Content, '$.OrderId'))
-            WHERE m.Id = @OutboxMessageId
-              AND o.Id = @OrderId
-              AND o.DiscountReservationId = @ReservationId
-              AND m.ProcessedOnUtc IS NULL
-              AND m.DeadLetteredAtUtc IS NOT NULL
-              AND m.Type = 'OrderSubmittedDomainEvent';
-            """;
-
-        await context.Database.OpenConnectionAsync(cancellationToken);
-        try
-        {
-            DbConnection connection = context.Database.GetDbConnection();
-            int updated = await connection.ExecuteAsync(new CommandDefinition(
-                sql, new { OutboxMessageId = outboxMessageId, OrderId = orderId, ReservationId = reservationId },
-                cancellationToken: cancellationToken));
-            return updated == 1;
-        }
-        finally
-        {
-            await context.Database.CloseConnectionAsync();
-        }
-    }
+    public Task<bool> TryRequeueAsync(Guid outboxMessageId, Guid orderId, Guid reservationId, CancellationToken cancellationToken) =>
+        recovery.TryRequeueDomainEventAsync<OrderSubmittedDomainEvent>(outboxMessageId,
+            async (submitted, ct) => submitted.OrderId == orderId
+                && await orders.FindDiscountReservationAsync(orderId, ct) == reservationId, cancellationToken);
 }

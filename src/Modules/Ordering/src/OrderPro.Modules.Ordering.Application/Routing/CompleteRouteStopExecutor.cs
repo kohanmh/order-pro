@@ -1,6 +1,6 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
 using OrderPro.Modules.Ordering.Domain.RouteStops;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
@@ -11,9 +11,9 @@ namespace OrderPro.Modules.Ordering.Application.Routing;
 internal static class CompleteRouteStopExecutor
 {
     public static Task<Result<RouteStopResponse>> ExecuteAsync(
-        IDeliveryRouteRepository routes,
-        IRouteStopRepository stops,
-        IRoutingOperationRepository operations,
+        IDeliveryRouteCommandRepository routes,
+        IRouteStopCommandRepository stops,
+        IBusinessIdempotency<OrderingWriteModule> operations,
         IUnitOfWork unitOfWork,
         IDateTimeProvider clock,
         Guid routeId,
@@ -76,44 +76,49 @@ internal static class CompleteRouteStopExecutor
                     return RoutingMaps.Stop(stop);
                 }
 
-                DeliveryRoute? route = await routes.GetAsync(routeId, token);
-                if (route is null)
-                {
-                    return Result.Failure<RouteStopResponse>(RoutingErrors.RouteNotFound(routeId));
-                }
+                return await OrderingIdempotency.ExecuteWithinTransactionAsync(
+                    operations, decision, async (claim, ct) =>
+                    {
+                        DeliveryRoute? route = await routes.GetByIdAsync(routeId, ct);
+                        if (route is null)
+                        {
+                            return Result.Failure<RouteStopResponse>(RoutingErrors.RouteNotFound(routeId));
+                        }
 
-                if (route.Status != DeliveryRouteStatus.Dispatched)
-                {
-                    return Result.Failure<RouteStopResponse>(RoutingErrors.RouteNotDispatched);
-                }
+                        if (route.Status != DeliveryRouteStatus.Dispatched)
+                        {
+                            return Result.Failure<RouteStopResponse>(RoutingErrors.RouteNotDispatched);
+                        }
 
-                Result version = RowVersionParser.EnsureMatch(stop.RowVersion, rowVersion);
-                if (version.IsFailure)
-                {
-                    return Result.Failure<RouteStopResponse>(version.Error);
-                }
+                        Result version = RowVersionParser.EnsureMatch(stop.RowVersion, rowVersion);
+                        if (version.IsFailure)
+                        {
+                            return Result.Failure<RouteStopResponse>(version.Error);
+                        }
 
-                DateTime now = clock.UtcNow;
-                Result completed = normalized switch
-                {
-                    "deliver" => stop.Deliver(
-                        proofSignatureObjectKey,
-                        proofPhotoObjectKey,
-                        latitude,
-                        longitude,
-                        now,
-                        recipientName,
-                        recipientPhone),
-                    "fail" => stop.Fail(failureReason ?? string.Empty, now),
-                    _ => Result.Failure(RoutingErrors.InvalidStopAction)
-                };
-                if (completed.IsFailure)
-                {
-                    return Result.Failure<RouteStopResponse>(completed.Error);
-                }
+                        DateTime now = clock.UtcNow;
+                        Result completed = normalized switch
+                        {
+                            "deliver" => stop.Deliver(
+                                proofSignatureObjectKey,
+                                proofPhotoObjectKey,
+                                latitude,
+                                longitude,
+                                now,
+                                recipientName,
+                                recipientPhone),
+                            "fail" => stop.Fail(failureReason ?? string.Empty, now),
+                            _ => Result.Failure(RoutingErrors.InvalidStopAction)
+                        };
+                        if (completed.IsFailure)
+                        {
+                            return Result.Failure<RouteStopResponse>(completed.Error);
+                        }
 
-                operations.Insert(RoutingOperation.Create(operation, key.Value, fingerprint, stop.Id, now));
-                return RoutingMaps.Stop(stop);
+                        claim(stop.Id);
+                        return RoutingMaps.Stop(stop);
+                    },
+                    (replayId, ct) => Task.FromResult<Result<RouteStopResponse>>(RoutingMaps.Stop(stop)), token);
             },
             RoutingErrors.ConcurrencyConflict,
             RoutingErrors.Conflict,

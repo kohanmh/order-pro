@@ -2,7 +2,7 @@ using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
 
 namespace OrderPro.Modules.Ordering.Domain.DeliverySlots;
 
-public sealed class DeliverySlot : AggregateRoot
+public sealed class DeliverySlot : AggregateRoot<Guid>
 {
     private DeliverySlot()
     {

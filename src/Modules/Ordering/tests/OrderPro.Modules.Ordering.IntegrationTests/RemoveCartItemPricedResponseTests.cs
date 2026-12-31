@@ -28,7 +28,7 @@ public sealed class RemoveCartItemPricedResponseTests
     {
         using OrderingDbContext context = PersistenceModelTests.CreateContext();
         Cart cart = Cart.Create(UserId, CustomerId, StoreId, At).Value;
-        context.Carts.Add(cart);
+        context.Set<Cart>().Add(cart);
         CartResponse empty = CartResponseFactory.Create(cart, [], false) with { PricingComplete = true };
 
         Assert.True(empty.PricingComplete);
@@ -53,7 +53,7 @@ public sealed class RemoveCartItemPricedResponseTests
             1, 500_000, "IRR", At, At, null).Value;
         cart.AddItem(keep);
         cart.AddItem(drop);
-        context.Carts.Add(cart);
+        context.Set<Cart>().Add(cart);
 
         cart.RemoveItem(drop);
         CartResponse snapshot = CartResponseFactory.Create(cart, cart.Items.ToArray(), false);

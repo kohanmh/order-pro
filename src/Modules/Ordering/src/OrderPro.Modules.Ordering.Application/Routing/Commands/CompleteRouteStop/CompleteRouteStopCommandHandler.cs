@@ -1,6 +1,6 @@
+using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
 using OrderPro.Modules.Ordering.Domain.RouteStops;
-using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -10,9 +10,9 @@ using OrderPro.Modules.Ordering.Application.Routing;
 namespace OrderPro.Modules.Ordering.Application.Routing.Commands.CompleteRouteStop;
 
 internal sealed class CompleteRouteStopCommandHandler(
-    IDeliveryRouteRepository routes,
-    IRouteStopRepository stops,
-    IRoutingOperationRepository operations,
+    IDeliveryRouteCommandRepository routes,
+    IRouteStopCommandRepository stops,
+    IBusinessIdempotency<OrderingWriteModule> operations,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<CompleteRouteStopCommand, RouteStopResponse>
 {

@@ -1,6 +1,7 @@
+using OrderPro.BuildingBlocks.Domain;
 namespace OrderPro.Modules.Ordering.Domain.Orders.FulfillmentOperations;
 
-public sealed class FulfillmentOperation
+public sealed class FulfillmentOperation : Entity<Guid>
 {
     private FulfillmentOperation()
     {
@@ -13,8 +14,8 @@ public sealed class FulfillmentOperation
         string resultState,
         string resultVersion,
         DateTime now)
+        : base(id)
     {
-        Id = id;
         IdempotencyKey = idempotencyKey;
         ResourceId = resourceId;
         ResultState = resultState;
@@ -22,7 +23,6 @@ public sealed class FulfillmentOperation
         CreatedAtUtc = now;
     }
 
-    public Guid Id { get; private set; }
     public string IdempotencyKey { get; private set; } = null!;
     public Guid ResourceId { get; private set; }
     public string ResultState { get; private set; } = null!;

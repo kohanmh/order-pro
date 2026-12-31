@@ -185,7 +185,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
     [Fact]
     public Task Method_restrictions_use_active_payment_and_delivery_ids_from_Ordering()
     {
-        IOrderingApi ordering = DispatchProxy.Create<IOrderingApi, ActiveMethods>();
+        IOrderingMethodsApi ordering = DispatchProxy.Create<IOrderingMethodsApi, ActiveMethods>();
         var methods = (ActiveMethods)ordering;
         return WithDatabaseAsync(async (provider, ct) =>
         {
@@ -214,7 +214,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            Assert.Equal(nameof(IOrderingApi.GetActiveMethodIdsAsync), targetMethod?.Name);
+            Assert.Equal(nameof(IOrderingMethodsApi.GetActiveMethodIdsAsync), targetMethod?.Name);
             Guid id = args![0] switch
             {
                 "payment" => Payment,

@@ -11,7 +11,7 @@ internal sealed class ReturnRequestConfiguration : IEntityTypeConfiguration<Retu
         builder.ToTable("ReturnRequests");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Status).HasMaxLength(32).IsRequired();
-        builder.Property(x => x.IdempotencyKey).HasMaxLength(160).IsRequired();
+        builder.Property(x => x.IdempotencyKey).HasMaxLength(OrderPro.BuildingBlocks.Domain.IdempotencyKey.MaxLength).IsRequired();
         builder.Property(x => x.RowVersion).IsRowVersion();
 
         builder.Navigation(x => x.Lines).HasField("_lines");

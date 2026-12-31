@@ -425,8 +425,19 @@ public sealed class GenericBusinessIdempotency<TModule>(IBusinessIdempotencyStor
         }
     }
 
+    public Task<Result<Guid>> ExecuteResourceOrReleaseAsync(IdempotencyExecution<TModule, Result<Guid>> operation,
+        Func<CancellationToken, Task<Result<Guid>>> stage, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(stage);
+        cancellationToken.ThrowIfCancellationRequested();
+        return IdempotencyKey.TryCreate(operation.Operation.Key, out IdempotencyKey? canonical)
+            ? ExecuteCoreAsync(Prepare(operation.Operation, canonical), operation, (_, ct) => stage(ct), cancellationToken, allowEmptyResource: true)
+            : Task.FromResult(operation.Failure(policy.KeyRequired));
+    }
+
     private async Task<TResult> ExecuteCoreAsync<TResult>(BusinessIdempotencyRequest request, IdempotencyExecution<TModule, TResult> operation,
-        Func<IIdempotencyReservationScope<TModule>, CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken, IdempotencyBatch<TModule>? batch = null, BusinessIdempotencyResult? prepared = null) where TResult : Result
+        Func<IIdempotencyReservationScope<TModule>, CancellationToken, Task<TResult>> stage, CancellationToken cancellationToken, IdempotencyBatch<TModule>? batch = null, BusinessIdempotencyResult? prepared = null, bool allowEmptyResource = false) where TResult : Result
     {
         long started = Stopwatch.GetTimestamp();
         try
@@ -482,6 +493,16 @@ public sealed class GenericBusinessIdempotency<TModule>(IBusinessIdempotencyStor
                     return operation.Failure(error);
                 }
                 cancellationToken.ThrowIfCancellationRequested();
+                if (allowEmptyResource && result is Result<Guid> { Value: var id } && id == Guid.Empty)
+                {
+                    if (scope.Owned.Count != 1 || batch is not null)
+                    {
+                        throw new InvalidOperationException("Optional resource completion requires a single owned reservation.");
+                    }
+                    await store.ReleaseFailedBatchItemAsync(primary, cancellationToken);
+                    Record("optional_resource_released");
+                    return result;
+                }
                 IdempotencyCompletion primaryCompletion = operation.Complete(result, scope.ResourceId, scope.CompletionTime ?? clock.UtcNow, Record);
                 (BusinessIdempotencyResult Reservation, IdempotencyCompletion Completion)[] completions = scope.Owned.Select(owned => (owned.Reservation,
                     Completion: PrepareAdditionalCompletion(owned, primaryCompletion))).ToArray();

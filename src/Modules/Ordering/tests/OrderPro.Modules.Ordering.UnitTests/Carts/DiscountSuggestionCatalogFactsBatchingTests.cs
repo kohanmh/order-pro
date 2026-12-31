@@ -1,3 +1,10 @@
+using OrderPro.Modules.Ordering.Application.Carts.Queries.Persistence;
+using OrderPro.Modules.Ordering.Application.Carts;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartCount;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartQuantitySnapshot;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCarts;
+using OrderPro.Modules.Ordering.PublicApi;
 using Microsoft.Extensions.Logging.Abstractions;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Domain;
@@ -252,7 +259,7 @@ public sealed class DiscountSuggestionCatalogFactsBatchingTests
 
     private static GetCartDiscountSuggestionsQueryHandler CreateHandler(ICatalogQueryApi catalog) =>
         new(
-            new UnusedDbConnectionFactory(),
+            new UnusedCartQueryRepository(),
             catalog,
             new UnusedCustomerApi(),
             new UnusedCustomerApi(),
@@ -364,17 +371,19 @@ public sealed class DiscountSuggestionCatalogFactsBatchingTests
             new(id, $"Product {id:N}", $"SKU-{id:N}", "piece", 1, 1000, 1, 1, 0m, [], null, null);
     }
 
-    private sealed class UnusedDbConnectionFactory : IDbConnectionFactory
+    private sealed class UnusedCartQueryRepository : ICartQueryRepository
     {
-        public ValueTask<System.Data.Common.DbConnection> OpenConnectionAsync(
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+        public Task<bool> IsOwnedAsync(Guid cartId, Guid actorUserId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<CartCountResponse> CountAsync(Guid cartId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<(CartScope? Scope, CurrentCartItem[] Items)> LoadDiscountScopeAsync(Guid cartId, Guid actorUserId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<(CartReadRow? cart, IReadOnlyList<CartItemReadRow> items)> GetCartAsync(Guid cartId, Guid actorUserId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<(IReadOnlyList<CartReadRow> carts, IReadOnlyList<CartItemReadRow> items)> GetCartsAsync(Guid actorUserId, Guid? storeId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<(Guid? CartId, PromotionCartQuantityLine[] Lines)> LoadQuantitySnapshotAsync(GetCartQuantitySnapshotQuery request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<byte[]?> GetOwnedVersionAsync(Guid cartId, Guid actorUserId, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class UnusedCustomerApi : ICustomerStoreAccessApi, ICustomerDirectoryApi
     {
-
-
 
         public Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
             Guid storeId, CancellationToken cancellationToken = default) =>
@@ -411,7 +420,7 @@ public sealed class DiscountSuggestionCatalogFactsBatchingTests
         public Task<IReadOnlyDictionary<Guid, string>> GetStoreCategoryNamesAsync(
             IReadOnlyList<Guid> storeCategoryIds, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-    
+
         Task<bool> ICustomerStoreAccessApi.CanAccessStoreOrderHistoryAsync(
         Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken) => throw new NotSupportedException();
 

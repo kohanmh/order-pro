@@ -1,6 +1,4 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.Modules.Ordering.Application.Orders.Queries.Persistence;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.PublicApi;
@@ -8,7 +6,7 @@ using OrderPro.Modules.Engagement.PublicApi;
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetDiscountCommitIssues;
 
 internal sealed class GetDiscountCommitIssuesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IOrdersQueryRepository repository,
     IEngagementReservationApi engagement)
     : IQueryHandler<GetDiscountCommitIssuesQuery, IReadOnlyList<DiscountCommitIssueResponse>>
 {
@@ -16,30 +14,7 @@ internal sealed class GetDiscountCommitIssuesQueryHandler(
         GetDiscountCommitIssuesQuery request,
         CancellationToken cancellationToken)
     {
-        const string sql =
-            """
-            SELECT TOP (@Limit)
-                o.Id AS OrderId,
-                o.DiscountReservationId AS ReservationId,
-                m.Id AS OutboxMessageId,
-                m.AttemptCount,
-                m.LastAttemptAtUtc,
-                m.NextAttemptAtUtc,
-                m.DeadLetteredAtUtc,
-                m.Error AS ErrorText
-            FROM [ordering].OutboxMessages AS m
-            INNER JOIN [ordering].Orders AS o
-                ON o.Id = TRY_CONVERT(uniqueidentifier, JSON_VALUE(m.Content, '$.OrderId'))
-            WHERE m.ProcessedOnUtc IS NULL
-              AND m.Type = 'OrderSubmittedDomainEvent'
-              AND o.DiscountReservationId IS NOT NULL
-            ORDER BY m.OccurredOnUtc DESC, m.Id DESC;
-            """;
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        IReadOnlyList<CommitIssueRow> rows = (await connection.QueryAsync<CommitIssueRow>(
-            new CommandDefinition(sql, new { Limit = Math.Clamp(request.Limit, 1, 100) },
-                cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<CommitIssueRow> rows = await repository.GetDiscountCommitIssuesAsync(Math.Clamp(request.Limit, 1, 100), cancellationToken);
         var issues = new List<DiscountCommitIssueResponse>(rows.Count);
         foreach (CommitIssueRow row in rows)
         {
@@ -83,7 +58,7 @@ internal sealed class GetDiscountCommitIssuesQueryHandler(
         return issues;
     }
 
-    private sealed record CommitIssueRow(
+    internal sealed record CommitIssueRow(
         Guid OrderId,
         Guid ReservationId,
         Guid OutboxMessageId,

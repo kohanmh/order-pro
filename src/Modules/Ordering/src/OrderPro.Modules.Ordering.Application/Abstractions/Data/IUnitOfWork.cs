@@ -1,10 +1,13 @@
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Abstractions.Data;
 
-public interface IUnitOfWork
+public interface IUnitOfWork : ICommandUnitOfWork
 {
-    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+
+    // Release only committed tracking between independently committed bulk items.
+    void ReleaseCommittedTracking();
 
     Task<Result> SaveAsync(
         Error concurrencyError,
