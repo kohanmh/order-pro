@@ -82,7 +82,7 @@ public class DomainTests : BaseTest
         Assert.Equal(5, entities.Count(type => type.BaseType == typeof(AggregateRoot<Guid>)));
         Assert.Single(entities, type => type.BaseType == typeof(Entity<Guid>));
         Assert.All(entities, type => Assert.True(type.IsSealed));
-        Assert.DoesNotContain(entities, type => type.BaseType == typeof(AggregateRoot) || type.BaseType == typeof(Entity));
+        Assert.All(entities, type => Assert.True(type.BaseType == typeof(AggregateRoot<Guid>) || type.BaseType == typeof(Entity<Guid>)));
     }
 
     [Fact]

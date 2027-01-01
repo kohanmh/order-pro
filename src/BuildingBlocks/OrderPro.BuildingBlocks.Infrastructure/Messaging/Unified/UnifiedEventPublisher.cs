@@ -79,8 +79,8 @@ internal sealed class UnifiedEventPublisher<TModule, TDbContext>(
             TargetModule = target,
             Destination = target is null ? null : $"queue:{ModuleMessagingRoutes.Queue(target)}",
             CorrelationId = options.CorrelationId
-                ?? OrderPro.BuildingBlocks.Infrastructure.EventBus.EventBus.ReadGuid(integrationEvent, "CorrelationId")
-                ?? OrderPro.BuildingBlocks.Infrastructure.EventBus.EventBus.ReadGuid(integrationEvent, "OrderId"),
+                ?? OrderPro.BuildingBlocks.Infrastructure.EventBus.IntegrationEventCorrelation.ReadGuid(integrationEvent, "CorrelationId")
+                ?? OrderPro.BuildingBlocks.Infrastructure.EventBus.IntegrationEventCorrelation.ReadGuid(integrationEvent, "OrderId"),
             CausationId = options.CausationId,
             ConfirmationMode = options.ConfirmationMode,
             ConfirmationTimeout = settings.ConfirmationTimeoutSeconds,

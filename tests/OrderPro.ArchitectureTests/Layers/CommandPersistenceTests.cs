@@ -32,6 +32,14 @@ public sealed class CommandPersistenceTests
                 && reference.Name!.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Non_generic_domain_aliases_are_removed()
+    {
+        Assembly assembly = typeof(Entity<>).Assembly;
+        Assert.Null(assembly.GetType("OrderPro.BuildingBlocks.Domain.Entity"));
+        Assert.Null(assembly.GetType("OrderPro.BuildingBlocks.Domain.AggregateRoot"));
+    }
+
     private static string[] PublicMethods(Type type) =>
         type.GetMethods(BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public)
             .Select(method => method.Name)

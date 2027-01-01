@@ -63,8 +63,8 @@ public sealed class ModuleOutboxPublisher<TModule, TDbContext> : ITransactionalE
             Body = JsonSerializer.Serialize(integrationEvent, type, serializer),
             Headers = metadata.Headers is null ? null : JsonSerializer.Serialize(metadata.Headers, serializer),
             CorrelationId = metadata.CorrelationId
-                ?? OrderPro.BuildingBlocks.Infrastructure.EventBus.EventBus.ReadGuid(integrationEvent, "CorrelationId")
-                ?? OrderPro.BuildingBlocks.Infrastructure.EventBus.EventBus.ReadGuid(integrationEvent, "OrderId"),
+                ?? OrderPro.BuildingBlocks.Infrastructure.EventBus.IntegrationEventCorrelation.ReadGuid(integrationEvent, "CorrelationId")
+                ?? OrderPro.BuildingBlocks.Infrastructure.EventBus.IntegrationEventCorrelation.ReadGuid(integrationEvent, "OrderId"),
             ConversationId = metadata.ConversationId,
             RequestId = metadata.RequestId,
             Destination = metadata.Destination?.AbsoluteUri,

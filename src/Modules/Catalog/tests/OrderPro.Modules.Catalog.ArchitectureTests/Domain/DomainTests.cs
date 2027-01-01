@@ -45,8 +45,7 @@ public class DomainTests : BaseTest
 
         entityTypes.Should().NotBeEmpty();
         entityTypes.Should().OnlyContain(type =>
-            !typeof(Entity).IsAssignableFrom(type) &&
-            !typeof(AggregateRoot).IsAssignableFrom(type));
+            type.BaseType == typeof(Entity<Guid>) || type.BaseType == typeof(AggregateRoot<Guid>));
     }
 
     [Fact]

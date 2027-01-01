@@ -26,7 +26,6 @@ using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Domain.Shipments;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
-using OrderPro.Modules.Ordering.Application.Abstractions.CartCache;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.DiscountRecovery;
@@ -97,7 +96,6 @@ public static class OrderingInfrastructure
         services.AddHttpContextAccessor();
         services.AddScoped<IOrderingCaller, OrderingCaller>();
         services.AddScoped<IOrderingCartCaller, OrderingCartCaller>();
-        services.AddSingleton<ICartCache, CartCache>();
         services.AddScoped<IPaymentMethodCommandRepository, PaymentMethodCommandRepository>();
         services.AddScoped<IDeliveryMethodCommandRepository, DeliveryMethodCommandRepository>();
         services.AddScoped<IVendorOrderCommandRepository, VendorOrderCommandRepository>();

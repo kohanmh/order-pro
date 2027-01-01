@@ -6,7 +6,6 @@ using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.BuildingBlocks.Application.Caching;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.BuildingBlocks.Infrastructure.Authorization;
 using OrderPro.BuildingBlocks.Infrastructure.Caching;
@@ -14,7 +13,6 @@ using OrderPro.BuildingBlocks.Infrastructure.Clock;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging;
-using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.BuildingBlocks.Infrastructure.Storage;
 using Quartz;
 using StackExchange.Redis;
@@ -39,9 +37,6 @@ public static class InfrastructureConfiguration
         services.TryAddSingleton<IDateTimeProvider, DateTimeProvider>();
         services.TryAddSingleton<IDateTimeZoneConverter, DateTimeZoneConverter>();
 
-        //Outbox
-        services.TryAddSingleton<IEventBus, EventBus.EventBus>();
-        services.TryAddSingleton<InsertOutboxMessagesInterceptor>();
         // Dapper - Read
         services.AddScoped<IDbConnectionFactory>(_ => new DbConnectionFactory(databaseConnectionString));
         //Quartz
@@ -67,7 +62,6 @@ public static class InfrastructureConfiguration
 
         services.TryAddSingleton<ICacheService, CacheService>();
         services.TryAddSingleton<IRevokedSessionStore, RevokedSessionStore>();
-        services.AddTransient<VisitorStoreSessionForwardingHandler>();
         services.AddStorage(configuration);
 
         services.AddMassTransit(configure =>

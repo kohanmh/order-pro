@@ -46,13 +46,3 @@ public abstract class Entity<TId> where TId : notnull
     private bool IsTransient() =>
         EqualityComparer<TId>.Default.Equals(Id, default!);
 }
-public abstract class Entity : Entity<Guid>
-{
-    protected Entity()
-    {
-    }
-
-    protected Entity(Guid id) : base(id)
-    {
-    }
-}

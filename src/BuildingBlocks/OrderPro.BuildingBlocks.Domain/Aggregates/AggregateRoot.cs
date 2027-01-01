@@ -26,13 +26,3 @@ public abstract class AggregateRoot<TId> : Entity<TId>, IAggregateRoot
         _domainEvents.Add(domainEvent);
     }
 }
-public abstract class AggregateRoot : AggregateRoot<Guid>
-{
-    protected AggregateRoot()
-    {
-    }
-
-    protected AggregateRoot(Guid id) : base(id)
-    {
-    }
-}
