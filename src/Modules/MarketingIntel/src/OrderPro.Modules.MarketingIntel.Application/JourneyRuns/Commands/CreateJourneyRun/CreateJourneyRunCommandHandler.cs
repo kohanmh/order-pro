@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.Journeys;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -7,13 +8,14 @@ using OrderPro.Modules.MarketingIntel.Domain;
 namespace OrderPro.Modules.MarketingIntel.Application.JourneyRuns.Commands.CreateJourneyRun;
 
 internal sealed class CreateJourneyRunCommandHandler(
-    IMarketingIntelRepository store,
+    IJourneyDefinitionCommandRepository journeyDefinitionCommands,
+    IJourneyRunCommandRepository journeyRunCommands,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<CreateJourneyRunCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateJourneyRunCommand request, CancellationToken cancellationToken)
     {
-        if (await store.GetJourneyAsync(request.JourneyId, cancellationToken) is null)
+        if (await journeyDefinitionCommands.GetByIdAsync(request.JourneyId, cancellationToken) is null)
         {
             return Result.Failure<Guid>(MarketingIntelErrors.NotFound);
         }
@@ -30,7 +32,7 @@ internal sealed class CreateJourneyRunCommandHandler(
             return Result.Failure<Guid>(created.Error);
         }
 
-        store.AddJourneyRun(created.Value);
+        journeyRunCommands.Add(created.Value);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return created.Value.Id;
     }

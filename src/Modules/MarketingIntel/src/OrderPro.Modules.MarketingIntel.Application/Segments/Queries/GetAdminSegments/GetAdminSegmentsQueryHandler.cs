@@ -1,6 +1,5 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.Modules.MarketingIntel.Application.Segments.Queries;
+using OrderPro.Modules.MarketingIntel.Application.Segments.ReadModels;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
@@ -10,7 +9,7 @@ using OrderPro.Modules.MarketingIntel.Application.Abstractions.Identity;
 namespace OrderPro.Modules.MarketingIntel.Application.Segments.Queries.GetAdminSegments;
 
 internal sealed class GetAdminSegmentsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    ISegmentsQueryRepository queries,
     IUserDirectoryClient users,
     IIdentityUserDirectoryApi identity) : IQueryHandler<GetAdminSegmentsQuery, PaginatedResult<AdminSegmentItemResponse>>
 {
@@ -34,57 +33,7 @@ internal sealed class GetAdminSegmentsQueryHandler(
 
         bool hasUserMatch = matchedUserIds.Length > 0;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string filters =
-            """
-            FROM [marketingintel].[Segments] AS s
-            WHERE (
-                    @Search IS NULL
-                    OR LOWER(s.Name) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR CONVERT(nvarchar(36), s.Id) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), s.OwnerId) LIKE N'%' + @Search + N'%'
-                    OR (@HasUserMatch = 1 AND s.OwnerId IN @UserIds)
-                  )
-            """;
-        var filter = new
-        {
-            Search = search,
-            HasUserMatch = hasUserMatch ? 1 : 0,
-            UserIds = hasUserMatch ? matchedUserIds : [Guid.Empty]
-        };
-
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition(
-                $"SELECT COUNT(*) {filters};",
-                filter,
-                cancellationToken: cancellationToken));
-
-        const string dataSql =
-            $"""
-            SELECT
-                s.Id,
-                s.Name,
-                s.OwnerId,
-                s.Version,
-                s.IsActive,
-                s.CreatedAtUtc
-            {filters}
-            ORDER BY s.CreatedAtUtc DESC, s.Id DESC
-            OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
-        List<SegmentRow> rows = (await connection.QueryAsync<SegmentRow>(
-            new CommandDefinition(
-                dataSql,
-                new
-                {
-                    filter.Search,
-                    filter.HasUserMatch,
-                    filter.UserIds,
-                    Offset = (page - 1) * pageSize,
-                    PageSize = pageSize
-                },
-                cancellationToken: cancellationToken))).AsList();
+        (int totalCount, IReadOnlyList<GetAdminSegmentsRow> rows) = await queries.GetAdminSegmentsAsync(search, page, pageSize, hasUserMatch, matchedUserIds, cancellationToken);
 
         IReadOnlyDictionary<Guid, string> names = await users.GetUserNamesAsync(
             [.. rows.Where(row => row.OwnerId is Guid).Select(row => row.OwnerId!.Value)],
@@ -94,7 +43,7 @@ internal sealed class GetAdminSegmentsQueryHandler(
         return new PaginatedResult<AdminSegmentItemResponse>(items, page, pageSize, totalCount);
     }
 
-    private static AdminSegmentItemResponse Map(SegmentRow row, IReadOnlyDictionary<Guid, string> names)
+    private static AdminSegmentItemResponse Map(GetAdminSegmentsRow row, IReadOnlyDictionary<Guid, string> names)
     {
         NamedRef? owner = null;
         if (row.OwnerId is Guid ownerId)
@@ -105,12 +54,4 @@ internal sealed class GetAdminSegmentsQueryHandler(
 
         return new AdminSegmentItemResponse(row.Id, row.Name, owner, row.Version, row.IsActive, row.CreatedAtUtc);
     }
-
-    private sealed record SegmentRow(
-        Guid Id,
-        string Name,
-        Guid? OwnerId,
-        int Version,
-        bool IsActive,
-        DateTime CreatedAtUtc);
 }

@@ -222,7 +222,19 @@ public sealed class AdminListSearchSqlTests
                 [dir.FullName, "src", "Modules", "MarketingIntel", "src", "OrderPro.Modules.MarketingIntel.Application", .. relativeParts]);
             if (File.Exists(candidate))
             {
-                return File.ReadAllText(candidate);
+                string concept = relativeParts[0];
+                if (relativeParts[^1].Contains("CampaignAssignments", StringComparison.Ordinal))
+                {
+                    concept = "CampaignAssignments";
+                }
+                else if (relativeParts[^1].Contains("CampaignExecutions", StringComparison.Ordinal))
+                {
+                    concept = "CampaignExecutions";
+                }
+
+                string repository = Path.Combine(dir.FullName, "src", "Modules", "MarketingIntel", "src",
+                    "OrderPro.Modules.MarketingIntel.Infrastructure", concept, "Queries", $"{concept}QueryRepository.cs");
+                return File.ReadAllText(candidate) + File.ReadAllText(repository);
             }
 
             dir = dir.Parent;

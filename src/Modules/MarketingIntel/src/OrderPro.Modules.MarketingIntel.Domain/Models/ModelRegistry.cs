@@ -4,13 +4,16 @@ using OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
 
 namespace OrderPro.Modules.MarketingIntel.Domain.Models;
 
-public sealed class ModelRegistry
+public sealed class ModelRegistry : AggregateRoot<Guid>
 {
     private ModelRegistry()
     {
     }
 
-    public Guid Id { get; private set; }
+    private ModelRegistry(Guid id) : base(id)
+    {
+    }
+
     public string Name { get; private set; } = string.Empty;
     public string Version { get; private set; } = string.Empty;
     public string Status { get; private set; } = "draft";
@@ -37,9 +40,8 @@ public sealed class ModelRegistry
             return Result.Failure<ModelRegistry>(MarketingIntelErrors.Invalid);
         }
 
-        return new ModelRegistry
+        return new ModelRegistry(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             Name = normalizedName,
             Version = normalizedVersion,
             Status = "draft",

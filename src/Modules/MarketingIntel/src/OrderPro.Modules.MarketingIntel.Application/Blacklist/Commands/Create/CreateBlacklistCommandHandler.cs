@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.Blacklist;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -6,7 +7,7 @@ using OrderPro.Modules.MarketingIntel.Domain;
 
 namespace OrderPro.Modules.MarketingIntel.Application.Blacklist.Commands.Create;
 
-internal sealed class CreateBlacklistCommandHandler(IMarketingIntelRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+internal sealed class CreateBlacklistCommandHandler(IBlacklistEntryCommandRepository blacklistEntryCommands, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<CreateBlacklistCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateBlacklistCommand request, CancellationToken cancellationToken)
@@ -17,7 +18,7 @@ internal sealed class CreateBlacklistCommandHandler(IMarketingIntelRepository st
         }
 
         var entry = BlacklistEntry.Create(request.UserId, request.Destination, request.Reason, clock.UtcNow);
-        store.AddBlacklist(entry);
+        blacklistEntryCommands.Add(entry);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return entry.Id;
     }

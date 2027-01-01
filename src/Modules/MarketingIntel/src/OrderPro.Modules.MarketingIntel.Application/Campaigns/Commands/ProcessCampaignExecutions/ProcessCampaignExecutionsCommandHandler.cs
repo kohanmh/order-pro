@@ -1,3 +1,8 @@
+using OrderPro.Modules.MarketingIntel.Domain.Scores;
+using OrderPro.Modules.MarketingIntel.Domain.Consents;
+using OrderPro.Modules.MarketingIntel.Domain.Blacklist;
+using OrderPro.Modules.MarketingIntel.Domain.KillSwitches;
+using OrderPro.Modules.MarketingIntel.Domain.Campaigns;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -7,7 +12,14 @@ using OrderPro.Modules.MarketingIntel.Application.Abstractions.Inventory;
 namespace OrderPro.Modules.MarketingIntel.Application.Campaigns.Commands.ProcessCampaignExecutions;
 
 internal sealed class ProcessCampaignExecutionsCommandHandler(
-    IMarketingIntelRepository store,
+    IIntelCampaignCommandRepository intelCampaignCommands,
+    ICampaignAssignmentCommandRepository campaignAssignmentCommands,
+    ICampaignExecutionCommandRepository campaignExecutionCommands,
+    IKillSwitchCommandRepository killSwitchCommands,
+    IBlacklistEntryCommandRepository blacklistEntryCommands,
+    IConsentRecordCommandRepository consentRecordCommands,
+    ICustomerScoreCommandRepository customerScoreCommands,
+    IChannelDeliveryLogCommandRepository channelDeliveryLogCommands,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     IInventoryStockClient stock)
@@ -16,26 +28,26 @@ internal sealed class ProcessCampaignExecutionsCommandHandler(
     public async Task<Result<int>> Handle(ProcessCampaignExecutionsCommand request, CancellationToken cancellationToken)
     {
         DateTime now = clock.UtcNow;
-        IReadOnlyList<IntelCampaign> campaigns = await store.ListCampaignsAsync(cancellationToken);
+        IReadOnlyList<IntelCampaign> campaigns = await intelCampaignCommands.ListCampaignsAsync(cancellationToken);
         foreach (IntelCampaign campaign in campaigns.Where(item => item.Status == CampaignStatus.Running))
         {
-            foreach (CampaignAssignment assignment in await store.ListAssignmentsAsync(campaign.Id, cancellationToken))
+            foreach (CampaignAssignment assignment in await campaignAssignmentCommands.ListAssignmentsAsync(campaign.Id, cancellationToken))
             {
-                if (await store.ExecutionExistsAsync(campaign.Id, assignment.UserId, cancellationToken))
+                if (await campaignExecutionCommands.ExecutionExistsAsync(campaign.Id, assignment.UserId, cancellationToken))
                 {
                     continue;
                 }
 
-                store.AddExecution(CampaignExecution.Pending(campaign.Id, assignment.UserId, now));
+                campaignExecutionCommands.Add(CampaignExecution.Pending(campaign.Id, assignment.UserId, now));
             }
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
         int processed = 0;
-        IReadOnlyList<KillSwitch> switches = await store.GetKillSwitchesAsync(cancellationToken);
-        foreach (CampaignExecution execution in await store.ListPendingExecutionsAsync(cancellationToken))
+        IReadOnlyList<KillSwitch> switches = await killSwitchCommands.GetKillSwitchesAsync(cancellationToken);
+        foreach (CampaignExecution execution in await campaignExecutionCommands.ListPendingExecutionsAsync(cancellationToken))
         {
-            IntelCampaign? campaign = await store.GetCampaignAsync(execution.CampaignId, cancellationToken);
+            IntelCampaign? campaign = await intelCampaignCommands.GetByIdAsync(execution.CampaignId, cancellationToken);
             if (campaign is null)
             {
                 continue;
@@ -52,20 +64,20 @@ internal sealed class ProcessCampaignExecutionsCommandHandler(
                 continue;
             }
 
-            CampaignAssignment? assignment = (await store.ListAssignmentsAsync(campaign.Id, cancellationToken))
+            CampaignAssignment? assignment = (await campaignAssignmentCommands.ListAssignmentsAsync(campaign.Id, cancellationToken))
                 .FirstOrDefault(item => item.UserId == execution.UserId);
-            bool blacklisted = await store.IsBlacklistedAsync(execution.UserId, string.Empty, cancellationToken);
-            ConsentRecord? consent = await store.LatestConsentAsync(
+            bool blacklisted = await blacklistEntryCommands.IsBlacklistedAsync(execution.UserId, string.Empty, cancellationToken);
+            ConsentRecord? consent = await consentRecordCommands.LatestConsentAsync(
                 execution.UserId,
                 string.Empty,
                 campaign.Channel,
                 ConsentPurpose.Marketing,
                 cancellationToken);
-            CustomerScore? churn = await store.GetScoreAsync(execution.UserId, "churn_score", cancellationToken);
-            CustomerScore? propensity = await store.GetScoreAsync(execution.UserId, "propensity_score", cancellationToken);
+            CustomerScore? churn = await customerScoreCommands.GetScoreAsync(execution.UserId, "churn_score", cancellationToken);
+            CustomerScore? propensity = await customerScoreCommands.GetScoreAsync(execution.UserId, "propensity_score", cancellationToken);
             bool inStock = await stock.IsInStockAsync(campaign.RequireInStockProductId, cancellationToken);
             DateTime since = now.AddHours(-campaign.FrequencyCapHours);
-            int recent = await store.CountDeliveriesAsync(execution.UserId, campaign.Channel, since, cancellationToken);
+            int recent = await channelDeliveryLogCommands.CountDeliveriesAsync(execution.UserId, campaign.Channel, since, cancellationToken);
             string? skip = CampaignSendGates.EvaluateSkipReason(
                 assignment is not null && assignment.Variant == AssignmentVariant.Control,
                 blacklisted,
@@ -90,7 +102,7 @@ internal sealed class ProcessCampaignExecutionsCommandHandler(
             {
                 next = ExecutionStatus.Sent;
                 campaign.RecordMessageCost();
-                store.AddDeliveryLog(ChannelDeliveryLog.Queue(execution.UserId, campaign.Channel, campaign.Id, execution.Id, now));
+                channelDeliveryLogCommands.Add(ChannelDeliveryLog.Queue(execution.UserId, campaign.Channel, campaign.Id, execution.Id, now));
             }
 
             Result marked = execution.Mark(next, now, skip);

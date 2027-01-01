@@ -1,6 +1,4 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.Modules.MarketingIntel.Application.Consents.ReadModels;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
@@ -9,7 +7,7 @@ using OrderPro.Modules.MarketingIntel.Domain;
 namespace OrderPro.Modules.MarketingIntel.Application.Consents.Queries;
 
 
-internal sealed class ListMobileConsentsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class ListMobileConsentsQueryHandler(IConsentsQueryRepository queries)
     : IQueryHandler<ListMobileConsentsQuery, IReadOnlyList<MobileConsentResponse>>
 {
     private static readonly (ConsentPurpose Purpose, IntelChannel Channel, bool Locked)[] Catalog =
@@ -25,22 +23,7 @@ internal sealed class ListMobileConsentsQueryHandler(IDbConnectionFactory dbConn
         ListMobileConsentsQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                c.Id,
-                c.Purpose,
-                c.Channel,
-                c.Decision,
-                c.RecordedAtUtc
-            FROM [marketingintel].[ConsentRecords] AS c
-            WHERE c.UserId = @UserId
-            ORDER BY c.RecordedAtUtc DESC;
-            """;
-
-        List<ConsentRow> rows = (await connection.QueryAsync<ConsentRow>(
-            new CommandDefinition(sql, new { request.UserId }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<ListMobileConsentsRow> rows = await queries.ListMobileConsentsAsync(request.UserId, cancellationToken);
 
         var latest = rows
             .Select(TryMap)
@@ -96,7 +79,7 @@ internal sealed class ListMobileConsentsQueryHandler(IDbConnectionFactory dbConn
             item.RecordedAtUtc,
             locked);
 
-    private static ConsentSnapshot? TryMap(ConsentRow row)
+    private static ConsentSnapshot? TryMap(ListMobileConsentsRow row)
     {
         if (!Enum.TryParse(row.Purpose, ignoreCase: true, out ConsentPurpose purpose)
             || !Enum.TryParse(row.Channel, ignoreCase: true, out IntelChannel channel)
@@ -107,13 +90,6 @@ internal sealed class ListMobileConsentsQueryHandler(IDbConnectionFactory dbConn
 
         return new ConsentSnapshot(row.Id, purpose, channel, decision, row.RecordedAtUtc);
     }
-
-    private sealed record ConsentRow(
-        Guid Id,
-        string Purpose,
-        string Channel,
-        string Decision,
-        DateTime RecordedAtUtc);
 
     private sealed record ConsentSnapshot(
         Guid Id,

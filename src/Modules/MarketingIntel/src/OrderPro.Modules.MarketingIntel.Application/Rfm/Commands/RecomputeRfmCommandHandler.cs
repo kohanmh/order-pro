@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.Rfm;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -8,7 +9,7 @@ using OrderPro.Modules.MarketingIntel.Application.Abstractions.Ordering;
 namespace OrderPro.Modules.MarketingIntel.Application.Rfm.Commands;
 
 internal sealed class RecomputeRfmCommandHandler(
-    IMarketingIntelRepository store,
+    ICustomerRfmCommandRepository customerRfmCommands,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     IOrderStatsClient orderStats)
@@ -26,7 +27,7 @@ internal sealed class RecomputeRfmCommandHandler(
                 item.MonetaryMinorUnits,
                 item.LastOrderAtUtc)).ToArray(),
             clock.UtcNow);
-        store.ReplaceRfm(rows);
+        await customerRfmCommands.ReplaceAsync(rows, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return rows.Count;
     }

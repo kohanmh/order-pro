@@ -1,13 +1,12 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.Modules.MarketingIntel.Application.CampaignExecutions.Queries;
+using OrderPro.Modules.MarketingIntel.Application.CampaignExecutions.ReadModels;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.MarketingIntel.Application.Operational.Queries.ListCampaignExecutions;
 
-internal sealed class ListOperationalCampaignExecutionsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class ListOperationalCampaignExecutionsQueryHandler(ICampaignExecutionsQueryRepository queries)
     : IQueryHandler<ListOperationalCampaignExecutionsQuery, IReadOnlyList<OperationalRecord>>
 {
     public async Task<Result<IReadOnlyList<OperationalRecord>>> Handle(
@@ -17,28 +16,7 @@ internal sealed class ListOperationalCampaignExecutionsQueryHandler(IDbConnectio
         (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
         string? search = term.Length == 0 ? null : term;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT TOP (200)
-                e.Id,
-                e.Status,
-                e.SkipReason,
-                e.UpdatedAtUtc
-            FROM [marketingintel].[CampaignExecutions] AS e
-            WHERE (
-                    @Search IS NULL
-                    OR CONVERT(nvarchar(36), e.Id) LIKE N'%' + @Search + N'%'
-                    OR LOWER(e.Status) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR LOWER(e.SkipReason) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR CONVERT(nvarchar(36), e.CampaignId) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), e.UserId) LIKE N'%' + @Search + N'%'
-                  )
-            ORDER BY e.UpdatedAtUtc DESC, e.Id DESC;
-            """;
-
-        List<ExecutionRow> rows = (await connection.QueryAsync<ExecutionRow>(
-            new CommandDefinition(sql, new { Search = search }, cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<ListOperationalCampaignExecutionsRow> rows = await queries.ListOperationalCampaignExecutionsAsync(search, cancellationToken);
 
         return rows
             .Select(item => new OperationalRecord(
@@ -48,6 +26,4 @@ internal sealed class ListOperationalCampaignExecutionsQueryHandler(IDbConnectio
                 item.UpdatedAtUtc))
             .ToArray();
     }
-
-    private sealed record ExecutionRow(Guid Id, string Status, string SkipReason, DateTime UpdatedAtUtc);
 }

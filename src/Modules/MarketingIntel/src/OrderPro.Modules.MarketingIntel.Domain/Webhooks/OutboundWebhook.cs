@@ -3,13 +3,16 @@ using OrderPro.Modules.MarketingIntel.Domain;
 
 namespace OrderPro.Modules.MarketingIntel.Domain.Webhooks;
 
-public sealed class OutboundWebhook
+public sealed class OutboundWebhook : AggregateRoot<Guid>
 {
     private OutboundWebhook()
     {
     }
 
-    public Guid Id { get; private set; }
+    private OutboundWebhook(Guid id) : base(id)
+    {
+    }
+
     public string Name { get; private set; } = string.Empty;
     public string Url { get; private set; } = string.Empty;
     public string Secret { get; private set; } = string.Empty;
@@ -25,9 +28,8 @@ public sealed class OutboundWebhook
             return Result.Failure<OutboundWebhook>(MarketingIntelErrors.Invalid);
         }
 
-        return new OutboundWebhook
+        return new OutboundWebhook(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             Name = normalized,
             Url = destination.Trim(),
             Secret = secret.Trim(),

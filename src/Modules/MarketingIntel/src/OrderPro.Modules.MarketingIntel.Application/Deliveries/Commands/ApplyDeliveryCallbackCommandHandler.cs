@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.Campaigns;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -6,7 +7,7 @@ using OrderPro.Modules.MarketingIntel.Application.Abstractions.Data;
 namespace OrderPro.Modules.MarketingIntel.Application.Deliveries.Commands;
 
 internal sealed class ApplyDeliveryCallbackCommandHandler(
-    IMarketingIntelRepository store,
+    IChannelDeliveryLogCommandRepository channelDeliveryLogCommands,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock)
     : ICommandHandler<ApplyDeliveryCallbackCommand>
@@ -18,7 +19,7 @@ internal sealed class ApplyDeliveryCallbackCommandHandler(
             return Result.Failure(MarketingIntelErrors.Invalid);
         }
 
-        ChannelDeliveryLog? log = await store.GetDeliveryByExternalIdAsync(request.ExternalId.Trim(), cancellationToken);
+        ChannelDeliveryLog? log = await channelDeliveryLogCommands.GetDeliveryByExternalIdAsync(request.ExternalId.Trim(), cancellationToken);
         if (log is null)
         {
             return Result.Failure(MarketingIntelErrors.NotFound);

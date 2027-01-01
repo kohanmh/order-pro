@@ -1,3 +1,8 @@
+using OrderPro.Modules.MarketingIntel.Application.SegmentMemberships.Queries;
+using OrderPro.Modules.MarketingIntel.Application.Scores.Queries;
+using OrderPro.Modules.MarketingIntel.Application.Events.Queries;
+using OrderPro.Modules.MarketingIntel.Application.Consents.Queries;
+using OrderPro.Modules.MarketingIntel.Application.Consents.ReadModels;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Identity;
@@ -6,7 +11,10 @@ using OrderPro.Modules.MarketingIntel.Application.Consents.Queries.ListConsents;
 namespace OrderPro.Modules.MarketingIntel.Application.Customer360.Queries.Customers360;
 
 internal sealed class GetCustomer360QueryHandler(
-    IMarketingIntelRepository store,
+    IEventsQueryRepository eventQueries,
+    IConsentsQueryRepository consentQueries,
+    IScoresQueryRepository scoreQueries,
+    ISegmentMembershipsQueryRepository membershipQueries,
     IUserDirectoryClient users) : IQueryHandler<GetCustomer360Query, Customer360>
 {
     public async Task<Result<Customer360>> Handle(GetCustomer360Query request, CancellationToken cancellationToken)
@@ -16,26 +24,26 @@ internal sealed class GetCustomer360QueryHandler(
             return Result.Failure<Customer360>(MarketingIntelErrors.Invalid);
         }
 
-        IReadOnlyList<CustomerEvent> events = await store.ListEventsForUserAsync(request.UserId, 50, cancellationToken);
-        IReadOnlyList<ConsentRecord> consents = await store.ListConsentsForUserAsync(request.UserId, cancellationToken);
-        IReadOnlyList<CustomerScore> scores = await store.ListScoresForUserAsync(request.UserId, cancellationToken);
-        IReadOnlyList<Guid> segments = await store.ListSegmentIdsForUserAsync(request.UserId, cancellationToken);
+        IReadOnlyList<Customer360Event> events = await eventQueries.ListEventsForUserAsync(request.UserId, 50, cancellationToken);
+        IReadOnlyList<ListConsentsRow> consents = await consentQueries.ListConsentsForUserAsync(request.UserId, cancellationToken);
+        IReadOnlyList<ListedScore> scores = await scoreQueries.ListScoresForUserAsync(request.UserId, cancellationToken);
+        IReadOnlyList<Guid> segments = await membershipQueries.ListSegmentIdsForUserAsync(request.UserId, cancellationToken);
         IReadOnlyDictionary<Guid, string> userNames = await users.GetUserNamesAsync(
             [.. consents.Select(item => item.UserId).Where(id => id is Guid value && value != Guid.Empty).Select(id => id!.Value).Distinct()],
             cancellationToken);
         return new Customer360(
-            events.Select(item => new Customer360Event(item.Id, item.Name, item.CustomerId, item.UserId, item.OccurredAtUtc)).ToArray(),
+            events,
             consents.Select(item => new ListedConsent(
                 item.Id,
                 ListConsentsQueryHandler.NamedOrNull(item.UserId, userNames),
                 item.Destination,
-                item.Purpose.ToString(),
-                item.Channel.ToString(),
-                item.Decision.ToString(),
+                item.Purpose,
+                item.Channel,
+                item.Decision,
                 item.RecordedAtUtc,
                 item.GrantedAtUtc,
                 item.RevokedAtUtc)).ToArray(),
-            scores.Select(item => new ListedScore(item.ScoreName, item.Value, item.ComputedAtUtc)).ToArray(),
+            scores,
             segments);
     }
 }

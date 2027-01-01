@@ -1,3 +1,5 @@
+using OrderPro.Modules.MarketingIntel.Domain.Audit;
+using OrderPro.Modules.MarketingIntel.Domain.Consents;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -6,7 +8,8 @@ using OrderPro.Modules.MarketingIntel.Application.Abstractions.Data;
 namespace OrderPro.Modules.MarketingIntel.Application.Consents.Commands.MobileConsent;
 
 internal sealed class UpsertMobileConsentCommandHandler(
-    IMarketingIntelRepository store,
+    IConsentRecordCommandRepository consentRecordCommands,
+    IIntelAuditLogCommandRepository intelAuditLogCommands,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock)
     : ICommandHandler<UpsertMobileConsentCommand, Guid>
@@ -26,7 +29,7 @@ internal sealed class UpsertMobileConsentCommandHandler(
         }
 
         DateTime now = clock.UtcNow;
-        ConsentRecord? existing = await store.LatestConsentAsync(
+        ConsentRecord? existing = await consentRecordCommands.LatestConsentAsync(
             request.UserId,
             string.Empty,
             channel,
@@ -41,11 +44,11 @@ internal sealed class UpsertMobileConsentCommandHandler(
         else
         {
             var consent = ConsentRecord.Record(request.UserId, null, channel, decision, now, purpose);
-            store.AddConsent(consent);
+            consentRecordCommands.Add(consent);
             id = consent.Id;
         }
 
-        store.AddAudit(IntelAuditLog.Record(
+        intelAuditLogCommands.Add(IntelAuditLog.Record(
             request.UserId,
             "consent.upsert",
             $"{purpose}:{channel}:{decision}",

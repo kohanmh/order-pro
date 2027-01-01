@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.Consents;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -7,19 +8,19 @@ using OrderPro.Modules.MarketingIntel.Domain;
 namespace OrderPro.Modules.MarketingIntel.Application.Consents.Commands.Update;
 
 internal sealed class UpdateConsentCommandHandler(
-    IMarketingIntelRepository store,
+    IConsentRecordCommandRepository consentRecordCommands,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<UpdateConsentCommand>
 {
     public async Task<Result> Handle(UpdateConsentCommand request, CancellationToken cancellationToken)
     {
-        ConsentRecord? consent = await store.GetConsentAsync(request.Id, cancellationToken);
+        ConsentRecord? consent = await consentRecordCommands.GetByIdAsync(request.Id, cancellationToken);
         if (consent is null)
         {
             return Result.Failure(MarketingIntelErrors.NotFound);
         }
 
-        ConsentRecord? duplicate = await store.LatestConsentAsync(
+        ConsentRecord? duplicate = await consentRecordCommands.LatestConsentAsync(
             request.UserId,
             request.Destination ?? string.Empty,
             request.Channel,

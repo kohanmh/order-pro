@@ -4,13 +4,16 @@ using OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
 
 namespace OrderPro.Modules.MarketingIntel.Domain.Journeys;
 
-public sealed class JourneyRun
+public sealed class JourneyRun : AggregateRoot<Guid>
 {
     private JourneyRun()
     {
     }
 
-    public Guid Id { get; private set; }
+    private JourneyRun(Guid id) : base(id)
+    {
+    }
+
     public Guid JourneyId { get; private set; }
     public Guid UserId { get; private set; }
     public Guid? CustomerId { get; private set; }
@@ -34,9 +37,8 @@ public sealed class JourneyRun
             return Result.Failure<JourneyRun>(MarketingIntelErrors.Invalid);
         }
 
-        return new JourneyRun
+        return new JourneyRun(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             JourneyId = journeyId,
             UserId = userId,
             CustomerId = CustomerEvent.EmptyToNull(customerId),

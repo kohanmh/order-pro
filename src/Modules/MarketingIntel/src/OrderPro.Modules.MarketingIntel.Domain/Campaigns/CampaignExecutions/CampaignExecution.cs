@@ -4,13 +4,16 @@ using OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
 
 namespace OrderPro.Modules.MarketingIntel.Domain.Campaigns;
 
-public sealed class CampaignExecution
+public sealed class CampaignExecution : AggregateRoot<Guid>
 {
     private CampaignExecution()
     {
     }
 
-    public Guid Id { get; private set; }
+    private CampaignExecution(Guid id) : base(id)
+    {
+    }
+
     public Guid CampaignId { get; private set; }
     public Guid UserId { get; private set; }
     public Guid? CustomerId { get; private set; }
@@ -26,9 +29,8 @@ public sealed class CampaignExecution
     public DateTime UpdatedAtUtc { get; private set; }
 
     public static CampaignExecution Pending(Guid campaignId, Guid userId, DateTime now, Guid? customerId = null, Guid? assignmentId = null) =>
-        new()
+        new CampaignExecution(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             CampaignId = campaignId,
             UserId = userId,
             CustomerId = CustomerEvent.EmptyToNull(customerId),

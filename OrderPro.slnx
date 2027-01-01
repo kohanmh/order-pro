@@ -145,6 +145,7 @@
   <Folder Name="/src/Modules/MarketingIntel/" />
   <Folder Name="/src/Modules/MarketingIntel/src/">
     <Project Path="src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Application/OrderPro.Modules.MarketingIntel.Application.csproj" />
+    <Project Path="src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Bootstrapper/OrderPro.Modules.MarketingIntel.Bootstrapper.csproj" />
     <Project Path="src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Domain/OrderPro.Modules.MarketingIntel.Domain.csproj" />
     <Project Path="src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Infrastructure/OrderPro.Modules.MarketingIntel.Infrastructure.csproj" />
     <Project Path="src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Presentation/OrderPro.Modules.MarketingIntel.Presentation.csproj" />

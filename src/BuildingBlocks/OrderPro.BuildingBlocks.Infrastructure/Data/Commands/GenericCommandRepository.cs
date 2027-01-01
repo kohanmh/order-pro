@@ -116,6 +116,10 @@ public abstract class GenericCommandRepository<TEntity, TId, TDbContext>(Command
         Expression<Func<TEntity, TOrder>> orderBy, CancellationToken ct) =>
         context.Set<TEntity>().OrderBy(orderBy).ToListAsync(ct);
 
+    protected Task<List<TEntity>> LoadDescendingAsync<TOrder>(
+        Expression<Func<TEntity, TOrder>> orderBy, int take, CancellationToken ct) =>
+        context.Set<TEntity>().OrderByDescending(orderBy).Take(take).ToListAsync(ct);
+
     protected Task<List<TEntity>> LoadDescendingWhereAsync<TOrder, TThen>(
         Expression<Func<TEntity, bool>> predicate, Expression<Func<TEntity, TOrder>> orderBy,
         Expression<Func<TEntity, TThen>> thenBy, CancellationToken ct) =>

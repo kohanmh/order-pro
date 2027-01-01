@@ -1,6 +1,5 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.Modules.MarketingIntel.Application.Scores.Queries;
+using OrderPro.Modules.MarketingIntel.Application.Scores.ReadModels;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.HostReads;
@@ -11,29 +10,13 @@ using OrderPro.Modules.MarketingIntel.Domain;
 namespace OrderPro.Modules.MarketingIntel.Application.Scores.Queries.GetScore;
 
 internal sealed class GetScoreQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IScoresQueryRepository queries,
     IUserDirectoryClient users,
     IHostDirectory host) : IQueryHandler<GetScoreQuery, ScoreResponse>
 {
     public async Task<Result<ScoreResponse>> Handle(GetScoreQuery request, CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                s.Id,
-                s.UserId,
-                s.CustomerId,
-                s.ScoreName,
-                s.Value,
-                s.Label,
-                s.ComputedAtUtc
-            FROM [marketingintel].[CustomerScores] AS s
-            WHERE s.Id = @Id;
-            """;
-
-        ScoreRow? row = await connection.QuerySingleOrDefaultAsync<ScoreRow>(
-            new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+        GetScoreRow? row = await queries.GetScoreAsync(request.Id, cancellationToken);
         if (row is null)
         {
             return Result.Failure<ScoreResponse>(MarketingIntelErrors.NotFound);
@@ -56,13 +39,4 @@ internal sealed class GetScoreQueryHandler(
             row.Label,
             row.ComputedAtUtc);
     }
-
-    private sealed record ScoreRow(
-        Guid Id,
-        Guid UserId,
-        Guid? CustomerId,
-        string ScoreName,
-        decimal Value,
-        string Label,
-        DateTime ComputedAtUtc);
 }

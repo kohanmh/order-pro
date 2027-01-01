@@ -1,15 +1,20 @@
+using OrderPro.BuildingBlocks.Domain;
+
 using OrderPro.Modules.MarketingIntel.Domain;
 using OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
 
 namespace OrderPro.Modules.MarketingIntel.Domain.Campaigns;
 
-public sealed class ChannelDeliveryLog
+public sealed class ChannelDeliveryLog : AggregateRoot<Guid>
 {
     private ChannelDeliveryLog()
     {
     }
 
-    public Guid Id { get; private set; }
+    private ChannelDeliveryLog(Guid id) : base(id)
+    {
+    }
+
     public Guid? UserId { get; private set; }
     public IntelChannel Channel { get; private set; }
     public DeliveryStatus Status { get; private set; }
@@ -28,9 +33,8 @@ public sealed class ChannelDeliveryLog
         Guid? campaignId,
         Guid? executionId,
         DateTime now) =>
-        new()
+        new ChannelDeliveryLog(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             UserId = CustomerEvent.EmptyToNull(userId),
             Channel = channel,
             Status = DeliveryStatus.Queued,

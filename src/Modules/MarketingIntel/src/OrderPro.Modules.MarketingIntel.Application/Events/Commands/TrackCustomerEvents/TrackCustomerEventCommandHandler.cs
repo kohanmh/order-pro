@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -8,7 +9,7 @@ using OrderPro.Modules.MarketingIntel.Application.Abstractions.Webhooks;
 namespace OrderPro.Modules.MarketingIntel.Application.Events.Commands.TrackCustomerEvents;
 
 internal sealed class TrackCustomerEventCommandHandler(
-    IMarketingIntelRepository store,
+    ICustomerEventCommandRepository customerEventCommands,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     IOutboundWebhookDispatcher webhooks)
@@ -24,7 +25,7 @@ internal sealed class TrackCustomerEventCommandHandler(
         string? eventKey = string.IsNullOrWhiteSpace(request.EventKey) ? null : request.EventKey.Trim();
         if (eventKey is not null)
         {
-            CustomerEvent? existing = await store.FindEventByKeyAsync(eventKey, cancellationToken);
+            CustomerEvent? existing = await customerEventCommands.FindEventByKeyAsync(eventKey, cancellationToken);
             if (existing is not null)
             {
                 return existing.Id;
@@ -41,7 +42,7 @@ internal sealed class TrackCustomerEventCommandHandler(
             request.StoreId,
             request.SessionKey,
             request.Source);
-        store.AddEvent(tracked);
+        customerEventCommands.Add(tracked);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await webhooks.DispatchAsync(
             tracked.Name,

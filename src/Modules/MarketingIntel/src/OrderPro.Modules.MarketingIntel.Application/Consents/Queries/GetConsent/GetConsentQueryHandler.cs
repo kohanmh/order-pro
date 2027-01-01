@@ -1,6 +1,5 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.Modules.MarketingIntel.Application.Consents.Queries;
+using OrderPro.Modules.MarketingIntel.Application.Consents.ReadModels;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.HostReads;
@@ -12,34 +11,13 @@ using OrderPro.Modules.MarketingIntel.Domain;
 namespace OrderPro.Modules.MarketingIntel.Application.Consents.Queries.GetConsent;
 
 internal sealed class GetConsentQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IConsentsQueryRepository queries,
     IUserDirectoryClient users,
     IHostDirectory host) : IQueryHandler<GetConsentQuery, ConsentResponse>
 {
     public async Task<Result<ConsentResponse>> Handle(GetConsentQuery request, CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                c.Id,
-                c.UserId,
-                c.CustomerId,
-                c.Destination,
-                c.Purpose,
-                c.Channel,
-                c.Decision,
-                c.Source,
-                c.Notes,
-                c.RecordedAtUtc,
-                c.GrantedAtUtc,
-                c.RevokedAtUtc
-            FROM [marketingintel].[ConsentRecords] AS c
-            WHERE c.Id = @Id;
-            """;
-
-        ConsentRow? row = await connection.QuerySingleOrDefaultAsync<ConsentRow>(
-            new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+        GetConsentRow? row = await queries.GetConsentAsync(request.Id, cancellationToken);
         if (row is null)
         {
             return Result.Failure<ConsentResponse>(MarketingIntelErrors.NotFound);
@@ -70,18 +48,4 @@ internal sealed class GetConsentQueryHandler(
             row.GrantedAtUtc,
             row.RevokedAtUtc);
     }
-
-    private sealed record ConsentRow(
-        Guid Id,
-        Guid? UserId,
-        Guid? CustomerId,
-        string Destination,
-        string Purpose,
-        string Channel,
-        string Decision,
-        string Source,
-        string Notes,
-        DateTime RecordedAtUtc,
-        DateTime? GrantedAtUtc,
-        DateTime? RevokedAtUtc);
 }

@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.FeatureSnapshots;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -7,7 +8,7 @@ using OrderPro.Modules.MarketingIntel.Domain;
 namespace OrderPro.Modules.MarketingIntel.Application.FeatureSnapshots.Commands.Add;
 
 internal sealed class AddFeatureSnapshotCommandHandler(
-    IMarketingIntelRepository store,
+    ICustomerFeatureSnapshotCommandRepository customerFeatureSnapshotCommands,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock)
     : ICommandHandler<AddFeatureSnapshotCommand, Guid>
@@ -24,7 +25,7 @@ internal sealed class AddFeatureSnapshotCommandHandler(
             return Result.Failure<Guid>(created.Error);
         }
 
-        store.AddFeatureSnapshot(created.Value);
+        customerFeatureSnapshotCommands.Add(created.Value);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return created.Value.Id;
     }

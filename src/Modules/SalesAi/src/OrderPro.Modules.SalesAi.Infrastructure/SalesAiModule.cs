@@ -37,7 +37,7 @@ public static class SalesAiModule
         services.AddScoped<ICustomerDirectoryClient, CustomerDirectoryClient>();
         services.AddScoped<IUserDirectoryClient, UserDirectoryClient>();
         AddNamedClient<ISalesCartClient, SalesCartClient>(services, configuration, "SalesAi:Ordering:BaseUrl", "SalesAi.Ordering");
-        AddNamedClient<IMarketingGateClient, MarketingGateClient>(services, configuration, "SalesAi:MarketingIntel:BaseUrl", "SalesAi.MarketingIntel");
+        services.AddScoped<IMarketingGateClient, MarketingGateClient>();
         services.AddScoped<IVisitSmsClient, VisitSmsClient>();
         return services;
     }

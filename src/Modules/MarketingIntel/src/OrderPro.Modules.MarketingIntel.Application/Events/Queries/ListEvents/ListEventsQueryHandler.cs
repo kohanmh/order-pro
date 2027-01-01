@@ -1,6 +1,5 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.Modules.MarketingIntel.Application.Events.Queries;
+using OrderPro.Modules.MarketingIntel.Application.Events.ReadModels;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
@@ -13,7 +12,7 @@ using OrderPro.Modules.MarketingIntel.Application.HostReads.Queries.ListHosts.Re
 namespace OrderPro.Modules.MarketingIntel.Application.Events.Queries.ListEvents;
 
 internal sealed class ListEventsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IEventsQueryRepository queries,
     IUserDirectoryClient users,
     IHostDirectory host,
     IIdentityUserDirectoryApi identity,
@@ -52,56 +51,7 @@ internal sealed class ListEventsQueryHandler(
         bool hasTypeMatch = matchedTypes.Length > 0;
         bool hasSourceMatch = matchedSources.Length > 0;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT TOP (@Take)
-                e.Id,
-                e.Name,
-                e.CustomerId,
-                e.UserId,
-                e.StoreId,
-                e.Source,
-                e.OccurredAtUtc
-            FROM [marketingintel].[CustomerEvents] AS e
-            WHERE (@EventType IS NULL OR e.Name = @EventType)
-              AND (
-                    @Search IS NULL
-                    OR CONVERT(nvarchar(36), e.Id) LIKE N'%' + @Search + N'%'
-                    OR LOWER(e.Name) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR LOWER(e.Source) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR CONVERT(nvarchar(36), e.UserId) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), e.CustomerId) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), e.StoreId) LIKE N'%' + @Search + N'%'
-                    OR (@HasUserMatch = 1 AND e.UserId IN @UserIds)
-                    OR (@HasCustomerMatch = 1 AND e.CustomerId IN @CustomerIds)
-                    OR (@HasStoreMatch = 1 AND e.StoreId IN @StoreIds)
-                    OR (@HasTypeMatch = 1 AND e.Name IN @Types)
-                    OR (@HasSourceMatch = 1 AND e.Source IN @Sources)
-                  )
-            ORDER BY e.OccurredAtUtc DESC, e.Id DESC;
-            """;
-
-        List<EventRow> rows = (await connection.QueryAsync<EventRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    Take = take,
-                    EventType = eventType,
-                    Search = search,
-                    HasUserMatch = hasUserMatch ? 1 : 0,
-                    HasCustomerMatch = hasCustomerMatch ? 1 : 0,
-                    HasStoreMatch = hasStoreMatch ? 1 : 0,
-                    HasTypeMatch = hasTypeMatch ? 1 : 0,
-                    HasSourceMatch = hasSourceMatch ? 1 : 0,
-                    UserIds = hasUserMatch ? matchedUserIds : [Guid.Empty],
-                    CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty],
-                    StoreIds = hasStoreMatch ? matchedStoreIds : [Guid.Empty],
-                    Types = hasTypeMatch ? matchedTypes : [string.Empty],
-                    Sources = hasSourceMatch ? matchedSources : [string.Empty]
-                },
-                cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<ListEventsRow> rows = await queries.ListEventsAsync(search, eventType, take, hasUserMatch, hasCustomerMatch, hasStoreMatch, hasTypeMatch, hasSourceMatch, matchedUserIds, matchedCustomerIds, matchedStoreIds, matchedTypes, matchedSources, cancellationToken);
 
         IReadOnlyDictionary<Guid, string> userNames = await users.GetUserNamesAsync(
             [.. rows.Select(row => row.UserId).Where(id => id is Guid value && value != Guid.Empty).Select(id => id!.Value).Distinct()],
@@ -160,13 +110,4 @@ internal sealed class ListEventsQueryHandler(
 
         return names;
     }
-
-    private sealed record EventRow(
-        Guid Id,
-        string Name,
-        Guid? CustomerId,
-        Guid? UserId,
-        Guid? StoreId,
-        string Source,
-        DateTime OccurredAtUtc);
 }

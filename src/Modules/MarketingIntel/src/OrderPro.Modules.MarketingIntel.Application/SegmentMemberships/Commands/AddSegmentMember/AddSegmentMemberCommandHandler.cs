@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.Segments;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -7,19 +8,20 @@ using OrderPro.Modules.MarketingIntel.Domain;
 namespace OrderPro.Modules.MarketingIntel.Application.SegmentMemberships.Commands.AddSegmentMember;
 
 internal sealed class AddSegmentMemberCommandHandler(
-    IMarketingIntelRepository store,
+    ISegmentDefinitionCommandRepository segmentDefinitionCommands,
+    ISegmentMembershipCommandRepository segmentMembershipCommands,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<AddSegmentMemberCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(AddSegmentMemberCommand request, CancellationToken cancellationToken)
     {
-        SegmentDefinition? segment = await store.GetSegmentAsync(request.SegmentId, cancellationToken);
+        SegmentDefinition? segment = await segmentDefinitionCommands.GetByIdAsync(request.SegmentId, cancellationToken);
         if (segment is null)
         {
             return Result.Failure<Guid>(MarketingIntelErrors.NotFound);
         }
 
-        if (await store.MembershipExistsAsync(request.SegmentId, request.UserId, cancellationToken))
+        if (await segmentMembershipCommands.MembershipExistsAsync(request.SegmentId, request.UserId, cancellationToken))
         {
             return Result.Failure<Guid>(MarketingIntelErrors.Conflict);
         }
@@ -37,7 +39,7 @@ internal sealed class AddSegmentMemberCommandHandler(
             return Result.Failure<Guid>(created.Error);
         }
 
-        store.AddMembership(created.Value);
+        segmentMembershipCommands.Add(created.Value);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return created.Value.Id;
     }

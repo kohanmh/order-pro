@@ -12,7 +12,7 @@ using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Catalog.Bootstrapper;
 using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Engagement.Bootstrapper;
-using OrderPro.Modules.MarketingIntel.Infrastructure;
+using OrderPro.Modules.MarketingIntel.Bootstrapper;
 using OrderPro.Modules.Assistant.Infrastructure;
 using OrderPro.Modules.SalesAi.Infrastructure;
 using OrderPro.Modules.Notification.Bootstrapper;

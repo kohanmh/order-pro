@@ -1,12 +1,17 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
 
-public sealed class CustomerEvent
+public sealed class CustomerEvent : AggregateRoot<Guid>
 {
     private CustomerEvent()
     {
     }
 
-    public Guid Id { get; private set; }
+    private CustomerEvent(Guid id) : base(id)
+    {
+    }
+
     public string Name { get; private set; } = string.Empty;
     public Guid? CustomerId { get; private set; }
     public Guid? UserId { get; private set; }
@@ -32,9 +37,8 @@ public sealed class CustomerEvent
     {
         Guid? customer = EmptyToNull(customerId);
         Guid? user = EmptyToNull(userId);
-        return new()
+        return new CustomerEvent(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             Name = Trim(name, 120),
             CustomerId = customer,
             UserId = user,

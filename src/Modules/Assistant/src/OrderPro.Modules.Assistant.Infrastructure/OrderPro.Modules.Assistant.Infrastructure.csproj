@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="..\..\..\MarketingIntel\src\OrderPro.Modules.MarketingIntel.PublicApi\OrderPro.Modules.MarketingIntel.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\Notification\src\OrderPro.Modules.Notification.PublicApi\OrderPro.Modules.Notification.PublicApi.csproj" />
   </ItemGroup>
   <ItemGroup>

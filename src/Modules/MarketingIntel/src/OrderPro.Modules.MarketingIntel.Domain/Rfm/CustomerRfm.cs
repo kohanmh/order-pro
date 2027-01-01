@@ -1,14 +1,19 @@
+using OrderPro.BuildingBlocks.Domain;
+
 using OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
 
 namespace OrderPro.Modules.MarketingIntel.Domain.Rfm;
 
-public sealed class CustomerRfm
+public sealed class CustomerRfm : Entity<Guid>
 {
     private CustomerRfm()
     {
     }
 
-    public Guid Id { get; private set; }
+    private CustomerRfm(Guid id) : base(id)
+    {
+    }
+
     public Guid CustomerId { get; private set; }
     public Guid? UserId { get; private set; }
     public int RecencyDays { get; private set; }
@@ -31,9 +36,8 @@ public sealed class CustomerRfm
         int mScore,
         string segmentLabel,
         DateTime now) =>
-        new()
+        new CustomerRfm(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             CustomerId = customerId,
             UserId = CustomerEvent.EmptyToNull(userId),
             RecencyDays = recencyDays,

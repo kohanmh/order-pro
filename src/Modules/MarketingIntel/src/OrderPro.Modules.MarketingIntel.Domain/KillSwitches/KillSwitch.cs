@@ -1,22 +1,26 @@
+using OrderPro.BuildingBlocks.Domain;
+
 using OrderPro.Modules.MarketingIntel.Domain;
 
 namespace OrderPro.Modules.MarketingIntel.Domain.KillSwitches;
 
-public sealed class KillSwitch
+public sealed class KillSwitch : AggregateRoot<Guid>
 {
     private KillSwitch()
     {
     }
 
-    public Guid Id { get; private set; }
+    private KillSwitch(Guid id) : base(id)
+    {
+    }
+
     public KillScope Scope { get; private set; }
     public bool IsBlocked { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
     public static KillSwitch Create(KillScope scope, bool blocked, DateTime now) =>
-        new()
+        new KillSwitch(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             Scope = scope,
             IsBlocked = blocked,
             UpdatedAtUtc = now
@@ -28,7 +32,10 @@ public sealed class KillSwitch
         UpdatedAtUtc = now;
     }
 
-    public static bool Blocks(IntelChannel channel, IEnumerable<KillSwitch> switches)
+    public static bool Blocks(IntelChannel channel, IEnumerable<KillSwitch> switches) =>
+        Blocks(channel, switches.Select(item => (item.Scope, item.IsBlocked)));
+
+    public static bool Blocks(IntelChannel channel, IEnumerable<(KillScope Scope, bool IsBlocked)> switches)
     {
         KillScope channelScope = channel switch
         {
@@ -36,7 +43,7 @@ public sealed class KillSwitch
             IntelChannel.Email => KillScope.Email,
             _ => KillScope.Push
         };
-        foreach (KillSwitch item in switches)
+        foreach ((KillScope Scope, bool IsBlocked) item in switches)
         {
             if (!item.IsBlocked)
             {

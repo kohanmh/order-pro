@@ -1,6 +1,5 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.Modules.MarketingIntel.Application.FeatureSnapshots.Queries;
+using OrderPro.Modules.MarketingIntel.Application.FeatureSnapshots.ReadModels;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.HostReads;
@@ -10,29 +9,14 @@ using OrderPro.Modules.MarketingIntel.Domain;
 namespace OrderPro.Modules.MarketingIntel.Application.FeatureSnapshots.Queries.GetFeatureSnapshot;
 
 internal sealed class GetFeatureSnapshotQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IFeatureSnapshotsQueryRepository queries,
     IHostDirectory host) : IQueryHandler<GetFeatureSnapshotQuery, FeatureSnapshotResponse>
 {
     public async Task<Result<FeatureSnapshotResponse>> Handle(
         GetFeatureSnapshotQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                s.Id,
-                s.UserId,
-                s.CustomerId,
-                s.Version,
-                s.ValuesJson,
-                s.SnapshotAtUtc
-            FROM [marketingintel].[FeatureSnapshots] AS s
-            WHERE s.Id = @Id;
-            """;
-
-        SnapshotRow? row = await connection.QuerySingleOrDefaultAsync<SnapshotRow>(
-            new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+        GetFeatureSnapshotRow? row = await queries.GetFeatureSnapshotAsync(request.Id, cancellationToken);
         if (row is null)
         {
             return Result.Failure<FeatureSnapshotResponse>(MarketingIntelErrors.NotFound);
@@ -51,12 +35,4 @@ internal sealed class GetFeatureSnapshotQueryHandler(
             row.ValuesJson,
             row.SnapshotAtUtc);
     }
-
-    private sealed record SnapshotRow(
-        Guid Id,
-        Guid UserId,
-        Guid? CustomerId,
-        string Version,
-        string ValuesJson,
-        DateTime SnapshotAtUtc);
 }

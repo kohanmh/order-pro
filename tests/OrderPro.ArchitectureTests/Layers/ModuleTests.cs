@@ -23,7 +23,7 @@ using OrderPro.Modules.Engagement.Infrastructure;
 using OrderPro.Modules.Notification.Domain.Deliveries;
 using OrderPro.Modules.Notification.Bootstrapper;
 using OrderPro.Modules.MarketingIntel.Domain;
-using OrderPro.Modules.MarketingIntel.Infrastructure;
+using OrderPro.Modules.MarketingIntel.Bootstrapper;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Domain.Conversations;
 using OrderPro.Modules.Assistant.Infrastructure;
@@ -484,7 +484,8 @@ public class ModuleTests : BaseTest
             CatalogPublicApiNamespace,
             PricingPublicApiNamespace,
             EngagementPublicApiNamespace,
-            InventoryPublicApiNamespace
+            InventoryPublicApiNamespace,
+            OrderingPublicApiNamespace
         ];
 
         List<Assembly> assemblies =
@@ -492,6 +493,7 @@ public class ModuleTests : BaseTest
             typeof(IntelCampaign).Assembly,
             Modules.MarketingIntel.Application.AssemblyReference.Assembly,
             Modules.MarketingIntel.Presentation.AssemblyReference.Assembly,
+            typeof(Modules.MarketingIntel.Infrastructure.Database.MarketingIntelDbContext).Assembly,
             typeof(MarketingIntelModule).Assembly
         ];
 
@@ -533,7 +535,8 @@ public class ModuleTests : BaseTest
             EngagementPublicApiNamespace,
             InventoryPublicApiNamespace,
             FinancePublicApiNamespace,
-            FieldSalesPublicApiNamespace
+            FieldSalesPublicApiNamespace,
+            "OrderPro.Modules.MarketingIntel.PublicApi"
         ];
 
         List<Assembly> assemblies =

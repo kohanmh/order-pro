@@ -1,3 +1,4 @@
+using OrderPro.Modules.Ordering.PublicApi.Intelligence;
 using OrderPro.Modules.Ordering.Application.PublicApi;
 using OrderPro.Modules.Ordering.PublicApi;
 using OrderPro.Modules.Ordering.PublicApi.OrderItems;
@@ -33,6 +34,7 @@ public static class OrderingModule
         services.AddScoped<IOrderingFulfillmentLookupApi>(sp => sp.GetRequiredService<IOrderingApi>());
         services.AddScoped<IOrderingVisitOrdersApi>(sp => sp.GetRequiredService<IOrderingApi>());
         services.AddScoped<IOrderingOrderItemDirectoryApi, OrderingOrderItemDirectoryApi>();
+        services.AddScoped<IOrderingIntelligenceApi, OrderingIntelligenceApi>();
         return services;
     }
 

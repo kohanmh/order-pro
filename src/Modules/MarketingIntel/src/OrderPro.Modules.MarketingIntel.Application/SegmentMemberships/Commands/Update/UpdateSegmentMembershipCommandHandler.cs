@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.Segments;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Data;
@@ -5,24 +6,24 @@ using OrderPro.Modules.MarketingIntel.Domain;
 
 namespace OrderPro.Modules.MarketingIntel.Application.SegmentMemberships.Commands.Update;
 
-internal sealed class UpdateSegmentMembershipCommandHandler(IMarketingIntelRepository store, IUnitOfWork unitOfWork)
+internal sealed class UpdateSegmentMembershipCommandHandler(ISegmentMembershipCommandRepository segmentMembershipCommands, ISegmentDefinitionCommandRepository segmentDefinitionCommands, IUnitOfWork unitOfWork)
     : ICommandHandler<UpdateSegmentMembershipCommand>
 {
     public async Task<Result> Handle(UpdateSegmentMembershipCommand request, CancellationToken cancellationToken)
     {
-        SegmentMembership? membership = await store.GetMembershipAsync(request.Id, cancellationToken);
+        SegmentMembership? membership = await segmentMembershipCommands.GetByIdAsync(request.Id, cancellationToken);
         if (membership is null)
         {
             return Result.Failure(MarketingIntelErrors.NotFound);
         }
 
-        SegmentDefinition? segment = await store.GetSegmentAsync(request.SegmentId, cancellationToken);
+        SegmentDefinition? segment = await segmentDefinitionCommands.GetByIdAsync(request.SegmentId, cancellationToken);
         if (segment is null)
         {
             return Result.Failure(MarketingIntelErrors.NotFound);
         }
 
-        if (await store.MembershipExistsAsync(request.SegmentId, request.UserId, request.Id, cancellationToken))
+        if (await segmentMembershipCommands.MembershipExistsAsync(request.SegmentId, request.UserId, request.Id, cancellationToken))
         {
             return Result.Failure(MarketingIntelErrors.Conflict);
         }

@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.Campaigns;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -6,14 +7,14 @@ using OrderPro.Modules.MarketingIntel.Application.Abstractions.Data;
 namespace OrderPro.Modules.MarketingIntel.Application.Campaigns.Commands.Update;
 
 internal sealed class UpdateIntelCampaignCommandHandler(
-    IMarketingIntelRepository store,
+    IIntelCampaignCommandRepository intelCampaignCommands,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock)
     : ICommandHandler<UpdateIntelCampaignCommand>
 {
     public async Task<Result> Handle(UpdateIntelCampaignCommand request, CancellationToken cancellationToken)
     {
-        IntelCampaign? campaign = await store.GetCampaignAsync(request.Id, cancellationToken);
+        IntelCampaign? campaign = await intelCampaignCommands.GetByIdAsync(request.Id, cancellationToken);
         if (campaign is null)
         {
             return Result.Failure(MarketingIntelErrors.NotFound);

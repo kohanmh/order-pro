@@ -1,6 +1,5 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.Modules.MarketingIntel.Application.Scores.Queries;
+using OrderPro.Modules.MarketingIntel.Application.Scores.ReadModels;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
@@ -11,7 +10,7 @@ using OrderPro.Modules.MarketingIntel.Application.HostReads.Queries.ListHosts.Re
 namespace OrderPro.Modules.MarketingIntel.Application.Scores.Queries.GetScores;
 
 internal sealed class GetScoresQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IScoresQueryRepository queries,
     IHostDirectory host,
     ICustomerDirectoryApi customers) : IQueryHandler<GetScoresQuery, PaginatedResult<ListedScoreRow>>
 {
@@ -35,50 +34,7 @@ internal sealed class GetScoresQueryHandler(
 
         bool hasCustomerMatch = matchedCustomerIds.Length > 0;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string fromSql =
-            """
-            FROM [marketingintel].[CustomerScores] AS s
-            WHERE (
-                    @Search IS NULL
-                    OR CONVERT(nvarchar(36), s.Id) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), s.UserId) LIKE N'%' + @Search + N'%'
-                    OR CONVERT(nvarchar(36), s.CustomerId) LIKE N'%' + @Search + N'%'
-                    OR LOWER(s.ScoreName) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR (@HasCustomerMatch = 1 AND s.CustomerId IN @CustomerIds)
-                  )
-            """;
-        var parameters = new
-        {
-            Search = search,
-            HasCustomerMatch = hasCustomerMatch ? 1 : 0,
-            CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty],
-            Offset = (page - 1) * pageSize,
-            PageSize = pageSize
-        };
-
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition($"SELECT COUNT(*) {fromSql};", parameters, cancellationToken: cancellationToken));
-
-        const string dataSql =
-            $"""
-            SELECT
-                s.Id,
-                s.UserId,
-                s.CustomerId,
-                s.ScoreName,
-                s.Value,
-                s.ComputedAtUtc
-            {fromSql}
-            ORDER BY s.ComputedAtUtc DESC, s.Id DESC
-            OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
-        List<ScoreRow> rows = (await connection.QueryAsync<ScoreRow>(
-            new CommandDefinition(
-                dataSql,
-                parameters,
-                cancellationToken: cancellationToken))).AsList();
+        (int totalCount, IReadOnlyList<GetScoresRow> rows) = await queries.GetScoresAsync(search, page, pageSize, hasCustomerMatch, matchedCustomerIds, cancellationToken);
 
         IReadOnlyDictionary<Guid, string> customerNames = await LoadCustomerNamesAsync(
             host,
@@ -119,12 +75,4 @@ internal sealed class GetScoresQueryHandler(
 
         return names;
     }
-
-    private sealed record ScoreRow(
-        Guid Id,
-        Guid UserId,
-        Guid? CustomerId,
-        string ScoreName,
-        decimal Value,
-        DateTime ComputedAtUtc);
 }

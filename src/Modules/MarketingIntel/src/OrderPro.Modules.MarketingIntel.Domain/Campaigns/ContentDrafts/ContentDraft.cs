@@ -4,13 +4,16 @@ using OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
 
 namespace OrderPro.Modules.MarketingIntel.Domain.Campaigns;
 
-public sealed class ContentDraft
+public sealed class ContentDraft : AggregateRoot<Guid>
 {
     private ContentDraft()
     {
     }
 
-    public Guid Id { get; private set; }
+    private ContentDraft(Guid id) : base(id)
+    {
+    }
+
     public Guid CampaignId { get; private set; }
     public string Title { get; private set; } = string.Empty;
     public string Body { get; private set; } = string.Empty;
@@ -29,9 +32,8 @@ public sealed class ContentDraft
             return Result.Failure<ContentDraft>(MarketingIntelErrors.Invalid);
         }
 
-        return new ContentDraft
+        return new ContentDraft(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             CampaignId = campaignId,
             Title = normalized,
             Body = body ?? string.Empty,

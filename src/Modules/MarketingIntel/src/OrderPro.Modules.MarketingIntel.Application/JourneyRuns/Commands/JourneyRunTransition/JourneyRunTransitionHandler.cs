@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.Journeys;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -5,14 +6,14 @@ using OrderPro.Modules.MarketingIntel.Application.Abstractions.Data;
 
 namespace OrderPro.Modules.MarketingIntel.Application.JourneyRuns.Commands.JourneyRunTransition;
 
-internal sealed class JourneyRunTransitionHandler(IMarketingIntelRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+internal sealed class JourneyRunTransitionHandler(IJourneyRunCommandRepository journeyRunCommands, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<AdvanceJourneyRunCommand>,
       ICommandHandler<CompleteJourneyRunCommand>,
       ICommandHandler<CancelJourneyRunCommand>
 {
     public async Task<Result> Handle(AdvanceJourneyRunCommand request, CancellationToken cancellationToken)
     {
-        JourneyRun? run = await store.GetJourneyRunAsync(request.Id, cancellationToken);
+        JourneyRun? run = await journeyRunCommands.GetByIdAsync(request.Id, cancellationToken);
         if (run is null)
         {
             return Result.Failure(MarketingIntelErrors.NotFound);
@@ -36,7 +37,7 @@ internal sealed class JourneyRunTransitionHandler(IMarketingIntelRepository stor
 
     private async Task<Result> Finish(Guid id, Func<JourneyRun, Result> change, CancellationToken cancellationToken)
     {
-        JourneyRun? run = await store.GetJourneyRunAsync(id, cancellationToken);
+        JourneyRun? run = await journeyRunCommands.GetByIdAsync(id, cancellationToken);
         if (run is null)
         {
             return Result.Failure(MarketingIntelErrors.NotFound);

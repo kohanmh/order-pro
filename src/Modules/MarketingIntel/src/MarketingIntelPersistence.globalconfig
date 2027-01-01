@@ -1,0 +1,7 @@
+is_global = true
+orderpro_persistence_module = OrderPro.Modules.MarketingIntel
+orderpro_persistence_configuration_owner = OrderPro.Modules.MarketingIntel.Infrastructure.DependencyInjection
+orderpro_persistence_context_owners = OrderPro.Modules.MarketingIntel.Infrastructure.DependencyInjection|OrderPro.Modules.MarketingIntel.Infrastructure.Database.MarketingIntelDbContext|OrderPro.Modules.MarketingIntel.Infrastructure.Database.Commands.MarketingIntelUnitOfWork
+orderpro_persistence_query_module = OrderPro.Modules.MarketingIntel.Infrastructure.Database.Queries.MarketingIntelQueryModule
+orderpro_persistence_idempotency_executor = true
+orderpro_persistence_idempotency_write_module = OrderPro.Modules.MarketingIntel.Application.Abstractions.Data.MarketingIntelWriteModule

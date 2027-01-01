@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.Webhooks;
 using Microsoft.Extensions.Logging;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -11,12 +12,12 @@ namespace OrderPro.Modules.MarketingIntel.Infrastructure.Webhooks;
 internal sealed class OutboundWebhookDispatcher(
     IHttpClientFactory httpClientFactory,
     IRuntimeSettingsClient runtimeSettings,
-    IMarketingIntelRepository store,
+    IOutboundWebhookCommandRepository outboundWebhookCommands,
     ILogger<OutboundWebhookDispatcher> logger) : IOutboundWebhookDispatcher
 {
     public async Task DispatchAsync(string eventName, string jsonPayload, CancellationToken cancellationToken)
     {
-        IReadOnlyList<OutboundWebhook> webhooks = await store.ListActiveWebhooksAsync(cancellationToken);
+        IReadOnlyList<OutboundWebhook> webhooks = await outboundWebhookCommands.ListActiveWebhooksAsync(cancellationToken);
         if (webhooks.Count == 0)
         {
             return;

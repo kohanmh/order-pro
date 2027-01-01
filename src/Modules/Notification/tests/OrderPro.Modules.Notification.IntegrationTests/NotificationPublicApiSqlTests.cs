@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Bootstrapper;
 using OrderPro.Modules.Engagement.Bootstrapper;
 using System.Buffers.Text;
 using System.Security.Claims;
@@ -130,15 +131,16 @@ public sealed class NotificationPublicApiSqlTests
                 await marketing.Database.MigrateAsync(ct);
                 var callback = ChannelDeliveryLog.Queue(user.Id, IntelChannel.Push, null, null, now);
                 callback.ApplyCallback(Modules.MarketingIntel.Domain.Campaigns.DeliveryStatus.Queued, null, campaign, null, now);
-                marketing.AddRange(callback, ConsentRecord.Record(user.Id, subscription.Endpoint,
+                setup.ServiceProvider.GetRequiredService<IChannelDeliveryLogCommandRepository>().Add(callback);
+                setup.ServiceProvider.GetRequiredService<IConsentRecordCommandRepository>().Add(ConsentRecord.Record(user.Id, subscription.Endpoint,
                     IntelChannel.Push, ConsentDecision.Granted, now));
-                await marketing.SaveChangesAsync(ct);
+                await setup.ServiceProvider.GetRequiredService<OrderPro.Modules.MarketingIntel.Application.Abstractions.Data.IUnitOfWork>().SaveChangesAsync(ct);
                 await setup.ServiceProvider.GetRequiredService<NotificationDbContext>().Database.MigrateAsync(ct);
             }
 
             await using (SqlConnection fixtureWriter = new(sql.ConnectionString))
             {
-                await fixtureWriter.ExecuteAsync(new CommandDefinition($"CREATE USER [{fixtureReader}] FOR LOGIN [{fixtureReader}]; GRANT SELECT ON SCHEMA::[identity] TO [{fixtureReader}]; GRANT SELECT ON SCHEMA::[notification] TO [{fixtureReader}];", cancellationToken: ct));
+                await fixtureWriter.ExecuteAsync(new CommandDefinition($"CREATE USER [{fixtureReader}] FOR LOGIN [{fixtureReader}]; GRANT SELECT ON SCHEMA::[identity] TO [{fixtureReader}]; GRANT SELECT ON SCHEMA::[notification] TO [{fixtureReader}]; GRANT SELECT ON SCHEMA::[marketingintel] TO [{fixtureReader}];", cancellationToken: ct));
             }
             await using var read = new SqlConnection(sql.ConnectionString);
             await using (AsyncServiceScope scope = host.Services.CreateAsyncScope())

@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Bootstrapper;
 using System.Security.Claims;
 using MediatR;
 using Microsoft.AspNetCore.Http;

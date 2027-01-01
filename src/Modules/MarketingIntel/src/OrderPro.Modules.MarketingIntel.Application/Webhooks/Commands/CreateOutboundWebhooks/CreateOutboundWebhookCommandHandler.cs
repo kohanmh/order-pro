@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.Webhooks;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -6,7 +7,7 @@ using OrderPro.Modules.MarketingIntel.Application.Abstractions.Data;
 namespace OrderPro.Modules.MarketingIntel.Application.Webhooks.Commands.CreateOutboundWebhooks;
 
 internal sealed class CreateOutboundWebhookCommandHandler(
-    IMarketingIntelRepository store,
+    IOutboundWebhookCommandRepository outboundWebhookCommands,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock)
     : ICommandHandler<CreateOutboundWebhookCommand, Guid>
@@ -24,7 +25,7 @@ internal sealed class CreateOutboundWebhookCommandHandler(
             return Result.Failure<Guid>(created.Error);
         }
 
-        store.AddWebhook(created.Value);
+        outboundWebhookCommands.Add(created.Value);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return created.Value.Id;
     }

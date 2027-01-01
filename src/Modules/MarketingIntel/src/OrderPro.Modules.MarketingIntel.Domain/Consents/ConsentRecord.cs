@@ -4,13 +4,16 @@ using OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
 
 namespace OrderPro.Modules.MarketingIntel.Domain.Consents;
 
-public sealed class ConsentRecord
+public sealed class ConsentRecord : AggregateRoot<Guid>
 {
     private ConsentRecord()
     {
     }
 
-    public Guid Id { get; private set; }
+    private ConsentRecord(Guid id) : base(id)
+    {
+    }
+
     public Guid? UserId { get; private set; }
     public Guid? CustomerId { get; private set; }
     public string Destination { get; private set; } = string.Empty;
@@ -34,9 +37,8 @@ public sealed class ConsentRecord
         string? source = null,
         string? notes = null)
     {
-        var consent = new ConsentRecord
+        var consent = new ConsentRecord(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             UserId = CustomerEvent.EmptyToNull(userId),
             CustomerId = CustomerEvent.EmptyToNull(customerId),
             Destination = CustomerEvent.Trim(destination, 200),

@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.Webhooks;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Data;
@@ -6,12 +7,12 @@ using OrderPro.Modules.MarketingIntel.Domain;
 
 namespace OrderPro.Modules.MarketingIntel.Application.Webhooks.Commands;
 
-internal sealed class SetWebhookActiveCommandHandler(IMarketingIntelRepository store, IUnitOfWork unitOfWork)
+internal sealed class SetWebhookActiveCommandHandler(IOutboundWebhookCommandRepository outboundWebhookCommands, IUnitOfWork unitOfWork)
     : ICommandHandler<SetWebhookActiveCommand>
 {
     public async Task<Result> Handle(SetWebhookActiveCommand request, CancellationToken cancellationToken)
     {
-        OutboundWebhook? webhook = await store.GetWebhookAsync(request.Id, cancellationToken);
+        OutboundWebhook? webhook = await outboundWebhookCommands.GetByIdAsync(request.Id, cancellationToken);
         if (webhook is null)
         {
             return Result.Failure(MarketingIntelErrors.NotFound);

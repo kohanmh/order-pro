@@ -3,13 +3,16 @@ using OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
 
 namespace OrderPro.Modules.MarketingIntel.Domain.Segments;
 
-public sealed class SegmentMembership
+public sealed class SegmentMembership : Entity<Guid>
 {
     private SegmentMembership()
     {
     }
 
-    public Guid Id { get; private set; }
+    private SegmentMembership(Guid id) : base(id)
+    {
+    }
+
     public Guid SegmentId { get; private set; }
     public Guid UserId { get; private set; }
     public Guid? CustomerId { get; private set; }
@@ -31,9 +34,8 @@ public sealed class SegmentMembership
             return Result.Failure<SegmentMembership>(MarketingIntelErrors.Invalid);
         }
 
-        return new SegmentMembership
+        return new SegmentMembership(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             SegmentId = segmentId,
             UserId = userId,
             CustomerId = CustomerEvent.EmptyToNull(customerId),

@@ -7,7 +7,7 @@
     <ProjectReference Include="..\..\..\Customers\src\OrderPro.Modules.Customers.PublicApi\OrderPro.Modules.Customers.PublicApi.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\OrderPro.Modules.MarketingIntel.PublicApi\OrderPro.Modules.MarketingIntel.PublicApi.csproj" />
+
     <InternalsVisibleTo Include="OrderPro.Modules.MarketingIntel.UnitTests" />
   </ItemGroup>
 </Project>

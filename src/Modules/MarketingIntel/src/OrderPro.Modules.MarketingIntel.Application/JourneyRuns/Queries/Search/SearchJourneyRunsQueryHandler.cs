@@ -1,6 +1,5 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.Modules.MarketingIntel.Application.JourneyRuns.Queries;
+using OrderPro.Modules.MarketingIntel.Application.JourneyRuns.ReadModels;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.MarketingIntel.Domain;
@@ -8,7 +7,7 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.MarketingIntel.Application.JourneyRuns.Queries.Search;
 
-internal sealed class SearchJourneyRunsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class SearchJourneyRunsQueryHandler(IJourneyRunsQueryRepository queries)
     : IQueryHandler<SearchJourneyRunsQuery, SearchJourneyRunsResponse>
 {
     private const int DefaultLimit = 20;
@@ -27,41 +26,7 @@ internal sealed class SearchJourneyRunsQueryHandler(IDbConnectionFactory dbConne
 
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                r.Id,
-                COALESCE(j.Name, r.Step) AS Name,
-                r.CreatedAtUtc
-            FROM [marketingintel].[JourneyRuns] AS r
-            LEFT JOIN [marketingintel].[Journeys] AS j ON j.Id = r.JourneyId
-            WHERE (
-                    @Search IS NULL
-                    OR LOWER(COALESCE(j.Name, N'')) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR LOWER(r.Step) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR LOWER(r.Status) LIKE N'%' + LOWER(@Search) + N'%'
-                  )
-              AND (
-                    @CreatedAtUtc IS NULL
-                    OR r.CreatedAtUtc < @CreatedAtUtc
-                    OR (r.CreatedAtUtc = @CreatedAtUtc AND r.Id < @Id)
-                  )
-            ORDER BY r.CreatedAtUtc DESC, r.Id DESC
-            OFFSET 0 ROWS FETCH NEXT @Take ROWS ONLY;
-            """;
-
-        List<Row> items = (await connection.QueryAsync<Row>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    Search = search,
-                    CreatedAtUtc = request.All ? null : cursor?.CreatedAtUtc,
-                    Id = request.All ? null : cursor?.Id,
-                    Take = request.All ? MaxLimit : limit + 1
-                },
-                cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<SearchJourneyRunsRow> items = await queries.SearchJourneyRunsAsync(search, request.All ? null : cursor?.CreatedAtUtc, request.All ? null : cursor?.Id, request.All ? MaxLimit : limit + 1, cancellationToken);
 
         if (request.All)
         {
@@ -74,7 +39,7 @@ internal sealed class SearchJourneyRunsQueryHandler(IDbConnectionFactory dbConne
         bool hasNextPage = items.Count > limit;
         if (hasNextPage)
         {
-            items.RemoveAt(items.Count - 1);
+            items = items.Take(items.Count - 1).ToArray();
         }
 
         string? nextCursor = hasNextPage && items.Count > 0
@@ -86,6 +51,4 @@ internal sealed class SearchJourneyRunsQueryHandler(IDbConnectionFactory dbConne
             nextCursor,
             hasNextPage);
     }
-
-    private sealed record Row(Guid Id, string Name, DateTime CreatedAtUtc);
 }

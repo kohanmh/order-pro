@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.Consents;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -5,7 +6,7 @@ using OrderPro.Modules.MarketingIntel.Application.Abstractions.Data;
 
 namespace OrderPro.Modules.MarketingIntel.Application.Consents.Commands.RecordConsents;
 
-internal sealed class RecordConsentCommandHandler(IMarketingIntelRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+internal sealed class RecordConsentCommandHandler(IConsentRecordCommandRepository consentRecordCommands, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<RecordConsentCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(RecordConsentCommand request, CancellationToken cancellationToken)
@@ -16,7 +17,7 @@ internal sealed class RecordConsentCommandHandler(IMarketingIntelRepository stor
         }
 
         DateTime now = clock.UtcNow;
-        ConsentRecord? existing = await store.LatestConsentAsync(
+        ConsentRecord? existing = await consentRecordCommands.LatestConsentAsync(
             request.UserId,
             request.Destination ?? string.Empty,
             request.Channel,
@@ -54,7 +55,7 @@ internal sealed class RecordConsentCommandHandler(IMarketingIntelRepository stor
             request.CustomerId,
             request.Source,
             request.Notes);
-        store.AddConsent(consent);
+        consentRecordCommands.Add(consent);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return consent.Id;
     }

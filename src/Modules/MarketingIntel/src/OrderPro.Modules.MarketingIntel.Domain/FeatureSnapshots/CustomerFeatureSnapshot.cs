@@ -4,13 +4,16 @@ using OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
 
 namespace OrderPro.Modules.MarketingIntel.Domain.FeatureSnapshots;
 
-public sealed class CustomerFeatureSnapshot
+public sealed class CustomerFeatureSnapshot : AggregateRoot<Guid>
 {
     private CustomerFeatureSnapshot()
     {
     }
 
-    public Guid Id { get; private set; }
+    private CustomerFeatureSnapshot(Guid id) : base(id)
+    {
+    }
+
     public Guid UserId { get; private set; }
     public Guid? CustomerId { get; private set; }
     public string Version { get; private set; } = "v1";
@@ -24,9 +27,8 @@ public sealed class CustomerFeatureSnapshot
             return Result.Failure<CustomerFeatureSnapshot>(MarketingIntelErrors.Invalid);
         }
 
-        return new CustomerFeatureSnapshot
+        return new CustomerFeatureSnapshot(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             UserId = Guid.Empty,
             CustomerId = customerId,
             Version = CustomerEvent.Trim(string.IsNullOrWhiteSpace(version) ? "v1" : version, 32),

@@ -4,13 +4,16 @@ using OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
 
 namespace OrderPro.Modules.MarketingIntel.Domain.Experiments;
 
-public sealed class ExperimentDefinition
+public sealed class ExperimentDefinition : AggregateRoot<Guid>
 {
     private ExperimentDefinition()
     {
     }
 
-    public Guid Id { get; private set; }
+    private ExperimentDefinition(Guid id) : base(id)
+    {
+    }
+
     public string Name { get; private set; } = string.Empty;
     public Guid? CampaignId { get; private set; }
     public string Hypothesis { get; private set; } = string.Empty;
@@ -27,9 +30,8 @@ public sealed class ExperimentDefinition
             return Result.Failure<ExperimentDefinition>(MarketingIntelErrors.Invalid);
         }
 
-        return new ExperimentDefinition
+        return new ExperimentDefinition(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             Name = normalized,
             Hypothesis = CustomerEvent.Trim(hypothesis, 500),
             Status = "draft",

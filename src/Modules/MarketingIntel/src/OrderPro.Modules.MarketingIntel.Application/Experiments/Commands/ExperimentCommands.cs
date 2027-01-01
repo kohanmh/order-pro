@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.Experiments;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -8,7 +9,7 @@ namespace OrderPro.Modules.MarketingIntel.Application.Experiments.Commands;
 
 public sealed record CreateExperimentCommand(string Name, string? Hypothesis) : ICommand<Guid>;
 
-internal sealed class CreateExperimentCommandHandler(IMarketingIntelRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+internal sealed class CreateExperimentCommandHandler(IExperimentDefinitionCommandRepository experimentDefinitionCommands, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<CreateExperimentCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateExperimentCommand request, CancellationToken cancellationToken)
@@ -19,7 +20,7 @@ internal sealed class CreateExperimentCommandHandler(IMarketingIntelRepository s
             return Result.Failure<Guid>(created.Error);
         }
 
-        store.AddExperiment(created.Value);
+        experimentDefinitionCommands.Add(created.Value);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return created.Value.Id;
     }
@@ -27,12 +28,12 @@ internal sealed class CreateExperimentCommandHandler(IMarketingIntelRepository s
 
 public sealed record TransitionExperimentCommand(Guid Id, string Action) : ICommand;
 
-internal sealed class TransitionExperimentCommandHandler(IMarketingIntelRepository store, IUnitOfWork unitOfWork)
+internal sealed class TransitionExperimentCommandHandler(IExperimentDefinitionCommandRepository experimentDefinitionCommands, IUnitOfWork unitOfWork)
     : ICommandHandler<TransitionExperimentCommand>
 {
     public async Task<Result> Handle(TransitionExperimentCommand request, CancellationToken cancellationToken)
     {
-        ExperimentDefinition? experiment = await store.GetExperimentAsync(request.Id, cancellationToken);
+        ExperimentDefinition? experiment = await experimentDefinitionCommands.GetByIdAsync(request.Id, cancellationToken);
         if (experiment is null)
         {
             return Result.Failure(MarketingIntelErrors.NotFound);

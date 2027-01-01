@@ -1,3 +1,4 @@
+using OrderPro.Modules.MarketingIntel.Domain.Models;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -7,14 +8,14 @@ using OrderPro.Modules.MarketingIntel.Domain;
 namespace OrderPro.Modules.MarketingIntel.Application.Models.Commands.Add;
 
 internal sealed class AddModelCommandHandler(
-    IMarketingIntelRepository store,
+    IModelRegistryCommandRepository modelRegistryCommands,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock)
     : ICommandHandler<AddModelCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(AddModelCommand request, CancellationToken cancellationToken)
     {
-        if (await store.GetModelByNameVersionAsync(
+        if (await modelRegistryCommands.GetModelByNameVersionAsync(
                 (request.Name ?? string.Empty).Trim(),
                 (request.Version ?? string.Empty).Trim(),
                 cancellationToken) is not null)
@@ -35,7 +36,7 @@ internal sealed class AddModelCommandHandler(
             return Result.Failure<Guid>(created.Error);
         }
 
-        store.AddModel(created.Value);
+        modelRegistryCommands.Add(created.Value);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return created.Value.Id;
     }

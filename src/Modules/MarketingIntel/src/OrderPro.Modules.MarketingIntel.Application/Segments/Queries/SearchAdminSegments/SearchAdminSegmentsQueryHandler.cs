@@ -1,6 +1,5 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.Modules.MarketingIntel.Application.Segments.Queries;
+using OrderPro.Modules.MarketingIntel.Application.Segments.ReadModels;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.MarketingIntel.Domain;
@@ -8,7 +7,7 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.MarketingIntel.Application.Segments.Queries.SearchAdminSegments;
 
-internal sealed class SearchAdminSegmentsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class SearchAdminSegmentsQueryHandler(ISegmentsQueryRepository queries)
     : IQueryHandler<SearchAdminSegmentsQuery, SearchAdminSegmentsResponse>
 {
     private const int DefaultLimit = 20;
@@ -27,36 +26,7 @@ internal sealed class SearchAdminSegmentsQueryHandler(IDbConnectionFactory dbCon
 
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                s.Id,
-                s.Name,
-                s.CreatedAtUtc
-            FROM [marketingintel].[Segments] AS s
-            WHERE s.IsActive = 1
-              AND (@Search IS NULL OR LOWER(s.Name) LIKE N'%' + LOWER(@Search) + N'%')
-              AND (
-                    @CreatedAtUtc IS NULL
-                    OR s.CreatedAtUtc < @CreatedAtUtc
-                    OR (s.CreatedAtUtc = @CreatedAtUtc AND s.Id < @Id)
-                  )
-            ORDER BY s.CreatedAtUtc DESC, s.Id DESC
-            OFFSET 0 ROWS FETCH NEXT @Take ROWS ONLY;
-            """;
-
-        List<Row> items = (await connection.QueryAsync<Row>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    Search = search,
-                    CreatedAtUtc = request.All ? null : cursor?.CreatedAtUtc,
-                    Id = request.All ? null : cursor?.Id,
-                    Take = request.All ? MaxLimit : limit + 1
-                },
-                cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<SearchAdminSegmentsRow> items = await queries.SearchAdminSegmentsAsync(search, request.All ? null : cursor?.CreatedAtUtc, request.All ? null : cursor?.Id, request.All ? MaxLimit : limit + 1, cancellationToken);
 
         if (request.All)
         {
@@ -69,7 +39,7 @@ internal sealed class SearchAdminSegmentsQueryHandler(IDbConnectionFactory dbCon
         bool hasNextPage = items.Count > limit;
         if (hasNextPage)
         {
-            items.RemoveAt(items.Count - 1);
+            items = items.Take(items.Count - 1).ToArray();
         }
 
         string? nextCursor = hasNextPage && items.Count > 0
@@ -81,6 +51,4 @@ internal sealed class SearchAdminSegmentsQueryHandler(IDbConnectionFactory dbCon
             nextCursor,
             hasNextPage);
     }
-
-    private sealed record Row(Guid Id, string Name, DateTime CreatedAtUtc);
 }

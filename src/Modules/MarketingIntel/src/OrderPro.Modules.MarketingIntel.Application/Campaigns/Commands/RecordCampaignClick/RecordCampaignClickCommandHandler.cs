@@ -1,3 +1,5 @@
+using OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
+using OrderPro.Modules.MarketingIntel.Domain.Campaigns;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -6,14 +8,16 @@ using OrderPro.Modules.MarketingIntel.Application.Abstractions.Data;
 namespace OrderPro.Modules.MarketingIntel.Application.Campaigns.Commands.RecordCampaignClick;
 
 internal sealed class RecordCampaignClickCommandHandler(
-    IMarketingIntelRepository store,
+    IIntelCampaignCommandRepository intelCampaignCommands,
+    ICustomerEventCommandRepository customerEventCommands,
+    ICampaignExecutionCommandRepository campaignExecutionCommands,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock)
     : ICommandHandler<RecordCampaignClickCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(RecordCampaignClickCommand request, CancellationToken cancellationToken)
     {
-        if (await store.GetCampaignAsync(request.CampaignId, cancellationToken) is null)
+        if (await intelCampaignCommands.GetByIdAsync(request.CampaignId, cancellationToken) is null)
         {
             return Result.Failure<Guid>(MarketingIntelErrors.NotFound);
         }
@@ -24,10 +28,10 @@ internal sealed class RecordCampaignClickCommandHandler(
             request.UserId,
             $$"""{"campaignId":"{{request.CampaignId:D}}","executionId":"{{request.ExecutionId:D}}"}""",
             clock.UtcNow);
-        store.AddEvent(tracked);
+        customerEventCommands.Add(tracked);
         if (request.ExecutionId is Guid executionId)
         {
-            CampaignExecution? execution = await store.GetExecutionAsync(executionId, cancellationToken);
+            CampaignExecution? execution = await campaignExecutionCommands.GetByIdAsync(executionId, cancellationToken);
             execution?.Convert(clock.UtcNow);
         }
 

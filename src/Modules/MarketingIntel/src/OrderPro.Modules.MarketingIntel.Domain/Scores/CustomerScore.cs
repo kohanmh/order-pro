@@ -4,13 +4,16 @@ using OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
 
 namespace OrderPro.Modules.MarketingIntel.Domain.Scores;
 
-public sealed class CustomerScore
+public sealed class CustomerScore : AggregateRoot<Guid>
 {
     private CustomerScore()
     {
     }
 
-    public Guid Id { get; private set; }
+    private CustomerScore(Guid id) : base(id)
+    {
+    }
+
     public Guid UserId { get; private set; }
     public Guid? CustomerId { get; private set; }
     public string ScoreName { get; private set; } = string.Empty;
@@ -26,9 +29,8 @@ public sealed class CustomerScore
             return Result.Failure<CustomerScore>(MarketingIntelErrors.Invalid);
         }
 
-        return new CustomerScore
+        return new CustomerScore(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             UserId = userId,
             CustomerId = CustomerEvent.EmptyToNull(customerId),
             ScoreName = name,
