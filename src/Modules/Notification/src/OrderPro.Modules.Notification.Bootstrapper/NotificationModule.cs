@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using System.Reflection;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
@@ -12,11 +13,11 @@ namespace OrderPro.Modules.Notification.Bootstrapper;
 
 public static class NotificationModule
 {
-    public static Assembly ApplicationAssembly => Application.AssemblyReference.Assembly;
+    public static Assembly ApplicationAssembly => ModuleAssemblyDiscovery.ApplicationOf<NotificationBootstrapper>();
 
     public static IServiceCollection AddNotificationModule(this IServiceCollection services, IConfiguration configuration)
     {
-        Assembly presentation = Presentation.AssemblyReference.Assembly;
+        Assembly presentation = ModuleAssemblyDiscovery.PresentationOf<NotificationBootstrapper>();
         services.AddEndpoints(presentation);
         services.AddApiVersioningConfiguration();
         services.AddNotificationInfrastructure(configuration);

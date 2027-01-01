@@ -45,7 +45,7 @@ public sealed class AssistantArchitectureTests
     [Fact]
     public void All_four_query_ports_use_shared_executor_and_application_has_no_sql()
     {
-        Assembly application = Application.AssemblyReference.Assembly;
+        var application = System.Reflection.Assembly.Load("OrderPro.Modules.Assistant.Application");
         Type[] ports = application.GetTypes().Where(t => t.IsInterface && t.Name.EndsWith("QueryRepository", StringComparison.Ordinal)).ToArray();
         Assert.Equal(4, ports.Length);
         foreach (Type port in ports)

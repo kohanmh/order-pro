@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.Ordering.PublicApi.Intelligence;
 using OrderPro.Modules.Ordering.Application.PublicApi;
 using OrderPro.Modules.Ordering.PublicApi;
@@ -23,7 +24,7 @@ public static class OrderingModule
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        services.AddEndpoints(Presentation.AssemblyReference.Assembly);
+        services.AddEndpoints(ModuleAssemblyDiscovery.PresentationOf<OrderingBootstrapper>());
         services.AddApiVersioningConfiguration();
         services.AddOrderingInfrastructure(configuration);
         services.AddScoped<IOrderingPromotionCartApi, OrderingPromotionCartApi>();

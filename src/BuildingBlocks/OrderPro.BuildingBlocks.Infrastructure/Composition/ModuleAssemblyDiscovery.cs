@@ -9,10 +9,52 @@ internal sealed record ModuleMessagingAssemblies(Assembly Application, Assembly?
     internal Assembly[] HandlerAssemblies => Presentation is null ? [Application] : [Application, Presentation];
 }
 
-internal static class ModuleAssemblyDiscovery
+public static class ModuleAssemblyDiscovery
 {
     private const string ManifestKey = "OrderPro.ModuleProject";
 
+    public static Assembly ApplicationOf<TBootstrapper>() where TBootstrapper : IModuleBootstrapper =>
+        ApplicationOf(typeof(TBootstrapper));
+
+    public static Assembly ApplicationOf(Type bootstrapperType) =>
+        ResolveOwnedLayer(bootstrapperType, ".Application");
+
+    public static Assembly PresentationOf<TBootstrapper>() where TBootstrapper : IModuleBootstrapper =>
+        ResolveOwnedLayer(typeof(TBootstrapper), ".Presentation");
+
+    private static Assembly ResolveOwnedLayer(Type bootstrapperType, string role)
+    {
+        const string bootstrapperSuffix = ".Bootstrapper";
+        Assembly bootstrapper = bootstrapperType.Assembly;
+        string name = bootstrapper.GetName().Name!;
+        if (!bootstrapperType.IsClass || bootstrapperType.IsAbstract || bootstrapperType.ContainsGenericParameters
+            || !typeof(IModuleBootstrapper).IsAssignableFrom(bootstrapperType)
+            || !name.StartsWith("OrderPro.Modules.", StringComparison.Ordinal)
+            || !name.EndsWith(bootstrapperSuffix, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"Invalid module bootstrapper type {bootstrapperType.FullName}.");
+        }
+
+        string owner = name[..^bootstrapperSuffix.Length];
+        string target = owner + role;
+        HashSet<string> declared = ProjectNames(bootstrapper);
+        AssemblyLoadContext loadContext = AssemblyLoadContext.GetLoadContext(bootstrapper)!;
+
+        // Some bootstrappers reference Application transitively through their own Infrastructure.
+        // Follow only the declared owner's Infrastructure project, not arbitrary dependencies.
+        string infrastructure = owner + ".Infrastructure";
+        if (!declared.Contains(target) && role == ".Application" && declared.Contains(infrastructure))
+        {
+            declared.UnionWith(ProjectNames(loadContext.LoadFromAssemblyName(new AssemblyName(infrastructure))));
+        }
+
+        if (!declared.Contains(target))
+        {
+            throw new InvalidOperationException($"Module project {target} is not declared by {name}.");
+        }
+
+        return loadContext.LoadFromAssemblyName(new AssemblyName(target));
+    }
     internal static ModuleMessagingAssemblies ForMessaging(Type context, Type unitOfWorkContract)
     {
         const string infrastructureSuffix = ".Infrastructure";

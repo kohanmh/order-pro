@@ -34,7 +34,7 @@ public sealed class CustomerExistingFileSqlTests
             .AddSingleton<IConfiguration>(configuration)
             .AddSingleton<InsertOutboxMessagesInterceptor>()
             .AddSingleton<IDateTimeProvider, TestClock>()
-            .AddApplication([Application.AssemblyReference.Assembly])
+            .AddApplication([System.Reflection.Assembly.Load("OrderPro.Modules.Customers.Application")])
             .AddCustomersModule(configuration)
             .BuildServiceProvider();
         await using AsyncServiceScope scope = services.CreateAsyncScope();

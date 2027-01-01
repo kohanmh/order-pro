@@ -8,8 +8,8 @@ public sealed class LayerPresenceTests
     [Fact]
     public void Application_and_presentation_layers_are_loadable()
     {
-        Assembly application = typeof(OrderPro.Modules.Assistant.Application.AssemblyReference).Assembly;
-        Assembly presentation = typeof(OrderPro.Modules.Assistant.Presentation.AssemblyReference).Assembly;
+        var application = System.Reflection.Assembly.Load("OrderPro.Modules.Assistant.Application");
+        var presentation = System.Reflection.Assembly.Load("OrderPro.Modules.Assistant.Presentation");
 
         application.GetTypes().Should().NotBeEmpty();
         presentation.GetTypes().Should().NotBeEmpty();
@@ -18,7 +18,7 @@ public sealed class LayerPresenceTests
     [Fact]
     public void Application_exposes_use_cases_or_abstractions()
     {
-        Assembly application = typeof(OrderPro.Modules.Assistant.Application.AssemblyReference).Assembly;
+        var application = System.Reflection.Assembly.Load("OrderPro.Modules.Assistant.Application");
         application.GetTypes().Any(type =>
             type.Namespace?.Contains(".Abstractions", StringComparison.Ordinal) == true ||
             type.Name.EndsWith("Handler", StringComparison.Ordinal) ||

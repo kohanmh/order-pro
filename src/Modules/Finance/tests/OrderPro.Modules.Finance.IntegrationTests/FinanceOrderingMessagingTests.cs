@@ -62,7 +62,7 @@ public sealed class FinanceOrderingMessagingTests
             builder.Configuration["Ordering:Messaging:Unified:Delivery:PollMilliseconds"] = "200";
 
 
-            builder.Services.AddApplication([FinanceModule.ApplicationAssembly, OrderPro.Modules.Ordering.Application.AssemblyReference.Assembly]);
+            builder.Services.AddApplication([FinanceModule.ApplicationAssembly, System.Reflection.Assembly.Load("OrderPro.Modules.Ordering.Application")]);
             builder.Services.AddFinanceModule(builder.Configuration);
             builder.Services.AddOrderingModule(builder.Configuration);
             builder.Services.AddSingleton<IDbConnectionFactory>(new DbConnectionFactory(fixture.ConnectionString));

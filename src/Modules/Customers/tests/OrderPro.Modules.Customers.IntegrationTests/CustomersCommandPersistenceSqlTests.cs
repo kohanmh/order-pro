@@ -752,7 +752,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             .AddLogging()
             .AddSingleton<InsertOutboxMessagesInterceptor>()
             .AddSingleton<IDateTimeProvider, TestClock>()
-            .AddApplication([Application.AssemblyReference.Assembly])
+            .AddApplication([System.Reflection.Assembly.Load("OrderPro.Modules.Customers.Application")])
             .AddCustomersModule(configuration);
         if (!useDedicatedReadLogin)
         {

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using System.Reflection;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
@@ -11,7 +12,7 @@ namespace OrderPro.Modules.Customers.Bootstrapper;
 
 public static class CustomersModule
 {
-    public static Assembly ApplicationAssembly => Application.AssemblyReference.Assembly;
+    public static Assembly ApplicationAssembly => ModuleAssemblyDiscovery.ApplicationOf<CustomersBootstrapper>();
 
     public static IServiceCollection AddCustomersModule(
         this IServiceCollection services,
@@ -19,7 +20,7 @@ public static class CustomersModule
     {
         services.AddCustomersApplication();
         services.AddCustomersInfrastructure(configuration);
-        services.AddCustomersPresentation();
+        services.AddCustomersPresentation(ModuleAssemblyDiscovery.PresentationOf<CustomersBootstrapper>());
         services.AddCustomersInboxHandlers(configuration);
 
         return services;

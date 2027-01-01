@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using System.Reflection;
 using OrderPro.Modules.Inventory.Application;
 using MassTransit;
@@ -12,11 +13,11 @@ namespace OrderPro.Modules.Inventory.Bootstrapper;
 
 public static class InventoryModule
 {
-    public static Assembly ApplicationAssembly => Application.AssemblyReference.Assembly;
+    public static Assembly ApplicationAssembly => ModuleAssemblyDiscovery.ApplicationOf<InventoryBootstrapper>();
 
     public static IServiceCollection AddInventoryModule(this IServiceCollection services, IConfiguration configuration)
     {
-        Assembly presentation = Presentation.AssemblyReference.Assembly;
+        Assembly presentation = ModuleAssemblyDiscovery.PresentationOf<InventoryBootstrapper>();
         services.AddEndpoints(presentation);
         services.AddApiVersioningConfiguration();
         services.AddInventoryApplication();

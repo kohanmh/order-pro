@@ -252,7 +252,7 @@ public sealed class AssistantSqlTests
         Guid actor = Guid.NewGuid(), customer = Guid.NewGuid(), store = Guid.NewGuid();
         await using ServiceProvider provider = BuildServices(fixture, services =>
         {
-            services.AddApplication([Application.AssemblyReference.Assembly]);
+            services.AddApplication([System.Reflection.Assembly.Load("OrderPro.Modules.Assistant.Application")]);
             services.AddSingleton<IDateTimeProvider>(new FixedClock(now));
         });
         Conversation closed = Conversation.Open(actor, customer, store, old).Value;

@@ -1,4 +1,3 @@
-using System.Reflection;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,7 +9,6 @@ public sealed class NotificationBootstrapper : IModuleBootstrapper
 {
     public string Name => "notification";
     public int Order => 100;
-    public Assembly ApplicationAssembly => Application.AssemblyReference.Assembly;
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration) =>
         services.AddNotificationModule(configuration);

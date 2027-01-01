@@ -428,7 +428,7 @@ public sealed class StoreMembershipConcurrencySqlTests
                 .AddSingleton<IPricingCoverageApi>(pricing)
                 .AddSingleton<InsertOutboxMessagesInterceptor>()
                 .AddSingleton<IDateTimeProvider, TestClock>()
-                .AddApplication([Application.AssemblyReference.Assembly])
+                .AddApplication([System.Reflection.Assembly.Load("OrderPro.Modules.Customers.Application")])
                 .AddCustomersModule(configuration)
                 .AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersQueryModule), (_, _) => new DbConnectionFactory(database))
                 .AddSingleton<IMyStorePostalInquiryStore>(inquiryStore)

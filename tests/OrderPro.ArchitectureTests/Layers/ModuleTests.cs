@@ -64,8 +64,8 @@ public class ModuleTests : BaseTest
         List<Assembly> identityAssemblies =
         [
             typeof(User).Assembly,
-            Modules.Identity.Application.AssemblyReference.Assembly,
-            Modules.Identity.Presentation.AssemblyReference.Assembly,
+            System.Reflection.Assembly.Load("OrderPro.Modules.Identity.Application"),
+            System.Reflection.Assembly.Load("OrderPro.Modules.Identity.Presentation"),
             typeof(IdentityInfrastructure).Assembly,
             typeof(OrderPro.Modules.Identity.Bootstrapper.IdentityModule).Assembly
         ];
@@ -104,8 +104,8 @@ public class ModuleTests : BaseTest
         List<Assembly> customersAssemblies =
         [
             typeof(Customer).Assembly,
-            Modules.Customers.Application.AssemblyReference.Assembly,
-            Modules.Customers.Presentation.AssemblyReference.Assembly,
+            System.Reflection.Assembly.Load("OrderPro.Modules.Customers.Application"),
+            System.Reflection.Assembly.Load("OrderPro.Modules.Customers.Presentation"),
             typeof(CustomersDbContext).Assembly,
             typeof(CustomersModule).Assembly
         ];
@@ -145,8 +145,8 @@ public class ModuleTests : BaseTest
         List<Assembly> catalogAssemblies =
         [
             typeof(Brand).Assembly,
-            Modules.Catalog.Application.AssemblyReference.Assembly,
-            Modules.Catalog.Presentation.AssemblyReference.Assembly,
+            System.Reflection.Assembly.Load("OrderPro.Modules.Catalog.Application"),
+            System.Reflection.Assembly.Load("OrderPro.Modules.Catalog.Presentation"),
             typeof(CatalogInfrastructure).Assembly,
             typeof(OrderPro.Modules.Catalog.Bootstrapper.CatalogModule).Assembly
         ];
@@ -188,8 +188,8 @@ public class ModuleTests : BaseTest
         List<Assembly> orderingAssemblies =
         [
             typeof(Order).Assembly,
-            Modules.Ordering.Application.AssemblyReference.Assembly,
-            Modules.Ordering.Presentation.AssemblyReference.Assembly,
+            System.Reflection.Assembly.Load("OrderPro.Modules.Ordering.Application"),
+            System.Reflection.Assembly.Load("OrderPro.Modules.Ordering.Presentation"),
             typeof(OrderingInfrastructure).Assembly
         ];
 
@@ -228,8 +228,8 @@ public class ModuleTests : BaseTest
         List<Assembly> pricingAssemblies =
         [
             typeof(Vendor).Assembly,
-            Modules.Pricing.Application.AssemblyReference.Assembly,
-            Modules.Pricing.Presentation.AssemblyReference.Assembly,
+            System.Reflection.Assembly.Load("OrderPro.Modules.Pricing.Application"),
+            System.Reflection.Assembly.Load("OrderPro.Modules.Pricing.Presentation"),
             typeof(PricingInfrastructure).Assembly
         ];
 
@@ -269,8 +269,8 @@ public class ModuleTests : BaseTest
         List<Assembly> inventoryAssemblies =
         [
             typeof(Warehouse).Assembly,
-            Modules.Inventory.Application.AssemblyReference.Assembly,
-            Modules.Inventory.Presentation.AssemblyReference.Assembly,
+            System.Reflection.Assembly.Load("OrderPro.Modules.Inventory.Application"),
+            System.Reflection.Assembly.Load("OrderPro.Modules.Inventory.Presentation"),
             typeof(InventoryInfrastructure).Assembly
         ];
 
@@ -309,8 +309,8 @@ public class ModuleTests : BaseTest
         List<Assembly> financeAssemblies =
         [
             typeof(Invoice).Assembly,
-            Modules.Finance.Application.AssemblyReference.Assembly,
-            Modules.Finance.Presentation.AssemblyReference.Assembly,
+            System.Reflection.Assembly.Load("OrderPro.Modules.Finance.Application"),
+            System.Reflection.Assembly.Load("OrderPro.Modules.Finance.Presentation"),
             typeof(FinanceInfrastructure).Assembly
         ];
 
@@ -352,8 +352,8 @@ public class ModuleTests : BaseTest
         List<Assembly> fieldSalesAssemblies =
         [
             typeof(SalesRoute).Assembly,
-            Modules.FieldSales.Application.AssemblyReference.Assembly,
-            Modules.FieldSales.Presentation.AssemblyReference.Assembly,
+            System.Reflection.Assembly.Load("OrderPro.Modules.FieldSales.Application"),
+            System.Reflection.Assembly.Load("OrderPro.Modules.FieldSales.Presentation"),
             typeof(FieldSalesInfrastructure).Assembly
         ];
 
@@ -397,8 +397,8 @@ public class ModuleTests : BaseTest
         List<Assembly> engagementAssemblies =
         [
             typeof(Discount).Assembly,
-            Modules.Engagement.Application.AssemblyReference.Assembly,
-            Modules.Engagement.Presentation.AssemblyReference.Assembly,
+            System.Reflection.Assembly.Load("OrderPro.Modules.Engagement.Application"),
+            System.Reflection.Assembly.Load("OrderPro.Modules.Engagement.Presentation"),
             typeof(EngagementInfrastructure).Assembly,
             typeof(OrderPro.Modules.Engagement.Bootstrapper.EngagementModule).Assembly
         ];
@@ -444,8 +444,8 @@ public class ModuleTests : BaseTest
         List<Assembly> notificationAssemblies =
         [
             typeof(Delivery).Assembly,
-            Modules.Notification.Application.AssemblyReference.Assembly,
-            Modules.Notification.Presentation.AssemblyReference.Assembly,
+            System.Reflection.Assembly.Load("OrderPro.Modules.Notification.Application"),
+            System.Reflection.Assembly.Load("OrderPro.Modules.Notification.Presentation"),
             typeof(NotificationModule).Assembly,
             typeof(Modules.Notification.Infrastructure.Database.NotificationDbContext).Assembly
         ];
@@ -491,8 +491,8 @@ public class ModuleTests : BaseTest
         List<Assembly> assemblies =
         [
             typeof(IntelCampaign).Assembly,
-            Modules.MarketingIntel.Application.AssemblyReference.Assembly,
-            Modules.MarketingIntel.Presentation.AssemblyReference.Assembly,
+            System.Reflection.Assembly.Load("OrderPro.Modules.MarketingIntel.Application"),
+            System.Reflection.Assembly.Load("OrderPro.Modules.MarketingIntel.Presentation"),
             typeof(Modules.MarketingIntel.Infrastructure.Database.MarketingIntelDbContext).Assembly,
             typeof(MarketingIntelModule).Assembly
         ];
@@ -542,8 +542,8 @@ public class ModuleTests : BaseTest
         List<Assembly> assemblies =
         [
             typeof(Conversation).Assembly,
-            Modules.Assistant.Application.AssemblyReference.Assembly,
-            Modules.Assistant.Presentation.AssemblyReference.Assembly,
+            System.Reflection.Assembly.Load("OrderPro.Modules.Assistant.Application"),
+            System.Reflection.Assembly.Load("OrderPro.Modules.Assistant.Presentation"),
             typeof(AssistantModule).Assembly
         ];
 
@@ -588,8 +588,8 @@ public class ModuleTests : BaseTest
         List<Assembly> assemblies =
         [
             typeof(SalesPolicy).Assembly,
-            Modules.SalesAi.Application.AssemblyReference.Assembly,
-            Modules.SalesAi.Presentation.AssemblyReference.Assembly,
+            System.Reflection.Assembly.Load("OrderPro.Modules.SalesAi.Application"),
+            System.Reflection.Assembly.Load("OrderPro.Modules.SalesAi.Presentation"),
             typeof(SalesAiModule).Assembly,
             typeof(OrderPro.Modules.SalesAi.Infrastructure.DependencyInjection).Assembly
         ];

@@ -48,7 +48,7 @@ Rules:
 
 * `internal sealed class` implementing `IEndpoint`
 * File-scoped namespace `OrderPro.Modules.<Module>.Presentation.<Concept>`
-* Register via `AddEndpoints(Presentation.AssemblyReference.Assembly)` — do not map in `Program.cs`
+* Register via `AddEndpoints(ModuleAssemblyDiscovery.PresentationOf<TBootstrapper>())` — do not map in `Program.cs`
 * Path has no leading `/` and no `v1` prefix (the group supplies `/v{version}`)
 * `HasApiVersion(ApiVersions.V1)` and `WithTags(Tags.*)` from the Module’s Presentation helpers
 * `.RequireAuthorization()` with no policy requires an authenticated principal (Keycloak JWT); it does not by itself check a permission or resource ownership.

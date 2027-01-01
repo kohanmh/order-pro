@@ -29,7 +29,7 @@ public sealed partial class CatalogProductFlowsSqlTests
     {
         await using Scenario catalog = await Scenario.CreateAsync();
         CancellationToken ct = catalog.Token;
-        Type[] handlers = [.. Application.AssemblyReference.Assembly.GetTypes()
+        Type[] handlers = [.. System.Reflection.Assembly.Load("OrderPro.Modules.Catalog.Application").GetTypes()
             .Where(type => CatalogReceiptVectors.Fingerprints.ContainsKey(type.Name))];
         Assert.Equal(24, handlers.Length);
 

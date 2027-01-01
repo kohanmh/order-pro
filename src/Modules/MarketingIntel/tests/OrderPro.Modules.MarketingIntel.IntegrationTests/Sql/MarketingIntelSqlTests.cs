@@ -211,7 +211,7 @@ public sealed class MarketingIntelSqlTests
         using var webhook = new WebhookFixture(fixture);
         await using WebApplication app = BuildApp(fixture, webhook);
         await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
-        Type[] ports = [.. Application.AssemblyReference.Assembly.GetTypes().Where(type => type.IsInterface && typeof(IQueryRepository).IsAssignableFrom(type))];
+        Type[] ports = [.. System.Reflection.Assembly.Load("OrderPro.Modules.MarketingIntel.Application").GetTypes().Where(type => type.IsInterface && typeof(IQueryRepository).IsAssignableFrom(type))];
         Assert.Equal(21, ports.Length);
         int executed = 0;
         foreach (Type port in ports)
@@ -419,7 +419,7 @@ public sealed class MarketingIntelSqlTests
             ["ConnectionStrings:ReadDatabase"] = fixture.ReadConnection,
             ["ConnectionStrings:WriteDatabase"] = fixture.WriteConnection
         });
-        builder.Services.AddApplication(includeOrdering ? [Application.AssemblyReference.Assembly, Modules.Ordering.Application.AssemblyReference.Assembly] : [Application.AssemblyReference.Assembly]);
+        builder.Services.AddApplication(includeOrdering ? [System.Reflection.Assembly.Load("OrderPro.Modules.MarketingIntel.Application"), System.Reflection.Assembly.Load("OrderPro.Modules.Ordering.Application")] : [System.Reflection.Assembly.Load("OrderPro.Modules.MarketingIntel.Application")]);
         if (includeOrdering)
         {
             builder.Services.AddOrderingModule(builder.Configuration);

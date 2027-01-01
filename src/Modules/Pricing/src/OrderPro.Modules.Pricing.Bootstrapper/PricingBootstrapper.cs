@@ -1,4 +1,3 @@
-using System.Reflection;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,7 +9,6 @@ public sealed class PricingBootstrapper : IModuleBootstrapper
 {
     public string Name => "pricing";
     public int Order => 50;
-    public Assembly ApplicationAssembly => Application.AssemblyReference.Assembly;
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration) =>
         services.AddPricingModule(configuration);

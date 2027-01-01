@@ -1,4 +1,3 @@
-using System.Reflection;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,7 +9,6 @@ public sealed class CatalogBootstrapper : IModuleBootstrapper
 {
     public string Name => "catalog";
     public int Order => 30;
-    public Assembly ApplicationAssembly => Application.AssemblyReference.Assembly;
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration) =>
         services.AddCatalogModule(configuration);

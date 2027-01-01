@@ -179,7 +179,7 @@ public sealed class SellableStockSqlTests
                 .AddSingleton<InsertOutboxMessagesInterceptor>()
                 .AddSingleton<IDateTimeProvider, FixedClock>()
                 .AddSingleton<IEventBus, NoExternalBus>()
-                .AddMediatR(mediator => mediator.RegisterServicesFromAssembly(Inventory.Application.AssemblyReference.Assembly))
+                .AddMediatR(mediator => mediator.RegisterServicesFromAssembly(System.Reflection.Assembly.Load("OrderPro.Modules.Inventory.Application")))
                 .AddInventoryModule(configuration)
                 .AddKeyedSingleton<OrderPro.BuildingBlocks.Application.Data.IDbConnectionFactory>(typeof(OrderPro.Modules.Inventory.Infrastructure.InventoryQueryModule), connections)
                 .BuildServiceProvider();

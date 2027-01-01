@@ -49,7 +49,7 @@ public sealed class CatalogMessagingSqlTests
         builder.Configuration["ConnectionStrings:ReadDatabase"] = CatalogQueryTestServices.ReadPlaceholder(connectionString);
         builder.Configuration["Catalog:Messaging:Unified:Delivery:PollMilliseconds"] = "1000";
         builder.Services.AddSingleton<IDateTimeProvider, TestClock>();
-        builder.Services.AddApplication([Application.AssemblyReference.Assembly]);
+        builder.Services.AddApplication([System.Reflection.Assembly.Load("OrderPro.Modules.Catalog.Application")]);
         builder.Services.AddCatalogModule(builder.Configuration);
         var failure = new FailFirstProjectionSave(fresh.VendorProductId);
         builder.Services.ConfigureDbContext<CatalogDbContext>(options => options.AddInterceptors(failure));

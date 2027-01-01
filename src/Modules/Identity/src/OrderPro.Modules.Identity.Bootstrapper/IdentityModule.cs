@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using MassTransit;
 using System.Reflection;
 using MediatR;
@@ -18,11 +19,11 @@ namespace OrderPro.Modules.Identity.Bootstrapper;
 
 public static class IdentityModule
 {
-    public static Assembly ApplicationAssembly => Application.AssemblyReference.Assembly;
+    public static Assembly ApplicationAssembly => ModuleAssemblyDiscovery.ApplicationOf<IdentityBootstrapper>();
 
     public static IServiceCollection AddIdentityModule(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddEndpoints(Presentation.AssemblyReference.Assembly);
+        services.AddEndpoints(ModuleAssemblyDiscovery.PresentationOf<IdentityBootstrapper>());
         services.AddApiVersioningConfiguration();
         services.AddIdentityInfrastructure(configuration);
         services.AddScoped<IIdentityCategoryGrantApi, IdentityCategoryGrantApi>();

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.Engagement.Application.Discounts.PublicApi;
 using OrderPro.Modules.Engagement.PublicApi;
 using System.Reflection;
@@ -11,11 +12,11 @@ namespace OrderPro.Modules.Engagement.Bootstrapper;
 
 public static class EngagementModule
 {
-    public static Assembly ApplicationAssembly => Application.AssemblyReference.Assembly;
+    public static Assembly ApplicationAssembly => ModuleAssemblyDiscovery.ApplicationOf<EngagementBootstrapper>();
 
     public static IServiceCollection AddEngagementModule(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddEndpoints(Presentation.AssemblyReference.Assembly);
+        services.AddEndpoints(ModuleAssemblyDiscovery.PresentationOf<EngagementBootstrapper>());
         services.AddApiVersioningConfiguration();
         services.AddEngagementInfrastructure(configuration);
         services.AddScoped<IEngagementPricingApi, EngagementPricingApi>();

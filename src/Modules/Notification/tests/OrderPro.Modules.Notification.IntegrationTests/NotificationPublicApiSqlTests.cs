@@ -91,8 +91,8 @@ public sealed class NotificationPublicApiSqlTests
             const string unrouted = "http://127.0.0.1:1/";
             builder.Configuration["Notification:MarketingIntel:BaseUrl"] = unrouted;
             builder.Services.AddApplication([
-                NotificationModule.ApplicationAssembly, Modules.Identity.Application.AssemblyReference.Assembly,
-                Modules.MarketingIntel.Application.AssemblyReference.Assembly]);
+                NotificationModule.ApplicationAssembly, System.Reflection.Assembly.Load("OrderPro.Modules.Identity.Application"),
+                System.Reflection.Assembly.Load("OrderPro.Modules.MarketingIntel.Application")]);
             builder.Services.AddIdentityModule(builder.Configuration);
             builder.Services.AddMarketingIntelModule(builder.Configuration);
             builder.Services.AddFieldSalesModule(builder.Configuration);

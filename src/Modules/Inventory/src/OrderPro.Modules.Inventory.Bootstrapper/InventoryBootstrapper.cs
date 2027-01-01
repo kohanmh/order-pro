@@ -1,4 +1,3 @@
-using System.Reflection;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,7 +9,6 @@ public sealed class InventoryBootstrapper : IModuleBootstrapper
 {
     public string Name => "inventory";
     public int Order => 60;
-    public Assembly ApplicationAssembly => Application.AssemblyReference.Assembly;
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration) =>
         services.AddInventoryModule(configuration);

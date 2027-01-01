@@ -1,4 +1,3 @@
-using System.Reflection;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,7 +9,6 @@ public sealed class CustomersBootstrapper : IModuleBootstrapper
 {
     public string Name => "customers";
     public int Order => 20;
-    public Assembly ApplicationAssembly => Application.AssemblyReference.Assembly;
     public int ConfigurationOrder => 0;
     public bool UseExternalConnectionOverrides => true;
 

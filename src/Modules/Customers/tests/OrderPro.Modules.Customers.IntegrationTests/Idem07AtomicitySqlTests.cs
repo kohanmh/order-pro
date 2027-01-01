@@ -385,7 +385,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             ServiceProvider CreateIndependentProvider() => new ServiceCollection()
                 .AddLogging().AddSingleton<InsertOutboxMessagesInterceptor>()
                 .AddSingleton<IDateTimeProvider, TestClock>()
-                .AddApplication([Application.AssemblyReference.Assembly])
+                .AddApplication([System.Reflection.Assembly.Load("OrderPro.Modules.Customers.Application")])
                 .AddCustomersModule(configuration).BuildServiceProvider();
             var command = new CreateCustomerCommand(Guid.NewGuid(), "IDEM07", "Fixture", "idem07-lost-response", "", "");
             Guid original;
@@ -639,7 +639,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
                 .AddLogging().AddSingleton<InsertOutboxMessagesInterceptor>()
                 .AddSingleton<IDateTimeProvider, TestClock>()
                 .AddSingleton<IPricingCoverageApi>(newPricing)
-                .AddApplication([Application.AssemblyReference.Assembly])
+                .AddApplication([System.Reflection.Assembly.Load("OrderPro.Modules.Customers.Application")])
                 .AddCustomersModule(configuration)
                 .AddSingleton<IMyStorePostalInquiryStore>(newInquiry).BuildServiceProvider())
             {

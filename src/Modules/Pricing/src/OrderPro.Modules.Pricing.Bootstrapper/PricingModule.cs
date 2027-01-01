@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using System.Reflection;
 using OrderPro.Modules.Pricing.Application;
 using MassTransit;
@@ -12,11 +13,11 @@ namespace OrderPro.Modules.Pricing.Bootstrapper;
 
 public static class PricingModule
 {
-    public static Assembly ApplicationAssembly => Application.AssemblyReference.Assembly;
+    public static Assembly ApplicationAssembly => ModuleAssemblyDiscovery.ApplicationOf<PricingBootstrapper>();
 
     public static IServiceCollection AddPricingModule(this IServiceCollection services, IConfiguration configuration)
     {
-        Assembly presentation = Presentation.AssemblyReference.Assembly;
+        Assembly presentation = ModuleAssemblyDiscovery.PresentationOf<PricingBootstrapper>();
         services.AddEndpoints(presentation);
         services.AddApiVersioningConfiguration();
         services.AddPricingApplication();

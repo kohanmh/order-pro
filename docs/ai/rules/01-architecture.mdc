@@ -119,7 +119,7 @@ Each layer of a Module uses the matching BuildingBlock.
 
 No Module business logic in the host.
 
-Each module Bootstrapper project exposes exactly one concrete, public, parameterless `IModuleBootstrapper` from BuildingBlocks. Its module key, deterministic registration/configuration order, Application assembly, optional consumer callback and special connection-override behavior are declared in that class. The API builds a module manifest from its explicit Bootstrapper project references and discovers only those assemblies. Do not maintain a second module list in Program or scan arbitrary DLLs. Preserve existing message contracts, broker queue names and provider configuration.
+Each module Bootstrapper project exposes exactly one concrete, public, parameterless `IModuleBootstrapper` from BuildingBlocks. Its module key, deterministic registration/configuration order, optional consumer callback and special connection-override behavior are declared in that class. The API builds a module manifest from its explicit Bootstrapper project references and discovers only those assemblies. The shared discovery resolves the owning Application and Presentation projects from the bootstrapper project manifest; MediatR and FluentValidation discover their existing handler and validator interfaces there, and endpoints use IEndpoint. Do not introduce AssemblyReference marker classes, maintain a second module list in Program or scan arbitrary DLLs. Preserve existing message contracts, broker queue names and provider configuration.
 
 ---
 

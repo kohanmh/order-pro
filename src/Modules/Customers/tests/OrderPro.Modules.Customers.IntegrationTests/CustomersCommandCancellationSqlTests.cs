@@ -74,7 +74,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
         {
             Guid vendor = Assert.Single(await provider.GetRequiredService<IPricingQueryApi>().GetVendorsAsync(ct)).Id;
             IBaseCommand[] commands = CreateCancellationRequests(vendor);
-            Type[] handlers = [.. typeof(Application.AssemblyReference).Assembly.GetTypes()
+            Type[] handlers = [.. System.Reflection.Assembly.Load("OrderPro.Modules.Customers.Application").GetTypes()
                 .SelectMany(type => type.GetInterfaces())
                 .Where(type => type.IsGenericType
                     && (type.GetGenericTypeDefinition() == typeof(ICommandHandler<>)

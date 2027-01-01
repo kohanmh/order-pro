@@ -38,7 +38,7 @@ public sealed class PricingFolderLayoutTests : BaseTest
         Assert.True(File.Exists(Path.Combine(infrastructure, "Database", "Queries", "PricingQueryModule.cs")));
         string presentation = Path.Combine(module, "OrderPro.Modules.Pricing.Presentation");
         Assert.True(File.Exists(Path.Combine(presentation, "Authorization", "Permissions.cs")));
-        Assert.True(File.Exists(Path.Combine(presentation, "Composition", "AssemblyReference.cs")));
+        Assert.False(File.Exists(Path.Combine(presentation, "Composition", "AssemblyReference.cs")));
         string contracts = Path.Combine(module, "OrderPro.Modules.Pricing.PublicApi");
         Assert.Empty(Directory.GetFiles(contracts, "*.cs", SearchOption.TopDirectoryOnly));
         Assert.True(Directory.Exists(Path.Combine(module, "OrderPro.Modules.Pricing.Bootstrapper")));

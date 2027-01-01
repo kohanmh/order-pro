@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.MarketingIntel.Bootstrapper;
@@ -39,7 +40,7 @@ public sealed class PersistenceArchitectureTests
     public void Command_and_read_adapters_use_their_module_owned_contracts_and_shared_contexts()
     {
         Assembly infrastructure = typeof(MarketingIntelDbContext).Assembly;
-        Assembly application = Application.AssemblyReference.Assembly;
+        var application = System.Reflection.Assembly.Load("OrderPro.Modules.MarketingIntel.Application");
         Type[] commandRepositories = [.. infrastructure.GetTypes().Where(type => type.Name.EndsWith("CommandRepository", StringComparison.Ordinal))];
         Assert.Equal(20, commandRepositories.Length);
         foreach (Type implementation in commandRepositories)
@@ -65,9 +66,11 @@ public sealed class PersistenceArchitectureTests
     {
         Assembly bootstrapper = typeof(MarketingIntelModule).Assembly;
         Assembly infrastructure = typeof(MarketingIntelDbContext).Assembly;
-        Assembly presentation = Presentation.AssemblyReference.Assembly;
+        var presentation = System.Reflection.Assembly.Load("OrderPro.Modules.MarketingIntel.Presentation");
         Assert.Contains(bootstrapper.GetReferencedAssemblies(), dependency => dependency.Name == infrastructure.GetName().Name);
-        Assert.Contains(bootstrapper.GetReferencedAssemblies(), dependency => dependency.Name == presentation.GetName().Name);
+        Assert.Contains(bootstrapper.GetCustomAttributes<AssemblyMetadataAttribute>(), attribute =>
+            attribute.Key == "OrderPro.ModuleProject" && attribute.Value == presentation.GetName().Name);
+        Assert.Same(presentation, ModuleAssemblyDiscovery.PresentationOf<MarketingIntelBootstrapper>());
         Assert.DoesNotContain(infrastructure.GetReferencedAssemblies(), dependency => dependency.Name == presentation.GetName().Name);
         Assert.DoesNotContain(presentation.GetReferencedAssemblies(), dependency => dependency.Name == infrastructure.GetName().Name);
     }
@@ -79,9 +82,9 @@ public sealed class PersistenceArchitectureTests
         Type[] ports = [.. domain.GetTypes().Where(type => type.IsInterface && type.Name.EndsWith("CommandRepository", StringComparison.Ordinal))];
         Assert.Equal(20, ports.Length);
         Assert.All(ports, port => Assert.Contains(port.GetInterfaces(), parent => parent.IsGenericType && parent.GetGenericTypeDefinition().Name == "IGenericCommandRepository`2"));
-        Assembly application = Application.AssemblyReference.Assembly;
+        var application = System.Reflection.Assembly.Load("OrderPro.Modules.MarketingIntel.Application");
         Assert.DoesNotContain(application.GetReferencedAssemblies(), dependency => dependency.Name is "Dapper" or "Microsoft.EntityFrameworkCore" or "Microsoft.Data.SqlClient");
-        Assembly[] layers = [domain, application, typeof(MarketingIntelDbContext).Assembly, typeof(MarketingIntelModule).Assembly, Presentation.AssemblyReference.Assembly];
+        Assembly[] layers = [domain, application, typeof(MarketingIntelDbContext).Assembly, typeof(MarketingIntelModule).Assembly, System.Reflection.Assembly.Load("OrderPro.Modules.MarketingIntel.Presentation")];
         foreach (Assembly layer in layers)
         {
             Assert.All(layer.GetReferencedAssemblies().Where(reference => reference.Name!.StartsWith("OrderPro.Modules.", StringComparison.Ordinal) && !reference.Name.StartsWith("OrderPro.Modules.MarketingIntel.", StringComparison.Ordinal)), reference => Assert.EndsWith(".PublicApi", reference.Name!));

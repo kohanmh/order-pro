@@ -189,7 +189,7 @@ public sealed class SalesAiSqlTests
             ["ConnectionStrings:ReadDatabase"] = fixture.ReadConnection,
             ["ConnectionStrings:WriteDatabase"] = fixture.WriteConnection
         });
-        builder.Services.AddApplication([Application.AssemblyReference.Assembly]);
+        builder.Services.AddApplication([System.Reflection.Assembly.Load("OrderPro.Modules.SalesAi.Application")]);
         builder.Services.AddSalesAiModule(builder.Configuration);
         builder.Services.AddSingleton<IDateTimeProvider, FixtureClock>();
         builder.Services.AddSingleton<ICustomerDirectoryClient>(new FixtureCustomers(customer, store));

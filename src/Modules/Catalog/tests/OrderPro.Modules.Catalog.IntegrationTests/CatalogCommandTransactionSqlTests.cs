@@ -64,7 +64,7 @@ public sealed class CatalogCommandTransactionSqlTests
         await using ServiceProvider provider = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IDateTimeProvider, TestClock>()
-            .AddApplication([Application.AssemblyReference.Assembly])
+            .AddApplication([System.Reflection.Assembly.Load("OrderPro.Modules.Catalog.Application")])
             .AddCatalogModule(configuration)
             .ConfigureDbContext<CatalogDbContext>(options => options.AddInterceptors(interceptor))
             .BuildServiceProvider();

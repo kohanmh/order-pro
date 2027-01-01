@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using System.Reflection;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
@@ -12,11 +13,11 @@ namespace OrderPro.Modules.Finance.Bootstrapper;
 
 public static class FinanceModule
 {
-    public static Assembly ApplicationAssembly => Application.AssemblyReference.Assembly;
+    public static Assembly ApplicationAssembly => ModuleAssemblyDiscovery.ApplicationOf<FinanceBootstrapper>();
 
     public static IServiceCollection AddFinanceModule(this IServiceCollection services, IConfiguration configuration)
     {
-        Assembly presentation = Presentation.AssemblyReference.Assembly;
+        Assembly presentation = ModuleAssemblyDiscovery.PresentationOf<FinanceBootstrapper>();
         services.AddEndpoints(presentation);
         services.AddApiVersioningConfiguration();
         services.AddFinanceInfrastructure(configuration);

@@ -10,7 +10,7 @@ public interface IModuleBootstrapper
 {
     string Name { get; }
     int Order { get; }
-    Assembly ApplicationAssembly { get; }
+    Assembly ApplicationAssembly => ModuleAssemblyDiscovery.ApplicationOf(GetType());
 
     int ConfigurationOrder => Order;
     bool UseExternalConnectionOverrides => false;

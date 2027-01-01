@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.FieldSales.Application.Visits.PublicApi;
 using System.Reflection;
 using Microsoft.Extensions.Configuration;
@@ -12,11 +13,11 @@ namespace OrderPro.Modules.FieldSales.Bootstrapper;
 
 public static class FieldSalesModule
 {
-    public static Assembly ApplicationAssembly => Application.AssemblyReference.Assembly;
+    public static Assembly ApplicationAssembly => ModuleAssemblyDiscovery.ApplicationOf<FieldSalesBootstrapper>();
 
     public static IServiceCollection AddFieldSalesModule(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddEndpoints(Presentation.AssemblyReference.Assembly);
+        services.AddEndpoints(ModuleAssemblyDiscovery.PresentationOf<FieldSalesBootstrapper>());
         services.AddApiVersioningConfiguration();
         services.AddFieldSalesInfrastructure(configuration);
         services.AddScoped<IFieldSalesApi, FieldSalesApi>();

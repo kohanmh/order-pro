@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.Catalog.Application;
 using System.Reflection;
 using MassTransit;
@@ -12,11 +13,11 @@ namespace OrderPro.Modules.Catalog.Bootstrapper;
 
 public static class CatalogModule
 {
-    public static Assembly ApplicationAssembly => Application.AssemblyReference.Assembly;
+    public static Assembly ApplicationAssembly => ModuleAssemblyDiscovery.ApplicationOf<CatalogBootstrapper>();
 
     public static IServiceCollection AddCatalogModule(this IServiceCollection services, IConfiguration configuration)
     {
-        Assembly presentation = Presentation.AssemblyReference.Assembly;
+        Assembly presentation = ModuleAssemblyDiscovery.PresentationOf<CatalogBootstrapper>();
         services.AddEndpoints(presentation);
         services.AddApiVersioningConfiguration();
         services.AddCatalogApplication();

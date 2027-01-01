@@ -15,7 +15,7 @@ public sealed class CatalogIdempotencyGoldenTests
     [Fact]
     public async Task Migrated_handlers_reserve_the_exact_committed_golden_receipts()
     {
-        Type[] handlers = [.. Application.AssemblyReference.Assembly.GetTypes()
+        Type[] handlers = [.. System.Reflection.Assembly.Load("OrderPro.Modules.Catalog.Application").GetTypes()
             .Where(type => type.GetConstructors().Any(ctor => ctor.GetParameters().Any(parameter =>
                 parameter.ParameterType == typeof(IBusinessIdempotency<CatalogWriteModule>))))
             .OrderBy(type => type.Name, StringComparer.Ordinal)];

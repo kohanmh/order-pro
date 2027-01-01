@@ -1,5 +1,7 @@
 using OrderPro.Modules.Catalog.Bootstrapper;
 using NetArchTest.Rules;
+using System.Reflection;
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.Catalog.ArchitectureTests.Abstractions;
 
 namespace OrderPro.Modules.Catalog.ArchitectureTests.Layers;
@@ -65,7 +67,9 @@ public class LayerTests : BaseTest
         Assert.Same(ApplicationAssembly, CatalogModule.ApplicationAssembly);
         Assert.Contains(ApplicationAssembly.GetName().Name, references);
         Assert.Contains(InfrastructureAssembly.GetName().Name, references);
-        Assert.Contains(PresentationAssembly.GetName().Name, references);
+        Assert.Contains(bootstrapper.GetCustomAttributes<AssemblyMetadataAttribute>(), attribute =>
+            attribute.Key == "OrderPro.ModuleProject" && attribute.Value == PresentationAssembly.GetName().Name);
+        Assert.Same(PresentationAssembly, ModuleAssemblyDiscovery.PresentationOf<CatalogBootstrapper>());
         foreach (System.Reflection.Assembly layer in new[] { DomainAssembly, ApplicationAssembly, InfrastructureAssembly, PresentationAssembly })
         {
             Assert.DoesNotContain(layer.GetReferencedAssemblies(), reference => reference.Name == bootstrapper.GetName().Name);

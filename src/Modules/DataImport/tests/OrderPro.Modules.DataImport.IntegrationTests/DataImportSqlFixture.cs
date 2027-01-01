@@ -84,8 +84,8 @@ internal sealed class DataImportSqlFixture : IAsyncDisposable
 
         _configurations.Add(configuration);
         Assembly[] assemblies = destinations
-            ? [Application.AssemblyReference.Assembly, CatalogModule.ApplicationAssembly, CustomersModule.ApplicationAssembly, PricingModule.ApplicationAssembly]
-            : [Application.AssemblyReference.Assembly];
+            ? [System.Reflection.Assembly.Load("OrderPro.Modules.DataImport.Application"), CatalogModule.ApplicationAssembly, CustomersModule.ApplicationAssembly, PricingModule.ApplicationAssembly]
+            : [System.Reflection.Assembly.Load("OrderPro.Modules.DataImport.Application")];
         IServiceCollection services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IDateTimeProvider>(new Clock())
