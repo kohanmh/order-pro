@@ -41,7 +41,7 @@ public static class PricingInfrastructure
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(PricingQueryModule), (_, _) => new DbConnectionFactory(readConnectionString));
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(PricingWriteModule), (_, _) => new DbConnectionFactory(databaseConnectionString));
         services.AddModuleReadPersistence<PricingQueryModule>(configuration, "pricing", Schemas.Pricing,
-            typeof(PricingInfrastructure).Assembly, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
+            scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
 
 
         services.AddModuleCommandPersistence<PricingDbContext, IUnitOfWork, PricingUnitOfWork>(

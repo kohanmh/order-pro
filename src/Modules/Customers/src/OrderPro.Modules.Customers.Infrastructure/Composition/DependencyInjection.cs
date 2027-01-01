@@ -73,8 +73,7 @@ public static class DependencyInjection
         services.AddScoped<ICustomersBulkImportSession, CustomersBulkImportSession>();
 
         services.AddModuleReadPersistence<CustomersQueryModule>(
-            configuration, "Customers", Schemas.Customers, typeof(CustomersDbContext).Assembly,
-            scanRepositories: true,
+            configuration, "Customers", Schemas.Customers, scanRepositories: true,
             normalizedSearchParameters: [("Customers.GetVendorBranchAccessRequests", "StoreName")],
             enforceSchemaOwnership: true,
             useKeyedReadConnection: true,

@@ -74,7 +74,7 @@ public static class OrderingInfrastructure
         (string read, string databaseConnectionString) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
         services.AddKeyedScoped<OrderPro.BuildingBlocks.Application.Data.IDbConnectionFactory>(typeof(OrderingQueryModule), (_, _) => new DbConnectionFactory(read));
         services.AddModuleReadPersistence<OrderingQueryModule>(configuration, "ordering", Schemas.Ordering,
-            typeof(OrderingInfrastructure).Assembly, scanRepositories: true, normalizedSearchParameters: [],
+            scanRepositories: true, normalizedSearchParameters: [],
             enforceSchemaOwnership: true, useKeyedReadConnection: true);
 
         services.AddModuleCommandPersistence<OrderingDbContext, IUnitOfWork, OrderingUnitOfWork>(

@@ -69,7 +69,7 @@ public static class CatalogInfrastructure
             (_, _) => new DbConnectionFactory(writeConnectionString));
 
         services.AddModuleReadPersistence<CatalogQueryModule>(configuration, "catalog", Schemas.Catalog,
-            typeof(CatalogInfrastructure).Assembly, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
+            scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
 
         // EF Core - Write
         services.AddModuleCommandPersistence<CatalogDbContext, IUnitOfWork, CatalogUnitOfWork>(

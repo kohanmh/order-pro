@@ -33,7 +33,7 @@ public static class FieldSalesInfrastructure
         (string read, string databaseConnectionString) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(FieldSalesQueryModule), (_, _) => new DbConnectionFactory(read));
         services.AddModuleReadPersistence<FieldSalesQueryModule>(configuration, "fieldsales", Schemas.FieldSales,
-            typeof(FieldSalesInfrastructure).Assembly, scanRepositories: true, normalizedSearchParameters: [],
+            scanRepositories: true, normalizedSearchParameters: [],
             enforceSchemaOwnership: true, useKeyedReadConnection: true);
 
         services.AddModuleCommandPersistence<FieldSalesDbContext, IUnitOfWork, FieldSalesUnitOfWork>(

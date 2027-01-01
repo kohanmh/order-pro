@@ -32,7 +32,7 @@ public static class NotificationInfrastructure
         (string read, string write) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(NotificationQueryModule), (_, _) => new DbConnectionFactory(read));
         services.AddModuleReadPersistence<NotificationQueryModule>(configuration, "notification", Schemas.Notification,
-            typeof(NotificationInfrastructure).Assembly, scanRepositories: true, normalizedSearchParameters: [],
+            scanRepositories: true, normalizedSearchParameters: [],
             enforceSchemaOwnership: true, useKeyedReadConnection: true);
         // Publish the module-owned default to the generic runtime-settings store.
         if (string.IsNullOrWhiteSpace(configuration["RuntimeSettings:SMS_PROVIDER"]))

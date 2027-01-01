@@ -35,8 +35,7 @@ public static class DependencyInjection
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(SalesAiQueryModule), (_, _) => new DbConnectionFactory(readConnection));
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(SalesAiWriteModule), (_, _) => new DbConnectionFactory(writeConnection));
         services.AddModuleReadPersistence<SalesAiQueryModule>(
-            configuration, "SalesAi", Schemas.SalesAi, typeof(SalesAiDbContext).Assembly,
-            scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
+            configuration, "SalesAi", Schemas.SalesAi, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
         services.AddModuleCommandPersistence<SalesAiDbContext, IUnitOfWork, SalesAiUnitOfWork>(
             writeConnection, Schemas.SalesAi);
         services.AddModuleMessaging<SalesAiWriteModule, SalesAiDbContext, IUnitOfWork>(

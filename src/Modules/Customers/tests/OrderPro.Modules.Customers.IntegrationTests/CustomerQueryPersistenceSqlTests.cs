@@ -45,21 +45,23 @@ public sealed class CustomerQueryPersistenceSqlTests
         using var configuration = new ConfigurationManager();
         var services = new ServiceCollection();
         services.AddModuleReadPersistence<CustomersQueryModule>(
-            configuration, "Customers", "customers", typeof(CustomersDbContext).Assembly);
+            configuration, "Customers", "customers");
 
         ServiceDescriptor repository = Assert.Single(services, s => s.ServiceType == typeof(ICustomerQueryRepository));
         Assert.Equal(ServiceLifetime.Scoped, repository.Lifetime);
         Assert.Throws<InvalidOperationException>(() => services.AddModuleReadPersistence<CustomersQueryModule>(
-            configuration, "Customers", "customers", typeof(CustomersDbContext).Assembly));
+            configuration, "Customers", "customers"));
         Assert.Throws<InvalidOperationException>(() => services.AddModuleReadPersistence<CustomerQueryPersistenceSqlTests>(
-            configuration, "Customers", "customers", typeof(CustomersDbContext).Assembly));
+            configuration, "Customers", "customers"));
 
+        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddModuleReadPersistence<CustomersQueryModule>(
+            configuration, "Catalog", "catalog"));
         var explicitServices = new ServiceCollection();
         explicitServices.AddScoped<ICustomerQueryRepository>(_ => throw new InvalidOperationException());
         Assert.Throws<InvalidOperationException>(() => explicitServices.AddModuleReadPersistence<CustomersQueryModule>(
-            configuration, "Customers", "customers", typeof(CustomersDbContext).Assembly));
+            configuration, "Customers", "customers"));
         explicitServices.AddModuleReadPersistence<CustomersQueryModule>(
-            configuration, "Customers", "customers", typeof(CustomersDbContext).Assembly, scanRepositories: false);
+            configuration, "Customers", "customers", scanRepositories: false);
         Assert.Single(explicitServices, s => s.ServiceType == typeof(ICustomerQueryRepository));
     }
 

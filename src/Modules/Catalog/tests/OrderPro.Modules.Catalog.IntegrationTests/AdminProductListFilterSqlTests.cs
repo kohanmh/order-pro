@@ -127,7 +127,7 @@ public sealed class AdminProductListFilterSqlTests
         {
             IServiceCollection services = new ServiceCollection().AddLogging();
             services.AddModuleReadPersistence<CatalogQueryModule>(new ConfigurationBuilder().Build(), "catalog", "catalog",
-                typeof(CatalogInfrastructure).Assembly, true, [], enforceSchemaOwnership: true, readConnections: new SqlFactory(connectionString));
+                true, [], enforceSchemaOwnership: true, readConnections: new SqlFactory(connectionString));
             _provider = services.BuildServiceProvider();
             _scope = _provider.CreateScope();
             Repository = _scope.ServiceProvider.GetRequiredService<IAdminProductQueryRepository>();

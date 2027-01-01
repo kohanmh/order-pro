@@ -4,7 +4,7 @@ Status: Accepted for new Queries and implemented in Customers, the only approved
 
 ## Decision
 
-Query handlers use concept-based ports in Application. Infrastructure supplies reviewed and parameterized SQL to `IDapperQueryExecutor<TModule>`. Register through `AddModuleReadPersistence` with the owning marker and scan only the designated Infrastructure assembly. Contracts belong to the owning Application assembly. Startup detects registration conflicts.
+Query handlers use concept-based ports in Application. Infrastructure supplies reviewed and parameterized SQL to `IDapperQueryExecutor<TModule>`. Register through `AddModuleReadPersistence` with the owning marker; the shared registration derives the Infrastructure assembly from TModule and verifies module ownership without a separate Assembly argument. Contracts belong to the owning Application assembly. Startup detects registration conflicts.
 
 Customers uses the module-keyed `ConnectionStrings:ReadDatabase` for Queries and Checkout. Module configuration may fall back to the host value of the same key, subject to the isolation and startup checks. `ConnectionStrings:WriteDatabase` is reserved for write persistence. When using the cutover provisioning scripts, use separate principals and grant the Query principal only required read access within the schema. Verify both connection destinations during deployment. Existing modules that have not migrated keep their current connection wiring pending a separately approved migration.
 

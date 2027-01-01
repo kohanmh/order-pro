@@ -118,8 +118,7 @@ public static class DependencyInjection
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(AssistantQueryModule), (_, _) => new DbConnectionFactory(readConnection));
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(AssistantWriteModule), (_, _) => new DbConnectionFactory(writeConnection));
         services.AddModuleReadPersistence<AssistantQueryModule>(
-            configuration, "Assistant", Schemas.Assistant, typeof(AssistantDbContext).Assembly,
-            scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
+            configuration, "Assistant", Schemas.Assistant, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
         services.AddModuleCommandPersistence<AssistantDbContext, IUnitOfWork, AssistantUnitOfWork>(
             writeConnection, Schemas.Assistant);
         services.AddModuleMessaging<AssistantWriteModule, AssistantDbContext, IUnitOfWork>(

@@ -14,6 +14,14 @@ namespace OrderPro.ArchitectureTests.Layers;
 public sealed class ModuleQueryRepositoryRegistrationTests
 {
     [Fact]
+    public void Read_persistence_registration_does_not_accept_an_independent_repository_assembly()
+    {
+        Assert.DoesNotContain(typeof(ModuleQueryPersistenceExtensions).GetMethods()
+                .Where(method => method.Name == nameof(ModuleQueryPersistenceExtensions.AddModuleReadPersistence))
+                .SelectMany(method => method.GetParameters()),
+            parameter => parameter.ParameterType == typeof(System.Reflection.Assembly));
+    }
+    [Fact]
     public void Every_module_discovers_its_read_ports_with_the_owning_executor_and_scoped_lifetime()
     {
         using var configuration = new ConfigurationManager();

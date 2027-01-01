@@ -63,7 +63,7 @@ public static class DataImportInfrastructure
             return new DbConnectionFactory(source);
         });
         services.AddModuleReadPersistence<DataImportSourceQueryModule>(configuration, "dataimport", "dbo",
-            typeof(DataImportInfrastructure).Assembly, scanRepositories: true, normalizedSearchParameters: [],
+            scanRepositories: true, normalizedSearchParameters: [],
             enforceSchemaOwnership: true, useKeyedReadConnection: true);
         DapperDateOnlyMapping.Register();
         services.AddScoped<EtlPublicationBatchReader>();

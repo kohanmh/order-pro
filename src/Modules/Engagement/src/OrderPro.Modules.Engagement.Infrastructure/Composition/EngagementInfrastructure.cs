@@ -50,7 +50,7 @@ public static class EngagementInfrastructure
         (string read, string databaseConnectionString) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(EngagementQueryModule), (_, _) => new DbConnectionFactory(read));
         services.AddModuleReadPersistence<EngagementQueryModule>(configuration, "engagement", Schemas.Engagement,
-            typeof(EngagementInfrastructure).Assembly, scanRepositories: true, normalizedSearchParameters: [],
+            scanRepositories: true, normalizedSearchParameters: [],
             enforceSchemaOwnership: true, useKeyedReadConnection: true);
 
         services.AddHttpContextAccessor();

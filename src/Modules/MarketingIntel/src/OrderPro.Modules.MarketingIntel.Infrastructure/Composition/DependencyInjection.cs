@@ -55,8 +55,7 @@ public static class DependencyInjection
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(MarketingIntelQueryModule), (_, _) => new DbConnectionFactory(readConnection));
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(MarketingIntelWriteModule), (_, _) => new DbConnectionFactory(writeConnection));
         services.AddModuleReadPersistence<MarketingIntelQueryModule>(
-            configuration, "MarketingIntel", Schemas.MarketingIntel, typeof(MarketingIntelDbContext).Assembly,
-            scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
+            configuration, "MarketingIntel", Schemas.MarketingIntel, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
         services.AddModuleCommandPersistence<MarketingIntelDbContext, IUnitOfWork, MarketingIntelUnitOfWork>(
             writeConnection, Schemas.MarketingIntel);
         services.AddModuleMessaging<MarketingIntelWriteModule, MarketingIntelDbContext, IUnitOfWork>(

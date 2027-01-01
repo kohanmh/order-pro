@@ -38,7 +38,7 @@ public static class InventoryInfrastructure
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(InventoryQueryModule), (_, _) => new DbConnectionFactory(read));
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(InventoryWriteModule), (_, _) => new DbConnectionFactory(write));
         services.AddModuleReadPersistence<InventoryQueryModule>(configuration, "inventory", Schemas.Inventory,
-            typeof(InventoryInfrastructure).Assembly, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
+            scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
         services.AddModuleCommandPersistence<InventoryDbContext, IUnitOfWork, InventoryUnitOfWork>(
             write, Schemas.Inventory);
         services.AddModuleBusinessIdempotency<InventoryWriteModule, InventoryDbContext, OrderPro.Modules.Inventory.Application.Abstractions.Idempotency.InventoryIdempotencyPolicy>();

@@ -12,9 +12,8 @@ public static class ModuleQueryPersistenceExtensions
         IConfiguration configuration,
         string moduleName,
         string schema,
-        Assembly repositoryAssembly,
         bool scanRepositories = true) =>
-        services.AddModuleReadPersistence<TModule>(configuration, moduleName, schema, repositoryAssembly,
+        services.AddModuleReadPersistence<TModule>(configuration, moduleName, schema,
             scanRepositories, normalizedSearchParameters: []);
 
     public static IServiceCollection AddModuleReadPersistence<TModule>(
@@ -22,7 +21,6 @@ public static class ModuleQueryPersistenceExtensions
         IConfiguration configuration,
         string moduleName,
         string schema,
-        Assembly repositoryAssembly,
         bool scanRepositories,
         IReadOnlyCollection<(string QueryId, string Parameter)> normalizedSearchParameters,
         bool enforceSchemaOwnership = false,
@@ -32,13 +30,10 @@ public static class ModuleQueryPersistenceExtensions
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(moduleName);
         ArgumentException.ThrowIfNullOrWhiteSpace(schema);
-        if (typeof(TModule).Assembly != repositoryAssembly)
-        {
-            throw new InvalidOperationException("The read module marker must be in the repository assembly.");
-        }
-
+        Assembly repositoryAssembly = typeof(TModule).Assembly;
         string infrastructureName = repositoryAssembly.GetName().Name!;
-        if (!infrastructureName.EndsWith(".Infrastructure", StringComparison.Ordinal))
+        if (!string.Equals(infrastructureName, $"OrderPro.Modules.{moduleName}.Infrastructure",
+                StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("Query repository scanning requires the owning Infrastructure assembly.");
         }

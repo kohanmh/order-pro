@@ -416,7 +416,7 @@ public sealed class VolumeQuantityUnitDropSqlTests
     {
         IServiceCollection services = new ServiceCollection().AddLogging();
         services.AddModuleReadPersistence<EngagementQueryModule>(new ConfigurationBuilder().Build(), "engagement", "engagement",
-            typeof(EngagementInfrastructure).Assembly, true, [], enforceSchemaOwnership: true,
+            true, [], enforceSchemaOwnership: true,
             readConnections: new DbConnectionFactory(connectionString));
         return services.BuildServiceProvider();
     }

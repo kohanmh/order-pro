@@ -55,7 +55,7 @@ public static class IdentityInfrastructure
     {
         (string read, string write) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(IdentityQueryModule), (_, _) => new DbConnectionFactory(read));
-        services.AddModuleReadPersistence<IdentityQueryModule>(configuration, "identity", Schemas.Identity, typeof(IdentityInfrastructure).Assembly, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
+        services.AddModuleReadPersistence<IdentityQueryModule>(configuration, "identity", Schemas.Identity, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
         services.Configure<KeyCloakOptions>(configuration.GetSection("Identity:KeyCloak"));
         services.Configure<IdentityInternalOptions>(configuration.GetSection(IdentityInternalOptions.SectionName));
         services.Configure<OtpOptions>(configuration.GetSection(OtpOptions.SectionName));
