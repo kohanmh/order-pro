@@ -101,7 +101,7 @@ public static class OrderingInfrastructure
         System.Reflection.Assembly handlers = Application.AssemblyReference.Assembly;
         var routes = new ModuleMessagingRoutes("ordering", preserveLegacyTypedInbox: true);
         routes.SetDomainFailurePolicy(OutboxRetryPolicy.Classify);
-        services.AddModuleMessaging<OrderingWriteModule, OrderingDbContext, IUnitOfWork>(routes, GetOrderingMessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
+        services.AddModuleMessaging<OrderingWriteModule, OrderingDbContext, IUnitOfWork>(routes, GetOrderingMessagingOptions(configuration), handlers, discoverDomainHandlers: true, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
         services.ConfigureOptions<ConfigureReconcileDiscountReservationsJob>();
 
 

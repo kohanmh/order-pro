@@ -134,7 +134,7 @@ public static class CatalogInfrastructure
         var routes = new ModuleMessagingRoutes("catalog", preserveLegacyTypedInbox: true);
 
         services.AddModuleMessaging<CatalogWriteModule, CatalogDbContext, IUnitOfWork>(
-            routes, GetCatalogMessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true);
+            routes, GetCatalogMessagingOptions(configuration), handlers, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
     }
 }
 // => Migration & Update Database

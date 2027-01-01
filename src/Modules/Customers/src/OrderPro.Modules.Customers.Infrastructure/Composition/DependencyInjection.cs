@@ -124,6 +124,6 @@ public static class DependencyInjection
         var routes = new ModuleMessagingRoutes("customers");
         services.AddModuleMessaging<CustomersWriteModule, CustomersDbContext, ICustomersUnitOfWork>(
             routes, GetCustomersMessagingOptions(configuration),
-            handlerAssembly, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true);
+            handlerAssembly, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
     }
 }

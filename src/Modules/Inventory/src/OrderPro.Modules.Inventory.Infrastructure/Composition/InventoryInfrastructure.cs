@@ -50,7 +50,7 @@ public static class InventoryInfrastructure
         services.AddHttpContextAccessor();
         var routes = new ModuleMessagingRoutes("inventory", preserveLegacyTypedInbox: true);
         services.AddModuleMessaging<InventoryWriteModule, InventoryDbContext, IUnitOfWork>(routes,
-            GetInventoryMessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
+            GetInventoryMessagingOptions(configuration), handlers, discoverDomainHandlers: true, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
     }
 
     public static ModuleMessagingOptions GetInventoryMessagingOptions(IConfiguration configuration)

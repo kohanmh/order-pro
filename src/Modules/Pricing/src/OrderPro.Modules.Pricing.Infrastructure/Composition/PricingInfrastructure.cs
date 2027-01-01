@@ -53,7 +53,7 @@ public static class PricingInfrastructure
 
         var routes = new ModuleMessagingRoutes("pricing");
         services.AddModuleMessaging<PricingWriteModule, PricingDbContext, IUnitOfWork>(
-            routes, GetPricingMessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
+            routes, GetPricingMessagingOptions(configuration), handlers, discoverDomainHandlers: true, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
     }
 
     public static ModuleMessagingOptions GetPricingMessagingOptions(IConfiguration configuration)

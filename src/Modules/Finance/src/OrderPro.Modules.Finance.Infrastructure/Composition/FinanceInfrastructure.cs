@@ -48,7 +48,7 @@ public static class FinanceInfrastructure
         services.AddSingleton<IWalletReceiptStore, FileSystemWalletReceiptStore>();
 
         var routes = new ModuleMessagingRoutes("finance", preserveLegacyTypedInbox: true);
-        services.AddModuleMessaging<FinanceWriteModule, FinanceDbContext, IUnitOfWork>(routes, GetMessagingOptions(configuration), presentation, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
+        services.AddModuleMessaging<FinanceWriteModule, FinanceDbContext, IUnitOfWork>(routes, GetMessagingOptions(configuration), presentation, discoverDomainHandlers: true, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
     }
 
     public static ModuleMessagingOptions GetMessagingOptions(IConfiguration configuration)

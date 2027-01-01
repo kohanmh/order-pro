@@ -29,7 +29,7 @@ For Customers, follow the [Customers reference rule](12-customers-reference.mdc)
 
 ## Domain handler composition
 
-Pass the owning module Application assembly explicitly as `domainHandlersAssembly` to `AddModuleMessaging`. BuildingBlocks discovers concrete closed `IDomainEventHandler<T>` implementations, registers them scoped by concrete type, and derives exact local event routes. Handlers for the same event run in deterministic ordinal full-name order; do not make handlers depend on registration order. Enable the owning Unified worker when introducing a domain handler. Preserve existing domain event type names, persisted source/version/IDs, Integration Event declarations, Inbox HandlerKey values and RabbitMQ endpoints. Explicit route registration remains available for isolated fixtures.
+Enable `discoverDomainHandlers: true` in `AddModuleMessaging`. The owning Application assembly is determined from the existing module UnitOfWork interface (validated against the context owner); never pass a separate AssemblyReference for Domain discovery. BuildingBlocks discovers concrete closed `IDomainEventHandler<T>` implementations, registers them scoped by concrete type, and derives exact local event routes. Handlers for the same event run in deterministic ordinal full-name order; do not make handlers depend on registration order. Enable the owning Unified worker when introducing a domain handler. Preserve existing domain event type names, persisted source/version/IDs, Integration Event declarations, Inbox HandlerKey values and RabbitMQ endpoints. Explicit route registration remains available for isolated fixtures.
 
 ## Integration event composition
 

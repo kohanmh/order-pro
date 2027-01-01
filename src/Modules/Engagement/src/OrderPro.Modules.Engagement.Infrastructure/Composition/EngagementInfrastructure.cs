@@ -91,7 +91,7 @@ public static class EngagementInfrastructure
         // Notification enqueue is a synchronous PublicApi call owned by Notification.
         services.AddModuleMessaging<EngagementWriteModule, EngagementDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes("engagement"), GetMessagingOptions(configuration),
-            Application.AssemblyReference.Assembly, startWorkers: false, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true);
+            Application.AssemblyReference.Assembly, startWorkers: false, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
     }
 
     public static ModuleMessagingOptions GetMessagingOptions(IConfiguration configuration)

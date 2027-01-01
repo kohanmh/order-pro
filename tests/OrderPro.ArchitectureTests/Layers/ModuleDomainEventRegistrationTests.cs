@@ -1,8 +1,10 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Api.Extensions;
 using OrderPro.BuildingBlocks.Application;
 using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Clock;
@@ -47,6 +49,7 @@ public sealed class ModuleDomainEventRegistrationTests
         using IServiceScope first = provider.CreateScope();
         using IServiceScope second = provider.CreateScope();
 
+        Type[] contexts = MigrationExtensions.DiscoverModuleDbContexts(services);
         Assert.Equal(14, modules.Length);
         int count = 0;
         foreach (IModuleBootstrapper module in modules)
@@ -54,7 +57,13 @@ public sealed class ModuleDomainEventRegistrationTests
             string moduleName = module.ApplicationAssembly.GetName().Name!.Split('.')[2];
             var routes = new ModuleMessagingRoutes(module.Name);
             var discoveredServices = new ServiceCollection();
-            ModuleDomainEventRegistration.AddHandlers(discoveredServices, routes, module.ApplicationAssembly);
+            Type context = Assert.Single(contexts, type => type.Name == moduleName + "DbContext");
+            Type contractOwner = Assert.Single(services, descriptor =>
+                    descriptor.ServiceType.IsInterface
+                    && descriptor.ServiceType.IsAssignableTo(typeof(ICommandUnitOfWork))
+                    && descriptor.ServiceType.Assembly == module.ApplicationAssembly)
+                .ServiceType;
+            ModuleDomainEventRegistration.AddHandlers(discoveredServices, routes, context, contractOwner);
             (string Event, string Handler)[] actual = [.. routes.Domain.SelectMany(pair =>
                 pair.Value.Select(handler => (Event: pair.Key.Name, Handler: handler.Name)))];
             Assert.Equal(Expected.Where(row => row.Module == moduleName)
@@ -89,16 +98,32 @@ public sealed class ModuleDomainEventRegistrationTests
     {
         var routes = new ModuleMessagingRoutes("probe");
         var services = new ServiceCollection();
-        ModuleDomainEventRegistration.AddHandlers(services, routes, typeof(ProbeEvent).Assembly);
+        ModuleDomainEventRegistration.AddHandlers(services, routes, typeof(ProbeContext), typeof(IProbeUnitOfWork));
 
         Assert.Equal([typeof(AlphaHandler), typeof(ZetaHandler)], routes.Domain[typeof(ProbeEvent)]);
         Assert.Equal([typeof(DerivedHandler)], routes.Domain[typeof(DerivedEvent)]);
         Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(AbstractHandler)
             || descriptor.ServiceType == typeof(OpenHandler<>));
         Assert.Throws<InvalidOperationException>(() =>
-            ModuleDomainEventRegistration.AddHandlers(services, routes, typeof(ProbeEvent).Assembly));
+            ModuleDomainEventRegistration.AddHandlers(services, routes, typeof(ProbeContext), typeof(IProbeUnitOfWork)));
     }
 
+    [Fact]
+    public void Discovery_rejects_shared_or_foreign_unit_of_work_contracts()
+    {
+        var routes = new ModuleMessagingRoutes("probe");
+        var services = new ServiceCollection();
+        Assert.Throws<InvalidOperationException>(() =>
+            ModuleDomainEventRegistration.AddHandlers(services, routes, typeof(ProbeContext), typeof(ICommandUnitOfWork)));
+        Assert.Throws<InvalidOperationException>(() =>
+            ModuleDomainEventRegistration.AddHandlers(services, routes, typeof(ProbeContext),
+                typeof(OrderPro.Modules.Customers.Application.Abstractions.Data.ICustomersUnitOfWork)));
+        Assert.Empty(services);
+        Assert.Empty(routes.Domain);
+    }
+
+    private interface IProbeUnitOfWork : ICommandUnitOfWork;
+    private sealed class ProbeContext : DbContext;
     private record ProbeEvent(Guid Id, DateTime OccurredOnUtc) : IDomainEvent;
     private sealed record DerivedEvent(Guid Id, DateTime OccurredOnUtc) : ProbeEvent(Id, OccurredOnUtc);
     private abstract class AbstractHandler : DomainEventHandler<ProbeEvent>;

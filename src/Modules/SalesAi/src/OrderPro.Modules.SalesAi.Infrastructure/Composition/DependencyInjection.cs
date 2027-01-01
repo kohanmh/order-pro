@@ -41,7 +41,7 @@ public static class DependencyInjection
             writeConnection, Schemas.SalesAi);
         services.AddModuleMessaging<SalesAiWriteModule, SalesAiDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes(Schemas.SalesAi), new ModuleMessagingOptions(),
-            Application.AssemblyReference.Assembly, startWorkers: false, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true);
+            Application.AssemblyReference.Assembly, startWorkers: false, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
         services.AddHttpContextAccessor();
         services.AddScoped<ISalesAiCaller, SalesAiCaller>();
         services.AddScoped<ICatalogProductClient, CatalogProductClient>();

@@ -218,7 +218,7 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             {
                 FreshHeadStartSeconds = headStart,
                 Delivery = new ModuleOutboxOptions { PollMilliseconds = 75, InitialRetryMilliseconds = 75, MaxRetryMilliseconds = 250 }
-            }, typeof(DomainFixture).Assembly, domainHandlersAssembly: typeof(DomainFixture).Assembly);
+            }, typeof(DomainFixture).Assembly, discoverDomainHandlers: true);
         services.AddMassTransit(registration =>
         {
             if (observe)

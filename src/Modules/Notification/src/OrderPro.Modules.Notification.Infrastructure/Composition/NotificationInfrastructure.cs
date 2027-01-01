@@ -78,7 +78,7 @@ public static class NotificationInfrastructure
 
         var routes = new ModuleMessagingRoutes("notification", preserveLegacyTypedInbox: true);
         services.AddModuleMessaging<NotificationWriteModule, NotificationDbContext, IUnitOfWork>(
-            routes, MessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true);
+            routes, MessagingOptions(configuration), handlers, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
     }
 
     private static void RemoveSmsResilienceHandlers(IList<DelegatingHandler> handlers, IServiceProvider _)
