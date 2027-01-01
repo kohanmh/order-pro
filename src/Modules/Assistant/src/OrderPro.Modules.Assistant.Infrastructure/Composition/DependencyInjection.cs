@@ -116,10 +116,8 @@ public static class DependencyInjection
         });
 
         (string readConnection, string writeConnection) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(AssistantQueryModule), (_, _) => new DbConnectionFactory(readConnection));
         services.AddDiscoveredModuleWriteConnection(System.Reflection.Assembly.GetExecutingAssembly(), writeConnection);
-        services.AddModuleReadPersistence<AssistantQueryModule>(
-            configuration, "Assistant", Schemas.Assistant, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
+        services.AddDiscoveredModuleReadPersistence(System.Reflection.Assembly.GetExecutingAssembly(), configuration, "Assistant", Schemas.Assistant, readConnection);
         services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             writeConnection, Schemas.Assistant);
         services.AddDiscoveredModuleMessaging(System.Reflection.Assembly.GetExecutingAssembly(),

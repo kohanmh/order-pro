@@ -39,10 +39,8 @@ public static class PricingInfrastructure
     {
         (string readConnectionString, string databaseConnectionString) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
 
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(PricingQueryModule), (_, _) => new DbConnectionFactory(readConnectionString));
         services.AddDiscoveredModuleWriteConnection(System.Reflection.Assembly.GetExecutingAssembly(), databaseConnectionString);
-        services.AddModuleReadPersistence<PricingQueryModule>(configuration, "pricing", Schemas.Pricing,
-            scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
+        services.AddDiscoveredModuleReadPersistence(System.Reflection.Assembly.GetExecutingAssembly(), configuration, "pricing", Schemas.Pricing, readConnectionString);
 
 
         services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),

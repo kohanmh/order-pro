@@ -1,5 +1,7 @@
 using System.Reflection;
 using MassTransit;
+using Microsoft.Extensions.Configuration;
+using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
@@ -29,6 +31,43 @@ public static class ModulePersistenceRegistration
         }
 
         return services;
+    }
+
+    public static IServiceCollection AddDiscoveredModuleReadPersistence(this IServiceCollection services,
+        Assembly infrastructure, IConfiguration configuration, string moduleName, string schema,
+        string connectionString, IReadOnlyCollection<(string QueryId, string Parameter)>? normalizedSearchParameters = null,
+        (string QueryId, string Sql)? readTransactionQuery = null) =>
+        services.AddDiscoveredModuleReadPersistence(infrastructure, configuration, moduleName, schema,
+            (_, _) => new DbConnectionFactory(connectionString), normalizedSearchParameters, readTransactionQuery);
+
+    public static IServiceCollection AddDiscoveredModuleReadPersistence(this IServiceCollection services,
+        Assembly infrastructure, IConfiguration configuration, string moduleName, string schema,
+        Func<IServiceProvider, object?, IDbConnectionFactory> readConnectionFactory,
+        IReadOnlyCollection<(string QueryId, string Parameter)>? normalizedSearchParameters = null,
+        (string QueryId, string Sql)? readTransactionQuery = null)
+    {
+        ModulePersistenceTypes types = ModulePersistenceDiscovery.FromInfrastructure(infrastructure);
+        if (!string.Equals(types.Module, moduleName, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Read persistence for {moduleName} cannot use the scope of {types.Module}.");
+        }
+
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(IDbConnectionFactory)
+            && Equals(descriptor.ServiceKey, types.ReadScope)))
+        {
+            throw new InvalidOperationException($"Read connection is already registered for {moduleName}.");
+        }
+
+        services.AddKeyedScoped<IDbConnectionFactory>(types.ReadScope, readConnectionFactory);
+        Func<IServiceCollection, IConfiguration, string, string, bool,
+            IReadOnlyCollection<(string QueryId, string Parameter)>, bool, IDbConnectionFactory?, bool,
+            (string QueryId, string Sql)?, IServiceCollection> register =
+            Close<Func<IServiceCollection, IConfiguration, string, string, bool,
+                IReadOnlyCollection<(string QueryId, string Parameter)>, bool, IDbConnectionFactory?, bool,
+                (string QueryId, string Sql)?, IServiceCollection>>(typeof(ModuleQueryPersistenceExtensions),
+                nameof(ModuleQueryPersistenceExtensions.AddModuleReadPersistence), 10, types.ReadScope);
+        return register(services, configuration, moduleName, schema, true, normalizedSearchParameters ?? [],
+            true, null, true, readTransactionQuery);
     }
 
     public static IServiceCollection AddDiscoveredModuleWriteConnection(this IServiceCollection services,

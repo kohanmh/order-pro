@@ -6,7 +6,7 @@ using OrderPro.BuildingBlocks.Infrastructure.Data;
 
 namespace OrderPro.BuildingBlocks.Infrastructure.Composition;
 
-internal sealed record ModulePersistenceTypes(string Module, Type Context, Type Contract, Type UnitOfWork, Type WriteScope, Type? Policy);
+internal sealed record ModulePersistenceTypes(string Module, Type Context, Type Contract, Type UnitOfWork, Type WriteScope, Type ReadScope, Type? Policy);
 
 internal static class ModulePersistenceDiscovery
 {
@@ -31,6 +31,8 @@ internal static class ModulePersistenceDiscovery
         string owner = name[..^suffix.Length];
         string module = owner[prefix.Length..];
         Type[] implementations = [.. infrastructure.GetTypes().Where(IsConcrete)];
+        Type readScope = ExactlyOne(implementations.Where(type => typeof(IModuleReadScope).IsAssignableFrom(type)),
+            "IModuleReadScope", module);
         Type context = ExactlyOne(implementations.Where(type => typeof(ModuleDbContext).IsAssignableFrom(type)),
             "ModuleDbContext", module);
         Type unitOfWork = ExactlyOne(implementations.Where(type => typeof(EfUnitOfWork<>).MakeGenericType(context).IsAssignableFrom(type)),
@@ -58,7 +60,7 @@ internal static class ModulePersistenceDiscovery
             }
         }
 
-        return new ModulePersistenceTypes(module, context, contract, unitOfWork, writeScope, policy);
+        return new ModulePersistenceTypes(module, context, contract, unitOfWork, writeScope, readScope, policy);
     }
 
     private static bool IsConcrete(Type type) => type.IsClass && !type.IsAbstract && !type.ContainsGenericParameters;

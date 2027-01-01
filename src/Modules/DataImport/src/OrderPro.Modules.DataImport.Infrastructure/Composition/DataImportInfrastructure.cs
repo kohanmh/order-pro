@@ -36,7 +36,7 @@ public static class DataImportInfrastructure
 
         services.Configure<SourceOptions>(configuration.GetSection(SourceOptions.SectionName));
         services.Configure<ExtractOptions>(configuration.GetSection(ExtractOptions.SectionName));
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(DataImportSourceQueryModule), (provider, _) =>
+        services.AddDiscoveredModuleReadPersistence(System.Reflection.Assembly.GetExecutingAssembly(), configuration, "dataimport", "dbo", (provider, _) =>
         {
             string source = provider.GetRequiredService<IOptions<SourceOptions>>().Value.ConnectionString;
             if (string.IsNullOrWhiteSpace(source))
@@ -46,9 +46,6 @@ public static class DataImportInfrastructure
             // Dedicated external publication database; never use the OrderPro write connection.
             return new DbConnectionFactory(source);
         });
-        services.AddModuleReadPersistence<DataImportSourceQueryModule>(configuration, "dataimport", "dbo",
-            scanRepositories: true, normalizedSearchParameters: [],
-            enforceSchemaOwnership: true, useKeyedReadConnection: true);
         DapperDateOnlyMapping.Register();
         services.AddScoped<EtlPublicationBatchReader>();
 

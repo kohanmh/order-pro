@@ -37,10 +37,7 @@ public static class FinanceInfrastructure
     public static void AddFinanceInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         (string readConnectionString, string databaseConnectionString) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(FinanceQueryModule), (_, _) => new DbConnectionFactory(readConnectionString));
-        services.AddModuleReadPersistence<FinanceQueryModule>(configuration, "finance", Schemas.Finance,
-            scanRepositories: true, normalizedSearchParameters: [],
-            enforceSchemaOwnership: true, useKeyedReadConnection: true);
+        services.AddDiscoveredModuleReadPersistence(System.Reflection.Assembly.GetExecutingAssembly(), configuration, "finance", Schemas.Finance, readConnectionString);
 
         services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             databaseConnectionString, Schemas.Finance);

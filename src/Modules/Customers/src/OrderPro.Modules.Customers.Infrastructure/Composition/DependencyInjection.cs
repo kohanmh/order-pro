@@ -62,16 +62,10 @@ public static class DependencyInjection
         services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             writeConnectionString, Schemas.Customers);
         services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersQueryModule),
-            (_, _) => new DbConnectionFactory(readConnectionString));
         services.AddDiscoveredModuleWriteConnection(System.Reflection.Assembly.GetExecutingAssembly(), writeConnectionString);
         services.AddScoped<ICustomersBulkImportSession, CustomersBulkImportSession>();
 
-        services.AddModuleReadPersistence<CustomersQueryModule>(
-            configuration, "Customers", Schemas.Customers, scanRepositories: true,
-            normalizedSearchParameters: [("Customers.GetVendorBranchAccessRequests", "StoreName")],
-            enforceSchemaOwnership: true,
-            useKeyedReadConnection: true,
+        services.AddDiscoveredModuleReadPersistence(System.Reflection.Assembly.GetExecutingAssembly(), configuration, "Customers", Schemas.Customers, readConnectionString, normalizedSearchParameters: [("Customers.GetVendorBranchAccessRequests", "StoreName")],
             readTransactionQuery: ("Customers.CheckoutStoreEligibility", CheckoutStoreLease.EligibilitySql));
         services.AddScoped<IStoreDelegationScope, VisitorStoreDelegationScope>();
         services.AddScoped<ICustomerCaller, CustomerSearchAuthorization>();

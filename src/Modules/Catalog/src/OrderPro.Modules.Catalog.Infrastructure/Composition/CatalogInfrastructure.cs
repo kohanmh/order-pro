@@ -64,12 +64,9 @@ public static class CatalogInfrastructure
             throw new InvalidOperationException("Catalog ReadDatabase and WriteDatabase must use different SQL logins.");
         }
 
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(CatalogQueryModule),
-            (_, _) => new DbConnectionFactory(readConnectionString));
         services.AddDiscoveredModuleWriteConnection(System.Reflection.Assembly.GetExecutingAssembly(), writeConnectionString);
 
-        services.AddModuleReadPersistence<CatalogQueryModule>(configuration, "catalog", Schemas.Catalog,
-            scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
+        services.AddDiscoveredModuleReadPersistence(System.Reflection.Assembly.GetExecutingAssembly(), configuration, "catalog", Schemas.Catalog, readConnectionString);
 
         // EF Core - Write
         services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),

@@ -33,10 +33,8 @@ public static class DependencyInjection
     public static IServiceCollection AddSalesAiInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         (string readConnection, string writeConnection) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(SalesAiQueryModule), (_, _) => new DbConnectionFactory(readConnection));
         services.AddDiscoveredModuleWriteConnection(System.Reflection.Assembly.GetExecutingAssembly(), writeConnection);
-        services.AddModuleReadPersistence<SalesAiQueryModule>(
-            configuration, "SalesAi", Schemas.SalesAi, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
+        services.AddDiscoveredModuleReadPersistence(System.Reflection.Assembly.GetExecutingAssembly(), configuration, "SalesAi", Schemas.SalesAi, readConnection);
         services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             writeConnection, Schemas.SalesAi);
         services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());

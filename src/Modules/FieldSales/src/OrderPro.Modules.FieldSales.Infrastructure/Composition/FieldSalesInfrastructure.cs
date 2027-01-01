@@ -32,10 +32,7 @@ public static class FieldSalesInfrastructure
     {
         DapperDateOnlyMapping.Register();
         (string read, string databaseConnectionString) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(FieldSalesQueryModule), (_, _) => new DbConnectionFactory(read));
-        services.AddModuleReadPersistence<FieldSalesQueryModule>(configuration, "fieldsales", Schemas.FieldSales,
-            scanRepositories: true, normalizedSearchParameters: [],
-            enforceSchemaOwnership: true, useKeyedReadConnection: true);
+        services.AddDiscoveredModuleReadPersistence(System.Reflection.Assembly.GetExecutingAssembly(), configuration, "fieldsales", Schemas.FieldSales, read);
 
         services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             databaseConnectionString, Schemas.FieldSales);

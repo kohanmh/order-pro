@@ -53,10 +53,8 @@ public static class DependencyInjection
         services.AddScoped<IUserDirectoryClient, IdentityUserDirectoryClient>();
         services.AddScoped<IHostDirectory, PublicApiHostDirectory>();
         (string readConnection, string writeConnection) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(MarketingIntelQueryModule), (_, _) => new DbConnectionFactory(readConnection));
         services.AddDiscoveredModuleWriteConnection(System.Reflection.Assembly.GetExecutingAssembly(), writeConnection);
-        services.AddModuleReadPersistence<MarketingIntelQueryModule>(
-            configuration, "MarketingIntel", Schemas.MarketingIntel, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
+        services.AddDiscoveredModuleReadPersistence(System.Reflection.Assembly.GetExecutingAssembly(), configuration, "MarketingIntel", Schemas.MarketingIntel, readConnection);
         services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             writeConnection, Schemas.MarketingIntel);
         services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());

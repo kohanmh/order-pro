@@ -37,10 +37,8 @@ public static class InventoryInfrastructure
     public static void AddInventoryInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         (string read, string write) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(InventoryQueryModule), (_, _) => new DbConnectionFactory(read));
         services.AddDiscoveredModuleWriteConnection(System.Reflection.Assembly.GetExecutingAssembly(), write);
-        services.AddModuleReadPersistence<InventoryQueryModule>(configuration, "inventory", Schemas.Inventory,
-            scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
+        services.AddDiscoveredModuleReadPersistence(System.Reflection.Assembly.GetExecutingAssembly(), configuration, "inventory", Schemas.Inventory, read);
         services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             write, Schemas.Inventory);
         services.AddScoped<StockTransferWorkflow>();
