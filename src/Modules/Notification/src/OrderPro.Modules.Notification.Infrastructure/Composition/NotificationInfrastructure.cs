@@ -83,7 +83,7 @@ public static class NotificationInfrastructure
         var routes = new ModuleMessagingRoutes("notification", preserveLegacyTypedInbox: true);
         routes.AddInboxHandler<OrderPlacedNotificationRequestedIntegrationEvent>(handlers, "ordering", "notification.order-placed");
         services.AddModuleMessaging<NotificationWriteModule, NotificationDbContext, IUnitOfWork>(
-            routes, MessagingOptions(configuration), handlers);
+            routes, MessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly);
     }
 
     private static void RemoveSmsResilienceHandlers(IList<DelegatingHandler> handlers, IServiceProvider _)

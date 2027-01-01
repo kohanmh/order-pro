@@ -129,6 +129,6 @@ public static class DependencyInjection
         routes.AddInboxHandler<CustomerMobileConfirmedIntegrationEvent>(handlerAssembly, "identity", "customers.mobile-confirmed");
         services.AddModuleMessaging<CustomersWriteModule, CustomersDbContext, ICustomersUnitOfWork>(
             routes, GetCustomersMessagingOptions(configuration),
-            handlerAssembly);
+            handlerAssembly, domainHandlersAssembly: Application.AssemblyReference.Assembly);
     }
 }

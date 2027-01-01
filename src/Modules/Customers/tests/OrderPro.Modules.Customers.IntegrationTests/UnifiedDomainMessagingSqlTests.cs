@@ -210,19 +210,15 @@ public sealed partial class CustomersCommandPersistenceSqlTests
             options.AddModuleDomainOutbox<DomainFixtureDb>(provider);
         });
         services.AddSingleton(probe);
-        services.AddScoped<FirstFixtureDomainHandler>();
-        services.AddScoped<SecondFixtureDomainHandler>();
         services.AddModuleCommandPersistence<DomainFixtureDb, IDomainFixtureUnitOfWork, DomainFixtureUnitOfWork>();
         var routes = new ModuleMessagingRoutes("domain-fixture");
-        routes.AddDomainHandler<FixtureDomainEvent, FirstFixtureDomainHandler>();
-        routes.AddDomainHandler<FixtureDomainEvent, SecondFixtureDomainHandler>();
         routes.AddOutgoing<FixtureDomainIntegration>();
         services.AddModuleMessaging<DomainFixture, DomainFixtureDb, IDomainFixtureUnitOfWork>(routes,
             new ModuleMessagingOptions
             {
                 FreshHeadStartSeconds = headStart,
                 Delivery = new ModuleOutboxOptions { PollMilliseconds = 75, InitialRetryMilliseconds = 75, MaxRetryMilliseconds = 250 }
-            }, typeof(DomainFixture).Assembly);
+            }, typeof(DomainFixture).Assembly, domainHandlersAssembly: typeof(DomainFixture).Assembly);
         services.AddMassTransit(registration =>
         {
             if (observe)

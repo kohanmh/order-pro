@@ -99,9 +99,6 @@ public static class OrderingInfrastructure
 
 
         System.Reflection.Assembly handlers = Application.AssemblyReference.Assembly;
-        services.AddScoped<OrderSubmittedDomainEventHandler>();
-        services.AddScoped<OrderCompletedDomainEventHandler>();
-        services.AddScoped<OrderCanceledDomainEventHandler>();
         foreach (Type handler in handlers.GetTypes().Where(type => !type.IsAbstract && type.IsAssignableTo(typeof(IIntegrationEventHandler))))
         {
             services.TryAddScoped(handler);
@@ -113,14 +110,11 @@ public static class OrderingInfrastructure
         routes.AddInboxHandler<DistributorOrderReconciledIntegrationEvent>(handlers, "inventory", "ordering.distributor-reconciled");
         routes.AddInboxHandler<DistributorOrderOutcomeUnknownIntegrationEvent>(handlers, "inventory", "ordering.distributor-outcomeunknown");
         routes.AddInboxHandler<OrderCompletionRequestedIntegrationEvent>(handlers, "ordering", "ordering.completion-requested");
-        routes.AddDomainHandler<OrderSubmittedDomainEvent, OrderSubmittedDomainEventHandler>();
-        routes.AddDomainHandler<OrderCompletedDomainEvent, OrderCompletedDomainEventHandler>();
-        routes.AddDomainHandler<OrderCanceledDomainEvent, OrderCanceledDomainEventHandler>();
         routes.AddOutgoing<OrderSubmittedIntegrationEvent>();
         routes.AddOutgoing<OrderCompletedIntegrationEvent>();
         routes.AddOutgoing<OrderCanceledIntegrationEvent>();
         routes.SetDomainFailurePolicy(OutboxRetryPolicy.Classify);
-        services.AddModuleMessaging<OrderingWriteModule, OrderingDbContext, IUnitOfWork>(routes, GetOrderingMessagingOptions(configuration), handlers);
+        services.AddModuleMessaging<OrderingWriteModule, OrderingDbContext, IUnitOfWork>(routes, GetOrderingMessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly);
         services.ConfigureOptions<ConfigureReconcileDiscountReservationsJob>();
 
 

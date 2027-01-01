@@ -14,7 +14,7 @@ namespace OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 public static class ModuleMessagingRegistration
 {
     public static void AddModuleMessaging<TModule, TDbContext, TUnitOfWork>(this IServiceCollection services,
-        ModuleMessagingRoutes routes, ModuleMessagingOptions settings, Assembly handlers, bool startWorkers = true)
+        ModuleMessagingRoutes routes, ModuleMessagingOptions settings, Assembly handlers, bool startWorkers = true, Assembly? domainHandlersAssembly = null)
         where TDbContext : DbContext where TUnitOfWork : class, ICommandUnitOfWork
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -25,6 +25,11 @@ public static class ModuleMessagingRegistration
             || descriptor.ServiceType == typeof(UnifiedMessagingMaintenance<TDbContext>)))
         {
             throw new InvalidOperationException("The owning module already has a messaging registration.");
+        }
+
+        if (domainHandlersAssembly is not null)
+        {
+            ModuleDomainEventRegistration.AddHandlers(services, routes, domainHandlersAssembly);
         }
 
         services.AddModuleInbox<TDbContext, TUnitOfWork>(handlers, consumerOutbox: true);

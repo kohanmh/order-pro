@@ -45,20 +45,23 @@ public sealed class ModuleMessagingRoutes
     }
 
     public void AddDomainHandler<TEvent, THandler>()
-        where TEvent : class, IDomainEvent where THandler : IDomainEventHandler<TEvent>
+        where TEvent : class, IDomainEvent where THandler : IDomainEventHandler<TEvent> =>
+        AddDomainHandler(typeof(TEvent), typeof(THandler));
+
+    internal void AddDomainHandler(Type contract, Type handler)
     {
-        if (!domain.TryGetValue(typeof(TEvent), out List<Type>? handlers))
+        if (!domain.TryGetValue(contract, out List<Type>? handlers))
         {
             handlers = [];
-            domain.Add(typeof(TEvent), handlers);
+            domain.Add(contract, handlers);
         }
 
-        if (handlers.Contains(typeof(THandler)))
+        if (handlers.Contains(handler))
         {
             throw new InvalidOperationException("The domain event handler is already registered.");
         }
 
-        handlers.Add(typeof(THandler));
+        handlers.Add(handler);
     }
 
     /// <summary>Optional module policy for classified domain-handler failures and retry timing.</summary>

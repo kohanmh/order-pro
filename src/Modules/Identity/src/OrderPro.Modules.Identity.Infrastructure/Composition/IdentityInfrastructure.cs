@@ -128,15 +128,11 @@ public static class IdentityInfrastructure
 
         services.AddScoped<IPermissionService, PermissionService>();
 
-        services.AddScoped<UserRegisteredDomainEventHandler>();
-        services.AddScoped<CustomerMobileConfirmedDomainEventHandler>();
         var routes = new ModuleMessagingRoutes("identity");
-        routes.AddDomainHandler<UserRegisteredDomainEvent, UserRegisteredDomainEventHandler>();
-        routes.AddDomainHandler<CustomerMobileConfirmedDomainEvent, CustomerMobileConfirmedDomainEventHandler>();
         routes.AddOutgoing<UserRegisteredIntegrationEvent>();
         routes.AddOutgoing<CustomerMobileConfirmedIntegrationEvent>();
         services.AddModuleMessaging<IdentityWriteModule, IdentityDbContext, IUnitOfWork>(
-            routes, GetMessagingOptions(configuration), Application.AssemblyReference.Assembly);
+            routes, GetMessagingOptions(configuration), Application.AssemblyReference.Assembly, domainHandlersAssembly: Application.AssemblyReference.Assembly);
     }
 
     private static string? ReadRuntimeValue(IConfiguration configuration, string key) =>

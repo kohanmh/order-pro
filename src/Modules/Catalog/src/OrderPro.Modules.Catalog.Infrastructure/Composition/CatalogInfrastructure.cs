@@ -147,7 +147,7 @@ public static class CatalogInfrastructure
         routes.AddInboxHandler<VendorProductArchivedIntegrationEvent>(handlers, "pricing", "catalog.vendor-product-archived");
 
         services.AddModuleMessaging<CatalogWriteModule, CatalogDbContext, IUnitOfWork>(
-            routes, GetCatalogMessagingOptions(configuration), handlers);
+            routes, GetCatalogMessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly);
     }
 }
 // => Migration & Update Database

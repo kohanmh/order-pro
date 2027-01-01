@@ -48,7 +48,7 @@ public static class DataImportInfrastructure
 
         services.AddModuleMessaging<DataImportWriteModule, DataImportDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes("dataimport"), new ModuleMessagingOptions(),
-            Application.AssemblyReference.Assembly, startWorkers: false);
+            Application.AssemblyReference.Assembly, startWorkers: false, domainHandlersAssembly: Application.AssemblyReference.Assembly);
 
         services.Configure<SourceOptions>(configuration.GetSection(SourceOptions.SectionName));
         services.Configure<ExtractOptions>(configuration.GetSection(ExtractOptions.SectionName));

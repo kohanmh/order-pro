@@ -27,6 +27,10 @@ Do not publish an Integration Event just to obtain a synchronous response. Do no
 
 For Customers, follow the [Customers reference rule](12-customers-reference.mdc) and [Unified Messaging ADR](../../adr/0002-unified-module-messaging.md). Stage typed outbound events through `ITransactionalEventPublisher<TModule>`. The shared interceptor stages registered local Domain Events. Unified workers handle dispatch and processing. The compatibility descriptions below apply only where the module still uses those paths.
 
+## Domain handler composition
+
+Pass the owning module Application assembly explicitly as `domainHandlersAssembly` to `AddModuleMessaging`. BuildingBlocks discovers concrete closed `IDomainEventHandler<T>` implementations, registers them scoped by concrete type, and derives exact local event routes. Handlers for the same event run in deterministic ordinal full-name order; do not make handlers depend on registration order. Enable the owning Unified worker when introducing a domain handler. Preserve existing domain event type names, persisted source/version/IDs, Integration Event declarations, Inbox HandlerKey values and RabbitMQ endpoints. Explicit route registration remains available for isolated fixtures.
+
 ## Existing non-Unified Outbox path
 
 ```text

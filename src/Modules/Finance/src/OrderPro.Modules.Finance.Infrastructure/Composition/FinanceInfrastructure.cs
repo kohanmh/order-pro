@@ -47,17 +47,15 @@ public static class FinanceInfrastructure
         services.Configure<WalletReceiptStorageOptions>(configuration.GetSection(WalletReceiptStorageOptions.SectionName));
         services.AddSingleton<IWalletReceiptStore, FileSystemWalletReceiptStore>();
 
-        services.AddScoped<InvoiceIssuedDomainEventHandler>();
         foreach (Type handler in presentation.GetTypes().Where(type => !type.IsAbstract && type.IsAssignableTo(typeof(IIntegrationEventHandler))))
         {
             services.TryAddScoped(handler);
         }
         var routes = new ModuleMessagingRoutes("finance", preserveLegacyTypedInbox: true);
         routes.AddInboxHandler<InvoiceIssuanceRequestedIntegrationEvent>(presentation, "ordering", "finance.invoice-issuance-requested");
-        routes.AddDomainHandler<InvoiceIssuedDomainEvent, InvoiceIssuedDomainEventHandler>();
         routes.AddOutgoing<InvoiceIssuedIntegrationEvent>();
         routes.AddOutgoing<InvoiceIssuanceFailedIntegrationEvent>();
-        services.AddModuleMessaging<FinanceWriteModule, FinanceDbContext, IUnitOfWork>(routes, GetMessagingOptions(configuration), presentation);
+        services.AddModuleMessaging<FinanceWriteModule, FinanceDbContext, IUnitOfWork>(routes, GetMessagingOptions(configuration), presentation, domainHandlersAssembly: Application.AssemblyReference.Assembly);
     }
 
     public static ModuleMessagingOptions GetMessagingOptions(IConfiguration configuration)

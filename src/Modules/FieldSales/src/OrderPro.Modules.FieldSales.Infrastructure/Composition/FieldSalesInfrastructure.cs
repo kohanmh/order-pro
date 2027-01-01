@@ -41,7 +41,7 @@ public static class FieldSalesInfrastructure
         services.AddScoped<IFieldSalesTransactionExecutor, FieldSalesTransactionExecutor>();
         services.AddModuleMessaging<FieldSalesWriteModule, FieldSalesDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes("fieldsales"), new ModuleMessagingOptions(),
-            Application.AssemblyReference.Assembly, startWorkers: false);
+            Application.AssemblyReference.Assembly, startWorkers: false, domainHandlersAssembly: Application.AssemblyReference.Assembly);
 
         services.Configure<VisitorGpsReminderOptions>(
             configuration.GetSection(VisitorGpsReminderOptions.SectionName));

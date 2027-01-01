@@ -48,9 +48,6 @@ public static class InventoryInfrastructure
         services.AddScoped<IDistributorReservationLookup, DistributorReservationLookup>();
         services.ConfigureOptions<ConfigureProcessDistributorTransferEventsJob>();
         services.AddHttpContextAccessor();
-        services.AddScoped<InventoryReservedDomainEventHandler>();
-        services.AddScoped<InventoryReleasedDomainEventHandler>();
-        services.AddScoped<InventoryReservationFailedDomainEventHandler>();
         foreach (Type handler in handlers.GetTypes().Where(type => !type.IsAbstract && type.IsAssignableTo(typeof(IIntegrationEventHandler))))
         {
             services.TryAddScoped(handler);
@@ -58,15 +55,12 @@ public static class InventoryInfrastructure
         var routes = new ModuleMessagingRoutes("inventory", preserveLegacyTypedInbox: true);
         routes.AddInboxHandler<InventoryReservationRequestedIntegrationEvent>(handlers, "ordering", "inventory.reservation-requested");
         routes.AddInboxHandler<InventoryReleaseRequestedIntegrationEvent>(handlers, "ordering", "inventory.release-requested");
-        routes.AddDomainHandler<InventoryReservedDomainEvent, InventoryReservedDomainEventHandler>();
-        routes.AddDomainHandler<InventoryReleasedDomainEvent, InventoryReleasedDomainEventHandler>();
-        routes.AddDomainHandler<InventoryReservationFailedDomainEvent, InventoryReservationFailedDomainEventHandler>();
         routes.AddOutgoing<InventoryReservedIntegrationEvent>();
         routes.AddOutgoing<DistributorOrderAcceptedIntegrationEvent>();         routes.AddOutgoing<DistributorOrderRejectedIntegrationEvent>();         routes.AddOutgoing<DistributorOrderReconciledIntegrationEvent>();         routes.AddOutgoing<DistributorOrderOutcomeUnknownIntegrationEvent>();
         routes.AddOutgoing<InventoryReleasedIntegrationEvent>();
         routes.AddOutgoing<InventoryReservationFailedIntegrationEvent>();
         services.AddModuleMessaging<InventoryWriteModule, InventoryDbContext, IUnitOfWork>(routes,
-            GetInventoryMessagingOptions(configuration), handlers);
+            GetInventoryMessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly);
     }
 
     public static ModuleMessagingOptions GetInventoryMessagingOptions(IConfiguration configuration)
