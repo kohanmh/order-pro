@@ -32,7 +32,7 @@ namespace OrderPro.Modules.Inventory.Infrastructure;
 
 public static class InventoryInfrastructure
 {
-    public static void AddInventoryInfrastructure(this IServiceCollection services, IConfiguration configuration, Assembly handlers)
+    public static void AddInventoryInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         (string read, string write) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(InventoryQueryModule), (_, _) => new DbConnectionFactory(read));
@@ -50,7 +50,7 @@ public static class InventoryInfrastructure
         services.AddHttpContextAccessor();
         var routes = new ModuleMessagingRoutes("inventory", preserveLegacyTypedInbox: true);
         services.AddModuleMessaging<InventoryWriteModule, InventoryDbContext, IUnitOfWork>(routes,
-            GetInventoryMessagingOptions(configuration), handlers, discoverDomainHandlers: true, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
+            GetInventoryMessagingOptions(configuration), discoverDomainHandlers: true, discoverIntegrationHandlers: true);
     }
 
     public static ModuleMessagingOptions GetInventoryMessagingOptions(IConfiguration configuration)
@@ -76,9 +76,9 @@ public static class InventoryInfrastructure
         return options;
     }
 
-    public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options, System.Reflection.Assembly handlerAssembly)
+    public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
     {
         registration.AddModuleEnvelopeConsumer<InventoryDbContext, IUnitOfWork>("inventory", options);
-        registration.AddDiscoveredModuleContractConsumers<InventoryDbContext, IUnitOfWork>(handlerAssembly, instanceId);
+        registration.AddDiscoveredModuleContractConsumers<InventoryDbContext, IUnitOfWork>(instanceId);
     }
 }

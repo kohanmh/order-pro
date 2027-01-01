@@ -20,13 +20,13 @@ public static class CatalogModule
         services.AddEndpoints(presentation);
         services.AddApiVersioningConfiguration();
         services.AddCatalogApplication();
-        services.AddCatalogInfrastructure(configuration, presentation);
+        services.AddCatalogInfrastructure(configuration);
         return services;
     }
 
     public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration)
     {
         ModuleMessagingOptions options = CatalogInfrastructure.GetCatalogMessagingOptions(configuration);
-        return (registration, instanceId) => CatalogInfrastructure.ConfigureConsumers(registration, instanceId, options, Presentation.AssemblyReference.Assembly);
+        return (registration, instanceId) => CatalogInfrastructure.ConfigureConsumers(registration, instanceId, options);
     }
 }

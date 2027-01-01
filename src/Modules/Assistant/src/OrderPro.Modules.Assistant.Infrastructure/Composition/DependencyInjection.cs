@@ -124,7 +124,7 @@ public static class DependencyInjection
             writeConnection, Schemas.Assistant);
         services.AddModuleMessaging<AssistantWriteModule, AssistantDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes(Schemas.Assistant), new ModuleMessagingOptions(),
-            Application.AssemblyReference.Assembly, startWorkers: false, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+            startWorkers: false, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
         return services;
     }
 

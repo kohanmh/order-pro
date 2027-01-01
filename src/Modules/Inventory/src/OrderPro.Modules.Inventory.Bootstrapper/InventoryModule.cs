@@ -20,13 +20,13 @@ public static class InventoryModule
         services.AddEndpoints(presentation);
         services.AddApiVersioningConfiguration();
         services.AddInventoryApplication();
-        services.AddInventoryInfrastructure(configuration, presentation);
+        services.AddInventoryInfrastructure(configuration);
         return services;
     }
 
     public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration)
     {
         ModuleMessagingOptions options = InventoryInfrastructure.GetInventoryMessagingOptions(configuration);
-        return (registration, instanceId) => InventoryInfrastructure.ConfigureConsumers(registration, instanceId, options, Presentation.AssemblyReference.Assembly);
+        return (registration, instanceId) => InventoryInfrastructure.ConfigureConsumers(registration, instanceId, options);
     }
 }

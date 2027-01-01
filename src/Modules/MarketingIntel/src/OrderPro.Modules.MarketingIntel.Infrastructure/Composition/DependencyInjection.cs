@@ -61,7 +61,7 @@ public static class DependencyInjection
             writeConnection, Schemas.MarketingIntel);
         services.AddModuleMessaging<MarketingIntelWriteModule, MarketingIntelDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes(Schemas.MarketingIntel), new ModuleMessagingOptions(),
-            Application.AssemblyReference.Assembly, startWorkers: false, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+            startWorkers: false, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
         services.AddHttpClient("MarketingIntel.Webhooks", httpClient =>
         {
             httpClient.Timeout = TimeSpan.FromSeconds(5);

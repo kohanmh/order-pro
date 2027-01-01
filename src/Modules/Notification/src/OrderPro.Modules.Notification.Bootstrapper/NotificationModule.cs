@@ -19,7 +19,7 @@ public static class NotificationModule
         Assembly presentation = Presentation.AssemblyReference.Assembly;
         services.AddEndpoints(presentation);
         services.AddApiVersioningConfiguration();
-        services.AddNotificationInfrastructure(configuration, presentation);
+        services.AddNotificationInfrastructure(configuration);
         services.AddScoped<INotificationApi, NotificationApi>();
         services.AddScoped<INotificationSendApi, NotificationSendApi>();
         services.AddScoped<INotificationReminderApi>(sp => new NotificationReminderApi(
@@ -32,5 +32,5 @@ public static class NotificationModule
 
     public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration) =>
         (registration, instanceId) => NotificationInfrastructure.ConfigureConsumers(
-            registration, instanceId, NotificationInfrastructure.MessagingOptions(configuration), Presentation.AssemblyReference.Assembly);
+            registration, instanceId, NotificationInfrastructure.MessagingOptions(configuration));
 }

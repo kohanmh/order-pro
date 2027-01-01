@@ -19,11 +19,11 @@ public static class FinanceModule
         Assembly presentation = Presentation.AssemblyReference.Assembly;
         services.AddEndpoints(presentation);
         services.AddApiVersioningConfiguration();
-        services.AddFinanceInfrastructure(configuration, presentation);
+        services.AddFinanceInfrastructure(configuration);
         services.AddScoped<IFinanceApi, FinanceApi>();
         return services;
     }
 
     public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration) =>
-        (registration, instanceId) => FinanceInfrastructure.ConfigureConsumers(registration, instanceId, FinanceInfrastructure.GetMessagingOptions(configuration), Presentation.AssemblyReference.Assembly);
+        (registration, instanceId) => FinanceInfrastructure.ConfigureConsumers(registration, instanceId, FinanceInfrastructure.GetMessagingOptions(configuration));
 }

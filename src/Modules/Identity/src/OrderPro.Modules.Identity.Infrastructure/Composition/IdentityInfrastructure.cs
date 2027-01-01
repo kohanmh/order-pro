@@ -130,7 +130,7 @@ public static class IdentityInfrastructure
 
         var routes = new ModuleMessagingRoutes("identity");
         services.AddModuleMessaging<IdentityWriteModule, IdentityDbContext, IUnitOfWork>(
-            routes, GetMessagingOptions(configuration), Application.AssemblyReference.Assembly, discoverDomainHandlers: true, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
+            routes, GetMessagingOptions(configuration), discoverDomainHandlers: true, discoverIntegrationHandlers: true);
     }
 
     private static string? ReadRuntimeValue(IConfiguration configuration, string key) =>
@@ -172,6 +172,9 @@ public static class IdentityInfrastructure
         return options;
     }
 
-    public static void ConfigureConsumers(IRegistrationConfigurator registration, ModuleMessagingOptions options) =>
+    public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
+    {
         registration.AddModuleEnvelopeConsumer<IdentityDbContext, IUnitOfWork>("identity", options);
+        registration.AddDiscoveredModuleContractConsumers<IdentityDbContext, IUnitOfWork>(instanceId);
+    }
 }

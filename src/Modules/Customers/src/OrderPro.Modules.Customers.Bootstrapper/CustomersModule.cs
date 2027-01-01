@@ -20,7 +20,7 @@ public static class CustomersModule
         services.AddCustomersApplication();
         services.AddCustomersInfrastructure(configuration);
         services.AddCustomersPresentation();
-        services.AddCustomersInboxHandlers(Presentation.AssemblyReference.Assembly, configuration);
+        services.AddCustomersInboxHandlers(configuration);
 
         return services;
     }
@@ -28,6 +28,6 @@ public static class CustomersModule
     public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration)
     {
         ModuleMessagingOptions options = Infrastructure.DependencyInjection.GetCustomersMessagingOptions(configuration);
-        return (registration, instanceId) => Infrastructure.DependencyInjection.ConfigureCustomersConsumers(registration, instanceId, options, Presentation.AssemblyReference.Assembly);
+        return (registration, instanceId) => Infrastructure.DependencyInjection.ConfigureCustomersConsumers(registration, instanceId, options);
     }
 }

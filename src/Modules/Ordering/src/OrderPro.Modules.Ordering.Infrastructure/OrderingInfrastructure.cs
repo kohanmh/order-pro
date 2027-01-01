@@ -98,10 +98,9 @@ public static class OrderingInfrastructure
 
 
 
-        System.Reflection.Assembly handlers = Application.AssemblyReference.Assembly;
         var routes = new ModuleMessagingRoutes("ordering", preserveLegacyTypedInbox: true);
         routes.SetDomainFailurePolicy(OutboxRetryPolicy.Classify);
-        services.AddModuleMessaging<OrderingWriteModule, OrderingDbContext, IUnitOfWork>(routes, GetOrderingMessagingOptions(configuration), handlers, discoverDomainHandlers: true, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
+        services.AddModuleMessaging<OrderingWriteModule, OrderingDbContext, IUnitOfWork>(routes, GetOrderingMessagingOptions(configuration), discoverDomainHandlers: true, discoverIntegrationHandlers: true);
         services.ConfigureOptions<ConfigureReconcileDiscountReservationsJob>();
 
 
@@ -146,6 +145,6 @@ public static class OrderingInfrastructure
     public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
     {
         registration.AddModuleEnvelopeConsumer<OrderingDbContext, IUnitOfWork>("ordering", options);
-        registration.AddDiscoveredModuleContractConsumers<OrderingDbContext, IUnitOfWork>(Application.AssemblyReference.Assembly, instanceId);
+        registration.AddDiscoveredModuleContractConsumers<OrderingDbContext, IUnitOfWork>(instanceId);
     }
 }

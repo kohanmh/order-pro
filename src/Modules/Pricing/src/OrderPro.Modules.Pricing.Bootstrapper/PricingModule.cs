@@ -20,13 +20,13 @@ public static class PricingModule
         services.AddEndpoints(presentation);
         services.AddApiVersioningConfiguration();
         services.AddPricingApplication();
-        services.AddPricingInfrastructure(configuration, ApplicationAssembly);
+        services.AddPricingInfrastructure(configuration);
         return services;
     }
 
     public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration)
     {
         ModuleMessagingOptions options = PricingInfrastructure.GetPricingMessagingOptions(configuration);
-        return (registration, _) => PricingInfrastructure.ConfigureConsumers(registration, options);
+        return (registration, instanceId) => PricingInfrastructure.ConfigureConsumers(registration, instanceId, options);
     }
 }

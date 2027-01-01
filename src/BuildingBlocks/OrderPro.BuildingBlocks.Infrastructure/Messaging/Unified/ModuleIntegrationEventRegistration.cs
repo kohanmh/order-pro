@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.EventBus;
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 
 namespace OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 
@@ -12,10 +13,10 @@ public static class ModuleIntegrationEventRegistration
 {
     internal sealed record InboundRegistration(Type Handler, IntegrationEventRouteAttribute Route);
 
-    internal static InboundRegistration[] DiscoverInbound(Assembly handlerAssembly)
+    internal static InboundRegistration[] DiscoverInbound(params Assembly[] handlerAssemblies)
     {
         List<InboundRegistration> registrations = [];
-        foreach (Type handler in handlerAssembly.GetTypes()
+        foreach (Type handler in handlerAssemblies.Distinct().SelectMany(assembly => assembly.GetTypes())
                      .Where(type => type.IsClass && !type.IsAbstract && !type.ContainsGenericParameters)
                      .OrderBy(type => type.FullName, StringComparer.Ordinal))
         {
@@ -58,9 +59,9 @@ public static class ModuleIntegrationEventRegistration
         return [.. registrations];
     }
 
-    internal static void AddHandlers(IServiceCollection services, ModuleMessagingRoutes routes, Assembly handlerAssembly)
+    internal static void AddHandlers(IServiceCollection services, ModuleMessagingRoutes routes, InboundRegistration[] registrations)
     {
-        foreach (InboundRegistration registration in DiscoverInbound(handlerAssembly))
+        foreach (InboundRegistration registration in registrations)
         {
             IntegrationEventRouteAttribute route = registration.Route;
             routes.AddInboxHandler(route.Contract, registration.Handler, route.Source, route.HandlerKey, route.Version);
@@ -86,11 +87,12 @@ public static class ModuleIntegrationEventRegistration
     }
 
     public static void AddDiscoveredModuleContractConsumers<TDbContext, TUnitOfWork>(
-        this IRegistrationConfigurator registration, Assembly handlerAssembly, string instanceId)
+        this IRegistrationConfigurator registration, string instanceId)
         where TDbContext : DbContext where TUnitOfWork : class, ICommandUnitOfWork
     {
         MethodInfo register = typeof(ModuleMessagingRegistration).GetMethod(nameof(ModuleMessagingRegistration.AddModuleContractConsumer))!;
-        foreach (IGrouping<Type, InboundRegistration> group in DiscoverInbound(handlerAssembly).GroupBy(item => item.Route.Contract))
+        ModuleMessagingAssemblies scope = ModuleAssemblyDiscovery.ForMessaging(typeof(TDbContext), typeof(TUnitOfWork));
+        foreach (IGrouping<Type, InboundRegistration> group in DiscoverInbound(scope.HandlerAssemblies).GroupBy(item => item.Route.Contract))
         {
             Action<IRegistrationConfigurator, string, string> configure = register
                 .MakeGenericMethod(typeof(TDbContext), typeof(TUnitOfWork), group.Key)

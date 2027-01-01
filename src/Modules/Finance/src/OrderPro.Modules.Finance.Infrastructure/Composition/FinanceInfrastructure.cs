@@ -33,7 +33,7 @@ namespace OrderPro.Modules.Finance.Infrastructure;
 
 public static class FinanceInfrastructure
 {
-    public static void AddFinanceInfrastructure(this IServiceCollection services, IConfiguration configuration, System.Reflection.Assembly presentation)
+    public static void AddFinanceInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         (string readConnectionString, string databaseConnectionString) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(FinanceQueryModule), (_, _) => new DbConnectionFactory(readConnectionString));
@@ -48,7 +48,7 @@ public static class FinanceInfrastructure
         services.AddSingleton<IWalletReceiptStore, FileSystemWalletReceiptStore>();
 
         var routes = new ModuleMessagingRoutes("finance", preserveLegacyTypedInbox: true);
-        services.AddModuleMessaging<FinanceWriteModule, FinanceDbContext, IUnitOfWork>(routes, GetMessagingOptions(configuration), presentation, discoverDomainHandlers: true, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
+        services.AddModuleMessaging<FinanceWriteModule, FinanceDbContext, IUnitOfWork>(routes, GetMessagingOptions(configuration), discoverDomainHandlers: true, discoverIntegrationHandlers: true);
     }
 
     public static ModuleMessagingOptions GetMessagingOptions(IConfiguration configuration)
@@ -58,9 +58,9 @@ public static class FinanceInfrastructure
         return options;
     }
 
-    public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options, System.Reflection.Assembly handlerAssembly)
+    public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
     {
         registration.AddModuleEnvelopeConsumer<FinanceDbContext, IUnitOfWork>("finance", options);
-        registration.AddDiscoveredModuleContractConsumers<FinanceDbContext, IUnitOfWork>(handlerAssembly, instanceId);
+        registration.AddDiscoveredModuleContractConsumers<FinanceDbContext, IUnitOfWork>(instanceId);
     }
 }

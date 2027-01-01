@@ -284,7 +284,7 @@ public sealed class CustomersCompositionTests : BaseTest
         services.AddLogging();
         services.AddApplication([CustomersModule.ApplicationAssembly]);
         services.AddCustomersModule(configuration);
-        Assert.Throws<InvalidOperationException>(() => services.AddCustomersInboxHandlers(PresentationAssembly, configuration));
+        Assert.Throws<InvalidOperationException>(() => services.AddCustomersInboxHandlers(configuration));
 
         Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IHostedService));
         Assert.DoesNotContain(InfrastructureAssembly.GetTypes(), type => typeof(IHostedService).IsAssignableFrom(type));

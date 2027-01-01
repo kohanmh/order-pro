@@ -27,7 +27,7 @@ namespace OrderPro.Modules.Notification.Infrastructure;
 
 public static class NotificationInfrastructure
 {
-    public static void AddNotificationInfrastructure(this IServiceCollection services, IConfiguration configuration, Assembly handlers)
+    public static void AddNotificationInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         (string read, string write) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(NotificationQueryModule), (_, _) => new DbConnectionFactory(read));
@@ -78,7 +78,7 @@ public static class NotificationInfrastructure
 
         var routes = new ModuleMessagingRoutes("notification", preserveLegacyTypedInbox: true);
         services.AddModuleMessaging<NotificationWriteModule, NotificationDbContext, IUnitOfWork>(
-            routes, MessagingOptions(configuration), handlers, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+            routes, MessagingOptions(configuration), discoverDomainHandlers: true, discoverIntegrationHandlers: true);
     }
 
     private static void RemoveSmsResilienceHandlers(IList<DelegatingHandler> handlers, IServiceProvider _)
@@ -103,9 +103,9 @@ public static class NotificationInfrastructure
         return options;
     }
 
-    public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options, System.Reflection.Assembly handlerAssembly)
+    public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
     {
         registration.AddModuleEnvelopeConsumer<NotificationDbContext, IUnitOfWork>("notification", options);
-        registration.AddDiscoveredModuleContractConsumers<NotificationDbContext, IUnitOfWork>(handlerAssembly, instanceId);
+        registration.AddDiscoveredModuleContractConsumers<NotificationDbContext, IUnitOfWork>(instanceId);
     }
 }

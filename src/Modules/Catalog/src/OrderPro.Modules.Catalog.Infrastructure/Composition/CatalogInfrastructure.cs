@@ -45,13 +45,13 @@ namespace OrderPro.Modules.Catalog.Infrastructure;
 public static class CatalogInfrastructure
 {
     public static void ConfigureConsumers(IRegistrationConfigurator registrationConfigurator, string instanceId,
-        ModuleMessagingOptions options, System.Reflection.Assembly handlerAssembly)
+        ModuleMessagingOptions options)
     {
         registrationConfigurator.AddModuleEnvelopeConsumer<CatalogDbContext, IUnitOfWork>("catalog", options);
-        registrationConfigurator.AddDiscoveredModuleContractConsumers<CatalogDbContext, IUnitOfWork>(handlerAssembly, instanceId);
+        registrationConfigurator.AddDiscoveredModuleContractConsumers<CatalogDbContext, IUnitOfWork>(instanceId);
     }
 
-    public static void AddCatalogInfrastructure(this IServiceCollection services, IConfiguration configuration, Assembly handlers)
+    public static void AddCatalogInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         (string readConnectionString, string writeConnectionString) =
             DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
@@ -83,7 +83,7 @@ public static class CatalogInfrastructure
 
         services.AddScoped<IStorefrontProductPricing, StorefrontProductPricing>();
 
-        AddMessaging(services, configuration, handlers);
+        AddMessaging(services, configuration);
 
         services.AddScoped<IUserProductAccess, RequestCachedUserProductAccess>();
 
@@ -128,13 +128,13 @@ public static class CatalogInfrastructure
         return options;
     }
 
-    private static void AddMessaging(IServiceCollection services, IConfiguration configuration, Assembly handlers)
+    private static void AddMessaging(IServiceCollection services, IConfiguration configuration)
     {
 
         var routes = new ModuleMessagingRoutes("catalog", preserveLegacyTypedInbox: true);
 
         services.AddModuleMessaging<CatalogWriteModule, CatalogDbContext, IUnitOfWork>(
-            routes, GetCatalogMessagingOptions(configuration), handlers, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+            routes, GetCatalogMessagingOptions(configuration), discoverDomainHandlers: true, discoverIntegrationHandlers: true);
     }
 }
 // => Migration & Update Database

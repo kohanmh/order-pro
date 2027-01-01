@@ -8,14 +8,15 @@ using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Inbox;
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 
 namespace OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 
 public static class ModuleMessagingRegistration
 {
     public static void AddModuleMessaging<TModule, TDbContext, TUnitOfWork>(this IServiceCollection services,
-        ModuleMessagingRoutes routes, ModuleMessagingOptions settings, Assembly handlers, bool startWorkers = true, bool discoverDomainHandlers = false,
-        bool discoverIntegrationHandlers = false, Assembly? integrationContractsAssembly = null)
+        ModuleMessagingRoutes routes, ModuleMessagingOptions settings, Assembly? handlers = null, bool startWorkers = true, bool discoverDomainHandlers = false,
+        bool discoverIntegrationHandlers = false)
         where TDbContext : DbContext where TUnitOfWork : class, ICommandUnitOfWork
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -35,15 +36,27 @@ public static class ModuleMessagingRegistration
 
         if (discoverIntegrationHandlers)
         {
-            ModuleIntegrationEventRegistration.AddHandlers(services, routes, handlers);
+            if (handlers is not null)
+            {
+                throw new InvalidOperationException("Discovered integration handlers must not supply a manual assembly.");
+            }
+
+            ModuleMessagingAssemblies scope = ModuleAssemblyDiscovery.ForMessaging(typeof(TDbContext), typeof(TUnitOfWork));
+            ModuleIntegrationEventRegistration.InboundRegistration[] registrations =
+                ModuleIntegrationEventRegistration.DiscoverInbound(scope.HandlerAssemblies);
+            ModuleIntegrationEventRegistration.AddHandlers(services, routes, registrations);
+            if (scope.IntegrationContracts is not null)
+            {
+                ModuleIntegrationEventRegistration.AddOutgoing(routes, scope.IntegrationContracts);
+            }
+
+            // Preserve the legacy single-assembly registration for current modules. Unified dispatch uses exact routes.
+            Assembly[] owners = [.. registrations.Select(item => item.Handler.Assembly).Distinct()];
+            handlers = owners is [Assembly owner] ? owner : scope.Application;
         }
 
-        if (integrationContractsAssembly is not null)
-        {
-            ModuleIntegrationEventRegistration.AddOutgoing(routes, integrationContractsAssembly);
-        }
-
-        services.AddModuleInbox<TDbContext, TUnitOfWork>(handlers, consumerOutbox: true);
+        services.AddModuleInbox<TDbContext, TUnitOfWork>(
+            handlers ?? throw new InvalidOperationException("Explicit fixture messaging requires a handler assembly."), consumerOutbox: true);
         services.TryAddScoped<ModuleIdempotencyStore<TDbContext>>();
         services.AddScoped(_ => new UnifiedDomainOutboxInterceptor<TDbContext>(routes));
         services.AddScoped(provider => new UnifiedDomainOutboxProcessor<TDbContext, TUnitOfWork>(

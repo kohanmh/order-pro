@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Api.Extensions;
 using OrderPro.BuildingBlocks.Application;
 using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Clock;
 using OrderPro.BuildingBlocks.Infrastructure.Composition;
@@ -57,16 +58,6 @@ public sealed class ModuleIntegrationEventRegistrationTests
     [Fact]
     public void Discovery_preserves_inbox_identity_endpoint_and_scoped_handler_registration()
     {
-        (string Module, Assembly Handlers)[] assemblies =
-        [
-            ("Catalog", OrderPro.Modules.Catalog.Presentation.AssemblyReference.Assembly),
-            ("Customers", OrderPro.Modules.Customers.Presentation.AssemblyReference.Assembly),
-            ("Finance", OrderPro.Modules.Finance.Presentation.AssemblyReference.Assembly),
-            ("Inventory", OrderPro.Modules.Inventory.Presentation.AssemblyReference.Assembly),
-            ("Notification", OrderPro.Modules.Notification.Presentation.AssemblyReference.Assembly),
-            ("Ordering", OrderPro.Modules.Ordering.Application.AssemblyReference.Assembly)
-        ];
-
         using var configuration = new ConfigurationManager();
         configuration["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=test;User ID=fixture_read;Password=unused";
         configuration["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true";
@@ -81,13 +72,15 @@ public sealed class ModuleIntegrationEventRegistrationTests
         using IServiceScope first = provider.CreateScope();
         using IServiceScope second = provider.CreateScope();
         int count = 0;
-        foreach ((string module, Assembly handlers) in assemblies)
+        foreach (IModuleBootstrapper bootstrapper in modules)
         {
+            string module = bootstrapper.ApplicationAssembly.GetName().Name!.Split('.')[2];
+            ModuleMessagingAssemblies scope = DiscoverScope(bootstrapper, services);
             var routes = new ModuleMessagingRoutes(module);
             var discoveredServices = new ServiceCollection();
-            ModuleIntegrationEventRegistration.AddHandlers(discoveredServices, routes, handlers);
             ModuleIntegrationEventRegistration.InboundRegistration[] registrations =
-                ModuleIntegrationEventRegistration.DiscoverInbound(handlers);
+                ModuleIntegrationEventRegistration.DiscoverInbound(scope.HandlerAssemblies);
+            ModuleIntegrationEventRegistration.AddHandlers(discoveredServices, routes, registrations);
             Assert.Equal(Inbound.Where(row => row.Module == module)
                     .OrderBy(row => row.HandlerKey, StringComparer.Ordinal),
                 registrations.Select(item => (module, item.Route.Contract.Name, item.Route.Source,
@@ -101,7 +94,7 @@ public sealed class ModuleIntegrationEventRegistrationTests
                 Assert.Equal(item.Route.Contract, route.Contract);
                 Assert.Equal(item.Route.Source, route.Source);
                 Assert.Equal(item.Handler, route.Handler);
-                Assert.Same(handlers, route.Handler.Assembly);
+                Assert.Contains(route.Handler.Assembly, scope.HandlerAssemblies);
                 ServiceDescriptor descriptor = Assert.Single(services, descriptor => descriptor.ServiceType == route.Handler);
                 Assert.Equal(ServiceLifetime.Scoped, descriptor.Lifetime);
                 object instance = first.ServiceProvider.GetRequiredService(route.Handler);
@@ -119,31 +112,58 @@ public sealed class ModuleIntegrationEventRegistrationTests
     [Fact]
     public void Only_existing_transactional_outbound_contracts_are_discovered_at_their_original_versions()
     {
-        (string Module, Assembly Contracts)[] assemblies =
-        [
-            ("Finance", OrderPro.Modules.Finance.IntegrationEvents.AssemblyReference.Assembly),
-            ("Identity", OrderPro.Modules.Identity.IntegrationEvents.AssemblyReference.Assembly),
-            ("Inventory", OrderPro.Modules.Inventory.IntegrationEvents.AssemblyReference.Assembly),
-            ("Ordering", OrderPro.Modules.Ordering.IntegrationEvents.AssemblyReference.Assembly),
-            ("Pricing", OrderPro.Modules.Pricing.IntegrationEvents.AssemblyReference.Assembly),
-        ];
+        using var configuration = new ConfigurationManager();
+        configuration["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=test;User ID=fixture_read;Password=unused";
+        configuration["ConnectionStrings:WriteDatabase"] = "Server=(local);Database=test;Integrated Security=true";
+        IModuleBootstrapper[] modules = ModuleRegistrationExtensions.DiscoverModules();
+        IServiceCollection services = new ServiceCollection().AddLogging();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddOrderProModules(modules, module => configuration.ForModule(module.Name));
         int count = 0;
-        foreach ((string module, Assembly contracts) in assemblies)
+        foreach (IModuleBootstrapper bootstrapper in modules)
         {
+            string module = bootstrapper.ApplicationAssembly.GetName().Name!.Split('.')[2];
+            ModuleMessagingAssemblies scope = DiscoverScope(bootstrapper, services);
             var routes = new ModuleMessagingRoutes(module);
-            ModuleIntegrationEventRegistration.AddOutgoing(routes, contracts);
+            if (scope.IntegrationContracts is Assembly contracts)
+            {
+                ModuleIntegrationEventRegistration.AddOutgoing(routes, contracts);
+            }
             Assert.Equal(Outbound.Where(row => row.Module == module).OrderBy(row => row.Contract, StringComparer.Ordinal),
                 routes.Outbound.Select(pair => (Module: module, Contract: pair.Value.Name, pair.Key.Version))
                     .OrderBy(row => row.Contract, StringComparer.Ordinal));
             foreach (Type contract in routes.Outbound.Values)
             {
-                Assert.Same(contracts, contract.Assembly);
+                Assert.Same(scope.IntegrationContracts, contract.Assembly);
             }
 
             count += routes.Outbound.Count;
         }
 
         Assert.Equal(17, count);
+    }
+
+    private static ModuleMessagingAssemblies DiscoverScope(IModuleBootstrapper module, IServiceCollection services)
+    {
+        string moduleName = module.ApplicationAssembly.GetName().Name!.Split('.')[2];
+        Type context = Assert.Single(MigrationExtensions.DiscoverModuleDbContexts(services),
+            type => type.Name == moduleName + "DbContext");
+        Type unit = Assert.Single(services, descriptor => descriptor.ServiceType.IsInterface
+            && descriptor.ServiceType.IsAssignableTo(typeof(ICommandUnitOfWork))
+            && descriptor.ServiceType.Assembly == module.ApplicationAssembly).ServiceType;
+        ModuleMessagingAssemblies scope = ModuleAssemblyDiscovery.ForMessaging(context, unit);
+        Assert.Same(module.ApplicationAssembly, scope.Application);
+        if (scope.Presentation is not null)
+        {
+            Assert.Equal($"OrderPro.Modules.{moduleName}.Presentation", scope.Presentation.GetName().Name);
+        }
+
+        if (scope.IntegrationContracts is not null)
+        {
+            Assert.Equal($"OrderPro.Modules.{moduleName}.IntegrationEvents", scope.IntegrationContracts.GetName().Name);
+        }
+
+        return scope;
     }
 
     [Fact]

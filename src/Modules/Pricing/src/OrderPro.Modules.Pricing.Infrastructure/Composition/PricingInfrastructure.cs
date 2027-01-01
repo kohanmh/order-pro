@@ -34,7 +34,7 @@ namespace OrderPro.Modules.Pricing.Infrastructure;
 
 public static class PricingInfrastructure
 {
-    public static void AddPricingInfrastructure(this IServiceCollection services, IConfiguration configuration, Assembly handlers)
+    public static void AddPricingInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         (string readConnectionString, string databaseConnectionString) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
 
@@ -53,7 +53,7 @@ public static class PricingInfrastructure
 
         var routes = new ModuleMessagingRoutes("pricing");
         services.AddModuleMessaging<PricingWriteModule, PricingDbContext, IUnitOfWork>(
-            routes, GetPricingMessagingOptions(configuration), handlers, discoverDomainHandlers: true, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
+            routes, GetPricingMessagingOptions(configuration), discoverDomainHandlers: true, discoverIntegrationHandlers: true);
     }
 
     public static ModuleMessagingOptions GetPricingMessagingOptions(IConfiguration configuration)
@@ -78,6 +78,9 @@ public static class PricingInfrastructure
         return options;
     }
 
-    public static void ConfigureConsumers(IRegistrationConfigurator registration, ModuleMessagingOptions options) =>
+    public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
+    {
         registration.AddModuleEnvelopeConsumer<PricingDbContext, IUnitOfWork>("pricing", options);
+        registration.AddDiscoveredModuleContractConsumers<PricingDbContext, IUnitOfWork>(instanceId);
+    }
 }

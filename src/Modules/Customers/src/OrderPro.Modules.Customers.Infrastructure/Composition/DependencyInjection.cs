@@ -45,10 +45,10 @@ public static class DependencyInjection
         return messaging.GetSection("Unified").Get<ModuleMessagingOptions>() ?? new();
     }
 
-    public static void ConfigureCustomersConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options, System.Reflection.Assembly handlerAssembly)
+    public static void ConfigureCustomersConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
     {
         registration.AddModuleEnvelopeConsumer<CustomersDbContext, ICustomersUnitOfWork>("customers", options);
-        registration.AddDiscoveredModuleContractConsumers<CustomersDbContext, ICustomersUnitOfWork>(handlerAssembly, instanceId);
+        registration.AddDiscoveredModuleContractConsumers<CustomersDbContext, ICustomersUnitOfWork>(instanceId);
     }
 
     public static IServiceCollection AddCustomersInfrastructure(this IServiceCollection services, IConfiguration configuration)
@@ -119,11 +119,11 @@ public static class DependencyInjection
     }
 
     public static void AddCustomersInboxHandlers(
-        this IServiceCollection services, Assembly handlerAssembly, IConfiguration configuration)
+        this IServiceCollection services, IConfiguration configuration)
     {
         var routes = new ModuleMessagingRoutes("customers");
         services.AddModuleMessaging<CustomersWriteModule, CustomersDbContext, ICustomersUnitOfWork>(
             routes, GetCustomersMessagingOptions(configuration),
-            handlerAssembly, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+            discoverDomainHandlers: true, discoverIntegrationHandlers: true);
     }
 }

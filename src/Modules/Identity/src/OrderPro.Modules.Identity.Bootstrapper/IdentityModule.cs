@@ -34,5 +34,5 @@ public static class IdentityModule
         return services;
     }
     public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration) =>
-        (registration, _) => IdentityInfrastructure.ConfigureConsumers(registration, IdentityInfrastructure.GetMessagingOptions(configuration));
+        (registration, instanceId) => IdentityInfrastructure.ConfigureConsumers(registration, instanceId, IdentityInfrastructure.GetMessagingOptions(configuration));
 }

@@ -1,0 +1,15 @@
+<Project>
+  <!-- Emit the module's actual project dependencies, not a manually maintained list of types. -->
+  <Target Name="DeclareOrderProModuleProjectManifest" BeforeTargets="GetAssemblyAttributes"
+          Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('OrderPro.Modules.'))">
+    <ItemGroup>
+      <_OrderProModuleProject Include="@(ProjectReference)"
+          Condition="$([System.String]::Copy('%(ProjectReference.Filename)').StartsWith('OrderPro.Modules.'))" />
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute"
+          Condition="'%(_OrderProModuleProject.Filename)' != ''">
+        <_Parameter1>OrderPro.ModuleProject</_Parameter1>
+        <_Parameter2>%(_OrderProModuleProject.Filename)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+</Project>
