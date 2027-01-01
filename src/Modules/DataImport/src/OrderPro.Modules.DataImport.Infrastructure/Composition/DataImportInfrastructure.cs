@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
@@ -76,7 +77,6 @@ public static class DataImportInfrastructure
         services.AddScoped<IEtlTableReader, StoresEtlTableReader>();
         services.AddScoped<IEtlTableReader, CustomersEtlTableReader>();
         services.AddScoped<IEtlTableReader, StoreVendorBranchesEtlTableReader>();
-        services.ConfigureOptions<ConfigureExtractEtlJob>();
 
         services.Configure<ApplyOptions>(configuration.GetSection(ApplyOptions.SectionName));
         services.AddScoped<IImportEntityApplicator, BrandsImportApplicator>();
@@ -86,7 +86,7 @@ public static class DataImportInfrastructure
         services.AddScoped<IImportEntityApplicator, CustomersImportApplicator>();
         services.AddScoped<IImportEntityApplicator, StoresImportApplicator>();
         services.AddScoped<IImportEntityApplicator, StoreVendorBranchesImportApplicator>();
-        services.ConfigureOptions<ConfigureApplyImportJob>();
+        services.AddModuleQuartzJobs<DataImportDbContext>();
     }
 }
 // => Migration & Update Database

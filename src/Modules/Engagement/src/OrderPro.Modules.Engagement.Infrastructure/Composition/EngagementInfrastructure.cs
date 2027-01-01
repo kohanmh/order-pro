@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Engagement.Infrastructure.Idempotency;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
@@ -81,6 +82,7 @@ public static class EngagementInfrastructure
 
         services.AddModuleCommandPersistence<EngagementDbContext, IUnitOfWork, EngagementUnitOfWork>(
             databaseConnectionString, Schemas.Engagement);
+        services.AddModuleQuartzJobs<EngagementDbContext>();
         services.AddScoped<IDiscountEvaluationContextResolver, DiscountEvaluationContextResolver>();
         services.AddScoped<IPromotionStatusEvaluator, PromotionStatusEvaluator>();
         services.AddScoped<IDiscountAdminPersistence, DiscountAdminPersistence>();

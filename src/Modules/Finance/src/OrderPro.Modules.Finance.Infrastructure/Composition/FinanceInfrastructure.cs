@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.Finance.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Finance.Application.Invoices.Events;
 using OrderPro.Modules.Finance.Domain.Invoices.Events;
@@ -43,6 +44,7 @@ public static class FinanceInfrastructure
 
         services.AddModuleCommandPersistence<FinanceDbContext, IUnitOfWork, FinanceUnitOfWork>(
             databaseConnectionString, Schemas.Finance);
+        services.AddModuleQuartzJobs<FinanceDbContext>();
         services.AddModuleBusinessIdempotency<FinanceWriteModule, FinanceDbContext, FinanceIdempotencyPolicy>();
         services.Configure<WalletReceiptStorageOptions>(configuration.GetSection(WalletReceiptStorageOptions.SectionName));
         services.AddSingleton<IWalletReceiptStore, FileSystemWalletReceiptStore>();

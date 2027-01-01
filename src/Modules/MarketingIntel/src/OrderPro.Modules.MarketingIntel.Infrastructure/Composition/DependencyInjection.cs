@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.MarketingIntel.Infrastructure.Authorization;
 using OrderPro.Modules.MarketingIntel.Infrastructure.Database.Queries;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
@@ -58,6 +59,7 @@ public static class DependencyInjection
             configuration, "MarketingIntel", Schemas.MarketingIntel, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
         services.AddModuleCommandPersistence<MarketingIntelDbContext, IUnitOfWork, MarketingIntelUnitOfWork>(
             writeConnection, Schemas.MarketingIntel);
+        services.AddModuleQuartzJobs<MarketingIntelDbContext>();
         services.AddModuleMessaging<MarketingIntelWriteModule, MarketingIntelDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes(Schemas.MarketingIntel), new ModuleMessagingOptions(),
             startWorkers: false, discoverDomainHandlers: true, discoverIntegrationHandlers: true);

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using System.Reflection;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
@@ -47,7 +48,7 @@ public static class NotificationInfrastructure
         services.Configure<DeliveryJobOptions>(configuration.GetSection(DeliveryJobOptions.SectionName));
         services.Configure<NotificationInternalOptions>(configuration.GetSection(NotificationInternalOptions.SectionName));
         services.Configure<MarketingGateOptions>(configuration.GetSection(MarketingGateOptions.SectionName));
-        services.ConfigureOptions<ConfigureProcessDeliveriesJob>();
+        services.AddModuleQuartzJobs<NotificationDbContext>();
 
         services.AddHttpClient("Notification.WebPush", client => client.Timeout = TimeSpan.FromSeconds(15))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseProxy = false });

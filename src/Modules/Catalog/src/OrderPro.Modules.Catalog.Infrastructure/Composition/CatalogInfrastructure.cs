@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using Microsoft.Data.SqlClient;
 using OrderPro.BuildingBlocks.Application.Data;
 using System.Reflection;
@@ -74,6 +75,7 @@ public static class CatalogInfrastructure
         // EF Core - Write
         services.AddModuleCommandPersistence<CatalogDbContext, IUnitOfWork, CatalogUnitOfWork>(
             writeConnectionString, Schemas.Catalog);
+        services.AddModuleQuartzJobs<CatalogDbContext>();
 
         services.AddHttpContextAccessor();
         services.AddScoped<ICatalogStorefrontCaller, CatalogStorefrontCaller>();

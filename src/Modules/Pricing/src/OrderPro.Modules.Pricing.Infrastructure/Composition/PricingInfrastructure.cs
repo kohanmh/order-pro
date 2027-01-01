@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
@@ -46,6 +47,7 @@ public static class PricingInfrastructure
 
         services.AddModuleCommandPersistence<PricingDbContext, IUnitOfWork, PricingUnitOfWork>(
             databaseConnectionString, Schemas.Pricing);
+        services.AddModuleQuartzJobs<PricingDbContext>();
         services.AddModuleBusinessIdempotency<PricingWriteModule, PricingDbContext, PricingIdempotencyPolicy>();
         services.AddScoped<IPricingCaller, PricingCaller>();
 

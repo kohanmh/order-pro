@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.Inventory.IntegrationEvents;
 using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Infrastructure.Inventory;
@@ -101,7 +102,7 @@ public static class OrderingInfrastructure
         var routes = new ModuleMessagingRoutes("ordering", preserveLegacyTypedInbox: true);
         routes.SetDomainFailurePolicy(OutboxRetryPolicy.Classify);
         services.AddModuleMessaging<OrderingWriteModule, OrderingDbContext, IUnitOfWork>(routes, GetOrderingMessagingOptions(configuration), discoverDomainHandlers: true, discoverIntegrationHandlers: true);
-        services.ConfigureOptions<ConfigureReconcileDiscountReservationsJob>();
+        services.AddModuleQuartzJobs<OrderingDbContext>();
 
 
 

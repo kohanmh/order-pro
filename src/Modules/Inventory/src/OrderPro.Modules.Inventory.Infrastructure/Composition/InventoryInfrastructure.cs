@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.Inventory.Domain.Distributor;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Inventory.Infrastructure.Distributor;
@@ -46,7 +47,7 @@ public static class InventoryInfrastructure
         services.AddScoped<IInventoryCaller, InventoryCaller>();
         services.AddScoped<IDistributorStockReservationApi, DistributorStockReservationApi>();
         services.AddScoped<IDistributorReservationLookup, DistributorReservationLookup>();
-        services.ConfigureOptions<ConfigureProcessDistributorTransferEventsJob>();
+        services.AddModuleQuartzJobs<InventoryDbContext>();
         services.AddHttpContextAccessor();
         var routes = new ModuleMessagingRoutes("inventory", preserveLegacyTypedInbox: true);
         services.AddModuleMessaging<InventoryWriteModule, InventoryDbContext, IUnitOfWork>(routes,

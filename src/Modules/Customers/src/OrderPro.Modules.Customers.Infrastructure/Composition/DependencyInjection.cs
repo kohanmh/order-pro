@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using System.Reflection;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
@@ -66,6 +67,7 @@ public static class DependencyInjection
         // EF Core - Write
         services.AddModuleCommandPersistence<CustomersDbContext, ICustomersUnitOfWork, CustomersUnitOfWork>(
             writeConnectionString, Schemas.Customers);
+        services.AddModuleQuartzJobs<CustomersDbContext>();
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersQueryModule),
             (_, _) => new DbConnectionFactory(readConnectionString));
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersWriteModule),

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using MassTransit;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.Modules.Identity.Domain.Users.Events;
@@ -114,6 +115,7 @@ public static class IdentityInfrastructure
         // EF Core - Write
         services.AddModuleCommandPersistence<IdentityDbContext, IUnitOfWork, IdentityUnitOfWork>(
             write, Schemas.Identity);
+        services.AddModuleQuartzJobs<IdentityDbContext>();
 
         services.AddScoped<IEnvironmentRuntimeValues>(sp => new EnvironmentRuntimeValues(
             key => ReadRuntimeValue(sp.GetRequiredService<IConfiguration>(), key),

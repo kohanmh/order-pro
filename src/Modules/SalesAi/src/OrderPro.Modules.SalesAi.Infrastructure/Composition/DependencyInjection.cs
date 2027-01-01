@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.SalesAi.Infrastructure.Authorization;
 using OrderPro.Modules.SalesAi.Infrastructure.Briefings.Commands;
 using OrderPro.Modules.SalesAi.Infrastructure.Decisions.Commands;
@@ -38,6 +39,7 @@ public static class DependencyInjection
             configuration, "SalesAi", Schemas.SalesAi, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
         services.AddModuleCommandPersistence<SalesAiDbContext, IUnitOfWork, SalesAiUnitOfWork>(
             writeConnection, Schemas.SalesAi);
+        services.AddModuleQuartzJobs<SalesAiDbContext>();
         services.AddModuleMessaging<SalesAiWriteModule, SalesAiDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes(Schemas.SalesAi), new ModuleMessagingOptions(),
             startWorkers: false, discoverDomainHandlers: true, discoverIntegrationHandlers: true);

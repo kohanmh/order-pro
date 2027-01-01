@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.FieldSales.Infrastructure.Identity;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.BuildingBlocks.Application.Data;
@@ -47,7 +48,7 @@ public static class FieldSalesInfrastructure
             configuration.GetSection(VisitorGpsReminderOptions.SectionName));
         services.Configure<FieldSalesNotificationOptions>(
             configuration.GetSection(FieldSalesNotificationOptions.SectionName));
-        services.ConfigureOptions<ConfigureVisitorGpsReminderJob>();
+        services.AddModuleQuartzJobs<FieldSalesDbContext>();
         services.AddScoped<IVisitorGpsReminderNotifier, VisitorGpsReminderNotifier>();
 
         services.AddScoped<IUserDirectoryClient, UserDirectoryClient>();

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using Microsoft.Extensions.Http.Resilience;
 using OrderPro.BuildingBlocks.Application.Data;
@@ -77,7 +78,7 @@ public static class DependencyInjection
         services.AddScoped<IAssistantTurnMetrics, LoggingAssistantTurnMetrics>();
         services.AddScoped<IAssistantOutbound, AssistantNotificationOutbound>();
         services.AddHttpContextAccessor();
-        services.ConfigureOptions<ConfigureAssistantRetentionJob>();
+        services.AddModuleQuartzJobs<AssistantDbContext>();
         services.AddScoped<SalesAiPublicApiGateway>();
 
 
