@@ -1,11 +1,42 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 
 namespace OrderPro.BuildingBlocks.Infrastructure.Data;
 
 public static class ModuleCommandPersistenceExtensions
 {
+    /// <summary>
+    /// Registers the owning module's SQL Server write context, UnitOfWork, transaction executor
+    /// and command repositories with the shared domain outbox interceptor.
+    /// The caller retains its validated WriteDatabase and schema selection.
+    /// </summary>
+    public static IServiceCollection AddModuleCommandPersistence<TDbContext, TContract, TUnitOfWork>(
+        this IServiceCollection services, string writeConnectionString, string schema)
+        where TDbContext : ModuleDbContext
+        where TContract : class, ICommandUnitOfWork
+        where TUnitOfWork : class, TContract
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(writeConnectionString);
+        ArgumentException.ThrowIfNullOrWhiteSpace(schema);
+        if (services.Any(service => service.ServiceType == typeof(TDbContext)))
+        {
+            throw new InvalidOperationException("The module DbContext is already registered.");
+        }
+
+        services.AddDbContext<TDbContext>((provider, options) =>
+        {
+            options.UseSqlServer(writeConnectionString,
+                sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, schema));
+            options.AddModuleDomainOutbox<TDbContext>(provider);
+        });
+        services.AddModuleCommandPersistence<TDbContext, TContract, TUnitOfWork>();
+        return services.AddModuleCommandRepositories<TDbContext>();
+    }
+
     /// <summary>
     /// Registers command persistence for an opted-in module after its scoped DbContext is registered.
     /// Existing module-specific registrations can migrate independently.

@@ -20,8 +20,6 @@ using OrderPro.Modules.Assistant.Infrastructure.Llm;
 using OrderPro.Modules.Assistant.Application.Ordering;
 using OrderPro.Modules.Assistant.Infrastructure.Safety;
 using OrderPro.Modules.Assistant.Application.Tools;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -122,11 +120,8 @@ public static class DependencyInjection
         services.AddModuleReadPersistence<AssistantQueryModule>(
             configuration, "Assistant", Schemas.Assistant, typeof(AssistantDbContext).Assembly,
             scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
-        services.AddDbContext<AssistantDbContext>((provider, options) =>
-            options.UseSqlServer(writeConnection,
-                sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Assistant)).AddModuleDomainOutbox<AssistantDbContext>(provider));
-        services.AddModuleCommandPersistence<AssistantDbContext, IUnitOfWork, AssistantUnitOfWork>();
-        services.AddModuleCommandRepositories<AssistantDbContext>();
+        services.AddModuleCommandPersistence<AssistantDbContext, IUnitOfWork, AssistantUnitOfWork>(
+            writeConnection, Schemas.Assistant);
         services.AddModuleMessaging<AssistantWriteModule, AssistantDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes(Schemas.Assistant), new ModuleMessagingOptions(),
             Application.AssemblyReference.Assembly, startWorkers: false);

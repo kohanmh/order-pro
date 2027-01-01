@@ -10,8 +10,6 @@ using OrderPro.Modules.FieldSales.Application.Abstractions.Identity;
 using OrderPro.Modules.FieldSales.Infrastructure.Catalog;
 using OrderPro.Modules.FieldSales.Infrastructure.Customers;
 using OrderPro.Modules.FieldSales.Infrastructure.Database;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Planning;
@@ -38,16 +36,8 @@ public static class FieldSalesInfrastructure
             typeof(FieldSalesInfrastructure).Assembly, scanRepositories: true, normalizedSearchParameters: [],
             enforceSchemaOwnership: true, useKeyedReadConnection: true);
 
-        services.AddDbContext<FieldSalesDbContext>((sp, options) =>
-            options
-                .UseSqlServer(
-                    databaseConnectionString,
-                    sqlServerOptions => sqlServerOptions
-                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.FieldSales))
-                .AddModuleDomainOutbox<FieldSalesDbContext>(sp));
-
-        services.AddModuleCommandPersistence<FieldSalesDbContext, IUnitOfWork, FieldSalesUnitOfWork>();
-        services.AddModuleCommandRepositories<FieldSalesDbContext>();
+        services.AddModuleCommandPersistence<FieldSalesDbContext, IUnitOfWork, FieldSalesUnitOfWork>(
+            databaseConnectionString, Schemas.FieldSales);
         services.AddScoped<IFieldSalesTransactionExecutor, FieldSalesTransactionExecutor>();
         services.AddModuleMessaging<FieldSalesWriteModule, FieldSalesDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes("fieldsales"), new ModuleMessagingOptions(),

@@ -26,8 +26,6 @@ using OrderPro.Modules.Identity.Infrastructure.Database;
 using OrderPro.Modules.Identity.Infrastructure.Devices;
 using OrderPro.Modules.Identity.Infrastructure.Sessions;
 using OrderPro.Modules.Identity.Infrastructure.Users.Repositories;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.Identity.Infrastructure.Identity;
@@ -114,16 +112,8 @@ public static class IdentityInfrastructure
 
         services.AddScoped<IOtpSmsSender, NotificationOtpSender>();
         // EF Core - Write
-        services.AddDbContext<IdentityDbContext>((sp, options) =>
-            options
-                .UseSqlServer(
-                    write,
-                    sqlServerOptions => sqlServerOptions
-                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Identity))
-                        .AddModuleDomainOutbox<IdentityDbContext>(sp));
-
-        services.AddModuleCommandPersistence<IdentityDbContext, IUnitOfWork, IdentityUnitOfWork>();
-        services.AddModuleCommandRepositories<IdentityDbContext>();
+        services.AddModuleCommandPersistence<IdentityDbContext, IUnitOfWork, IdentityUnitOfWork>(
+            write, Schemas.Identity);
 
         services.AddScoped<IEnvironmentRuntimeValues>(sp => new EnvironmentRuntimeValues(
             key => ReadRuntimeValue(sp.GetRequiredService<IConfiguration>(), key),

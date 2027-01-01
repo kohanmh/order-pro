@@ -1,12 +1,17 @@
+using System.Reflection;
 using System.Data;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Api.Extensions;
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Inbox;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
 
 namespace OrderPro.ArchitectureTests.Layers;
@@ -59,6 +64,65 @@ public sealed class ModuleMigrationTests
         }
     }
 
+    [Fact]
+    public async Task All_module_command_services_share_one_scoped_context_and_outbox_interceptor()
+    {
+        const string write = "Server=localhost;Database=OrderProPersistenceMetadata;User ID=writer;Password=unused;TrustServerCertificate=True";
+        IServiceCollection services = RegisterModules(write);
+        Type[] contexts = MigrationExtensions.DiscoverModuleDbContexts(services);
+        AssertCurrentModuleContexts(contexts);
+        await using ServiceProvider provider = services.BuildServiceProvider(validateScopes: true);
+        await using AsyncServiceScope first = provider.CreateAsyncScope();
+        await using AsyncServiceScope second = provider.CreateAsyncScope();
+        foreach (Type contextType in contexts)
+        {
+            Type unitBase = typeof(EfUnitOfWork<>).MakeGenericType(contextType);
+            ServiceDescriptor unitDescriptor = Assert.Single(services, descriptor =>
+                !descriptor.IsKeyedService && descriptor.ImplementationType is Type implementation
+                && unitBase.IsAssignableFrom(implementation));
+            Type contract = unitDescriptor.ServiceType;
+            Assert.True(typeof(ICommandUnitOfWork).IsAssignableFrom(contract));
+            Type sessionType = typeof(CommandRepositoryContext<>).MakeGenericType(contextType);
+            Type transactionType = typeof(ITransactionExecutor<>).MakeGenericType(contract);
+            Type interceptorType = typeof(UnifiedDomainOutboxInterceptor<>).MakeGenericType(contextType);
+            foreach (Type serviceType in new[] { contextType, typeof(DbContextOptions<>).MakeGenericType(contextType),
+                         contract, sessionType, transactionType, interceptorType })
+            {
+                ServiceDescriptor descriptor = Assert.Single(services, item => item.ServiceType == serviceType);
+                Assert.False(descriptor.IsKeyedService);
+                Assert.Equal(ServiceLifetime.Scoped, descriptor.Lifetime);
+                object instance = first.ServiceProvider.GetRequiredService(serviceType);
+                Assert.Same(instance, first.ServiceProvider.GetRequiredService(serviceType));
+                Assert.NotSame(instance, second.ServiceProvider.GetRequiredService(serviceType));
+            }
+
+            var context = (ModuleDbContext)first.ServiceProvider.GetRequiredService(contextType);
+            object unit = first.ServiceProvider.GetRequiredService(contract);
+            object session = first.ServiceProvider.GetRequiredService(sessionType);
+            Assert.True((bool)unitBase.GetMethod("Owns", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(unit, [context])!);
+            Assert.Same(context, sessionType.GetProperty("Context", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(session));
+            // Unified Inbox deliberately aliases the transaction executor to its owner-aware wrapper.
+            Type inboxTransaction = typeof(ModuleInboxTransactionExecutor<,>).MakeGenericType(contextType, contract);
+            Assert.Same(first.ServiceProvider.GetRequiredService(inboxTransaction),
+                first.ServiceProvider.GetRequiredService(transactionType));
+            CoreOptionsExtension options = context.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()!;
+            IInterceptor interceptor = Assert.Single(options.Interceptors!, interceptor => interceptor.GetType() == interceptorType);
+            Assert.Same(first.ServiceProvider.GetRequiredService(interceptorType), interceptor);
+        }
+
+        // The separate Ordering Saga context retains its own history and is not a ModuleDbContext.
+        OrderSagaDbContext saga = first.ServiceProvider.GetRequiredService<OrderSagaDbContext>();
+        var sagaOptions = RelationalOptionsExtension.Extract(saga.GetService<IDbContextOptions>());
+        Assert.Equal("__OrderSagaMigrationsHistory", sagaOptions.MigrationsHistoryTableName);
+        Assert.Equal("ordering", sagaOptions.MigrationsHistoryTableSchema);
+        var expectedSaga = new SqlConnectionStringBuilder(write);
+        var actualSaga = new SqlConnectionStringBuilder(saga.Database.GetConnectionString());
+        Assert.Equal(expectedSaga.DataSource, actualSaga.DataSource);
+        Assert.Equal(expectedSaga.InitialCatalog, actualSaga.InitialCatalog);
+        Assert.Equal(expectedSaga.UserID, actualSaga.UserID);
+        Assert.Equal(expectedSaga.ApplicationIntent, actualSaga.ApplicationIntent);
+        Assert.Empty(saga.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()?.Interceptors ?? []);
+    }
     [Fact]
     public async Task All_module_migrations_apply_and_repeat_on_a_disposable_sql_database()
     {

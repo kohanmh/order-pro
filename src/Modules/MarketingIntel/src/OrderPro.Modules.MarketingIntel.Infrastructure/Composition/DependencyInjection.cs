@@ -33,8 +33,6 @@ using OrderPro.Modules.MarketingIntel.Application.Abstractions.Identity;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Ordering;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Security;
 using OrderPro.Modules.MarketingIntel.Infrastructure.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Data;
@@ -59,13 +57,8 @@ public static class DependencyInjection
         services.AddModuleReadPersistence<MarketingIntelQueryModule>(
             configuration, "MarketingIntel", Schemas.MarketingIntel, typeof(MarketingIntelDbContext).Assembly,
             scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
-        services.AddDbContext<MarketingIntelDbContext>((provider, options) =>
-            options.UseSqlServer(
-                writeConnection,
-                sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.MarketingIntel))
-                .AddModuleDomainOutbox<MarketingIntelDbContext>(provider));
-        services.AddModuleCommandPersistence<MarketingIntelDbContext, IUnitOfWork, MarketingIntelUnitOfWork>();
-        services.AddModuleCommandRepositories<MarketingIntelDbContext>();
+        services.AddModuleCommandPersistence<MarketingIntelDbContext, IUnitOfWork, MarketingIntelUnitOfWork>(
+            writeConnection, Schemas.MarketingIntel);
         services.AddModuleMessaging<MarketingIntelWriteModule, MarketingIntelDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes(Schemas.MarketingIntel), new ModuleMessagingOptions(),
             Application.AssemblyReference.Assembly, startWorkers: false);

@@ -35,8 +35,6 @@ using OrderPro.Modules.Engagement.Infrastructure.Discounts;
 using OrderPro.Modules.Engagement.Infrastructure.Media;
 using OrderPro.Modules.Engagement.Infrastructure.Promotions;
 using OrderPro.Modules.Engagement.PublicApi;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -81,16 +79,8 @@ public static class EngagementInfrastructure
             return new PushMediaStore(root, storageOptions);
         });
 
-        services.AddDbContext<EngagementDbContext>((sp, options) =>
-            options
-                .UseSqlServer(
-                    databaseConnectionString,
-                    sqlServerOptions => sqlServerOptions
-                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Engagement))
-                .AddModuleDomainOutbox<EngagementDbContext>(sp));
-
-        services.AddModuleCommandPersistence<EngagementDbContext, IUnitOfWork, EngagementUnitOfWork>();
-        services.AddModuleCommandRepositories<EngagementDbContext>();
+        services.AddModuleCommandPersistence<EngagementDbContext, IUnitOfWork, EngagementUnitOfWork>(
+            databaseConnectionString, Schemas.Engagement);
         services.AddScoped<IDiscountEvaluationContextResolver, DiscountEvaluationContextResolver>();
         services.AddScoped<IPromotionStatusEvaluator, PromotionStatusEvaluator>();
         services.AddScoped<IDiscountAdminPersistence, DiscountAdminPersistence>();

@@ -14,8 +14,6 @@ using OrderPro.Modules.Notification.Infrastructure.Deliveries;
 using OrderPro.Modules.Notification.Infrastructure.DeliveryJobs;
 using OrderPro.Modules.Notification.Infrastructure.Identity;
 using OrderPro.Modules.Notification.Infrastructure.Security;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -66,14 +64,8 @@ public static class NotificationInfrastructure
         services.AddHttpContextAccessor();
         services.AddScoped<INotificationCaller, NotificationCaller>();
 
-        services.AddDbContext<NotificationDbContext>((sp, options) =>
-            options.UseSqlServer(
-                write,
-                sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Notification))
-                .AddModuleDomainOutbox<NotificationDbContext>(sp));
-
-        services.AddModuleCommandPersistence<NotificationDbContext, IUnitOfWork, NotificationUnitOfWork>();
-        services.AddModuleCommandRepositories<NotificationDbContext>();
+        services.AddModuleCommandPersistence<NotificationDbContext, IUnitOfWork, NotificationUnitOfWork>(
+            write, Schemas.Notification);
         services.AddScoped<IDeliveryLease>(sp => sp.GetRequiredService<NotificationDbContext>());
         services.AddScoped<IChannelSender, WebPushSender>();
         services.AddScoped<ISmsProviderSender, GhasedakSmsSender>();

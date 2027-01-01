@@ -22,9 +22,7 @@ using OrderPro.Modules.Finance.Infrastructure.Finance;
 using OrderPro.Modules.Finance.Infrastructure.Invoices;
 using OrderPro.Modules.Finance.Infrastructure.Wallets;
 using MassTransit;
-using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -43,16 +41,8 @@ public static class FinanceInfrastructure
             typeof(FinanceInfrastructure).Assembly, scanRepositories: true, normalizedSearchParameters: [],
             enforceSchemaOwnership: true, useKeyedReadConnection: true);
 
-        services.AddDbContext<FinanceDbContext>((sp, options) =>
-            options
-                .UseSqlServer(
-                    databaseConnectionString,
-                    sqlServerOptions => sqlServerOptions
-                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Finance))
-                .AddModuleDomainOutbox<FinanceDbContext>(sp));
-
-        services.AddModuleCommandPersistence<FinanceDbContext, IUnitOfWork, FinanceUnitOfWork>();
-        services.AddModuleCommandRepositories<FinanceDbContext>();
+        services.AddModuleCommandPersistence<FinanceDbContext, IUnitOfWork, FinanceUnitOfWork>(
+            databaseConnectionString, Schemas.Finance);
         services.AddModuleBusinessIdempotency<FinanceWriteModule, FinanceDbContext, FinanceIdempotencyPolicy>();
         services.Configure<WalletReceiptStorageOptions>(configuration.GetSection(WalletReceiptStorageOptions.SectionName));
         services.AddSingleton<IWalletReceiptStore, FileSystemWalletReceiptStore>();

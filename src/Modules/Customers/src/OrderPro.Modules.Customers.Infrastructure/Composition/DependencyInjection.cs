@@ -1,7 +1,5 @@
 using System.Reflection;
 using MassTransit;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
@@ -69,18 +67,8 @@ public static class DependencyInjection
             .RemoveAllLoggers();
 
         // EF Core - Write
-        services.AddDbContext<CustomersDbContext>((sp, options) =>
-        {
-            options
-                .UseSqlServer(
-                    writeConnectionString,
-                    sqlServerOptions => sqlServerOptions
-                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Customers));
-            options.AddModuleDomainOutbox<CustomersDbContext>(sp);
-        });
-
-        services.AddModuleCommandPersistence<CustomersDbContext, ICustomersUnitOfWork, CustomersUnitOfWork>();
-        services.AddModuleCommandRepositories<CustomersDbContext>();
+        services.AddModuleCommandPersistence<CustomersDbContext, ICustomersUnitOfWork, CustomersUnitOfWork>(
+            writeConnectionString, Schemas.Customers);
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersQueryModule),
             (_, _) => new DbConnectionFactory(readConnectionString));
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersWriteModule),

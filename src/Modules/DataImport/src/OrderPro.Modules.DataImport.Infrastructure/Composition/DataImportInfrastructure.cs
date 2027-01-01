@@ -2,8 +2,6 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -45,16 +43,8 @@ public static class DataImportInfrastructure
     {
         string databaseConnectionString = DbConnectionFactory.GetRequiredConnectionString(configuration, "WriteDatabase");
 
-        services.AddDbContext<DataImportDbContext>((sp, options) =>
-            options
-                .UseSqlServer(
-                    databaseConnectionString,
-                    sqlServerOptions => sqlServerOptions
-                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.DataImport))
-                .AddModuleDomainOutbox<DataImportDbContext>(sp));
-
-        services.AddModuleCommandPersistence<DataImportDbContext, IUnitOfWork, DataImportUnitOfWork>();
-        services.AddModuleCommandRepositories<DataImportDbContext>();
+        services.AddModuleCommandPersistence<DataImportDbContext, IUnitOfWork, DataImportUnitOfWork>(
+            databaseConnectionString, Schemas.DataImport);
 
         services.AddModuleMessaging<DataImportWriteModule, DataImportDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes("dataimport"), new ModuleMessagingOptions(),

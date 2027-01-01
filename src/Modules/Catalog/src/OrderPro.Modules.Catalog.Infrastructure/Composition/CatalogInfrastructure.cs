@@ -16,8 +16,6 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Infrastructure.Database;
 using OrderPro.Modules.Catalog.Infrastructure.Database.Commands;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.Catalog.Infrastructure.Brands;
@@ -79,18 +77,8 @@ public static class CatalogInfrastructure
             typeof(CatalogInfrastructure).Assembly, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
 
         // EF Core - Write
-        services.AddDbContext<CatalogDbContext>((provider, options) =>
-        {
-            options
-                .UseSqlServer(
-                    writeConnectionString,
-                    sqlServerOptions => sqlServerOptions
-                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Catalog));
-            options.AddModuleDomainOutbox<CatalogDbContext>(provider);
-        });
-
-        services.AddModuleCommandPersistence<CatalogDbContext, IUnitOfWork, CatalogUnitOfWork>();
-        services.AddModuleCommandRepositories<CatalogDbContext>();
+        services.AddModuleCommandPersistence<CatalogDbContext, IUnitOfWork, CatalogUnitOfWork>(
+            writeConnectionString, Schemas.Catalog);
 
         services.AddHttpContextAccessor();
         services.AddScoped<ICatalogStorefrontCaller, CatalogStorefrontCaller>();

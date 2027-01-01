@@ -22,8 +22,6 @@ using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.Modules.SalesAi.Infrastructure.Database.Commands;
 using OrderPro.Modules.SalesAi.Infrastructure.Database.Queries;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -39,12 +37,8 @@ public static class DependencyInjection
         services.AddModuleReadPersistence<SalesAiQueryModule>(
             configuration, "SalesAi", Schemas.SalesAi, typeof(SalesAiDbContext).Assembly,
             scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
-        services.AddDbContext<SalesAiDbContext>((provider, options) =>
-            options.UseSqlServer(writeConnection,
-                sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.SalesAi))
-                .AddModuleDomainOutbox<SalesAiDbContext>(provider));
-        services.AddModuleCommandPersistence<SalesAiDbContext, IUnitOfWork, SalesAiUnitOfWork>();
-        services.AddModuleCommandRepositories<SalesAiDbContext>();
+        services.AddModuleCommandPersistence<SalesAiDbContext, IUnitOfWork, SalesAiUnitOfWork>(
+            writeConnection, Schemas.SalesAi);
         services.AddModuleMessaging<SalesAiWriteModule, SalesAiDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes(Schemas.SalesAi), new ModuleMessagingOptions(),
             Application.AssemblyReference.Assembly, startWorkers: false);

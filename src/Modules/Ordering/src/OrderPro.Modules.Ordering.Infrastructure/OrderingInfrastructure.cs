@@ -77,13 +77,8 @@ public static class OrderingInfrastructure
             typeof(OrderingInfrastructure).Assembly, scanRepositories: true, normalizedSearchParameters: [],
             enforceSchemaOwnership: true, useKeyedReadConnection: true);
 
-        services.AddDbContext<OrderingDbContext>((sp, options) =>
-            options
-                .UseSqlServer(
-                    databaseConnectionString,
-                    sqlServerOptions => sqlServerOptions
-                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Ordering))
-                        .AddModuleDomainOutbox<OrderingDbContext>(sp));
+        services.AddModuleCommandPersistence<OrderingDbContext, IUnitOfWork, OrderingUnitOfWork>(
+            databaseConnectionString, Schemas.Ordering);
 
         services.AddDbContext<OrderSagaDbContext>(options =>
             options.UseSqlServer(
@@ -91,8 +86,6 @@ public static class OrderingInfrastructure
                 sqlServerOptions => sqlServerOptions
                     .MigrationsHistoryTable("__OrderSagaMigrationsHistory", Schemas.Ordering)));
 
-        services.AddModuleCommandPersistence<OrderingDbContext, IUnitOfWork, OrderingUnitOfWork>();
-        services.AddModuleCommandRepositories<OrderingDbContext>();
         services.AddModuleBusinessIdempotency<OrderingWriteModule, OrderingDbContext, OrderPro.Modules.Ordering.Application.Abstractions.Idempotency.OrderingIdempotencyPolicy>();
         services.AddScoped<IOrderStockReservationCoordinator, OrderStockReservationCoordinator>();
         services.AddScoped<IDiscountCommitRecoveryStore, DiscountCommitRecoveryStore>();

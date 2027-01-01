@@ -26,8 +26,6 @@ using OrderPro.Modules.Pricing.Infrastructure.VendorPrices;
 using OrderPro.Modules.Pricing.Infrastructure.VendorProducts;
 using OrderPro.Modules.Pricing.Infrastructure.Vendors;
 using OrderPro.Modules.Pricing.PublicApi;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.Pricing.Infrastructure.VendorBranches;
@@ -46,15 +44,8 @@ public static class PricingInfrastructure
             typeof(PricingInfrastructure).Assembly, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
 
 
-        services.AddDbContext<PricingDbContext>((sp, options) =>
-        {
-            options.UseSqlServer(databaseConnectionString,
-                sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Pricing));
-            options.AddModuleDomainOutbox<PricingDbContext>(sp);
-        });
-
-        services.AddModuleCommandPersistence<PricingDbContext, IUnitOfWork, PricingUnitOfWork>();
-        services.AddModuleCommandRepositories<PricingDbContext>();
+        services.AddModuleCommandPersistence<PricingDbContext, IUnitOfWork, PricingUnitOfWork>(
+            databaseConnectionString, Schemas.Pricing);
         services.AddModuleBusinessIdempotency<PricingWriteModule, PricingDbContext, PricingIdempotencyPolicy>();
         services.AddScoped<IPricingCaller, PricingCaller>();
 
