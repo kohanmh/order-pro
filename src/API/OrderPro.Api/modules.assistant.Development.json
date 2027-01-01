@@ -1,26 +1,5 @@
 {
   "Assistant": {
-    "Ordering": {
-      "BaseUrl": "http://127.0.0.1:8080/"
-    },
-    "Customers": {
-      "BaseUrl": "http://127.0.0.1:8080/"
-    },
-    "Catalog": {
-      "BaseUrl": "http://127.0.0.1:8080/"
-    },
-    "Pricing": {
-      "BaseUrl": "http://127.0.0.1:8080/"
-    },
-    "Finance": {
-      "BaseUrl": "http://127.0.0.1:8080/"
-    },
-    "Engagement": {
-      "BaseUrl": "http://127.0.0.1:8080/"
-    },
-    "MarketingIntel": {
-      "BaseUrl": "http://127.0.0.1:8080/"
-    },
     "Retention": {
       "IntervalInSeconds": 300
     },

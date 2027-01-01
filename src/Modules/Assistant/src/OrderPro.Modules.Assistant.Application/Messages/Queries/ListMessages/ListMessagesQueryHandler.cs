@@ -1,9 +1,13 @@
+using OrderPro.Modules.Assistant.Application.Conversations.Queries;
+using OrderPro.Modules.Assistant.Application.Turns.Queries;
+using OrderPro.Modules.Assistant.Application.Messages.Queries;
+using OrderPro.Modules.Assistant.Application.Memories.Queries;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Assistant.Domain.Conversations;
 
 namespace OrderPro.Modules.Assistant.Application.Messages.Queries.ListMessages;
 
-internal sealed class ListMessagesQueryHandler(IAssistantRepository store)
+internal sealed class ListMessagesQueryHandler(IConversationQueryRepository conversationRepository, IConversationMessageQueryRepository conversationMessageRepository)
     : IQueryHandler<ListMessagesQuery, PaginatedResult<ListedMessage>>
 {
     public async Task<Result<PaginatedResult<ListedMessage>>> Handle(
@@ -15,7 +19,7 @@ internal sealed class ListMessagesQueryHandler(IAssistantRepository store)
             request.Page,
             request.PageSize,
             request.SearchTerm);
-        (IReadOnlyList<ConversationMessage> items, int total) = await store.SearchMessagesAsync(
+        (IReadOnlyList<ConversationMessage> items, int total) = await conversationMessageRepository.SearchMessagesAsync(
             page,
             pageSize,
             request.ConversationId,
@@ -23,7 +27,7 @@ internal sealed class ListMessagesQueryHandler(IAssistantRepository store)
             request.ToolName,
             term.Length == 0 ? null : term,
             cancellationToken);
-        IReadOnlyList<Conversation> conversations = await store.ListConversationsByIdsAsync(
+        IReadOnlyList<Conversation> conversations = await conversationRepository.ListConversationsByIdsAsync(
             items.Select(item => item.ConversationId).Distinct().ToArray(),
             cancellationToken);
         var titles = conversations.ToDictionary(item => item.Id, item => item.Title);

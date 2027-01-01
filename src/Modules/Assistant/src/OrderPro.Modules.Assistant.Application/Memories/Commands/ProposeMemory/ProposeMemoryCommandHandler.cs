@@ -2,7 +2,7 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Data;
 
 namespace OrderPro.Modules.Assistant.Application.Memories.Commands.ProposeMemory;
 
-internal sealed class ProposeMemoryCommandHandler(IAssistantRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+internal sealed class ProposeMemoryCommandHandler(ICustomerMemoryCommandRepository customerMemoryRepository, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<ProposeMemoryCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(ProposeMemoryCommand request, CancellationToken cancellationToken)
@@ -24,7 +24,7 @@ internal sealed class ProposeMemoryCommandHandler(IAssistantRepository store, IU
             return Result.Failure<Guid>(created.Error);
         }
 
-        store.AddMemory(created.Value);
+        customerMemoryRepository.Add(created.Value);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return created.Value.Id;
     }

@@ -10,7 +10,7 @@ namespace OrderPro.Modules.Assistant.Application.Checkout.Commands.CheckoutProxy
 
 internal sealed class CheckoutProxyCommandHandler(
     IOrderingCartApi ordering,
-    IAssistantRepository store,
+    ICheckoutPreviewCommandRepository checkoutPreviewRepository,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<CheckoutProxyCommand, string>
 {
@@ -63,7 +63,7 @@ internal sealed class CheckoutProxyCommandHandler(
                 sanitizedPreview,
                 now,
                 TimeSpan.FromMinutes(10));
-            store.AddCheckoutPreview(issued);
+            checkoutPreviewRepository.Add(issued);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             return JsonSerializer.Serialize(new
             {
@@ -89,7 +89,7 @@ internal sealed class CheckoutProxyCommandHandler(
         }
 
         string token = ReadString(requestBody, "previewToken");
-        CheckoutPreview? stored = await store.GetCheckoutPreviewByTokenAsync(token, cancellationToken);
+        CheckoutPreview? stored = await checkoutPreviewRepository.GetCheckoutPreviewByTokenAsync(token, cancellationToken);
         if (stored is null || stored.CartId != request.CartId || stored.UserId != request.UserId)
         {
             return Result.Failure<string>(AssistantErrors.PreviewInvalid);

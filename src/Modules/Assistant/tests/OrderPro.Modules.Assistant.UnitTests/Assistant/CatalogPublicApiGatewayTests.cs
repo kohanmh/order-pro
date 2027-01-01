@@ -25,7 +25,7 @@ public sealed class CatalogPublicApiGatewayTests
         context.Request.Headers.Authorization = "Bearer synthetic-token";
         var api = new CatalogFixture(product);
         var adapter = new CatalogPublicApiGateway(api, new HttpContextAccessor { HttpContext = context });
-        var gateway = new HttpAssistantGateway(new NoNetwork(), NullLogger<HttpAssistantGateway>.Instance, adapter);
+        var gateway = new HttpAssistantGateway(NullLogger<HttpAssistantGateway>.Instance, adapter);
         CancellationToken ct = TestContext.Current.CancellationToken;
         string scope = $"customerId={customer:D}&storeId={store:D}";
         string list = $"v1/catalog/products?page=1&pageSize=10&searchTerm=fruit&category=food&{scope}";

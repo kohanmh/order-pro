@@ -433,7 +433,7 @@ public sealed class AssistantPhase6AcceptanceTests
         }
     }
 
-    private sealed class MemoryStore : IAssistantRepository
+    private sealed class MemoryStore : ITestAssistantRepository
     {
         public void AddMemory(CustomerMemory memory)
         {
@@ -471,10 +471,10 @@ public sealed class AssistantPhase6AcceptanceTests
 
     private sealed class NoopUnitOfWork(bool fail = false) : IUnitOfWork
     {
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
             fail
-                ? Task.FromException<int>(new InvalidOperationException("store down"))
-                : Task.FromResult(1);
+                ? Task.FromException(new InvalidOperationException("store down"))
+                : Task.CompletedTask;
     }
 
     private sealed class RecordingOutbound(bool fail = false) : IAssistantOutbound

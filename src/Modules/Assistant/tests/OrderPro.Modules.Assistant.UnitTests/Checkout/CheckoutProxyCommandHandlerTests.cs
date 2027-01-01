@@ -539,10 +539,10 @@ public sealed class CheckoutProxyCommandHandlerTests
     {
         public int Saves { get; private set; }
 
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default)
         {
             Saves++;
-            return Task.FromResult(1);
+            return Task.CompletedTask;
         }
     }
 
@@ -553,7 +553,7 @@ public sealed class CheckoutProxyCommandHandlerTests
         public DateTime Now => utc;
     }
 
-    private sealed class PreviewStore : IAssistantRepository
+    private sealed class PreviewStore : ITestAssistantRepository
     {
         private readonly Dictionary<string, CheckoutPreview> _previews = new(StringComparer.Ordinal);
 

@@ -1,3 +1,7 @@
+using OrderPro.Modules.Assistant.Application.Conversations.Queries;
+using OrderPro.Modules.Assistant.Application.Turns.Queries;
+using OrderPro.Modules.Assistant.Application.Messages.Queries;
+using OrderPro.Modules.Assistant.Application.Memories.Queries;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Assistant.Application.Conversations.Queries.GetAssistantChat;
 using OrderPro.Modules.Customers.PublicApi;
@@ -5,7 +9,7 @@ using OrderPro.Modules.Customers.PublicApi;
 namespace OrderPro.Modules.Assistant.Application.Memories.Queries.ListCustomerMemories;
 
 internal sealed class ListCustomerMemoriesQueryHandler(
-    IAssistantRepository store,
+    ICustomerMemoryQueryRepository customerMemoryRepository,
     ICustomerStoreAccessApi customers,
     IDateTimeProvider clock)
     : IQueryHandler<ListCustomerMemoriesQuery, IReadOnlyList<AssistantChatMemory>>
@@ -23,7 +27,7 @@ internal sealed class ListCustomerMemoriesQueryHandler(
             return Result.Failure<IReadOnlyList<AssistantChatMemory>>(AssistantErrors.Invalid);
         }
 
-        IReadOnlyList<CustomerMemory> items = await store.ListCustomerMemoriesAsync(
+        IReadOnlyList<CustomerMemory> items = await customerMemoryRepository.ListCustomerMemoriesAsync(
             request.CustomerId,
             request.StoreId,
             clock.UtcNow,

@@ -1,3 +1,7 @@
+using OrderPro.Modules.Assistant.Application.Conversations.Queries;
+using OrderPro.Modules.Assistant.Application.Turns.Queries;
+using OrderPro.Modules.Assistant.Application.Messages.Queries;
+using OrderPro.Modules.Assistant.Application.Memories.Queries;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Identity.PublicApi;
@@ -5,7 +9,7 @@ using OrderPro.Modules.Identity.PublicApi;
 namespace OrderPro.Modules.Assistant.Application.Memories.Queries.ListMemories;
 
 internal sealed class ListMemoriesQueryHandler(
-    IAssistantRepository store,
+    ICustomerMemoryQueryRepository customerMemoryRepository,
     ICustomerDirectoryApi customers,
     IIdentityUserDirectoryApi identity)
     : IQueryHandler<ListMemoriesQuery, PaginatedResult<ListedMemory>>
@@ -35,7 +39,7 @@ internal sealed class ListMemoriesQueryHandler(
             matchedUserIds = [.. (await usersTask).Where(id => id != Guid.Empty).Distinct()];
         }
 
-        (IReadOnlyList<CustomerMemory> items, int total) = await store.SearchMemoriesAsync(
+        (IReadOnlyList<CustomerMemory> items, int total) = await customerMemoryRepository.SearchMemoriesAsync(
             page,
             pageSize,
             request.CustomerId,

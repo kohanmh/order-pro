@@ -1,0 +1,7 @@
+is_global = true
+orderpro_persistence_module = OrderPro.Modules.Assistant
+orderpro_persistence_configuration_owner = OrderPro.Modules.Assistant.Infrastructure.DependencyInjection
+orderpro_persistence_context_owners = OrderPro.Modules.Assistant.Infrastructure.DependencyInjection|OrderPro.Modules.Assistant.Infrastructure.Database.AssistantDbContext|OrderPro.Modules.Assistant.Infrastructure.Database.Commands.AssistantUnitOfWork
+orderpro_persistence_query_module = OrderPro.Modules.Assistant.Infrastructure.Database.Queries.AssistantQueryModule
+orderpro_persistence_idempotency_executor = true
+orderpro_persistence_idempotency_write_module = OrderPro.Modules.Assistant.Application.Abstractions.Data.AssistantWriteModule

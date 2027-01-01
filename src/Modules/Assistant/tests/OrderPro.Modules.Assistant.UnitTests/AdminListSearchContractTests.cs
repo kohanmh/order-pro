@@ -28,25 +28,25 @@ public sealed class AdminListSearchContractTests
     [Fact]
     public void Repository_search_methods_accept_searchTerm()
     {
-        Type repository = typeof(OrderPro.Modules.Assistant.Domain.IAssistantRepository);
+
 
         Assert.Contains(
-            repository.GetMethod(nameof(OrderPro.Modules.Assistant.Domain.IAssistantRepository.SearchConversationsAsync))!
+            typeof(OrderPro.Modules.Assistant.Application.Conversations.Queries.IConversationQueryRepository).GetMethod(nameof(OrderPro.Modules.Assistant.Application.Conversations.Queries.IConversationQueryRepository.SearchConversationsAsync))!
                 .GetParameters()
                 .Select(parameter => parameter.Name),
             name => name == "searchTerm");
         Assert.Contains(
-            repository.GetMethod(nameof(OrderPro.Modules.Assistant.Domain.IAssistantRepository.SearchTurnsAsync))!
+            typeof(OrderPro.Modules.Assistant.Application.Turns.Queries.IAgentTurnQueryRepository).GetMethod(nameof(OrderPro.Modules.Assistant.Application.Turns.Queries.IAgentTurnQueryRepository.SearchTurnsAsync))!
                 .GetParameters()
                 .Select(parameter => parameter.Name),
             name => name == "searchTerm");
         Assert.Contains(
-            repository.GetMethod(nameof(OrderPro.Modules.Assistant.Domain.IAssistantRepository.SearchMessagesAsync))!
+            typeof(OrderPro.Modules.Assistant.Application.Messages.Queries.IConversationMessageQueryRepository).GetMethod(nameof(OrderPro.Modules.Assistant.Application.Messages.Queries.IConversationMessageQueryRepository.SearchMessagesAsync))!
                 .GetParameters()
                 .Select(parameter => parameter.Name),
             name => name == "searchTerm");
         Assert.Contains(
-            repository.GetMethod(nameof(OrderPro.Modules.Assistant.Domain.IAssistantRepository.SearchMemoriesAsync))!
+            typeof(OrderPro.Modules.Assistant.Application.Memories.Queries.ICustomerMemoryQueryRepository).GetMethod(nameof(OrderPro.Modules.Assistant.Application.Memories.Queries.ICustomerMemoryQueryRepository.SearchMemoriesAsync))!
                 .GetParameters()
                 .Select(parameter => parameter.Name),
             name => name == "searchTerm");
@@ -64,24 +64,24 @@ public sealed class AdminListSearchContractTests
         Assert.Contains("SearchUserIdsAsync(search", handler, StringComparison.Ordinal);
         Assert.Contains("SearchStoreIdsAsync(search", handler, StringComparison.Ordinal);
 
-        string repository = InfrastructureSource("Persistence", "AssistantRepository.cs");
-        Assert.Contains("item.Title.Contains(term)", repository, StringComparison.Ordinal);
-        Assert.Contains("item.Id.ToString().Contains(term)", repository, StringComparison.Ordinal);
-        Assert.Contains("item.CustomerId.ToString().Contains(term)", repository, StringComparison.Ordinal);
-        Assert.Contains("customerIds.Contains(item.CustomerId)", repository, StringComparison.Ordinal);
-        Assert.Contains("userIds.Contains(item.UserId)", repository, StringComparison.Ordinal);
-        Assert.Contains("storeIds.Contains(item.StoreId)", repository, StringComparison.Ordinal);
+        string repository = InfrastructureSource("Conversations", "Queries", "ConversationQueryRepository.cs");
+        Assert.Contains("CHARINDEX(@Term,c.Title)", repository, StringComparison.Ordinal);
+        Assert.Contains("CONVERT(varchar(36),c.Id)", repository, StringComparison.Ordinal);
+        Assert.Contains("CONVERT(varchar(36),c.CustomerId)", repository, StringComparison.Ordinal);
+        Assert.Contains("c.CustomerId IN (SELECT [value] FROM OPENJSON(@CustomerIds)", repository, StringComparison.Ordinal);
+        Assert.Contains("c.UserId IN (SELECT [value] FROM OPENJSON(@UserIds)", repository, StringComparison.Ordinal);
+        Assert.Contains("c.StoreId IN (SELECT [value] FROM OPENJSON(@StoreIds)", repository, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Messages_search_matches_body_role_tool_title_and_ids()
     {
-        string source = InfrastructureSource("Persistence", "AssistantRepository.cs");
-        Assert.Contains("item.Body.Contains(term)", source, StringComparison.Ordinal);
-        Assert.Contains("item.Role.ToString().Contains(term)", source, StringComparison.Ordinal);
-        Assert.Contains("item.ToolName.Contains(term)", source, StringComparison.Ordinal);
-        Assert.Contains("conversation.Title.Contains(term)", source, StringComparison.Ordinal);
-        Assert.Contains("item.ConversationId.ToString().Contains(term)", source, StringComparison.Ordinal);
+        string source = InfrastructureSource("Messages", "Queries", "ConversationMessageQueryRepository.cs");
+        Assert.Contains("CHARINDEX(@Term,c.Body)", source, StringComparison.Ordinal);
+        Assert.Contains("CHARINDEX(@Term,c.Role)", source, StringComparison.Ordinal);
+        Assert.Contains("CHARINDEX(@Term,c.ToolName)", source, StringComparison.Ordinal);
+        Assert.Contains("CHARINDEX(@Term,conversation.Title)", source, StringComparison.Ordinal);
+        Assert.Contains("CONVERT(varchar(36),c.ConversationId)", source, StringComparison.Ordinal);
         Assert.Contains("request.ConversationId", ApplicationSource(
             "Messages",
             "Queries",
@@ -103,13 +103,13 @@ public sealed class AdminListSearchContractTests
         Assert.Contains("request.CustomerId", handler, StringComparison.Ordinal);
         Assert.Contains("request.StoreId", handler, StringComparison.Ordinal);
 
-        string repository = InfrastructureSource("Persistence", "AssistantRepository.cs");
-        Assert.Contains("item.Content.Contains(term)", repository, StringComparison.Ordinal);
-        Assert.Contains("item.Category.ToString().Contains(term)", repository, StringComparison.Ordinal);
-        Assert.Contains("item.Status.ToString().Contains(term)", repository, StringComparison.Ordinal);
-        Assert.Contains("customerIds.Contains(item.CustomerId)", repository, StringComparison.Ordinal);
-        Assert.Contains("storeIds.Contains(item.StoreId)", repository, StringComparison.Ordinal);
-        Assert.Contains("userIds.Contains(item.UserId)", repository, StringComparison.Ordinal);
+        string repository = InfrastructureSource("Memories", "Queries", "CustomerMemoryQueryRepository.cs");
+        Assert.Contains("CHARINDEX(@Term,c.Content)", repository, StringComparison.Ordinal);
+        Assert.Contains("CHARINDEX(@Term,c.Category)", repository, StringComparison.Ordinal);
+        Assert.Contains("CHARINDEX(@Term,c.Status)", repository, StringComparison.Ordinal);
+        Assert.Contains("c.CustomerId IN (SELECT [value] FROM OPENJSON(@CustomerIds)", repository, StringComparison.Ordinal);
+        Assert.Contains("c.StoreId IN (SELECT [value] FROM OPENJSON(@StoreIds)", repository, StringComparison.Ordinal);
+        Assert.Contains("c.UserId IN (SELECT [value] FROM OPENJSON(@UserIds)", repository, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -33,7 +33,7 @@ internal sealed class AssistantToolRegistry(
     AssistantPurchaseHistoryCache purchaseHistory,
     IFinanceApi finance,
     IAssistantHttpGateway http,
-    IAssistantRepository store,
+    ICustomerMemoryCommandRepository customerMemoryRepository,
     IUnitOfWork unitOfWork,
     ISender sender,
     IAssistantOutbound outbound,
@@ -1283,7 +1283,7 @@ internal sealed class AssistantToolRegistry(
                 "اطلاعات مالی، رمز یا دستور سیستمی در حافظه ثبت نمی\u200Cشود."));
         }
 
-        IReadOnlyList<CustomerMemory> existing = await store.ListCustomerMemoriesAsync(
+        IReadOnlyList<CustomerMemory> existing = await customerMemoryRepository.ListCustomerMemoriesAsync(
             scope.CustomerId,
             scope.StoreId,
             DateTime.UtcNow,
@@ -1318,7 +1318,7 @@ internal sealed class AssistantToolRegistry(
             return Result.Failure<string>(created.Error);
         }
 
-        store.AddMemory(created.Value);
+        customerMemoryRepository.Add(created.Value);
         try
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);

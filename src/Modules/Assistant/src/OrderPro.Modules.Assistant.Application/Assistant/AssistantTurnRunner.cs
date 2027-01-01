@@ -15,7 +15,7 @@ using OrderPro.Modules.Identity.PublicApi;
 namespace OrderPro.Modules.Assistant.Application.Assistant;
 
 internal sealed class AssistantTurnRunner(
-    IAssistantRepository store,
+    IAgentTurnCommandRepository agentTurnRepository, IConversationCommandRepository conversationRepository, IConversationMessageCommandRepository conversationMessageRepository, ICustomerMemoryCommandRepository customerMemoryRepository,
     ICustomerStoreAccessApi customers,
     IIdentityRuntimeSettingsApi identity,
     IUnitOfWork unitOfWork,
@@ -64,10 +64,10 @@ internal sealed class AssistantTurnRunner(
         DateTime now = clock.UtcNow;
         Conversation? conversation = request.ConversationId == Guid.Empty
             ? null
-            : await store.GetConversationAsync(request.ConversationId, cancellationToken);
+            : await conversationRepository.GetByIdAsync(request.ConversationId, cancellationToken);
         if (conversation is null && request.CreateConversationIfMissing)
         {
-            conversation = await store.GetOpenConversationAsync(
+            conversation = await conversationRepository.GetOpenConversationAsync(
                 request.UserId,
                 request.CustomerId,
                 request.StoreId,
@@ -85,7 +85,7 @@ internal sealed class AssistantTurnRunner(
                 }
 
                 conversation = opened.Value;
-                store.AddConversation(conversation);
+                conversationRepository.Add(conversation);
                 await unitOfWork.SaveChangesAsync(cancellationToken);
             }
         }
@@ -119,7 +119,7 @@ internal sealed class AssistantTurnRunner(
             return Result.Failure<AssistantTurnOutcome>(requestId.Error);
         }
 
-        AgentTurn? existing = await store.GetTurnByRequestIdAsync(
+        AgentTurn? existing = await agentTurnRepository.GetTurnByRequestIdAsync(
             conversation.Id,
             requestId.Value,
             cancellationToken);
@@ -137,7 +137,7 @@ internal sealed class AssistantTurnRunner(
             {
                 conversation.ReleaseLease(token);
                 await unitOfWork.SaveChangesAsync(cancellationToken);
-                IReadOnlyList<ConversationMessage> replayHistory = await store.ListMessagesForConversationAsync(
+                IReadOnlyList<ConversationMessage> replayHistory = await conversationMessageRepository.ListMessagesForConversationAsync(
                     conversation.Id,
                     runtimeOptions.MaxHistoryMessages + 20,
                     cancellationToken);
@@ -195,8 +195,8 @@ internal sealed class AssistantTurnRunner(
             return Result.Failure<AssistantTurnOutcome>(userMessage.Error);
         }
 
-        store.AddTurn(turn);
-        store.AddMessage(userMessage.Value);
+        agentTurnRepository.Add(turn);
+        conversationMessageRepository.Add(userMessage.Value);
         if (string.IsNullOrWhiteSpace(conversation.Title))
         {
             conversation.SetTitle(request.Message, now);
@@ -250,13 +250,13 @@ internal sealed class AssistantTurnRunner(
                 return Result.Failure<AssistantTurnOutcome>(providerBudget.Error);
             }
 
-            IReadOnlyList<CustomerMemory> memories = await store.ListActiveMemoriesAsync(
+            IReadOnlyList<CustomerMemory> memories = await customerMemoryRepository.ListActiveMemoriesAsync(
                 conversation.CustomerId,
                 conversation.StoreId,
                 clock.UtcNow,
                 runtime.MemoryContextLimit,
                 cancellationToken);
-            IReadOnlyList<ConversationMessage> history = await store.ListMessagesForConversationAsync(
+            IReadOnlyList<ConversationMessage> history = await conversationMessageRepository.ListMessagesForConversationAsync(
                 conversation.Id,
                 runtime.MaxHistoryMessages + 20,
                 cancellationToken);
@@ -430,7 +430,7 @@ internal sealed class AssistantTurnRunner(
                             clock.UtcNow);
                         if (toolMessage.IsSuccess)
                         {
-                            store.AddMessage(toolMessage.Value);
+                            conversationMessageRepository.Add(toolMessage.Value);
                             historyForShown.Add(toolMessage.Value);
                         }
 
@@ -490,7 +490,7 @@ internal sealed class AssistantTurnRunner(
                             clock.UtcNow);
                         if (denied.IsSuccess)
                         {
-                            store.AddMessage(denied.Value);
+                            conversationMessageRepository.Add(denied.Value);
                         }
 
                         accessCode = AccessGuard.UnauthorizedTool;
@@ -545,7 +545,7 @@ internal sealed class AssistantTurnRunner(
                         clock.UtcNow);
                     if (toolMessage.IsSuccess)
                     {
-                        store.AddMessage(toolMessage.Value);
+                        conversationMessageRepository.Add(toolMessage.Value);
                         historyForShown.Add(toolMessage.Value);
                     }
 
@@ -687,7 +687,7 @@ internal sealed class AssistantTurnRunner(
                     turn.Id);
                 if (assistantMessage.IsSuccess)
                 {
-                    store.AddMessage(assistantMessage.Value);
+                    conversationMessageRepository.Add(assistantMessage.Value);
                 }
             }
 
@@ -708,7 +708,7 @@ internal sealed class AssistantTurnRunner(
                     Error.Problem(turn.ErrorCode ?? "Assistant.TurnFailed", turn.ErrorMessage ?? "Turn failed"));
             }
 
-            IReadOnlyList<ConversationMessage> presentationHistory = await store.ListMessagesForConversationAsync(
+            IReadOnlyList<ConversationMessage> presentationHistory = await conversationMessageRepository.ListMessagesForConversationAsync(
                 conversation.Id,
                 runtimeOptions.MaxHistoryMessages + 20,
                 cancellationToken);
@@ -989,7 +989,7 @@ internal sealed class AssistantTurnRunner(
                 unit = line.Unit
             }))
             .ToArray();
-        IReadOnlyList<ConversationMessage> history = await store.ListMessagesForConversationAsync(
+        IReadOnlyList<ConversationMessage> history = await conversationMessageRepository.ListMessagesForConversationAsync(
             conversation.Id,
             runtimeOptions.MaxHistoryMessages + 20,
             cancellationToken);
@@ -1015,7 +1015,7 @@ internal sealed class AssistantTurnRunner(
             clock.UtcNow);
         if (toolMessage.IsSuccess)
         {
-            store.AddMessage(toolMessage.Value);
+            conversationMessageRepository.Add(toolMessage.Value);
         }
 
         await analytics.RecordToolAsync(
@@ -1046,7 +1046,7 @@ internal sealed class AssistantTurnRunner(
             turn.Id);
         if (assistantMessage.IsSuccess)
         {
-            store.AddMessage(assistantMessage.Value);
+            conversationMessageRepository.Add(assistantMessage.Value);
         }
 
         conversation.Touch(clock.UtcNow);

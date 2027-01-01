@@ -17,7 +17,7 @@ public sealed class InventoryPublicApiGatewayTests
         context.Request.Headers.Authorization = "Bearer synthetic-token";
         var api = new Fixture();
         var adapter = new InventoryPublicApiGateway(api, new HttpContextAccessor { HttpContext = context });
-        var gateway = new HttpAssistantGateway(new NoNetwork(), NullLogger<HttpAssistantGateway>.Instance, inventory: adapter);
+        var gateway = new HttpAssistantGateway(NullLogger<HttpAssistantGateway>.Instance, inventory: adapter);
         CancellationToken ct = TestContext.Current.CancellationToken;
         Guid product = Guid.NewGuid(), store = Guid.NewGuid(), branch = Guid.NewGuid();
         string body = JsonSerializer.Serialize(new { storeId = store, vendorBranchId = branch, productIds = new[] { product } });

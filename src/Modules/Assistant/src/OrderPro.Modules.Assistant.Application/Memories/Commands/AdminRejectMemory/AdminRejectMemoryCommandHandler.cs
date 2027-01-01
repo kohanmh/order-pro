@@ -2,12 +2,12 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Data;
 
 namespace OrderPro.Modules.Assistant.Application.Memories.Commands.AdminRejectMemory;
 
-internal sealed class AdminRejectMemoryCommandHandler(IAssistantRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+internal sealed class AdminRejectMemoryCommandHandler(ICustomerMemoryCommandRepository customerMemoryRepository, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<AdminRejectMemoryCommand>
 {
     public async Task<Result> Handle(AdminRejectMemoryCommand request, CancellationToken cancellationToken)
     {
-        CustomerMemory? memory = await store.GetMemoryAsync(request.Id, cancellationToken);
+        CustomerMemory? memory = await customerMemoryRepository.GetByIdAsync(request.Id, cancellationToken);
         if (memory is null)
         {
             return Result.Failure(AssistantErrors.NotFound);

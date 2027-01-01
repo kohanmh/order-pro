@@ -49,7 +49,7 @@ public sealed class AssistantFollowupSafetyTests
             new AssistantPurchaseHistoryCache(new FakeOrderingPurchaseHistoryApi()),
             Unused<IFinanceApi>(),
             Unused<IAssistantHttpGateway>(),
-            Unused<IAssistantRepository>(),
+            Unused<ICustomerMemoryCommandRepository>(),
             Unused<IUnitOfWork>(),
             Unused<ISender>(),
             outbound);

@@ -1,3 +1,7 @@
+using OrderPro.Modules.Assistant.Application.Conversations.Queries;
+using OrderPro.Modules.Assistant.Application.Turns.Queries;
+using OrderPro.Modules.Assistant.Application.Messages.Queries;
+using OrderPro.Modules.Assistant.Application.Memories.Queries;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Assistant.Domain.Conversations;
 using OrderPro.Modules.Customers.PublicApi;
@@ -6,7 +10,7 @@ using OrderPro.Modules.Identity.PublicApi;
 namespace OrderPro.Modules.Assistant.Application.Conversations.Queries.ListConversations;
 
 internal sealed class ListConversationsQueryHandler(
-    IAssistantRepository store,
+    IConversationQueryRepository conversationRepository,
     ICustomerDirectoryApi customers,
     IIdentityUserDirectoryApi identity)
     : IQueryHandler<ListConversationsQuery, PaginatedResult<ListedConversation>>
@@ -36,7 +40,7 @@ internal sealed class ListConversationsQueryHandler(
             matchedStoreIds = [.. (await storesTask).Where(id => id != Guid.Empty).Distinct()];
         }
 
-        (IReadOnlyList<Conversation> items, int total) = await store.SearchConversationsAsync(
+        (IReadOnlyList<Conversation> items, int total) = await conversationRepository.SearchConversationsAsync(
             page,
             pageSize,
             userId: null,

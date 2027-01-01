@@ -300,31 +300,29 @@ public sealed class AssistantPhase5AccessTests
     }
 
     [Fact]
-    public async Task Gateway_separates_empty_success_invalid_body_and_write_retry()
+    public async Task Gateway_rejects_retired_engagement_http_routes()
     {
         using var handler = new QueueHandler();
         handler.Enqueue(HttpStatusCode.NoContent, string.Empty);
         handler.Enqueue(HttpStatusCode.OK, "not-json");
         handler.Enqueue(HttpStatusCode.InternalServerError, "fail");
-        var gateway = new HttpAssistantGateway(new FixedFactory(handler), NullLogger<HttpAssistantGateway>.Instance);
+        var gateway = new HttpAssistantGateway(NullLogger<HttpAssistantGateway>.Instance);
 
         Result<string> empty = await gateway.SendAsync("Assistant.Engagement", "POST", "v1/engagement/fixture/reject", "token", "{}", TestContext.Current.CancellationToken);
         Result<string> invalid = await gateway.SendAsync("Assistant.Engagement", "GET", "v1/engagement/fixture", "token", null, TestContext.Current.CancellationToken);
         Result<string> write = await gateway.SendAsync("Assistant.Engagement", "POST", "v1/engagement/fixture", "token", "{}", TestContext.Current.CancellationToken);
 
-        Assert.True(empty.IsSuccess);
-        Assert.Equal(string.Empty, empty.Value);
+        Assert.True(empty.IsFailure);
         Assert.True(invalid.IsFailure);
-        Assert.Equal("Assistant.InvalidBody", invalid.Error.Code);
         Assert.True(write.IsFailure);
-        Assert.Equal(3, handler.Calls);
+        Assert.Equal(0, handler.Calls);
     }
 
     [Fact]
     public async Task Cancelled_gateway_call_does_not_become_a_success()
     {
         using var handler = new QueueHandler();
-        var gateway = new HttpAssistantGateway(new FixedFactory(handler), NullLogger<HttpAssistantGateway>.Instance);
+        var gateway = new HttpAssistantGateway(NullLogger<HttpAssistantGateway>.Instance);
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => gateway.SendAsync(
@@ -355,7 +353,7 @@ public sealed class AssistantPhase5AccessTests
             UserMessage: message);
     }
 
-    private static AssistantToolRegistry CreateRegistry(IAssistantHttpGateway http, IAssistantRepository store, IAssistantOutbound? outbound = null) =>
+    private static AssistantToolRegistry CreateRegistry(IAssistantHttpGateway http, ITestAssistantRepository store, IAssistantOutbound? outbound = null) =>
         new(
             Unused<ICatalogQueryApi>(),
             Unused<IPricingQueryApi>(),
@@ -401,7 +399,7 @@ public sealed class AssistantPhase5AccessTests
         }
     }
 
-    private sealed class MemoryStore : IAssistantRepository
+    private sealed class MemoryStore : ITestAssistantRepository
     {
         public int Writes { get; private set; }
 
@@ -439,7 +437,7 @@ public sealed class AssistantPhase5AccessTests
 
     private sealed class NoopUnitOfWork : IUnitOfWork
     {
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(1);
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class RecordingOutbound : IAssistantOutbound

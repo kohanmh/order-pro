@@ -1,3 +1,7 @@
+using OrderPro.Modules.Assistant.Application.Conversations.Queries;
+using OrderPro.Modules.Assistant.Application.Turns.Queries;
+using OrderPro.Modules.Assistant.Application.Messages.Queries;
+using OrderPro.Modules.Assistant.Application.Memories.Queries;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Domain;
@@ -5,14 +9,14 @@ using OrderPro.Modules.Assistant.Domain.Conversations;
 
 namespace OrderPro.Modules.Assistant.Application.Conversations.Queries.GetMobileHistory;
 
-internal sealed class GetMobileHistoryQueryHandler(IAssistantRepository store)
+internal sealed class GetMobileHistoryQueryHandler(IAgentTurnQueryRepository agentTurnRepository, IConversationQueryRepository conversationRepository, IConversationMessageQueryRepository conversationMessageRepository)
     : IQueryHandler<GetMobileHistoryQuery, MobileHistoryResponse>
 {
     public async Task<Result<MobileHistoryResponse>> Handle(
         GetMobileHistoryQuery request,
         CancellationToken cancellationToken)
     {
-        Conversation? conversation = await store.GetConversationAsync(request.ConversationId, cancellationToken);
+        Conversation? conversation = await conversationRepository.GetConversationAsync(request.ConversationId, cancellationToken);
         if (conversation is null)
         {
             return Result.Failure<MobileHistoryResponse>(AssistantErrors.NotFound);
@@ -24,11 +28,11 @@ internal sealed class GetMobileHistoryQueryHandler(IAssistantRepository store)
             return Result.Failure<MobileHistoryResponse>(scope.Error);
         }
 
-        IReadOnlyList<ConversationMessage> messages = await store.ListMessagesForConversationAsync(
+        IReadOnlyList<ConversationMessage> messages = await conversationMessageRepository.ListMessagesForConversationAsync(
             conversation.Id,
             200,
             cancellationToken);
-        IReadOnlyList<AgentTurn> turns = await store.ListTurnsForConversationAsync(conversation.Id, cancellationToken);
+        IReadOnlyList<AgentTurn> turns = await agentTurnRepository.ListTurnsForConversationAsync(conversation.Id, cancellationToken);
         HashSet<Guid> hiddenTurns = [.. turns
             .Where(item => item.Status == TurnStatus.Failed)
             .Select(item => item.Id)];

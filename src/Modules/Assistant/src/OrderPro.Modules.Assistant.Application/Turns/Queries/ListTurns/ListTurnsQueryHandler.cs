@@ -1,8 +1,12 @@
+using OrderPro.Modules.Assistant.Application.Conversations.Queries;
+using OrderPro.Modules.Assistant.Application.Turns.Queries;
+using OrderPro.Modules.Assistant.Application.Messages.Queries;
+using OrderPro.Modules.Assistant.Application.Memories.Queries;
 using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Assistant.Application.Turns.Queries.ListTurns;
 
-internal sealed class ListTurnsQueryHandler(IAssistantRepository store)
+internal sealed class ListTurnsQueryHandler(IAgentTurnQueryRepository agentTurnRepository)
     : IQueryHandler<ListTurnsQuery, PaginatedResult<ListedTurn>>
 {
     public async Task<Result<PaginatedResult<ListedTurn>>> Handle(
@@ -16,7 +20,7 @@ internal sealed class ListTurnsQueryHandler(IAssistantRepository store)
             request.PageSize,
             request.SearchTerm);
 
-        (IReadOnlyList<AgentTurn> items, int total) = await store.SearchTurnsAsync(
+        (IReadOnlyList<AgentTurn> items, int total) = await agentTurnRepository.SearchTurnsAsync(
             page,
             pageSize,
             request.ConversationId,

@@ -22,7 +22,7 @@ public sealed class FieldSalesPublicApiGatewayTests
         context.Request.Headers.Authorization = "Bearer fixture-token";
         var api = new FixtureApi(visit);
         var adapter = new FieldSalesPublicApiGateway(api, new HttpContextAccessor { HttpContext = context });
-        var gateway = new HttpAssistantGateway(new NoNetwork(), NullLogger<HttpAssistantGateway>.Instance, fieldSales: adapter);
+        var gateway = new HttpAssistantGateway(NullLogger<HttpAssistantGateway>.Instance, fieldSales: adapter);
         CancellationToken ct = TestContext.Current.CancellationToken;
 
         Result<string> plan = await gateway.SendAsync("Assistant.FieldSales", "GET", "v1/fieldsales/weekly-plans", "fixture-token", null, ct);

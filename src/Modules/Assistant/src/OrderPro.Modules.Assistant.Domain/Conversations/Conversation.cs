@@ -2,7 +2,7 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Assistant.Domain.Conversations;
 
-public sealed class Conversation : Entity
+public sealed class Conversation : AggregateRoot<Guid>
 {
     public static readonly Guid UnassignedStoreId = Guid.Parse("00000000-0000-0000-0000-000000000001");
 

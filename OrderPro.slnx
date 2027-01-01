@@ -154,6 +154,7 @@
   <Folder Name="/src/Modules/Assistant/" />
   <Folder Name="/src/Modules/Assistant/src/">
     <Project Path="src/Modules/Assistant/src/OrderPro.Modules.Assistant.Application/OrderPro.Modules.Assistant.Application.csproj" />
+    <Project Path="src/Modules/Assistant/src/OrderPro.Modules.Assistant.Bootstrapper/OrderPro.Modules.Assistant.Bootstrapper.csproj" />
     <Project Path="src/Modules/Assistant/src/OrderPro.Modules.Assistant.Domain/OrderPro.Modules.Assistant.Domain.csproj" />
     <Project Path="src/Modules/Assistant/src/OrderPro.Modules.Assistant.Infrastructure/OrderPro.Modules.Assistant.Infrastructure.csproj" />
     <Project Path="src/Modules/Assistant/src/OrderPro.Modules.Assistant.Presentation/OrderPro.Modules.Assistant.Presentation.csproj" />

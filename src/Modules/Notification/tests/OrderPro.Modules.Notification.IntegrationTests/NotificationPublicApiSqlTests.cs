@@ -20,7 +20,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
-using OrderPro.Modules.Assistant.Infrastructure;
+using OrderPro.Modules.Assistant.Bootstrapper;
 using OrderPro.Modules.Engagement.Application.Abstractions.Notifications;
 using OrderPro.Modules.Engagement.Infrastructure;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Notifications;

@@ -13,7 +13,7 @@ using OrderPro.Modules.Catalog.Bootstrapper;
 using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Engagement.Bootstrapper;
 using OrderPro.Modules.MarketingIntel.Bootstrapper;
-using OrderPro.Modules.Assistant.Infrastructure;
+using OrderPro.Modules.Assistant.Bootstrapper;
 using OrderPro.Modules.SalesAi.Bootstrapper;
 using OrderPro.Modules.Notification.Bootstrapper;
 using OrderPro.Modules.FieldSales.Bootstrapper;

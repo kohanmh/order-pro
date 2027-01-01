@@ -268,6 +268,21 @@ public abstract class GenericCommandRepository<TEntity, TId, TDbContext>(Command
     protected void RemoveRelatedRange<TRelated>(IEnumerable<TRelated> entities) where TRelated : class =>
         context.Set<TRelated>().RemoveRange(entities);
 
+    protected Task<List<TEntity>> LoadTopWhereAsync(Expression<Func<TEntity, bool>> predicate, int take, CancellationToken ct) =>
+        context.Set<TEntity>().Where(predicate).Take(take).ToListAsync(ct);
+
+    protected Task<List<TEntity>> LoadDescendingWhereAsync<TOrder>(Expression<Func<TEntity, bool>> predicate,
+        Expression<Func<TEntity, TOrder>> orderBy, int take, CancellationToken ct) =>
+        context.Set<TEntity>().Where(predicate).OrderByDescending(orderBy).Take(take).ToListAsync(ct);
+
+    protected Task<List<TEntity>> LoadOrderedWhereAsync<TOrder, TThen>(Expression<Func<TEntity, bool>> predicate,
+        Expression<Func<TEntity, TOrder>> orderBy, Expression<Func<TEntity, TThen>> thenBy, int take, CancellationToken ct) =>
+        context.Set<TEntity>().Where(predicate).OrderBy(orderBy).ThenBy(thenBy).Take(take).ToListAsync(ct);
+
+    protected Task<List<TEntity>> LoadOrderedWhereThenDescendingAsync<TOrder, TThen>(Expression<Func<TEntity, bool>> predicate,
+        Expression<Func<TEntity, TOrder>> orderBy, Expression<Func<TEntity, TThen>> thenBy, CancellationToken ct) =>
+        context.Set<TEntity>().Where(predicate).OrderBy(orderBy).ThenByDescending(thenBy).ToListAsync(ct);
+
     private IQueryable<TRelated> RelatedQuery<TRelated>(bool tracked) where TRelated : class =>
         tracked ? context.Set<TRelated>() : context.Set<TRelated>().AsNoTracking();
 }

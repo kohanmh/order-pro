@@ -8,14 +8,14 @@ using OrderPro.Modules.Assistant.Domain.Conversations;
 namespace OrderPro.Modules.Assistant.Application.Conversations.Commands.ResetMobileConversation;
 
 internal sealed class ResetMobileConversationCommandHandler(
-    IAssistantRepository store,
+    IConversationCommandRepository conversationRepository,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock)
     : ICommandHandler<ResetMobileConversationCommand>
 {
     public async Task<Result> Handle(ResetMobileConversationCommand request, CancellationToken cancellationToken)
     {
-        Conversation? conversation = await store.GetConversationAsync(request.ConversationId, cancellationToken);
+        Conversation? conversation = await conversationRepository.GetByIdAsync(request.ConversationId, cancellationToken);
         if (conversation is null || conversation.UserId != request.UserId)
         {
             return Result.Failure(AssistantErrors.NotFound);

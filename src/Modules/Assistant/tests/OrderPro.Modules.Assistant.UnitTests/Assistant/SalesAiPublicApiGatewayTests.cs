@@ -27,7 +27,7 @@ public sealed class SalesAiPublicApiGatewayTests
         using ServiceProvider services = new ServiceCollection().AddSingleton<ISalesAiFieldSalesApi>(api).BuildServiceProvider();
         var adapter = new SalesAiPublicApiGateway(services.GetRequiredService<IServiceScopeFactory>(), new HttpContextAccessor { HttpContext = context });
         var network = new NoNetwork();
-        var gateway = new HttpAssistantGateway(network, NullLogger<HttpAssistantGateway>.Instance, salesAi: adapter);
+        var gateway = new HttpAssistantGateway(NullLogger<HttpAssistantGateway>.Instance, salesAi: adapter);
         CancellationToken ct = TestContext.Current.CancellationToken;
         string query = $"?customerId={customer:D}&storeId={store:D}";
         string body = JsonSerializer.Serialize(new { customerId = customer, storeId = store, productId = id,

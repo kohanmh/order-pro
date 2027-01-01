@@ -1,26 +1,5 @@
 {
   "Assistant": {
-    "Ordering": {
-      "BaseUrl": "http://localhost:5000/"
-    },
-    "Customers": {
-      "BaseUrl": "http://localhost:5000/"
-    },
-    "Catalog": {
-      "BaseUrl": "http://localhost:5000/"
-    },
-    "Pricing": {
-      "BaseUrl": "http://localhost:5000/"
-    },
-    "Finance": {
-      "BaseUrl": "http://localhost:5000/"
-    },
-    "Engagement": {
-      "BaseUrl": "http://localhost:5000/"
-    },
-    "MarketingIntel": {
-      "BaseUrl": "http://localhost:5000/"
-    },
     "Retention": {
       "IntervalInSeconds": 300
     },

@@ -1,3 +1,7 @@
+using OrderPro.Modules.Assistant.Application.Conversations.Queries;
+using OrderPro.Modules.Assistant.Application.Turns.Queries;
+using OrderPro.Modules.Assistant.Application.Messages.Queries;
+using OrderPro.Modules.Assistant.Application.Memories.Queries;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Domain.Conversations;
 
@@ -6,16 +10,16 @@ namespace OrderPro.Modules.Assistant.Application.Conversations.Queries.GetAssist
 internal static class AssistantChatComposer
 {
     public static async Task<AssistantChatResponse> ComposeAsync(
-        IAssistantRepository store,
+        IAgentTurnQueryRepository agentTurnRepository, IConversationMessageQueryRepository conversationMessageRepository, ICustomerMemoryQueryRepository customerMemoryRepository,
         Conversation conversation,
         DateTime now,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<ConversationMessage> messages = await store.ListMessagesForConversationAsync(
+        IReadOnlyList<ConversationMessage> messages = await conversationMessageRepository.ListMessagesForConversationAsync(
             conversation.Id,
             200,
             cancellationToken);
-        IReadOnlyList<AgentTurn> turns = await store.ListTurnsForConversationAsync(
+        IReadOnlyList<AgentTurn> turns = await agentTurnRepository.ListTurnsForConversationAsync(
             conversation.Id,
             cancellationToken);
         HashSet<Guid> hiddenTurns = [.. turns
@@ -23,7 +27,7 @@ internal static class AssistantChatComposer
             .Select(item => item.Id)];
         AgentTurn? pending = turns.FirstOrDefault(item => item.Status == TurnStatus.Running);
 
-        IReadOnlyList<CustomerMemory> memories = await store.ListCustomerMemoriesAsync(
+        IReadOnlyList<CustomerMemory> memories = await customerMemoryRepository.ListCustomerMemoriesAsync(
             conversation.CustomerId,
             conversation.StoreId,
             now,

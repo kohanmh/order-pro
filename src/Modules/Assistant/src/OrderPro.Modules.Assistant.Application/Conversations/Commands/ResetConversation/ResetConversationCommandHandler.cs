@@ -7,12 +7,12 @@ using OrderPro.Modules.Assistant.Domain.Conversations;
 
 namespace OrderPro.Modules.Assistant.Application.Conversations.Commands.ResetConversation;
 
-internal sealed class ResetConversationCommandHandler(IAssistantRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+internal sealed class ResetConversationCommandHandler(IConversationCommandRepository conversationRepository, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<ResetConversationCommand>
 {
     public async Task<Result> Handle(ResetConversationCommand request, CancellationToken cancellationToken)
     {
-        Conversation? conversation = await store.GetOpenConversationAsync(
+        Conversation? conversation = await conversationRepository.GetOpenConversationAsync(
             request.UserId,
             request.CustomerId,
             request.StoreId,

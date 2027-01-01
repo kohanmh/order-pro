@@ -21,8 +21,8 @@ public sealed class AssistantPhase2ModelPathTests
     {
         var cartId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
         var llm = new RecordingLlm(cartId);
-        var runner = new AssistantTurnRunner(
-            new MemoryStore(),
+        var store = new MemoryStore();
+        var runner = new AssistantTurnRunner(store, store, store, store,
             new OpenCustomers(),
             new OpenIdentity(),
             new NoopWork(),
@@ -127,7 +127,7 @@ public sealed class AssistantPhase2ModelPathTests
             throw new NotSupportedException();
     }
 
-    private sealed class MemoryStore : IAssistantRepository
+    private sealed class MemoryStore : ITestAssistantRepository
     {
         private readonly Dictionary<Guid, Conversation> conversations = [];
         private readonly Dictionary<Guid, AgentTurn> turns = [];
@@ -231,7 +231,7 @@ public sealed class AssistantPhase2ModelPathTests
 
     private sealed class NoopWork : IUnitOfWork
     {
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class FixedClock(DateTime utc) : IDateTimeProvider

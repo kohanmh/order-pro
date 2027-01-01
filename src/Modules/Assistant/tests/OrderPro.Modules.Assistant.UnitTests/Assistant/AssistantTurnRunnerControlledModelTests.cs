@@ -46,8 +46,7 @@ public sealed class AssistantTurnRunnerControlledModelTests
         var clock = new FixedClock(new DateTime(2026, 3, 13, 12, 0, 0, DateTimeKind.Utc));
         var tools = new ScriptedTools(OilId);
         var llm = new ScriptedLlm(OilId);
-        var runner = new AssistantTurnRunner(
-            store,
+        var runner = new AssistantTurnRunner(store, store, store, store,
             new AllowAllCustomers(),
             new DefaultIdentity(),
             new NoopUnitOfWork(),
@@ -285,7 +284,7 @@ public sealed class AssistantTurnRunnerControlledModelTests
         }
     }
 
-    private sealed class InMemoryAssistantRepository : IAssistantRepository
+    private sealed class InMemoryAssistantRepository : ITestAssistantRepository
     {
         private readonly ConcurrentDictionary<Guid, Conversation> _conversations = new();
         private readonly ConcurrentDictionary<Guid, AgentTurn> _turns = new();
@@ -546,8 +545,8 @@ public sealed class AssistantTurnRunnerControlledModelTests
 
     private sealed class NoopUnitOfWork : IUnitOfWork
     {
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(0);
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
     }
 
     private sealed class FixedClock(DateTime utc) : IDateTimeProvider

@@ -3,7 +3,7 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Assistant.Domain.CheckoutPreviews;
 
-public sealed class CheckoutPreview : Entity
+public sealed class CheckoutPreview : AggregateRoot<Guid>
 {
     private CheckoutPreview()
     {

@@ -26,7 +26,7 @@ using OrderPro.Modules.MarketingIntel.Domain;
 using OrderPro.Modules.MarketingIntel.Bootstrapper;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Domain.Conversations;
-using OrderPro.Modules.Assistant.Infrastructure;
+using OrderPro.Modules.Assistant.Bootstrapper;
 using OrderPro.Modules.SalesAi.Domain.Policies;
 using OrderPro.Modules.SalesAi.Bootstrapper;
 using OrderPro.Modules.MarketingIntel.Domain.Campaigns;

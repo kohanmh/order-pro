@@ -2,12 +2,12 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Data;
 
 namespace OrderPro.Modules.Assistant.Application.Memories.Commands.ConfirmMemory;
 
-internal sealed class ConfirmMemoryCommandHandler(IAssistantRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+internal sealed class ConfirmMemoryCommandHandler(ICustomerMemoryCommandRepository customerMemoryRepository, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<ConfirmMemoryCommand>
 {
     public async Task<Result> Handle(ConfirmMemoryCommand request, CancellationToken cancellationToken)
     {
-        CustomerMemory? memory = await store.GetMemoryAsync(request.Id, cancellationToken);
+        CustomerMemory? memory = await customerMemoryRepository.GetByIdAsync(request.Id, cancellationToken);
         if (memory is null || !memory.MatchesScope(request.CustomerId, request.StoreId))
         {
             return Result.Failure(AssistantErrors.NotFound);

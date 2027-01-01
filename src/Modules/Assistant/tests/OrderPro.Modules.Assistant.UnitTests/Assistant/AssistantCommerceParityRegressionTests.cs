@@ -395,10 +395,10 @@ public sealed class AssistantCommerceParityRegressionTests
             "..", "..", "..", "..", "..", "src", "OrderPro.Modules.Assistant.Presentation"));
         string[] files =
         [
-            Path.Combine(presentation, "PreviewAssistantCheckout.cs"),
-            Path.Combine(presentation, "ConfirmAssistantCheckout.cs"),
-            Path.Combine(presentation, "Mobile", "PreviewMobileCheckout.cs"),
-            Path.Combine(presentation, "Mobile", "ConfirmMobileCheckout.cs")
+            Path.Combine(presentation, "Checkout", "Commands", "Customer", "PreviewAssistantCheckout.cs"),
+            Path.Combine(presentation, "Checkout", "Commands", "Customer", "ConfirmAssistantCheckout.cs"),
+            Path.Combine(presentation, "Checkout", "Commands", "Mobile", "PreviewMobileCheckout.cs"),
+            Path.Combine(presentation, "Checkout", "Commands", "Mobile", "ConfirmMobileCheckout.cs")
         ];
         foreach (string file in files)
         {
@@ -724,7 +724,7 @@ public sealed class AssistantCommerceParityRegressionTests
             Task.FromResult(Result.Success(new FinanceCreditSnapshot(Guid.NewGuid(), customerId, 900, 100, 0, 800)));
     }
 
-    private sealed class MemoryStore : IAssistantRepository
+    private sealed class MemoryStore : ITestAssistantRepository
     {
         public void AddMemory(CustomerMemory memory)
         {
@@ -762,7 +762,7 @@ public sealed class AssistantCommerceParityRegressionTests
 
     private sealed class NoopUnitOfWork : IUnitOfWork
     {
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(1);
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class RecordingOutbound : IAssistantOutbound

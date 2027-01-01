@@ -11,7 +11,7 @@ using OrderPro.Modules.Identity.PublicApi;
 namespace OrderPro.Modules.Assistant.Application.Conversations.Commands.OpenMobileConversation;
 
 internal sealed class OpenMobileConversationCommandHandler(
-    IAssistantRepository store,
+    IAgentTurnCommandRepository agentTurnRepository, IConversationCommandRepository conversationRepository,
     ICustomerStoreAccessApi customers,
     IIdentityRuntimeSettingsApi identity,
     AssistantRuntimeOptions runtimeOptions,
@@ -38,7 +38,7 @@ internal sealed class OpenMobileConversationCommandHandler(
         }
 
         DateTime now = clock.UtcNow;
-        Conversation? conversation = await store.GetOpenConversationAsync(
+        Conversation? conversation = await conversationRepository.GetOpenConversationAsync(
             request.UserId,
             request.CustomerId,
             request.StoreId,
@@ -56,7 +56,7 @@ internal sealed class OpenMobileConversationCommandHandler(
             }
 
             conversation = opened.Value;
-            store.AddConversation(conversation);
+            conversationRepository.Add(conversation);
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
@@ -69,7 +69,7 @@ internal sealed class OpenMobileConversationCommandHandler(
         conversation.AssignStoreIfMissing(request.StoreId);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        AgentTurn? pending = await store.GetProcessingTurnAsync(conversation.Id, cancellationToken);
+        AgentTurn? pending = await agentTurnRepository.GetProcessingTurnAsync(conversation.Id, cancellationToken);
         int llmTimeoutSeconds = Math.Clamp(
             await identity.GetIntRuntimeSettingAsync(
                 "LLM_TIMEOUT_SECONDS",
