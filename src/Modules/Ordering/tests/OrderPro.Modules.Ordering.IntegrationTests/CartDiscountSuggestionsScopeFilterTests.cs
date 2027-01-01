@@ -808,6 +808,13 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             Guid storeId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>(storeId == StoreId ? AssignedBranchIds : []);
 
+        public Task<Result<IReadOnlyList<CustomerStoreVendorBranch>>> GetStoreVendorBranchesAsync(
+            Guid storeId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<CustomerStoreVendorBranch>>(
+                storeId == StoreId
+                    ? [.. AssignedBranchIds.Select(branchId => new CustomerStoreVendorBranch(branchId, VendorId))]
+                    : []));
+
         public Task<CustomerDiscountAudienceLookup> GetDiscountAudienceAsync(
             Guid userId,
             Guid customerId,
@@ -936,25 +943,9 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             Task.FromResult(Result.Success(new CatalogProductDiscountFacts(
                 productId, "Product", "SKU", "piece", 1, 1000, 1, 1, 0m, [], null, null)));
 
-        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
-            ImportCatalogProductsRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
-        public Task<ImportCatalogBrandsResponse> ImportBrandsAsync(
-            ImportCatalogBrandsRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
-        public Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(
-            ImportCatalogCategoriesRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
-        public Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
-            ImportCatalogProductCategoriesRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
         public Task<IReadOnlyList<OrderPro.Modules.Catalog.PublicApi.CatalogProductLookupItem>> LookupProductsAsync(
             IReadOnlyCollection<Guid> productIds,
@@ -973,6 +964,23 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
                     "piece",
                     "piece"))
             ]);
+    
+        public Task<ImportCatalogBrandsResponse> ImportBrandsAsync(
+            ImportCatalogBrandsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(
+            ImportCatalogCategoriesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
+            ImportCatalogProductCategoriesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
+            ImportCatalogProductsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakeEngagement(
@@ -1246,15 +1254,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             return quotes;
         }
 
-        public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
-            ImportPricingVendorProductsRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
-        public Task<ImportPricingVendorPricesResponse> ImportVendorPricesAsync(
-            ImportPricingVendorPricesRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
         public Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
             IReadOnlyList<PricingVendorListPriceItem> items,
@@ -1339,6 +1339,15 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             null,
             null,
             null);
+    
+        public Task<ImportPricingVendorPricesResponse> ImportVendorPricesAsync(
+            ImportPricingVendorPricesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
+            ImportPricingVendorProductsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakeInventory : IInventoryAvailabilityApi

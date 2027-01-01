@@ -33,6 +33,8 @@ internal sealed class GetInvoicesReadRepository(IDapperQueryExecutor<FinanceQuer
             WHERE [Id] > @After
               AND (@CustomerId IS NULL OR [CustomerId] = @CustomerId)
               AND (@Status IS NULL OR [Status] = @Status)
+              AND (@IssuedFromUtc IS NULL OR [IssuedAtUtc] >= @IssuedFromUtc)
+              AND (@IssuedToUtc IS NULL OR [IssuedAtUtc] <= @IssuedToUtc)
               AND (
                     @Search IS NULL
                     OR [InvoiceNumber] LIKE N'%' + @Search + N'%'

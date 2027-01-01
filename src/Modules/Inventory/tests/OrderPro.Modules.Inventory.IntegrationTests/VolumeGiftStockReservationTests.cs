@@ -52,6 +52,7 @@ public sealed class VolumeGiftStockReservationTests
             var branchId = Guid.NewGuid();
             var productId = Guid.NewGuid();
             Warehouse warehouse = Warehouse.Create("Branch warehouse", "BRANCH", branchId).Value;
+            warehouse.SetDistributorManaged(true);
             Stock stock = Stock.Create(productId, warehouse.Id, 5m, 0m, DateTime.UtcNow).Value;
             context.AddRange(warehouse, stock);
             await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync(ct);

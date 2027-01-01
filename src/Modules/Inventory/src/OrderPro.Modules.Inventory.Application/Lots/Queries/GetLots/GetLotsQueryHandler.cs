@@ -37,15 +37,17 @@ internal sealed class GetLotsQueryHandler(
             request.WarehouseId,
             request.ProductId,
             request.Status,
+            request.ExpiresFromUtc,
+            request.ExpiresToUtc,
             Search = search,
             HasProductMatch = hasProductMatch ? 1 : 0,
             ProductIds = hasProductMatch ? matchedProductIds : [Guid.Empty]
         };
 
-        int totalCount = await repository.GetLotsCountAsync(filter.WarehouseId, filter.ProductId, filter.Status, filter.Search, filter.HasProductMatch, filter.ProductIds, cancellationToken);
+        int totalCount = await repository.GetLotsCountAsync(filter.WarehouseId, filter.ProductId, filter.Status, filter.ExpiresFromUtc, filter.ExpiresToUtc, filter.Search, filter.HasProductMatch, filter.ProductIds, cancellationToken);
 
 
-        List<InventoryLotMapping.LotRow> rows = await repository.GetLotsRowsAsync(filter.WarehouseId, filter.ProductId, filter.Status, filter.Search, filter.HasProductMatch, filter.ProductIds, (page - 1) * pageSize, pageSize, cancellationToken);
+        List<InventoryLotMapping.LotRow> rows = await repository.GetLotsRowsAsync(filter.WarehouseId, filter.ProductId, filter.Status, filter.ExpiresFromUtc, filter.ExpiresToUtc, filter.Search, filter.HasProductMatch, filter.ProductIds, (page - 1) * pageSize, pageSize, cancellationToken);
 
         IReadOnlyDictionary<Guid, string> productNames = await InventoryLotMapping.LoadProductNamesAsync(
             catalog,

@@ -6,6 +6,13 @@ namespace OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 
 internal static class OrderingIdempotency
 {
+    // Preserve the historical EventId-only replay contract, independent of the delivery envelope or payload.
+    internal static IdempotencyExecution<OrderingWriteModule, Result> DistributorTransferReceipt(Guid eventId) =>
+        IdempotencyExecution<OrderingWriteModule>.Receipt(
+            new IdempotencyOperation<OrderingWriteModule>("distributor_transfer_status", eventId.ToString("N"),
+                BusinessIdempotencyFingerprint.UpgradeUntaggedJson(eventId)),
+            IdempotencyReceiptStorage.NoResponse);
+
     internal static string SnapshotFingerprint(object snapshot) => BusinessIdempotencyFingerprint.ComputeLegacyJsonValue(snapshot, upperCase: true);
 
     internal static IdempotencyExecution<OrderingWriteModule, Result<Guid>> Define(string operation, string key, object fingerprintSource)

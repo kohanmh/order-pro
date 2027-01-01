@@ -13,7 +13,7 @@ public sealed class ContractSurfaceTests
     public void Tier_input_uses_string_bounds_without_fraction_fields()
     {
         const string json = """
-            {"minQuantity":"۰٫۱۲۵","maxQuantity":"  ","minAmount":0,"maxAmount":0,"value":10}
+            {"minQuantity":"۰٫۱۲۵","maxQuantity":"  ","minAmount":"0","maxAmount":"0","value":10}
             """;
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         DiscountTierInput? input = JsonSerializer.Deserialize<DiscountTierInput>(json, options);

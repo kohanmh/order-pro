@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 
 namespace OrderPro.Modules.Engagement.Domain.Discounts;
@@ -246,29 +247,39 @@ public static class ProductPricePreviewPolicy
         int piecesPerCarton)
     {
         int pieces = Math.Max(currentPieces, 1);
-        if (tier.CalculationBasis == VolumeCalculationBasis.Carton)
+        if (tier.MinQuantity is int unitFrom)
         {
-            int? minimum = tier.FirstPiecesForMinimum(piecesPerCarton);
-            if (minimum is null)
-            {
-                return null;
-            }
-
-            pieces = Math.Max(pieces, Math.Max(1, minimum.Value));
+            pieces = Math.Max(pieces, unitFrom);
         }
-        else if (tier.CalculationBasis == VolumeCalculationBasis.Amount)
+
+        if (tier.MinAmount is long amountFrom)
         {
             if (unitPriceMinorUnits <= 0)
             {
                 return null;
             }
 
-            int amountPieces = (int)decimal.Ceiling(tier.ThresholdFrom / unitPriceMinorUnits);
-            pieces = Math.Max(pieces, amountPieces);
+            pieces = Math.Max(pieces, (int)decimal.Ceiling(amountFrom / (decimal)unitPriceMinorUnits));
         }
-        else
+
+        if (tier.MinCartons is decimal cartonFrom)
         {
-            pieces = Math.Max(pieces, (int)decimal.Ceiling(tier.ThresholdFrom));
+            if (piecesPerCarton <= 0)
+            {
+                return null;
+            }
+
+            int? cartonPieces = PositiveFractionMath.UnitsToReachMinimum(
+                System.Numerics.BigInteger.Zero,
+                System.Numerics.BigInteger.One,
+                cartonFrom,
+                piecesPerCarton);
+            if (cartonPieces is null)
+            {
+                return null;
+            }
+
+            pieces = Math.Max(pieces, Math.Max(1, cartonPieces.Value));
         }
 
         Guid productId = tier.ProductIds.FirstOrDefault();
@@ -278,8 +289,12 @@ public static class ProductPricePreviewPolicy
         }
 
         DiscountLine probe = new(Guid.NewGuid(), productId, null, pieces, unitPriceMinorUnits, piecesPerCarton, new HashSet<Guid>());
-        VolumeTierMetric metric = VolumeTierMetricCalculator.Measure(tier, [probe]);
-        return metric.IsValid && tier.Covers(metric) ? pieces : null;
+        VolumeTierEligibility evaluation = VolumeTierEligibilityEvaluator.Evaluate(Guid.Empty, tier, [probe]);
+        return evaluation.IsEligible || evaluation.QuantityCondition.IsSatisfied
+            && evaluation.CartonCondition.IsSatisfied
+            && evaluation.AmountCondition.IsSatisfied
+            ? pieces
+            : null;
     }
 
     private static long UnitPrice(long totalMinorUnits, int quantity) =>

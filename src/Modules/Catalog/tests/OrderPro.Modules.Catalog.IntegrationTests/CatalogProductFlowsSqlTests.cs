@@ -292,6 +292,9 @@ public sealed partial class CatalogProductFlowsSqlTests
                     nameof(IPricingQueryApi.GetActiveVendorOwnersAsync) => Task.FromResult<IReadOnlyList<PricingProductVendorOwner>>(
                         ((IReadOnlyCollection<Guid>)args[0]!).Select(id => new PricingProductVendorOwner(id, VendorId)).ToArray()),
                     nameof(IPricingQueryApi.LookupVendorProfilesAsync) => Task.FromResult(VendorProfiles),
+                    nameof(IPricingQueryApi.ResolveActiveSupplyPairsAsync) => Task.FromResult(Result.Success<IReadOnlyList<PricingSupplyOffer>>(
+                        VendorAvailable && OfferProductId != Guid.Empty && ((IReadOnlyCollection<PricingSupplyPair>)args[0]!).Any(pair => pair.ProductId == OfferProductId && pair.VendorBranchId == BranchId && pair.VendorId == VendorId)
+                            ? [new(OfferProductId, VendorId, BranchId, OfferId, 2, "active")] : [])),
                     nameof(IPricingQueryApi.GetActiveBranchProductsAsync) => Task.FromResult<IReadOnlyList<PricingActiveBranchProduct>>(OfferProductId == Guid.Empty
                         ? [] : [new(VendorId, BranchId, OfferProductId, OfferId, 2)]),
                     nameof(IPricingQueryApi.GetSelectedVendorListPricesAsync) or nameof(IPricingQueryApi.GetVendorListPricesAsync) =>
@@ -307,15 +310,24 @@ public sealed partial class CatalogProductFlowsSqlTests
                 .AddSingleton(Stub<ICustomerDirectoryApi>((method, _) => method.Name switch
                 {
                     nameof(ICustomerDirectoryApi.GetAssignedVendorIdsForStoreAsync) => Task.FromResult<IReadOnlyList<Guid>>([VendorId]),
+                    nameof(ICustomerDirectoryApi.GetStoreVendorBranchesAsync) => Task.FromResult(Result.Success<IReadOnlyList<CustomerStoreVendorBranch>>([new(BranchId, VendorId)])),
                     nameof(ICustomerDirectoryApi.GetStoreVendorBranchIdsAsync) => Task.FromResult<IReadOnlyList<Guid>>([BranchId]),
                     nameof(ICustomerDirectoryApi.GetCustomerNamesAsync) or nameof(ICustomerDirectoryApi.GetCustomerCategoryNamesAsync)
                         or nameof(ICustomerDirectoryApi.GetStoreCategoryNamesAsync) =>
                         Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>()),
                     _ => throw new NotSupportedException(method.Name)
                 }))
-                .AddSingleton(Stub<IInventoryAvailabilityApi>((method, _) => method.Name switch
+                .AddSingleton(Stub<IInventoryAvailabilityApi>((method, args) => method.Name switch
                 {
                     nameof(IInventoryAvailabilityApi.GetAvailableQuantityAsync) => Task.FromResult(Stock),
+                    nameof(IInventoryAvailabilityApi.GetPositiveStockMapResultAsync) =>
+                        Task.FromResult(Stock.IsFailure
+                            ? Result.Failure<IReadOnlyDictionary<InventoryAvailabilityKey, bool>>(Stock.Error)
+                            : Result.Success<IReadOnlyDictionary<InventoryAvailabilityKey, bool>>(
+                                ((IReadOnlyList<InventoryBranchProductScope>)args[1]!).SelectMany(scope => scope.ProductIds.Select(product =>
+                                    new KeyValuePair<InventoryAvailabilityKey, bool>(new(product, scope.VendorBranchId),
+                                        Stock.Value >= (scope.MinimumQuantities?.GetValueOrDefault(product) ?? 1))))
+                                    .ToDictionary(pair => pair.Key, pair => pair.Value))),
                     nameof(IInventoryAvailabilityApi.GetPositiveStockMapAsync) =>
                         Task.FromResult<IReadOnlyDictionary<Guid, bool>>(new Dictionary<Guid, bool>()),
                     _ => throw new NotSupportedException(method.Name)

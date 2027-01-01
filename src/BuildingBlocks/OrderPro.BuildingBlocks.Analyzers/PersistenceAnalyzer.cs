@@ -143,7 +143,7 @@ public sealed partial class PersistenceAnalyzer : DiagnosticAnalyzer
         string tokens = string.Concat(syntax.DescendantTokens().Select(token => token.Text));
         using var hash = SHA256.Create();
         return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(tokens))) is
-            "iGhgKvhPK1Z61cyA1on7bkx07Jq0hsqtWimqWlT6E8w="
+            "WIIdTscFkOwfhSR9LGHVPngL5bhQjL9gqPH3lJlKlbQ="
             or "ssYFFjJPJlxrJbeN++XtlMXzAmCgBtQab1pi3QjniC0="
             or "D9dqEMeMDhhAq4Ws0Tk+b9tfMEjj8yYbm4cJVhdV13E="
             or "j94PHH+HWlFLzsIZkap7cYn9WCSfb7zUv9uW1VSUbE0="

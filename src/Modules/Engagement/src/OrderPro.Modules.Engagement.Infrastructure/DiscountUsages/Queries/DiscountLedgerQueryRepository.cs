@@ -34,7 +34,7 @@ internal sealed class DiscountLedgerQueryRepository(IDapperQueryExecutor<Engagem
     }
 
     public Task<(int TotalCount, IReadOnlyList<DiscountUsageRow> Items)> GetUsagePageAsync(
-        string? search, Guid[] customerIds, int page, int pageSize, CancellationToken cancellationToken)
+        string? search, Guid[] customerIds, int page, int pageSize, DateTime? createdFromUtc, DateTime? createdToUtc, CancellationToken cancellationToken)
     {
         const string baseSql =
             """
@@ -51,8 +51,9 @@ internal sealed class DiscountLedgerQueryRepository(IDapperQueryExecutor<Engagem
                     OR CONVERT(nvarchar(36), u.CustomerId) LIKE '%' + @Search + '%'
                     OR (@HasCustomerMatch = 1 AND u.CustomerId IN @CustomerIds)
                   )
+              AND (@CreatedFromUtc IS NULL OR u.CreatedAtUtc >= @CreatedFromUtc)
+              AND (@CreatedToUtc IS NULL OR u.CreatedAtUtc <= @CreatedToUtc)
             """;
-
 
         string dataSql =
             $"""
@@ -78,7 +79,7 @@ internal sealed class DiscountLedgerQueryRepository(IDapperQueryExecutor<Engagem
         return executor.QueryPageAsync<DiscountUsageRow>(QueryConsistency.Eventual, "engagement.Ledger.UsagePage",
             $"SELECT COUNT(*) {baseSql};\n{dataSql}",
             new { Search = search, HasCustomerMatch = hasCustomerMatch ? 1 : 0,
-                CustomerIds = hasCustomerMatch ? customerIds : [Guid.Empty], Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken);
+                CustomerIds = hasCustomerMatch ? customerIds : [Guid.Empty], CreatedFromUtc = createdFromUtc, CreatedToUtc = createdToUtc, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken);
     }
 
     public Task<OrderItemDiscountRow?> GetLineAsync(Guid id, CancellationToken cancellationToken)
@@ -105,19 +106,20 @@ internal sealed class DiscountLedgerQueryRepository(IDapperQueryExecutor<Engagem
     }
 
     public Task<(int TotalCount, IReadOnlyList<OrderItemDiscountRow> Items)> GetLinePageAsync(
-        string term, int page, int pageSize, CancellationToken cancellationToken)
+        string term, int page, int pageSize, DateTime? createdFromUtc, DateTime? createdToUtc, CancellationToken cancellationToken)
     {
         const string baseSql =
             """
             FROM [engagement].OrderItemDiscounts AS oid
             LEFT JOIN [engagement].Discounts AS d ON d.Id = oid.DiscountId
-            WHERE @Search IS NULL OR @Search = ''
+            WHERE (@Search IS NULL OR @Search = ''
                OR CONVERT(nvarchar(36), oid.OrderItemId) LIKE '%' + @Search + '%'
                OR CONVERT(nvarchar(36), oid.OrderId) LIKE '%' + @Search + '%'
                OR d.Code LIKE '%' + @Search + '%'
-               OR d.Name LIKE '%' + @Search + '%'
+               OR d.Name LIKE '%' + @Search + '%')
+              AND (@CreatedFromUtc IS NULL OR oid.CreatedAtUtc >= @CreatedFromUtc)
+              AND (@CreatedToUtc IS NULL OR oid.CreatedAtUtc <= @CreatedToUtc)
             """;
-
 
         string dataSql =
             $"""
@@ -139,6 +141,6 @@ internal sealed class DiscountLedgerQueryRepository(IDapperQueryExecutor<Engagem
 
 
         return executor.QueryPageAsync<OrderItemDiscountRow>(QueryConsistency.Eventual, "engagement.Ledger.LinePage",
-            $"SELECT COUNT(*) {baseSql};\n{dataSql}", new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken);
+            $"SELECT COUNT(*) {baseSql};\n{dataSql}", new { Search = term, CreatedFromUtc = createdFromUtc, CreatedToUtc = createdToUtc, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken);
     }
 }

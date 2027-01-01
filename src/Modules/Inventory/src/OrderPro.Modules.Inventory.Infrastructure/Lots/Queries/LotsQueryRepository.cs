@@ -43,7 +43,7 @@ internal sealed class LotsQueryRepository(IDapperQueryExecutor<InventoryQueryMod
         return executor.QuerySingleOrDefaultAsync<InventoryLotMapping.LotRow>(QueryConsistency.Eventual, "inventory.GetLot", sql, new { LotId = lotId }, cancellationToken);
     }
 
-    public Task<int> GetLotsCountAsync(Guid? warehouseId, Guid? productId, string? status, string? search, int hasProductMatch, IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken)
+    public Task<int> GetLotsCountAsync(Guid? warehouseId, Guid? productId, string? status, DateTime? expiresFromUtc, DateTime? expiresToUtc, string? search, int hasProductMatch, IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken)
     {
         const string baseSql =
             """
@@ -52,6 +52,8 @@ internal sealed class LotsQueryRepository(IDapperQueryExecutor<InventoryQueryMod
             WHERE (@WarehouseId IS NULL OR l.WarehouseId = @WarehouseId)
               AND (@ProductId IS NULL OR l.ProductId = @ProductId)
               AND (@Status IS NULL OR l.Status = @Status)
+              AND (@ExpiresFromUtc IS NULL OR l.ExpiresAt >= @ExpiresFromUtc)
+              AND (@ExpiresToUtc IS NULL OR l.ExpiresAt < DATEADD(day, 1, @ExpiresToUtc))
               AND (
                     @Search IS NULL
                     OR l.LotNumber LIKE N'%' + @Search + N'%'
@@ -64,10 +66,10 @@ internal sealed class LotsQueryRepository(IDapperQueryExecutor<InventoryQueryMod
                   )
             """;
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        return executor.ExecuteScalarAsync<int>(QueryConsistency.Eventual, "inventory.GetLotsCount", countSql, new { WarehouseId = warehouseId, ProductId = productId, Status = status, Search = search, HasProductMatch = hasProductMatch, ProductIds = productIds }, cancellationToken);
+        return executor.ExecuteScalarAsync<int>(QueryConsistency.Eventual, "inventory.GetLotsCount", countSql, new { WarehouseId = warehouseId, ProductId = productId, Status = status, ExpiresFromUtc = expiresFromUtc, ExpiresToUtc = expiresToUtc, Search = search, HasProductMatch = hasProductMatch, ProductIds = productIds }, cancellationToken);
     }
 
-    public async Task<List<InventoryLotMapping.LotRow>> GetLotsRowsAsync(Guid? warehouseId, Guid? productId, string? status, string? search, int hasProductMatch, IReadOnlyCollection<Guid> productIds, int offset, int pageSize, CancellationToken cancellationToken)
+    public async Task<List<InventoryLotMapping.LotRow>> GetLotsRowsAsync(Guid? warehouseId, Guid? productId, string? status, DateTime? expiresFromUtc, DateTime? expiresToUtc, string? search, int hasProductMatch, IReadOnlyCollection<Guid> productIds, int offset, int pageSize, CancellationToken cancellationToken)
     {
         const string baseSql =
             """
@@ -76,6 +78,8 @@ internal sealed class LotsQueryRepository(IDapperQueryExecutor<InventoryQueryMod
             WHERE (@WarehouseId IS NULL OR l.WarehouseId = @WarehouseId)
               AND (@ProductId IS NULL OR l.ProductId = @ProductId)
               AND (@Status IS NULL OR l.Status = @Status)
+              AND (@ExpiresFromUtc IS NULL OR l.ExpiresAt >= @ExpiresFromUtc)
+              AND (@ExpiresToUtc IS NULL OR l.ExpiresAt < DATEADD(day, 1, @ExpiresToUtc))
               AND (
                     @Search IS NULL
                     OR l.LotNumber LIKE N'%' + @Search + N'%'
@@ -113,6 +117,6 @@ internal sealed class LotsQueryRepository(IDapperQueryExecutor<InventoryQueryMod
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
-        return (await executor.QueryAsync<InventoryLotMapping.LotRow>(QueryConsistency.Eventual, "inventory.GetLotsRows", dataSql, new { WarehouseId = warehouseId, ProductId = productId, Status = status, Search = search, HasProductMatch = hasProductMatch, ProductIds = productIds, Offset = offset, PageSize = pageSize }, cancellationToken)).ToList();
+        return (await executor.QueryAsync<InventoryLotMapping.LotRow>(QueryConsistency.Eventual, "inventory.GetLotsRows", dataSql, new { WarehouseId = warehouseId, ProductId = productId, Status = status, ExpiresFromUtc = expiresFromUtc, ExpiresToUtc = expiresToUtc, Search = search, HasProductMatch = hasProductMatch, ProductIds = productIds, Offset = offset, PageSize = pageSize }, cancellationToken)).ToList();
     }
 }

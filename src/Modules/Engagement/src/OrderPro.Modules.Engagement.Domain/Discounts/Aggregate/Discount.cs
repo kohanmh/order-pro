@@ -66,7 +66,6 @@ public sealed class Discount : AggregateRoot<Guid>
             decimal minimumCartAmount,
             decimal maximumDiscountAmount,
             Guid? paymentMethodId,
-            DiscountQuantityUnit quantityUnit,
             int minimumQuantity,
             bool isExclusive,
             bool isActive,
@@ -89,7 +88,6 @@ public sealed class Discount : AggregateRoot<Guid>
         MinimumCartAmount = minimumCartAmount;
         MaximumDiscountAmount = maximumDiscountAmount;
         PaymentMethodId = paymentMethodId;
-        QuantityUnit = quantityUnit;
         MinimumQuantity = minimumQuantity;
         IsExclusive = isExclusive;
         IsActive = isActive;
@@ -112,7 +110,6 @@ public sealed class Discount : AggregateRoot<Guid>
     public decimal MinimumCartAmount { get; private set; }
     public decimal MaximumDiscountAmount { get; private set; }
     public Guid? PaymentMethodId { get; private set; }
-    public DiscountQuantityUnit QuantityUnit { get; private set; }
     public int MinimumQuantity { get; private set; }
     public bool IsExclusive { get; private set; }
     public bool IsActive { get; private set; } = true;
@@ -233,7 +230,6 @@ public sealed class Discount : AggregateRoot<Guid>
         decimal minimumCartAmount,
         decimal maximumDiscountAmount,
         Guid? paymentMethodId,
-        DiscountQuantityUnit quantityUnit,
         int minimumQuantity,
         bool isExclusive,
         bool isActive,
@@ -261,7 +257,6 @@ public sealed class Discount : AggregateRoot<Guid>
             minimumCartAmount,
             maximumDiscountAmount,
             paymentMethodId,
-            quantityUnit,
             minimumQuantity,
             isExclusive,
             isActive,
@@ -294,10 +289,9 @@ public sealed class Discount : AggregateRoot<Guid>
         return trimmed.Length == 0 ? null : trimmed;
     }
 
-    public void ConfigureMethodAndUnit(Guid? paymentMethodId, DiscountQuantityUnit unit)
+    public void ConfigurePaymentMethod(Guid? paymentMethodId)
     {
         PaymentMethodId = paymentMethodId;
-        QuantityUnit = unit;
     }
 
     public Result SetOutsourceKeys(decimal? outsourceId, decimal? productDiscountGroupId, decimal? productId = null)
@@ -351,7 +345,21 @@ public sealed class Discount : AggregateRoot<Guid>
         if (_tiers.Count == 0
             || _tiers.Any(tier => tier.TierOrder <= 0)
             || _tiers.Select(tier => tier.TierOrder).Distinct().Count() != _tiers.Count
-            || _tiers.Any(tier => tier.Products.Count == 0))
+            || _tiers.Any(tier => tier.Products.Count == 0)
+            || _tiers.Any(tier => DiscountTier.ValidateBounds(
+                tier.MinQuantity,
+                tier.MaxQuantity,
+                tier.MinCartons,
+                tier.MaxCartons,
+                tier.MinAmount,
+                tier.MaxAmount,
+                tier.MinDistinctProducts,
+                tier.MaxDistinctProducts,
+                [.. tier.Products.Select(product => new DiscountTierProductCondition(
+                    product.ProductId,
+                    product.MinQuantity,
+                    product.MaxQuantity,
+                    product.IsRequired))]).IsFailure))
         {
             return Result.Failure(DiscountErrors.InvalidTier);
         }
@@ -620,14 +628,25 @@ public sealed class Discount : AggregateRoot<Guid>
             {
                 DiscountTier next = incoming[index];
                 current[index].Apply(
-                    next.ThresholdFrom,
-                    next.ThresholdTo,
+                    next.TierOrder,
+                    next.MinQuantity,
+                    next.MaxQuantity,
+                    next.MinCartons,
+                    next.MaxCartons,
+                    next.MinAmount,
+                    next.MaxAmount,
+                    next.MinDistinctProducts,
+                    next.MaxDistinctProducts,
                     next.RewardKind,
                     next.Percent,
                     next.FixedAmount,
-                    next.TierOrder,
-                    next.CalculationBasis);
-                Result products = current[index].ReplaceProducts([.. next.ProductIds]);
+                    next.RewardScope);
+                Result products = current[index].ReplaceProducts(
+                    [.. next.Products.Select(product => new DiscountTierProductCondition(
+                        product.ProductId,
+                        product.MinQuantity,
+                        product.MaxQuantity,
+                        product.IsRequired))]);
                 if (products.IsFailure)
                 {
                     return products;

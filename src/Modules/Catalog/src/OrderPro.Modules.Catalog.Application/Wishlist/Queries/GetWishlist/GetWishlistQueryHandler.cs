@@ -55,13 +55,19 @@ internal sealed class GetWishlistQueryHandler(
         StoreProductScope storeProducts = StoreProductScope.Empty;
         if (storefront.Value is not null)
         {
-            storeProducts = await storefrontPricing.ResolveScopeAsync(
+            Result<StoreProductScope> resolvedScope = await storefrontPricing.ResolveScopeAsync(
                 storefront.Value.StoreId,
                 vendorId: null,
                 request.VisitorVendorBranchId,
                 ids,
                 request.VisitorProductIds,
                 cancellationToken);
+            if (resolvedScope.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<ProductCardResponse>>(resolvedScope.Error);
+            }
+
+            storeProducts = resolvedScope.Value;
             ids = [.. ids.Where(storeProducts.ProductIds.Contains)];
             if (ids.Length == 0)
             {
@@ -87,7 +93,14 @@ internal sealed class GetWishlistQueryHandler(
 
         if (storefront.Value is not null)
         {
-            priced = await StorefrontStock.ApplyAsync(inventoryApi, request.StoreId, priced, cancellationToken);
+            Result<IReadOnlyList<ProductCardResponse>> stocked = await StorefrontStock.ApplyAsync(
+                inventoryApi, request.StoreId, priced, cancellationToken);
+            if (stocked.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<ProductCardResponse>>(stocked.Error);
+            }
+
+            priced = stocked.Value;
             priced = await CatalogStockAlert.ApplyAsync(
                 productStockAlerts, priced, request.UserId, storefront.Value, cancellationToken);
         }

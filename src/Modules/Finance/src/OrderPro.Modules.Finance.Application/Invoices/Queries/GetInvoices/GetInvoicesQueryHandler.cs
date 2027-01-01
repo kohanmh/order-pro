@@ -24,6 +24,8 @@ internal sealed class GetInvoicesQueryHandler(
             After = after,
             request.CustomerId,
             Status = status,
+            request.IssuedFromUtc,
+            request.IssuedToUtc,
             Search = search
         }, cancellationToken)).ToList();
         var today = DateOnly.FromDateTime(clock.UtcNow);

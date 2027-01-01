@@ -52,6 +52,11 @@ internal sealed class InventoryUnitOfWork(InventoryDbContext context, IServicePr
         {
             return Result.Failure(exception.IsConcurrency ? concurrencyError : conflictError);
         }
+        catch (Exception exception) when (PersistenceExceptionClassifier.Classify(exception).ProviderErrorNumber is 1205 or 1222)
+        {
+            // The owned transaction has rolled back; report the concurrency conflict, never oversell.
+            return Result.Failure(concurrencyError);
+        }
         catch (DbUpdateException)
         {
             return Result.Failure(conflictError);

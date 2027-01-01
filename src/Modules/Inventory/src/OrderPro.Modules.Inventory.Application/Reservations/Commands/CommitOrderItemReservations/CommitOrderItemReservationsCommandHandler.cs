@@ -1,3 +1,4 @@
+using OrderPro.Modules.Inventory.Domain.Distributor;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.Stock;
@@ -10,10 +11,11 @@ internal sealed class CommitOrderItemReservationsCommandHandler(
     IStockReservationCommandRepository reservations,
     IStockReservationLotAllocationCommandRepository allocations,
     IDateTimeProvider clock,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IDistributorReservationCommandRepository distributorReservations)
     : ICommandHandler<CommitOrderItemReservationsCommand, int>
 {
     public Task<Result<int>> Handle(CommitOrderItemReservationsCommand request, CancellationToken cancellationToken) =>
         OrderItemReservationWorkflow.TransitionAsync(
-            stocks, lots, reservations, allocations, clock, unitOfWork, request.OrderItemId, true, cancellationToken);
+            stocks, lots, reservations, allocations, clock, unitOfWork, request.OrderItemId, true, cancellationToken, distributorReservations);
 }

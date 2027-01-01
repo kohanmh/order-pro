@@ -1,0 +1,20 @@
+# Desired-rule gaps (not frozen as correct)
+
+Run diagnostics separately. A failing diagnostic is an expected phase-1 signal.
+
+| Id | Gap | Current decision location | Reproduction | Owner phase | Expected result |
+| --- | --- | --- | --- | --- | --- |
+| G1 | Catalog min 12 vs offer min 6. Cart uses offer min when present. Qty 6 can pass Ordering while Catalog/Assistant/UI require 12. | `CartPricing.EffectiveMinimumQuantity`, `CartItem.ValidateQuantity`, `AddCartItemCommandHandler`, `UpsertCartItemCommandHandler` | `CommerceBaselineDesiredRuleGapTests` in Ordering | Quantity unification | Minimum = max(catalog min, offer min), pack-aligned; qty 6 rejected |
+| G2 | Tax-inclusive 1000 @ 10%. Catalog/Pricing display net is 909.09 (2dp). Ordering settlement net is 909 (0dp), tax 91. | `TaxPolicy.NetFromGross` vs `TaxInclusivePricing.NetMinorUnits` | Catalog `CommerceBaselineDesiredRuleGapTests` | Money precision | One documented net/tax pair across display and checkout |
+| G3 | Cart 6 of product 1 (min 12, pack 6) vs 12 of product 2 (pack 1, carton 24). Product 2 qty 12 is orderable; carton schemes still need 24. Product 1 qty 6 is the G1 defect. | Catalog pack vs Engagement carton basis | Ordering allowed tests + Engagement carton test | Keep pack and carton separate; fix G1 | 6/12 rejected for product 1; 12/24 orderable for product 2; carton reward only at 24 |
+| G4 | Authorized branch stock 6, unauthorized branch stock 240. Must not borrow the other branch. Inventory maps unauthorized explicit branch to empty scope, then availability handler returns available 0. | `StoreAvailabilityScope`, `GetStoreProductAvailabilityQueryHandler.Zero` | Inventory diagnostics | Inventory errors | Unauthorized/missing warehouse is an error, not zero stock |
+| G5 | Cart read dependency failure. `GetCartQueryHandler` needs SQL and is skipped. Display applier sets `PricingComplete=false` when catalog facts fail, and keeps the snapshot line total rather than a confirmed zero discount. | `GetCartQueryHandler`, `CartDisplayPriceApplier` | Ordering allowed cart-read test; SQL skip | Read-path errors | Load failure stays distinct from empty cart (frontend already tests this) |
+| G6 | Stale cart version / delayed response. Frontend `isIncomingCartStale` compares decoded rowversion bytes. | `cartRowVersion.ts` | Frontend baseline test | Keep | Older version ignored |
+| G7 | Incomplete price. `CatalogApi.LookupProductsAsync` returns `[]` on failure. `BasePriceFallback` requires `BasePrice > 0`. Product 3 without price must not become a free offer. | Catalog PublicApi, Pricing fallback | Pricing diagnostic source check | Pricing errors | Dependency failure ≠ missing price ≠ zero price |
+| G8 | `CustomerApi.GetStoreVendorBranchIdsAsync` returns `[]` on failure. Inventory then returns zero available. | Customers PublicApi, Inventory availability | Inventory diagnostic | Access/inventory errors | Failure preserved |
+| G9 | Positive stock map converts inventory query failure to `false` (out of stock). | `InventoryApi.FetchChunkAsync` | Source map | Inventory errors | Failure ≠ out of stock |
+| G10 | Equal-priority prices: SQL orders by `Id DESC` after quantity and ValidFrom. Runtime proof needs isolated SQL. | `EffectivePriceSql` | Pricing skip diagnostic | Pricing selection | Deterministic documented winner, amounts retained |
+| G11 | Failed category grant currently becomes an empty allowed set, which looks like “no permitted products”. | `UserCategoryScope.ExpandAsync` | Catalog `Diagnostic_failed_category_grant_must_not_become_an_empty_allowed_set` | Catalog access errors | Grant failure stays a dependency error |
+| G12 | Unauthorized explicit branch makes availability succeed with available 0 before SQL. | `GetStoreProductAvailabilityQueryHandler.Zero` | Inventory `Diagnostic_unauthorized_branch_availability_must_fail_instead_of_returning_zero` | Inventory errors | Unauthorized branch is an error, not zero stock |
+
+Preview of one product is not required to equal cart payable under different coupons, payment, or evaluation purpose.

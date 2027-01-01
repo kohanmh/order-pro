@@ -1,6 +1,7 @@
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Inventory.Domain.Stock;
+using OrderPro.Modules.Inventory.Domain.Warehouses;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks;
 
@@ -9,6 +10,7 @@ internal static class StockLedger
     public static Task<Result<InventoryOperationResponse>> ChangeAsync(
         IStockCommandRepository stocks,
         IStockMovementCommandRepository movements,
+        IWarehouseCommandRepository warehouses,
         IUnitOfWork unitOfWork,
         IDateTimeProvider clock,
         Guid productId,
@@ -32,6 +34,12 @@ internal static class StockLedger
                 return Result.Failure<InventoryOperationResponse>(StockErrors.InvalidIdempotencyKey);
             }
             string key = type + ":" + canonical;
+            Warehouse? warehouse = await warehouses.GetByIdAsync(warehouseId, ct);
+            if (warehouse?.IsDistributorManaged == true)
+            {
+                return Result.Failure<InventoryOperationResponse>(StockErrors.DistributorManagedStock);
+            }
+
             Stock? stock = await stocks.GetByProductWarehouseAsync(productId, warehouseId, ct);
             if (stock is null)
             {

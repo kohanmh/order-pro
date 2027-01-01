@@ -11,7 +11,7 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Verification.Queries;
 
 internal sealed partial class VerificationPolicyQueryRepository
 {
-    public async Task<List<VerificationPolicyMapper.PolicyRow>> GetVerificationPoliciesAsync(string? search, CancellationToken cancellationToken)
+    public async Task<List<VerificationPolicyMapper.PolicyRow>> GetVerificationPoliciesAsync(string? search, bool? isDefault, string? mode, CancellationToken cancellationToken)
     {
         const string sql =
             """
@@ -24,11 +24,13 @@ internal sealed partial class VerificationPolicyQueryRepository
                     OR LOWER(p.Name) LIKE N'%' + LOWER(@Search) + N'%'
                     OR CONVERT(nvarchar(36), p.Id) LIKE N'%' + @Search + N'%'
                 )
+                AND (@IsDefault IS NULL OR p.IsDefault = @IsDefault)
+                AND (@Mode IS NULL OR p.Mode = @Mode)
             ORDER BY p.IsDefault DESC, p.Name;
             """;
 
         var rows =
-            (await executor.QueryAsync<VerificationPolicyMapper.PolicyRow>(QueryConsistency.Eventual, "fieldsales.GetVerificationPolicies.QueryAsync", sql, new { Search = search }, cancellationToken)).ToList();
+            (await executor.QueryAsync<VerificationPolicyMapper.PolicyRow>(QueryConsistency.Eventual, "fieldsales.GetVerificationPolicies.QueryAsync", sql, new { Search = search, IsDefault = isDefault, Mode = mode }, cancellationToken)).ToList();
         return rows;
     }
 }

@@ -47,7 +47,7 @@ public sealed class DiscountEngineTests
     {
         var methodId = Guid.NewGuid();
         Discount scheme = Scheme("pay", DiscountCategory.Payment, 10m);
-        scheme.ConfigureMethodAndUnit(methodId, DiscountQuantityUnit.Piece);
+        scheme.ConfigurePaymentMethod(methodId);
 
         DiscountEvaluation mismatch = Evaluate(scheme, Audience(paymentMethodId: Guid.NewGuid()));
         DiscountEvaluation match = Evaluate(scheme, Audience(paymentMethodId: methodId));
@@ -80,7 +80,8 @@ public sealed class DiscountEngineTests
         Assert.Throws<FormatException>(() => DiscountQuantityUnits.Parse("Box"));
 
         Assert.False(DiscountQuantityUnits.TryParse("Bag", out _));
-        Assert.Equal(DiscountQuantityUnit.Piece, DiscountQuantityUnits.Parse(null));
+        Assert.Throws<FormatException>(() => DiscountQuantityUnits.Parse(null));
+        Assert.Throws<FormatException>(() => DiscountQuantityUnits.Parse(""));
     }
 
     [Fact]
@@ -91,8 +92,7 @@ public sealed class DiscountEngineTests
             "vol",
             DiscountCategory.Volume,
             10m,
-            minQuantity: 12,
-            unit: DiscountQuantityUnit.Piece);
+            minQuantity: 12);
         Assert.True(scheme.ReplaceTiers([
             VolumeTierFixtures.Percent(scheme.Id, 12, null, 10m, 1, VolumeCalculationBasis.Unit, productId)
         ]).IsSuccess);
@@ -592,7 +592,16 @@ public sealed class DiscountEngineTests
         DiscountLine inTier = Line(productId: productId, quantity: 5, unitPrice: 1_000);
 
         Assert.Equal(0, Evaluate(scheme, Audience(), [belowTier]).DiscountMinorUnits);
-        Assert.Equal(500, Evaluate(scheme, Audience(), [inTier]).DiscountMinorUnits);
+        Assert.Equal(0, Evaluate(scheme, Audience(), [inTier]).DiscountMinorUnits);
+
+        Discount withoutCartMinimum = VolumeWithTier(
+            headerValue: 50m,
+            minCart: 0m,
+            minQty: 2,
+            maxQty: 10,
+            tierValue: 10m,
+            productId: productId);
+        Assert.Equal(500, Evaluate(withoutCartMinimum, Audience(), [inTier]).DiscountMinorUnits);
     }
 
     [Fact]
@@ -681,7 +690,6 @@ public sealed class DiscountEngineTests
         int minQuantity = 0,
         decimal maxAmount = 0,
         decimal minCart = 0,
-        DiscountQuantityUnit unit = DiscountQuantityUnit.Piece,
         DateTime? start = null,
         DateTime? end = null)
     {
@@ -702,7 +710,7 @@ public sealed class DiscountEngineTests
             end,
             At);
         Assert.True(created.IsSuccess);
-        created.Value.ConfigureMethodAndUnit(null, unit);
+        
         return created.Value;
     }
 

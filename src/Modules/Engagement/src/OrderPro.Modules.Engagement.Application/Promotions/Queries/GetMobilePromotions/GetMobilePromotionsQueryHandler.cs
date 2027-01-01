@@ -5,11 +5,13 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Discounts;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.Shared;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotions;
@@ -19,7 +21,9 @@ internal sealed class GetMobilePromotionsQueryHandler(
     IDateTimeProvider dateTimeProvider,
     IStorageProvider storage,
     ICatalogClient catalogClient,
-    IPricingAvailabilityApi pricingApi,
+    ICatalogQueryApi catalogApi,
+    ICustomerDirectoryApi customerApi,
+    IPricingQueryApi pricingApi,
     IDiscountEvaluationContextResolver scopeResolver)
     : IQueryHandler<GetMobilePromotionsQuery, PaginatedResult<MobilePromotionResponse>>
 {
@@ -78,10 +82,16 @@ internal sealed class GetMobilePromotionsQueryHandler(
                 && candidate.Scheme.HasReservableCapacity(0))
         ];
 
-        HashSet<Guid> offeredProductIds = await LoadOfferedProductIdsAsync(
-            scope.VendorBranchIds,
+        Result<HashSet<Guid>> offeredResult = await LoadOfferedProductIdsAsync(
+            request.StoreId,
             audienceMatched,
             cancellationToken);
+        if (offeredResult.IsFailure)
+        {
+            return Result.Failure<PaginatedResult<MobilePromotionResponse>>(offeredResult.Error);
+        }
+
+        HashSet<Guid> offeredProductIds = offeredResult.Value;
 
         HashSet<Guid> assignedVendors = LoadAssignedVendors(scope.VendorIds, audienceMatched);
 
@@ -192,8 +202,8 @@ internal sealed class GetMobilePromotionsQueryHandler(
         return true;
     }
 
-    private async Task<HashSet<Guid>> LoadOfferedProductIdsAsync(
-        IReadOnlyCollection<Guid> branchIds,
+    private async Task<Result<HashSet<Guid>>> LoadOfferedProductIdsAsync(
+        Guid storeId,
         IReadOnlyList<DiscountCandidate> candidates,
         CancellationToken cancellationToken)
     {
@@ -204,16 +214,26 @@ internal sealed class GetMobilePromotionsQueryHandler(
                 .Where(id => id != Guid.Empty)
                 .Distinct()
         ];
-        if (productIds.Length == 0 || branchIds.Count == 0)
+        if (productIds.Length == 0)
         {
-            return [];
+            return new HashSet<Guid>();
         }
 
-        IReadOnlyList<Guid> offered = await pricingApi.GetActiveProductIdsForBranchesAsync(
-            [.. branchIds],
+        Result<IReadOnlyList<PricingSupplyOffer>> offers = await StoreSupplyOfferScope.ResolveActiveAsync(
+            customerApi,
+            catalogApi,
+            pricingApi,
+            storeId,
             productIds,
+            vendorIds: null,
+            narrowedBranchId: null,
             cancellationToken);
-        return offered.ToHashSet();
+        if (offers.IsFailure)
+        {
+            return Result.Failure<HashSet<Guid>>(offers.Error);
+        }
+
+        return offers.Value.Select(offer => offer.ProductId).ToHashSet();
     }
 
     private static HashSet<Guid> LoadAssignedVendors(

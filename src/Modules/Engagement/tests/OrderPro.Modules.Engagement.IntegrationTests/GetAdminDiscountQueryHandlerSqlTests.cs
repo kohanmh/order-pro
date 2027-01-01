@@ -3,6 +3,10 @@ using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.Engagement.Application.Discounts.Queries;
 using OrderPro.Modules.Engagement.Bootstrapper;
 using Microsoft.Data.SqlClient;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscounts;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
@@ -54,7 +58,7 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
         Assert.Equal(3.5m, tier.Percent);
         Assert.Equal("Percent", tier.RewardKind);
         Assert.Equal(1, tier.TierOrder);
-        Assert.Equal("Unit", tier.CalculationBasis);
+        Assert.Equal("Stepped", tier.CalculationBasis);
         Assert.NotNull(tier.Products);
         Assert.NotEmpty(tier.Products);
         Assert.Null(tier.FixedAmount);
@@ -114,6 +118,55 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
         Assert.Equal("Discounts.NotFound", missing.Error.Code);
         Assert.True(wrongCategory.IsFailure);
         Assert.Equal("Discounts.NotFound", wrongCategory.Error.Code);
+    }
+
+    [Fact]
+    public async Task Volume_filters_before_paging_without_counting_audiences()
+    {
+        await using SqlFixture fixture = await SqlFixture.CreateAsync();
+        var restricted = Guid.NewGuid();
+        await fixture.InsertDiscountAsync(Guid.NewGuid(), "Plan A", "AA", "Volume");
+        await fixture.InsertDiscountAsync(restricted, "Plan B", "BB", "Volume");
+        await fixture.InsertDiscountAsync(Guid.NewGuid(), "Other", "CC", "Volume");
+        await fixture.RestrictAsync(restricted);
+
+        var query = new GetAdminDiscountsQuery(2, 1, "Plan", DiscountCategory.Volume,
+            PlanStatus: "running", CustomerCode: "123", SortBy: "name", SortDirection: "asc");
+        CancellationToken token = TestContext.Current.CancellationToken;
+        PaginatedResult<GetAdminDiscountsResponse> page = (await fixture.ListAsync(query, token)).Value;
+        Assert.Equal(2, page.TotalCount);
+        GetAdminDiscountsResponse item = Assert.Single(page.Items);
+        Assert.Equal(restricted, item.Id);
+        Assert.False(item.IsPublic);
+        Assert.Null(item.CustomerCount);
+        PaginatedResult<GetAdminDiscountsResponse> unfiltered = (await fixture.ListAsync(query with { CustomerCode = null }, token)).Value;
+        Assert.False(Assert.Single(unfiltered.Items).IsPublic);
+        PaginatedResult<GetAdminDiscountsResponse> first = (await fixture.ListAsync(query with { Page = 1 }, token)).Value;
+        Assert.True(Assert.Single(first.Items).IsPublic);
+        PaginatedResult<GetAdminDiscountsResponse> invalid = (await fixture.ListAsync(query with { CustomerCode = "bad" }, token)).Value;
+        Assert.Equal(0, invalid.TotalCount);
+        PaginatedResult<GetAdminDiscountsResponse> noMatch = (await fixture.ListAsync(query with { PlanStatus = "ended" }, token)).Value;
+        Assert.Empty(noMatch.Items);
+    }
+
+    private sealed class Clock : IDateTimeProvider
+    {
+        public DateTime UtcNow => new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        public DateTime Now => UtcNow;
+    }
+
+    private sealed class Audience : IDiscountAudienceDirectory
+    {
+        public Task<IReadOnlyDictionary<Guid, int>> CountAsync(
+            IReadOnlyCollection<DiscountScope> scopes, string? exactCode, CancellationToken cancellationToken) =>
+            exactCode is null
+                ? throw new InvalidOperationException("The list must not count audiences.")
+                : Task.FromResult<IReadOnlyDictionary<Guid, int>>(scopes.Where(_ => exactCode != "bad")
+                    .ToDictionary(s => s.Id, _ => 1));
+
+        public Task<IReadOnlyList<AudienceMember>> SearchAsync(
+            DiscountScope scope, string? exactCode, string search, int offset, int limit, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
     }
 
     private sealed class SqlFixture : IAsyncDisposable
@@ -190,19 +243,39 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
             return await handler.Handle(query, TestContext.Current.CancellationToken);
         }
 
+        public async Task<Result<PaginatedResult<GetAdminDiscountsResponse>>> ListAsync(GetAdminDiscountsQuery query, CancellationToken cancellationToken)
+        {
+            await using var principal = new EngagementSqlReadPrincipal(_masterBuilder.ConnectionString, _database);
+            await principal.CreateAsync(cancellationToken);
+            await principal.GrantAsync(cancellationToken);
+            using var configuration = new ConfigurationManager
+            {
+                ["ConnectionStrings:WriteDatabase"] = _dbBuilder.ConnectionString,
+                ["ConnectionStrings:ReadDatabase"] = principal.ConnectionString
+            };
+            await using ServiceProvider provider = new ServiceCollection().AddLogging().AddEngagementModule(configuration).BuildServiceProvider();
+            await using AsyncServiceScope scope = provider.CreateAsyncScope();
+            var handler = new GetAdminDiscountsQueryHandler(scope.ServiceProvider.GetRequiredService<IDiscountAdminQueryRepository>(),
+                new Clock(), new Audience(), new StubPricingClient());
+            return await handler.Handle(query, cancellationToken);
+        }
+
+        public Task RestrictAsync(Guid id) => WithConnectionAsync(connection => ExecuteAsync(
+            connection, $"INSERT INTO [engagement].DiscountCustomers VALUES (NEWID(), '{id}', NEWID());"));
+
         public Task InsertDiscountAsync(Guid id, string name, string code, string category) =>
             WithConnectionAsync(connection => ExecuteAsync(
                 connection,
                 $"""
                 INSERT INTO [engagement].Discounts
                     (Id, Name, Code, RequiresCode, Category, ValueKind, Value, MinimumCartAmount,
-                     MaximumDiscountAmount, PaymentMethodId, QuantityUnit, MinimumQuantity, IsExclusive,
+                     MaximumDiscountAmount, PaymentMethodId, MinimumQuantity, IsExclusive,
                      IsActive, StartsAtUtc, EndsAtUtc, Priority, UsageLimit, UsageCount, ReservedUsageCount,
                      MaximumDiscountedQuantity, DiscountedQuantity, ReservedDiscountedQuantity,
                      ComboRulesJson, OutsourceId, OutsourceProductDiscountGroupId, ImagePath, CreatedAtUtc)
                 VALUES
                     ('{id}', N'{name}', N'{code}', 0, N'{category}', N'Percent', 10, 0,
-                     0, NULL, N'Piece', 0, 0,
+                     0, NULL, 0, 0,
                      1, NULL, NULL, 1, 0, 0, 0, 0, 0, 0,
                      NULL, NULL, NULL, NULL, SYSUTCDATETIME());
                 """));
@@ -219,13 +292,13 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
                 connection,
                 $"""
                 INSERT INTO [engagement].DiscountTiers
-                    (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount, TierOrder, CalculationBasis)
+                    (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount, TierOrder, CalculationBasis, MinQuantity, MaxQuantity, RewardScope)
                 VALUES
                     ('{id}', '{discountId}', {from.ToString(System.Globalization.CultureInfo.InvariantCulture)}, {(to is null ? "NULL" : to.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))},
                      N'{rewardKind}',
                      {(percent is null ? "NULL" : percent.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))},
                      {(fixedAmount is null ? "NULL" : fixedAmount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))},
-                     1, N'Unit');
+                     1, N'Unit', {(int)from}, {(to is null ? "NULL" : ((int)to.Value).ToString(System.Globalization.CultureInfo.InvariantCulture))}, 0);
                 INSERT INTO [engagement].DiscountTierProducts (Id, DiscountTierId, ProductId)
                 VALUES ('{Guid.NewGuid()}', '{id}', '{Guid.NewGuid()}');
                 """));
@@ -285,7 +358,6 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
                     MinimumCartAmount decimal(18,2) NOT NULL,
                     MaximumDiscountAmount decimal(18,2) NOT NULL,
                     PaymentMethodId uniqueidentifier NULL,
-                    QuantityUnit nvarchar(10) NOT NULL,
                     MinimumQuantity int NOT NULL,
                     IsExclusive bit NOT NULL,
                     IsActive bit NOT NULL,
@@ -307,17 +379,29 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
                 CREATE TABLE [engagement].DiscountTiers (
                     Id uniqueidentifier NOT NULL PRIMARY KEY,
                     DiscountId uniqueidentifier NOT NULL,
-                    ThresholdFrom decimal(18,6) NOT NULL,
+                    ThresholdFrom decimal(18,6) NULL,
                     ThresholdTo decimal(18,6) NULL,
                     RewardKind nvarchar(20) NOT NULL,
                     PercentValue decimal(9,4) NULL,
                     FixedAmount decimal(18,2) NULL,
                     TierOrder int NOT NULL,
-                    CalculationBasis nvarchar(10) NOT NULL);
+                    CalculationBasis nvarchar(10) NOT NULL,
+                    MinDistinctProducts int NULL,
+                    MaxDistinctProducts int NULL,
+                    MinQuantity int NULL,
+                    MaxQuantity int NULL,
+                    MinCartons decimal(18,6) NULL,
+                    MaxCartons decimal(18,6) NULL,
+                    MinAmount bigint NULL,
+                    MaxAmount bigint NULL,
+                    RewardScope tinyint NOT NULL DEFAULT 0);
                 CREATE TABLE [engagement].DiscountTierProducts (
                     Id uniqueidentifier NOT NULL PRIMARY KEY,
                     DiscountTierId uniqueidentifier NOT NULL,
-                    ProductId uniqueidentifier NOT NULL);
+                    ProductId uniqueidentifier NOT NULL,
+                    MinQuantity int NULL,
+                    MaxQuantity int NULL,
+                    IsRequired bit NOT NULL DEFAULT 0);
                 CREATE TABLE [engagement].DiscountTierGiftOptions (
                     Id uniqueidentifier NOT NULL PRIMARY KEY,
                     TierId uniqueidentifier NOT NULL,

@@ -22,7 +22,7 @@ public sealed class EngagementPersistenceAnalyzerTests
         Assert.Equal(21, types.Count(type => type.GetInterfaces().Any(contract => contract.IsGenericType
             && (contract.GetGenericTypeDefinition() == typeof(ICommandHandler<>)
                 || contract.GetGenericTypeDefinition() == typeof(ICommandHandler<,>)))));
-        Assert.Equal(36, types.Count(type => type.GetInterfaces().Any(contract =>
+        Assert.Equal(37, types.Count(type => type.GetInterfaces().Any(contract =>
             contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(IQueryHandler<,>))));
         Type[] parameters = [.. types.SelectMany(type => type.GetConstructors())
             .SelectMany(constructor => constructor.GetParameters()).Select(parameter => parameter.ParameterType)];

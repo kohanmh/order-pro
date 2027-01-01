@@ -60,6 +60,18 @@ public sealed class CampaignExecution : AggregateRoot<Guid>
         return Result.Success();
     }
 
+    public Result RecordStockReview(DateTime now, string reason)
+    {
+        if (Status is not (ExecutionStatus.Pending or ExecutionStatus.Failed))
+        {
+            return Result.Failure(MarketingIntelErrors.InvalidTransition);
+        }
+
+        DecisionReason = CustomerEvent.Trim(reason, 255);
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
     public Result Convert(DateTime now)
     {
         if (Status != ExecutionStatus.Sent)

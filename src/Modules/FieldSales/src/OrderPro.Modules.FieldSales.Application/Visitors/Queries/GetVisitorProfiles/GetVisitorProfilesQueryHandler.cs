@@ -5,13 +5,15 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetVisitorProfiles;
 
 internal sealed class GetVisitorProfilesQueryHandler(
     IVisitorQueryRepository queries,
     IUserDirectoryClient users,
-    IIdentityUserDirectoryApi identity)
+    IIdentityUserDirectoryApi identity,
+    IPricingVendorDirectoryApi pricing)
     : IQueryHandler<GetVisitorProfilesQuery, PaginatedResult<VisitorProfileListItemResponse>>
 {
     public async Task<Result<PaginatedResult<VisitorProfileListItemResponse>>> Handle(
@@ -36,8 +38,11 @@ internal sealed class GetVisitorProfilesQueryHandler(
         }
 
         bool hasUserMatch = matchedUserIds.Length > 0;
+        IReadOnlyList<Guid> matchingBranchIds = search is null
+            ? []
+            : await pricing.SearchVendorBranchIdsAsync(search, cancellationToken);
 
-        (int totalCount, List<VisitorListRow> rows) = await queries.GetVisitorProfilesAsync(page, pageSize, search, hasUserMatch, matchedUserIds, cancellationToken);
+        (int totalCount, List<VisitorListRow> rows) = await queries.GetVisitorProfilesAsync(page, pageSize, search, hasUserMatch, matchedUserIds, matchingBranchIds, request.VendorBranchId, request.IsActive, cancellationToken);
 
         if (rows.Count == 0)
         {
@@ -50,13 +55,31 @@ internal sealed class GetVisitorProfilesQueryHandler(
             request.AccessToken,
             cancellationToken);
 
-        List<VisitorProfileListItemResponse> items = [.. rows.Select(row => Map(row, userNames))];
+        var branches =
+            (await pricing.LookupVendorBranchesAsync(
+                rows.Where(row => row.VendorBranchId.HasValue)
+                    .Select(row => row.VendorBranchId!.Value)
+                    .Distinct()
+                    .ToArray(),
+                cancellationToken)).ToDictionary(item => item.Id);
+
+        List<VisitorProfileListItemResponse> items =
+        [
+            .. rows.Select(row =>
+                Map(
+                    row,
+                    userNames,
+                    row.VendorBranchId is Guid branchId && branches.TryGetValue(branchId, out PricingVendorBranchLookup? branch)
+                        ? branch
+                        : null))
+        ];
         return new PaginatedResult<VisitorProfileListItemResponse>(items, page, pageSize, totalCount);
     }
 
     private static VisitorProfileListItemResponse Map(
         VisitorListRow row,
-        IReadOnlyDictionary<Guid, string> userNames)
+        IReadOnlyDictionary<Guid, string> userNames,
+        PricingVendorBranchLookup? vendorBranch)
     {
         userNames.TryGetValue(row.UserId, out string? userName);
 
@@ -71,6 +94,8 @@ internal sealed class GetVisitorProfilesQueryHandler(
                 ? new VisitorNamedRef(salesLineId, row.SalesLineName ?? string.Empty)
                 : null,
             row.VendorBranchId,
+            vendorBranch?.Name,
+            vendorBranch?.Code,
             row.OutSourceId,
             row.IsActive,
             row.CreatedAtUtc,

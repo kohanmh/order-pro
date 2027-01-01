@@ -13,5 +13,5 @@ namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.Persistence;
 
 internal partial interface IVisitorQueryRepository : IQueryRepository
 {
-    Task<(int TotalCount, List<VisitorListRow> Rows)> GetVisitorProfilesAsync(int page, int pageSize, string? search, bool hasUserMatch, Guid[] matchedUserIds, CancellationToken cancellationToken);
+    Task<(int TotalCount, List<VisitorListRow> Rows)> GetVisitorProfilesAsync(int page, int pageSize, string? search, bool hasUserMatch, Guid[] matchedUserIds, IReadOnlyList<Guid> matchingBranchIds, Guid? vendorBranchId, bool? isActive, CancellationToken cancellationToken);
 }

@@ -39,8 +39,14 @@ internal sealed class GetPromotionStoreProductIdsQueryHandler(
             return Result.Success<IReadOnlyList<Guid>>([]);
         }
 
-        Guid[] eligibleIds = await storefrontPricing.EligibleProductIdsAsync(
+        Result<Guid[]> eligibleResult = await storefrontPricing.EligibleProductIdsAsync(
             request.StoreId, null, null, catalogIds, null, cancellationToken);
+        if (eligibleResult.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(eligibleResult.Error);
+        }
+
+        Guid[] eligibleIds = eligibleResult.Value;
         Guid[] orderedIds = [.. eligibleIds.Distinct().OrderBy(id => id)];
         return Result.Success<IReadOnlyList<Guid>>(orderedIds);
     }

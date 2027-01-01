@@ -25,4 +25,10 @@ public interface ICatalogProductAccessApi
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Guid>>(
             request.ProductIds is null ? [] : [.. request.ProductIds.Where(id => id != Guid.Empty).Distinct()]);
+
+    Task<Result<IReadOnlyList<Guid>>> FilterStorefrontCandidateIdsResultAsync(
+        CatalogStorefrontCandidateFilterRequest request,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<IReadOnlyList<Guid>>(
+            Error.Problem("Catalog.StorefrontCandidatesUnavailable", "فهرست کالاهای مجاز فروشگاه در دسترس نیست.")));
 }

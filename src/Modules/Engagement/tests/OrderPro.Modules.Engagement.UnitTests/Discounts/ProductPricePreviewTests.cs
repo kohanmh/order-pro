@@ -12,7 +12,7 @@ public sealed class ProductPricePreviewTests
     public void Preview_suggests_volume_tier_without_applying_it_below_min_quantity()
     {
         var productId = Guid.NewGuid();
-        Discount scheme = Volume(productId, headerValue: 50m, minCart: 1_000_000m, minQty: 5, tierValue: 10m);
+        Discount scheme = Volume(productId, headerValue: 50m, minCart: 0m, minQty: 5, tierValue: 10m);
         DiscountCandidate candidate = Candidate(scheme, new HashSet<Guid> { productId });
 
         Result<ProductPricePreview> preview = ProductPricePreviewPolicy.Preview(

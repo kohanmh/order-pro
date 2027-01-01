@@ -1,6 +1,6 @@
-using OrderPro.Modules.Inventory.Application.Stocks.Queries;
-using OrderPro.Modules.Inventory.Application.Stocks.Queries.GetAvailableStock;
 using OrderPro.Modules.Inventory.Domain.Stock;
+using OrderPro.Modules.Inventory.Application.Stocks.Queries.GetAvailableStock;
+using OrderPro.Modules.Inventory.Application.Stocks.Queries.Shared;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetBulkAvailableStock;
 
@@ -8,26 +8,16 @@ internal sealed class GetBulkAvailableStockQueryHandler(IStocksQueryRepository r
     : IQueryHandler<GetBulkAvailableStockQuery, IReadOnlyList<AvailableStockResponse>>
 {
     public async Task<Result<IReadOnlyList<AvailableStockResponse>>> Handle(
-        GetBulkAvailableStockQuery request,
-        CancellationToken cancellationToken)
+        GetBulkAvailableStockQuery request, CancellationToken cancellationToken)
     {
-        if (request.Items.Count is 0 or > 200)
+        if (request.Items.Count == 0 || request.Items.Count > SellableStockLimits.MaxBulkPairs)
         {
             return Result.Failure<IReadOnlyList<AvailableStockResponse>>(StockErrors.InvalidOperation);
         }
-
-        var output = new List<AvailableStockResponse>();
-
-        foreach (BulkAvailableStockItem item in request.Items)
+        if (request.Items.Any(item => item.ProductId == Guid.Empty || item.WarehouseId == Guid.Empty))
         {
-            AvailableStockResponse? row = await repository.GetBulkAvailableStockAsync(item.ProductId, item.WarehouseId, cancellationToken);
-
-            if (row is not null)
-            {
-                output.Add(row);
-            }
+            return Result.Failure<IReadOnlyList<AvailableStockResponse>>(StockErrors.IdentifiersRequired);
         }
-
-        return output;
+        return Result.Success(await repository.GetBulkAvailableStockAsync(request.Items, cancellationToken));
     }
 }

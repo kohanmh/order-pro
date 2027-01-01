@@ -73,6 +73,7 @@ public sealed class FinanceOrderingMessagingTests
             builder.Services.AddSingleton<IDateTimeProvider, Clock>();
             builder.Services.AddSingleton<Signals>();
             builder.Services.AddSingleton<IEngagementReservationApi>(new NoDiscountReservations());
+            builder.Services.AddSingleton<OrderPro.Modules.Ordering.Application.Abstractions.Inventory.IOrderStockReservationCoordinator, LegacyStockCoordinator>();
             builder.Services.AddMassTransit(registration =>
             {
                 registration.SetKebabCaseEndpointNameFormatter();
@@ -468,5 +469,14 @@ public sealed class FinanceOrderingMessagingTests
             }
             return result;
         }
+    }
+    // The test simulates the legacy asynchronous Inventory participant. Atomic calls must never occur.
+    private sealed class LegacyStockCoordinator : OrderPro.Modules.Ordering.Application.Abstractions.Inventory.IOrderStockReservationCoordinator
+    {
+        public bool IsDistributorAtomicReservationEnabled => false;
+        public Task<OrderPro.BuildingBlocks.Domain.Result> ReserveAsync(OrderingOrder order, IReadOnlyList<OrderPro.Modules.Ordering.Domain.VendorOrders.VendorOrder> vendorOrders, CancellationToken cancellationToken) => throw new InvalidOperationException("Unexpected atomic reservation.");
+        public Task<OrderPro.BuildingBlocks.Domain.Result> CancelBeforeDispatchAsync(Guid orderId, Guid? vendorOrderId, string reasonCode, string idempotencyKey, CancellationToken cancellationToken) => throw new InvalidOperationException("Unexpected atomic cancellation.");
+        public Task<OrderPro.BuildingBlocks.Domain.Result> MarkReadyToSendAsync(Guid orderId, CancellationToken cancellationToken) => throw new InvalidOperationException("Unexpected atomic completion.");
+        public Task<bool> HasDistributorReservationAsync(Guid orderId, CancellationToken cancellationToken) => throw new InvalidOperationException("Unexpected atomic lookup.");
     }
 }

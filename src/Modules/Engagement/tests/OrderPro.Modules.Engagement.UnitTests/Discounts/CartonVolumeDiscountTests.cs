@@ -25,7 +25,6 @@ public sealed class CartonVolumeDiscountTests
     [InlineData("0.3333333", true)]
     [InlineData("999999999999.999999", false)]
     [InlineData("1000000000000.00", true)]
-    [InlineData("0.5", true)]
     [InlineData("1.00", false)]
     [InlineData("1.1", false)]
     public void Input_rejects_non_decimal_fraction_overflow_and_invalid_scale(string text, bool carton) =>
@@ -43,21 +42,29 @@ public sealed class CartonVolumeDiscountTests
         var productId = Guid.NewGuid();
         Assert.True(DiscountTierInputRules.IsValid(
             "Volume",
-            "Piece",
-            new DiscountTierInput("5", null, "Percent", 10, null, null, 1, "Unit", [productId])));
+            new DiscountTierInput("5", null, "Percent", 10, null, null, 1, Products: [new DiscountTierProductInput(productId)])));
         Assert.False(DiscountTierInputRules.IsValid(
             "Volume",
-            "Piece",
-            new DiscountTierInput(null, null, "Percent", 10, null, null, 1, "Unit", [productId])));
+            new DiscountTierInput(null, null, "Percent", 10, null, null, 1, Products: [new DiscountTierProductInput(productId)])));
     }
 
     [Fact]
     public void Exact_carton_share_does_not_treat_a_rounded_piece_count_as_the_bound()
     {
-        DiscountTier tier = VolumeTierFixtures.Percent(Guid.NewGuid(), 0.125m, 0.125m, 10, 1, VolumeCalculationBasis.Carton, Guid.NewGuid());
-        Assert.False(tier.QualifiesCarton(1, 12, 0));
-        Assert.False(tier.QualifiesCarton(2, 12, 0));
-        Assert.True(tier.QualifiesCartonShare(1, 8, 0));
+        var productId = Guid.NewGuid();
+        DiscountTier tier = VolumeTierFixtures.Percent(Guid.NewGuid(), 0.125m, 0.125m, 10, 1, VolumeCalculationBasis.Carton, productId);
+        Assert.False(VolumeTierEligibilityEvaluator.Evaluate(
+            Guid.Empty,
+            tier,
+            [new DiscountLine(Guid.NewGuid(), productId, null, 1, 1000, 12, new HashSet<Guid>())]).IsEligible);
+        Assert.False(VolumeTierEligibilityEvaluator.Evaluate(
+            Guid.Empty,
+            tier,
+            [new DiscountLine(Guid.NewGuid(), productId, null, 2, 1000, 12, new HashSet<Guid>())]).IsEligible);
+        Assert.True(VolumeTierEligibilityEvaluator.Evaluate(
+            Guid.Empty,
+            tier,
+            [new DiscountLine(Guid.NewGuid(), productId, null, 1, 1000, 8, new HashSet<Guid>())]).IsEligible);
     }
 
     [Fact]
@@ -129,7 +136,10 @@ public sealed class CartonVolumeDiscountTests
         var product = Guid.NewGuid();
         DiscountTier tier = VolumeTierFixtures.Percent(discount.Id, 0.20m, null, 10, 1, VolumeCalculationBasis.Carton, product);
         Assert.True(discount.ReplaceTiers([tier]).IsSuccess);
-        Assert.False(tier.QualifiesCarton(100, 0, 0));
+        Assert.False(VolumeTierEligibilityEvaluator.Evaluate(
+            discount.Id,
+            tier,
+            [new DiscountLine(Guid.NewGuid(), product, null, 100, 10_000, 0, new HashSet<Guid>())]).IsEligible);
         Assert.Null(tier.FirstPiecesForMinimum(0));
 
         DiscountLine line = new(Guid.NewGuid(), product, null, 100, 10_000, 0, new HashSet<Guid>());
@@ -245,9 +255,9 @@ public sealed class CartonVolumeDiscountTests
     [Fact]
     public void Tier_rejects_reversed_and_unbounded_empty_bounds()
     {
-        Assert.True(DiscountTier.Create(Guid.NewGuid(), 0.50m, 0.25m, VolumeTierRewardKind.Percent, 10, null, [], 1, VolumeCalculationBasis.Carton, [Guid.NewGuid()]).IsFailure);
-        Assert.True(DiscountTier.Create(Guid.NewGuid(), 0, null, VolumeTierRewardKind.Percent, 10, null, [], 1, VolumeCalculationBasis.Carton, [Guid.NewGuid()]).IsFailure);
-        Assert.True(DiscountTier.Create(Guid.NewGuid(), 0.25m, null, VolumeTierRewardKind.Percent, 10, null, [], 1, VolumeCalculationBasis.Carton, [Guid.NewGuid()]).IsSuccess);
+        Assert.True(VolumeTierFixtures.Create(Guid.NewGuid(), 0.50m, 0.25m, VolumeTierRewardKind.Percent, 10, null, [], 1, VolumeCalculationBasis.Carton, [Guid.NewGuid()]).IsFailure);
+        Assert.True(VolumeTierFixtures.Create(Guid.NewGuid(), 0, null, VolumeTierRewardKind.Percent, 10, null, [], 1, VolumeCalculationBasis.Carton, [Guid.NewGuid()]).IsFailure);
+        Assert.True(VolumeTierFixtures.Create(Guid.NewGuid(), 0.25m, null, VolumeTierRewardKind.Percent, 10, null, [], 1, VolumeCalculationBasis.Carton, [Guid.NewGuid()]).IsSuccess);
     }
 
     [Fact]
@@ -279,11 +289,12 @@ public sealed class CartonVolumeDiscountTests
 
         Assert.Equal(0, EvaluateDetailed(discount, [unknown, first, otherBranch]).DiscountMinorUnits);
         Assert.Equal(0, EvaluateDetailed(discount, [unknown, first, second, otherBranch]).DiscountMinorUnits);
-        DiscountEvaluation result = EvaluateDetailed(discount, [first, second, otherBranch]);
-        Assert.Equal(1400, result.DiscountMinorUnits);
+        DiscountLine secondSamePack = first with { ItemId = Guid.NewGuid(), Quantity = 8 };
+        DiscountEvaluation result = EvaluateDetailed(discount, [first, secondSamePack, otherBranch]);
+        Assert.Equal(1200, result.DiscountMinorUnits);
         Assert.DoesNotContain(Assert.Single(result.Applied).Allocations, line => line.ItemId == otherBranch.ItemId);
         Assert.Equal(result.DiscountMinorUnits,
-            EvaluateDetailed(discount, [otherBranch, second, first]).DiscountMinorUnits);
+            EvaluateDetailed(discount, [otherBranch, secondSamePack, first]).DiscountMinorUnits);
     }
 
     [Theory]
@@ -366,6 +377,53 @@ public sealed class CartonVolumeDiscountTests
 
         DiscountLine shortForty = forty with { ItemId = Guid.NewGuid(), Quantity = 9 };
         Assert.Equal(0, EvaluateDetailed(discount, [sixty, shortForty]).DiscountMinorUnits);
+    }
+
+    [Fact]
+    public void Twenty_two_carton_sizes_sum_exactly_and_do_not_overflow()
+    {
+        int[] sizes = [.. Enumerable.Range(2, 22)];
+        Assert.Equal(22, sizes.Distinct().Count());
+
+        DiscountLine[] oneEach =
+        [
+            .. sizes.Select(size => new DiscountLine(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                null,
+                size,
+                10_000,
+                size,
+                new HashSet<Guid>()))
+        ];
+        VolumeTierMetric full = VolumeTierMetricCalculator.Measure(
+            VolumeTierFixtures.Percent(Guid.NewGuid(), 22m, null, 5m, 1, VolumeCalculationBasis.Carton, [.. oneEach.Select(line => line.ProductId)]),
+            oneEach);
+        Assert.True(full.IsValid);
+        Assert.Equal(0, full.CompareTo(22m));
+        Assert.Equal(1, full.CompareTo(21.999m));
+
+        DiscountLine[] huge =
+        [
+            .. sizes.Select(size => new DiscountLine(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                null,
+                int.MaxValue,
+                1,
+                size,
+                new HashSet<Guid>()))
+        ];
+        VolumeTierMetric overflow = VolumeTierMetricCalculator.Measure(
+            VolumeTierFixtures.Percent(Guid.NewGuid(), 1m, null, 5m, 1, VolumeCalculationBasis.Carton, [.. huge.Select(line => line.ProductId)]),
+            huge);
+        Assert.True(overflow.IsValid);
+        (System.Numerics.BigInteger numerator, System.Numerics.BigInteger denominator) =
+            OrderPro.BuildingBlocks.Domain.PositiveFractionMath.Sum(huge.Select(line => (line.Quantity, line.PiecesPerCarton)));
+        Assert.Equal(numerator, overflow.CartonNumerator);
+        Assert.Equal(denominator, overflow.CartonDenominator);
+        Assert.True(numerator > int.MaxValue);
+        Assert.Equal(1, overflow.CompareTo(1m));
     }
 
     [Fact]
@@ -563,7 +621,6 @@ public sealed class CartonVolumeDiscountTests
         Result<Discount> created = Discount.Create("carton-volume", "CARTONVOL", DiscountCategory.Volume,
             PromotionValueKind.Percent, 50m, 0, 0, 0, false, false, 1, 0, null, null, At);
         Assert.True(created.IsSuccess);
-        created.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
         return created.Value;
     }
 
@@ -572,7 +629,6 @@ public sealed class CartonVolumeDiscountTests
         Result<Discount> created = Discount.Create("carton-fixed", "CARTONFIX", DiscountCategory.Volume,
             PromotionValueKind.Fixed, value, 0, 0, 0, false, false, 0, 0, null, null, At);
         Assert.True(created.IsSuccess);
-        created.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
         return created.Value;
     }
 

@@ -62,6 +62,14 @@ internal static class AssistantConfirmedPricing
                 customerCategories = lookup.Audience.CustomerCategoryIds ?? [];
                 storeCategories = lookup.Audience.StoreCategoryIds ?? [];
             }
+            else
+            {
+                return new ApplyResult(
+                    [.. pricedHits.Select(MarkDiscountCalculationFailed)],
+                    0,
+                    0,
+                    audienceCalls);
+            }
         }
 
         Guid[] productIds =
@@ -74,6 +82,7 @@ internal static class AssistantConfirmedPricing
 
         int catalogFactCalls = 0;
         var facts = new Dictionary<Guid, CatalogProductDiscountFacts>();
+        var factsFailed = new HashSet<Guid>();
         foreach (Guid[] batch in productIds.Chunk(100))
         {
             catalogFactCalls++;
@@ -89,6 +98,7 @@ internal static class AssistantConfirmedPricing
             AssistantRequestCache.Current?.NoteStage("assistant.catalog.facts", factsWatch.ElapsedMilliseconds);
             if (loaded.IsFailure)
             {
+                factsFailed.UnionWith(batch);
                 continue;
             }
 
@@ -101,7 +111,7 @@ internal static class AssistantConfirmedPricing
         var previewInputs = new List<EngagementPricePreviewItem>();
         foreach (AssistantProductHit hit in pricedHits)
         {
-            if (!string.IsNullOrWhiteSpace(hit.SkipReason) || hit.Price is null)
+            if (!string.IsNullOrWhiteSpace(hit.SkipReason) || hit.Price is null || factsFailed.Contains(hit.ProductId))
             {
                 continue;
             }
@@ -131,7 +141,7 @@ internal static class AssistantConfirmedPricing
 
             previewInputs.Add(new EngagementPricePreviewItem(
                 hit.ProductId,
-                AssistantDisplayPricing.NetFromGross(hit.Price.Value, taxPercent),
+                PreviewUnitNet(hit.Price.Value, taxPercent),
                 quantity,
                 piecesPerCarton,
                 categoryIds,
@@ -140,12 +150,13 @@ internal static class AssistantConfirmedPricing
 
         int engagementCalls = 0;
         var previews = new Dictionary<Guid, EngagementPricePreviewResult>();
+        var previewFailed = new HashSet<Guid>(factsFailed);
         foreach (EngagementPricePreviewItem[] batch in previewInputs.Chunk(100))
         {
             engagementCalls++;
             var discountWatch = System.Diagnostics.Stopwatch.StartNew();
-            IReadOnlyList<EngagementPricePreviewResult> batchResult =
-                await engagement.PreviewProductPricesAsync(
+            EngagementPricePreviewBatch batchResult =
+                await engagement.TryPreviewProductPricesAsync(
                     batch,
                     customerId == Guid.Empty ? null : customerId,
                     customerCategories,
@@ -154,9 +165,15 @@ internal static class AssistantConfirmedPricing
                     cancellationToken);
             discountWatch.Stop();
             AssistantRequestCache.Current?.NoteStage("assistant.discount.preview", discountWatch.ElapsedMilliseconds);
+            if (!batchResult.Succeeded)
+            {
+                previewFailed.UnionWith(batch.Select(item => item.ProductId));
+                continue;
+            }
+
             // Per-line VendorId is the commercial owner. A single top-level vendor
             // must not be copied onto mixed-vendor carts.
-            foreach (EngagementPricePreviewResult item in batchResult)
+            foreach (EngagementPricePreviewResult item in batchResult.Items)
             {
                 previews[item.ProductId] = item;
             }
@@ -193,29 +210,26 @@ internal static class AssistantConfirmedPricing
                     };
                 }
 
+                if (previewFailed.Contains(hit.ProductId))
+                {
+                    return MarkDiscountCalculationFailed(hit) with
+                    {
+                        TaxPercent = taxPercent,
+                        PricedQuantity = quantity
+                    };
+                }
+
                 if (!previews.TryGetValue(hit.ProductId, out EngagementPricePreviewResult? preview)
                     || !preview.HasDiscount)
                 {
-                    AssistantDisplayPricing.LineAmounts plain = AssistantDisplayPricing.Compute(
-                        hit.Price.Value,
+                    return ApplyPayable(
+                        hit,
                         taxPercent,
-                        discountPercent: 0m,
-                        quantity);
-                    return hit with
-                    {
-                        TaxPercent = taxPercent,
-                        BasePrice = plain.BaseUnitPrice,
-                        FinalUnitPrice = plain.FinalUnitPrice,
-                        AmountBeforeDiscount = plain.AmountBeforeDiscount,
-                        DiscountAmount = 0m,
-                        TaxAmount = plain.TaxAmount,
-                        FinalAmount = plain.FinalAmount,
-                        PricedQuantity = quantity,
-                        DiscountConfirmed = false,
-                        DiscountPotential = potential,
-                        // Never surface unconfirmed catalog/margin percent as confirmed discount.
-                        DiscountPercent = null
-                    };
+                        quantity,
+                        lineDiscountMinorUnits: 0,
+                        confirmedPercent: null,
+                        potential,
+                        discountConfirmed: false);
                 }
 
                 // MaxMarginPercent must never be presented as DiscountPercent.
@@ -224,7 +238,7 @@ internal static class AssistantConfirmedPricing
                     : 0m;
                 if (confirmedPercent <= 0 && hit.Price.Value > 0 && preview.FinalUnitPrice >= 0)
                 {
-                    decimal netList = AssistantDisplayPricing.NetFromGross(hit.Price.Value, taxPercent);
+                    decimal netList = PreviewUnitNet(hit.Price.Value, taxPercent);
                     if (netList > 0 && preview.FinalUnitPrice < netList)
                     {
                         confirmedPercent = decimal.Round(
@@ -234,45 +248,143 @@ internal static class AssistantConfirmedPricing
                     }
                 }
 
-                AssistantDisplayPricing.LineAmounts amounts = AssistantDisplayPricing.Compute(
-                    hit.Price.Value,
+                long lineDiscount = ResolveLineDiscount(hit.Price.Value, taxPercent, quantity, preview, confirmedPercent);
+                bool confirmed = confirmedPercent > 0 || lineDiscount > 0;
+                return ApplyPayable(
+                    hit,
                     taxPercent,
-                    confirmedPercent,
-                    quantity);
-
-                // Prefer Engagement absolute net when it is a real ceiling below percent-derived exclusive.
-                decimal engagementNet = decimal.Round(preview.FinalUnitPrice, 2, MidpointRounding.AwayFromZero);
-                decimal finalUnit = amounts.FinalUnitPrice;
-                decimal discountUnit = amounts.DiscountUnitPrice;
-                if (engagementNet >= 0m && engagementNet < amounts.DiscountUnitPrice)
-                {
-                    discountUnit = engagementNet;
-                    finalUnit = discountUnit + AssistantDisplayPricing.CalculateLineTax(discountUnit, taxPercent);
-                }
-
-                decimal before = amounts.ListedUnitPrice * quantity;
-                decimal finalAmount = finalUnit * quantity;
-                decimal discountAmount = Math.Max(0m, before - finalAmount);
-
-                return hit with
-                {
-                    Price = finalUnit,
-                    VendorPrice = hit.VendorPrice ?? hit.Price,
-                    TaxPercent = taxPercent,
-                    BasePrice = amounts.BaseUnitPrice,
-                    FinalUnitPrice = finalUnit,
-                    AmountBeforeDiscount = before,
-                    DiscountAmount = discountAmount,
-                    TaxAmount = AssistantDisplayPricing.CalculateLineTax(discountUnit, taxPercent) * quantity,
-                    FinalAmount = finalAmount,
-                    PricedQuantity = quantity,
-                    DiscountPercent = confirmedPercent,
-                    DiscountConfirmed = confirmedPercent > 0 || finalUnit == 0m && before > 0m,
-                    DiscountPotential = false
-                };
+                    quantity,
+                    lineDiscount,
+                    confirmed ? confirmedPercent : null,
+                    potential: false,
+                    discountConfirmed: confirmed);
             })
         ];
 
         return new ApplyResult(merged, engagementCalls, catalogFactCalls, audienceCalls);
+    }
+
+    private static AssistantProductHit MarkDiscountCalculationFailed(AssistantProductHit hit) =>
+        hit with
+        {
+            DiscountConfirmed = false,
+            DiscountCalculationFailed = true,
+            DiscountAmount = null,
+            DiscountPercent = null
+        };
+
+    private static decimal PreviewUnitNet(decimal listedPrice, decimal taxPercent)
+    {
+        if (CommercialMoney.TryWholeMinorUnits(listedPrice, out long listedMinor))
+        {
+            return CommercialMoney.SettlementNet(listedMinor, taxPercent);
+        }
+
+        return AssistantDisplayPricing.NetFromGross(listedPrice, taxPercent);
+    }
+
+    private static long ResolveLineDiscount(
+        decimal listedPrice,
+        decimal taxPercent,
+        int quantity,
+        EngagementPricePreviewResult preview,
+        decimal confirmedPercent)
+    {
+        if (!CommercialMoney.TryWholeMinorUnits(listedPrice, out long listedMinor))
+        {
+            return 0;
+        }
+
+        long unitNet = CommercialMoney.SettlementNet(listedMinor, taxPercent);
+        long lineBase = checked(unitNet * quantity);
+        if (preview.LineDiscountAmountMinorUnits > 0)
+        {
+            return Math.Min(preview.LineDiscountAmountMinorUnits, lineBase);
+        }
+
+        if (preview.FinalUnitPrice >= 0
+            && CommercialMoney.TryWholeMinorUnits(
+                decimal.Round(preview.FinalUnitPrice, 0, MidpointRounding.AwayFromZero),
+                out long finalUnit)
+            && finalUnit < unitNet)
+        {
+            long exclusive = checked(finalUnit * quantity);
+            return Math.Max(0, lineBase - exclusive);
+        }
+
+        if (confirmedPercent > 0
+            && CommercialMoney.TryPercentDiscount(lineBase, confirmedPercent, out long percentDiscount))
+        {
+            return percentDiscount;
+        }
+
+        return 0;
+    }
+
+    private static AssistantProductHit ApplyPayable(
+        AssistantProductHit hit,
+        decimal taxPercent,
+        int quantity,
+        long lineDiscountMinorUnits,
+        decimal? confirmedPercent,
+        bool potential,
+        bool discountConfirmed)
+    {
+        decimal listed = hit.Price ?? 0m;
+        if (!CommercialMoney.TryWholeMinorUnits(listed, out long listedMinor)
+            || !CommercialMoney.TrySettlementLine(
+                listedMinor,
+                quantity,
+                taxPercent,
+                lineDiscountMinorUnits,
+                CommercialMoney.SettlementCurrency,
+                out CommercialSettlementLine settlement))
+        {
+            AssistantDisplayPricing.LineAmounts fallback = AssistantDisplayPricing.Compute(
+                listed,
+                taxPercent,
+                confirmedPercent ?? 0m,
+                quantity);
+            return hit with
+            {
+                Price = discountConfirmed ? fallback.FinalUnitPrice : hit.Price,
+                VendorPrice = discountConfirmed ? hit.VendorPrice ?? hit.Price : hit.VendorPrice,
+                TaxPercent = taxPercent,
+                BasePrice = fallback.BaseUnitPrice,
+                FinalUnitPrice = fallback.FinalUnitPrice,
+                AmountBeforeDiscount = fallback.AmountBeforeDiscount,
+                DiscountAmount = discountConfirmed ? fallback.DiscountAmount : 0m,
+                TaxAmount = fallback.TaxAmount,
+                FinalAmount = fallback.FinalAmount,
+                PricedQuantity = quantity,
+                DiscountPercent = confirmedPercent,
+                DiscountConfirmed = discountConfirmed,
+                DiscountPotential = potential
+            };
+        }
+
+        decimal payableUnit = quantity == 1
+            ? settlement.PayableMinorUnits
+            : decimal.Round(settlement.PayableMinorUnits / (decimal)quantity, 2, MidpointRounding.AwayFromZero);
+        decimal before = checked(listedMinor * quantity);
+        decimal reportedUnit = discountConfirmed ? payableUnit : listed;
+        return hit with
+        {
+            Price = discountConfirmed ? payableUnit : hit.Price,
+            VendorPrice = discountConfirmed ? hit.VendorPrice ?? listed : hit.VendorPrice,
+            TaxPercent = taxPercent,
+            BasePrice = settlement.UnitNetMinorUnits,
+            FinalUnitPrice = reportedUnit,
+            AmountBeforeDiscount = before,
+            DiscountAmount = discountConfirmed
+                ? CommercialMoney.SavingsAmount((long)before, settlement.PayableMinorUnits)
+                : 0m,
+            TaxAmount = settlement.TaxMinorUnits,
+            FinalAmount = settlement.PayableMinorUnits,
+            PricedQuantity = quantity,
+            DiscountPercent = confirmedPercent,
+            DiscountConfirmed = discountConfirmed,
+            DiscountPotential = potential
+        };
     }
 }

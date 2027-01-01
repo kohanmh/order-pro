@@ -175,7 +175,7 @@ internal static class AssistantCartPurchase
                 "واحد باید عدد یا کارتن باشد."));
         }
 
-        decimal requestedAmount = ReadDecimal(root, "quantity", fallback: 1m);
+        decimal requestedAmount = ReadDecimal(root, "quantity", fallback: 0m);
         Result<IReadOnlyList<PreparedLine>> prepared = await PrepareLinesAsync(
             catalog,
             pricing,
@@ -676,10 +676,6 @@ internal static class AssistantCartPurchase
             }, AssistantJson.Web);
         }
 
-        Result<IReadOnlyList<CartLineQuantity>> beforeSnapshot = cart is { IsSuccess: true }
-            ? Result.Success(cart.Value)
-            : await LoadCartSnapshotAsync(ordering, scope, cancellationToken);
-
         Result<string> posted = await AssistantOrderingQueries.AddProductsAsync(
             ordering,
             scope.Bearer,
@@ -701,7 +697,6 @@ internal static class AssistantCartPurchase
             posted.Value,
             liveChecked,
             rejected,
-            beforeSnapshot,
             idempotencyKey,
             cancellationToken);
     }
@@ -712,7 +707,6 @@ internal static class AssistantCartPurchase
         string orderingJson,
         IReadOnlyList<PreparedLine> prepared,
         List<CartOutcomeLine> preRejected,
-        Result<IReadOnlyList<CartLineQuantity>> beforeSnapshot,
         string idempotencyKey,
         CancellationToken cancellationToken)
     {
@@ -733,7 +727,10 @@ internal static class AssistantCartPurchase
                 return JsonSerializer.Serialize(new
                 {
                     success = false,
-                    status = LooksLikeUncertainTransport(envelope) ? "unverified" : "failed",
+                    status = LooksLikeUncertainTransport(envelope)
+                        || string.Equals(ReadString(envelope, "outcome"), "unknown", StringComparison.OrdinalIgnoreCase)
+                        ? "unknown"
+                        : "failed",
                     idempotencyKey,
                     added = Array.Empty<CartOutcomeLine>(),
                     skipped = preRejected,
@@ -747,70 +744,54 @@ internal static class AssistantCartPurchase
             Dictionary<Guid, int> reportedAdded = ReadLineQuantities(snapshot, "added");
             Dictionary<Guid, string> reportedSkipped = ReadSkipReasons(snapshot, "skipped");
 
-            Result<IReadOnlyList<CartLineQuantity>> afterSnapshot =
-                ReadEmbeddedCartSnapshot(snapshot, out string cartStatus);
+            ReadEmbeddedCartSnapshot(snapshot, out string cartStatus);
             bool wireCoversPrepared = prepared
                 .Where(line => line.RejectReason is null)
                 .All(line =>
                     reportedAdded.ContainsKey(line.ProductId)
                     || reportedSkipped.ContainsKey(line.ProductId));
-            // Refresh only when Ordering did not return a cart and did not cover every posted line
-            // via added/skipped — avoids an extra GET when the wire outcome is already definitive.
-            if (afterSnapshot.IsFailure
-                && cartId is Guid
-                && !wireCoversPrepared)
+            string? refreshedRowVersion = null;
+            // A cut or incomplete Ordering response is reconciled by operation id and
+            // cart version. Cart quantity change is not evidence that this line was added.
+            if (!wireCoversPrepared)
             {
-                Result<IReadOnlyList<CartLineQuantity>> refreshed = await LoadCartSnapshotAsync(
+                Result<string> refreshedCart = await AssistantOrderingQueries.GetCartAsync(
                     ordering,
-                    scope,
+                    scope.Bearer,
+                    scope.UserId,
+                    scope.CustomerId,
+                    scope.StoreId,
                     cancellationToken);
-                if (refreshed.IsSuccess)
+                if (refreshedCart.IsSuccess)
                 {
-                    afterSnapshot = refreshed;
+                    refreshedRowVersion = ReadRowVersion(refreshedCart.Value);
                     cartStatus = "refreshed";
                 }
             }
 
-            bool haveAfter = afterSnapshot.IsSuccess;
-            IReadOnlyList<CartLineQuantity> beforeLines = beforeSnapshot.IsSuccess
-                ? beforeSnapshot.Value
-                : [];
             var added = new List<CartOutcomeLine>();
             var skipped = new List<CartOutcomeLine>(preRejected);
+            var unknown = new List<CartOutcomeLine>();
             foreach (PreparedLine line in prepared.Where(line => line.RejectReason is null))
             {
-                int beforeQty = haveAfter || beforeSnapshot.IsSuccess
-                    ? ReadExistingCartQuantity(beforeLines, line)
-                    : 0;
-                int afterQty = haveAfter
-                    ? ReadExistingCartQuantity(afterSnapshot.Value, line)
-                    : beforeQty;
-                int delta = haveAfter ? Math.Max(0, afterQty - beforeQty) : 0;
                 reportedAdded.TryGetValue(line.ProductId, out int wireAdded);
-                // Prefer cart delta when the refreshed/embedded snapshot confirms an increase.
-                // If the cart snapshot is stale or incomplete but Ordering reported the line in added[],
-                // trust the wire quantity so partial/async cart views do not falsely mark success as skipped.
-                int addedQuantity = haveAfter ? delta : wireAdded;
-                if (addedQuantity <= 0 && wireAdded > 0)
-                {
-                    addedQuantity = wireAdded;
-                }
-
                 if (reportedSkipped.TryGetValue(line.ProductId, out string? skipReason))
                 {
                     skipped.Add(ToOutcomeLine(line, 0, skipReason, "skipped"));
                     continue;
                 }
 
-                if (addedQuantity > 0)
+                if (wireAdded > 0)
                 {
-                    added.Add(ToOutcomeLine(line, addedQuantity, null, "added"));
+                    string lineStatus = replayed ? "duplicate" : "added";
+                    added.Add(ToOutcomeLine(line, wireAdded, replayed ? "replayed" : null, lineStatus));
+                    continue;
                 }
-                else if (preRejected.All(item => item.ProductId != line.ProductId))
-                {
-                    skipped.Add(ToOutcomeLine(line, 0, "not_added", "skipped"));
-                }
+
+                unknown.Add(ToOutcomeLine(line, 0, "result_unconfirmed", "unknown"));
             }
+
+            skipped.AddRange(unknown);
 
             string? rowVersion = null;
             JsonElement? cart = null;
@@ -829,7 +810,32 @@ internal static class AssistantCartPurchase
 
             string summary = AssistantCartAddSummary.Format(added.Count, skipped.Count);
 
-            bool success = added.Count > 0;
+            if (string.IsNullOrWhiteSpace(rowVersion))
+            {
+                rowVersion = refreshedRowVersion;
+            }
+
+            bool success = added.Count > 0 && unknown.Count == 0;
+            if (unknown.Count > 0)
+            {
+                return JsonSerializer.Serialize(new
+                {
+                    success = false,
+                    status = "unknown",
+                    idempotencyKey,
+                    cartId,
+                    replayed,
+                    rowVersion,
+                    cartStatus,
+                    cart,
+                    added,
+                    skipped,
+                    unknown,
+                    summary,
+                    message = "نتیجه ثبت این درخواست با شناسه عملیات و نسخه سبد قطعی نشد. از تغییر تعداد سبد موفقیت یک قلم حدس زده نمی\u200Cشود."
+                }, AssistantJson.Web);
+            }
+
             if (!success
                 && skipped.Count == 0
                 && preRejected.Count == 0
@@ -907,19 +913,16 @@ internal static class AssistantCartPurchase
         return root;
     }
 
-    private static Result<IReadOnlyList<CartLineQuantity>> ReadEmbeddedCartSnapshot(
-        JsonElement snapshot,
-        out string cartStatus)
+    private static void ReadEmbeddedCartSnapshot(JsonElement snapshot, out string cartStatus)
     {
         cartStatus = "missing";
         if (!snapshot.TryGetProperty("cart", out JsonElement cart) || cart.ValueKind != JsonValueKind.Object)
         {
-            return Result.Failure<IReadOnlyList<CartLineQuantity>>(AssistantErrors.Invalid);
+            return;
         }
 
         Result<IReadOnlyList<CartLineQuantity>> parsed = ParseCartSnapshot(cart.GetRawText());
         cartStatus = parsed.IsSuccess ? "from_response" : "incomplete";
-        return parsed;
     }
 
     private static Dictionary<Guid, int> ReadLineQuantities(JsonElement root, string property)
@@ -1011,7 +1014,8 @@ internal static class AssistantCartPurchase
         return combined.Contains("timeout", StringComparison.OrdinalIgnoreCase)
             || combined.Contains("request_timeout", StringComparison.OrdinalIgnoreCase)
             || combined.Contains("network_error", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("نامطمئن", StringComparison.Ordinal);
+            || combined.Contains("نامطمئن", StringComparison.Ordinal)
+            || combined.Contains("نامشخص", StringComparison.Ordinal);
     }
 
     private static async Task<Result<IReadOnlyList<PreparedLine>>> PrepareLinesAsync(
@@ -1081,22 +1085,37 @@ internal static class AssistantCartPurchase
                 continue;
             }
 
+            decimal amount = request.Amount;
+            AssistantQuantityUnit unit = request.Unit;
+            if (amount <= 0)
+            {
+                int first = AssistantCartQuantity.FirstValidOrderQuantity(pack.MinOrderQuantity, pack.PackSize);
+                if (first <= 0)
+                {
+                    converted.Add((request.ProductId, name, unit, amount, 0, "quantity_unresolved"));
+                    continue;
+                }
+
+                amount = first;
+                unit = AssistantQuantityUnit.Piece;
+            }
+
             Result<int> baseQuantity = AssistantCartQuantity.ToBaseQuantity(
-                request.Amount,
-                request.Unit,
+                amount,
+                unit,
                 pack.PiecesPerCarton,
                 pack.PiecesPerBox,
                 pack.PiecesPerPackage);
             if (baseQuantity.IsFailure)
             {
-                converted.Add((request.ProductId, name, request.Unit, request.Amount, 0, baseQuantity.Error.Code));
+                converted.Add((request.ProductId, name, unit, amount, 0, baseQuantity.Error.Code));
                 continue;
             }
 
             Result packOk = AssistantCartQuantity.EnsurePackCompatible(baseQuantity.Value, pack.PackSize);
             if (packOk.IsFailure)
             {
-                converted.Add((request.ProductId, name, request.Unit, request.Amount, baseQuantity.Value, packOk.Error.Code));
+                converted.Add((request.ProductId, name, unit, amount, baseQuantity.Value, packOk.Error.Code));
                 continue;
             }
 
@@ -1107,11 +1126,11 @@ internal static class AssistantCartPurchase
                 pack.PackSize);
             if (bounds.IsFailure)
             {
-                converted.Add((request.ProductId, name, request.Unit, request.Amount, baseQuantity.Value, bounds.Error.Code));
+                converted.Add((request.ProductId, name, unit, amount, baseQuantity.Value, bounds.Error.Code));
                 continue;
             }
 
-            converted.Add((request.ProductId, name, request.Unit, request.Amount, baseQuantity.Value, null));
+            converted.Add((request.ProductId, name, unit, amount, baseQuantity.Value, null));
         }
 
         (Guid ProductId, int Quantity)[] offerLines =
@@ -1584,6 +1603,25 @@ internal static class AssistantCartPurchase
 
         id = Guid.Empty;
         return false;
+    }
+
+    private static string? ReadRowVersion(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            string version = ReadString(document.RootElement, "rowVersion");
+            if (version.Length == 0)
+            {
+                version = ReadString(document.RootElement, "cartRowVersion");
+            }
+
+            return version.Length == 0 ? null : version;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     internal static string ReadString(JsonElement root, string name) =>

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Domain;
@@ -6,9 +7,32 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Database;
 
-internal sealed class OrderingUnitOfWork(OrderingDbContext context) : EfUnitOfWork<OrderingDbContext>(context), IUnitOfWork
+internal sealed class OrderingUnitOfWork(OrderingDbContext context, IServiceProvider? services = null) : EfUnitOfWork<OrderingDbContext>(context), IUnitOfWork
 {
     private readonly OrderingDbContext _context = context;
+
+    public IModuleWriteTransaction CaptureAtomicTransaction() => ModuleWriteTransaction.Capture(_context);
+    public async Task<Result> ExecuteSingleFlushSerializableAsync(Func<CancellationToken, Task<Result>> action,
+        Error concurrencyError, Error conflictError, CancellationToken cancellationToken = default)
+    {
+        if (services is null)
+        {
+            return await ExecuteSerializableAsync(action, concurrencyError, conflictError, cancellationToken);
+        }
+        try
+        {
+            return await services.GetRequiredService<ITransactionExecutor<IUnitOfWork>>()
+                .ExecuteAsync(this, action, TransactionIsolation.Serializable, cancellationToken);
+        }
+        catch (CommandWriteException exception)
+        {
+            return Result.Failure(exception.IsConcurrency ? concurrencyError : conflictError);
+        }
+        catch (DbUpdateException)
+        {
+            return Result.Failure(conflictError);
+        }
+    }
 
     public void ReleaseCommittedTracking()
     {

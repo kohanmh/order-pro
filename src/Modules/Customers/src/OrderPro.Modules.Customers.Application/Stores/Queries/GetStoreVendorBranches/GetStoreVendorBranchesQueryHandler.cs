@@ -21,12 +21,37 @@ internal sealed class GetStoreVendorBranchesQueryHandler(
             return Result.Failure<IReadOnlyList<StoreVendorBranchResponse>>(StoreErrors.NotFound(request.StoreId));
         }
 
-        IReadOnlyList<StoreVendorBranchRow> rows = await repository.GetStoreVendorBranchesAsync(request.StoreId, cancellationToken);
+        IReadOnlyList<StoreBranchStatusRow> rows = await repository.GetStoreBranchStatusRowsAsync(request.StoreId, cancellationToken);
 
         IReadOnlyDictionary<Guid, VendorBranchLookup> names = await StoreVendorBranchNameComposer.LoadAsync(
             pricingClient,
             rows.Select(item => item.VendorBranchId),
             cancellationToken);
+
+        var ambiguousCodes = names.Values
+            .GroupBy(branch => StoreBranchStatusRow.CompanyCode(branch.Code))
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key)
+            .ToHashSet();
+
+        Dictionary<int, string?> statuses = [];
+        if (rows.Count > 0)
+        {
+            StoreBranchStatusRow source = rows[0];
+            string[] nationalCodes = source.NationalCodeVariants();
+            int[] companies = [.. names.Values
+                .Select(branch => StoreBranchStatusRow.CompanyCode(branch.Code))
+                .OfType<int>()
+                .Where(code => code != source.OwnerCompanyId && !ambiguousCodes.Contains(code))];
+
+            if (companies.Length > 0 && nationalCodes.Length > 0 &&
+                !string.IsNullOrWhiteSpace(source.TagCode) && !string.IsNullOrWhiteSpace(source.PostalCode))
+            {
+                IReadOnlyList<BranchCustomerStatus> matches = await repository.GetBranchCustomerStatusesAsync(
+                    companies, nationalCodes, source.TagCode, source.PostalCode, cancellationToken);
+                statuses = StoreBranchStatusRow.UniqueStatuses(matches);
+            }
+        }
 
         (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
         StoreVendorBranchResponse[] items =
@@ -42,7 +67,8 @@ internal sealed class GetStoreVendorBranchesQueryHandler(
                     item.VendorBranchId,
                     vendorName,
                     vendorBranchName,
-                    vendorBranchCode);
+                    vendorBranchCode,
+                    item.Resolve(names.GetValueOrDefault(item.VendorBranchId), ambiguousCodes, statuses));
             })
         ];
 

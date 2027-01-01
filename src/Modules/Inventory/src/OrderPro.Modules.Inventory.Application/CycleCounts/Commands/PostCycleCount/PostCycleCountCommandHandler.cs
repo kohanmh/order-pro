@@ -3,6 +3,7 @@ using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.Stock;
+using OrderPro.Modules.Inventory.Domain.Warehouses;
 
 namespace OrderPro.Modules.Inventory.Application.CycleCounts.Commands.PostCycleCount;
 
@@ -13,6 +14,7 @@ internal sealed class PostCycleCountCommandHandler(
     IStockMovementCommandRepository movements,
     IBusinessIdempotency<InventoryWriteModule> operations,
     IDateTimeProvider clock,
+    IWarehouseCommandRepository warehouses,
     IUnitOfWork unitOfWork) : ICommandHandler<PostCycleCountCommand, CycleCountResponse>
 {
     public Task<Result<CycleCountResponse>> Handle(
@@ -44,6 +46,12 @@ internal sealed class PostCycleCountCommandHandler(
             }
 
             counts.SetOriginalRowVersion(doc, version.Value);
+            Warehouse? warehouse = await warehouses.GetByIdAsync(doc.WarehouseId, ct);
+            if (warehouse?.IsDistributorManaged == true)
+            {
+                return Result.Failure<CycleCountResponse>(StockErrors.DistributorManagedStock);
+            }
+
             DateTime now = clock.UtcNow;
             foreach (CycleCountLine line in doc.Lines)
             {

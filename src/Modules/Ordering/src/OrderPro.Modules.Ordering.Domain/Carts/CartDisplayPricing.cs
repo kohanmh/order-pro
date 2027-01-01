@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Ordering.Domain.Carts;
 
 public sealed record CartDisplayPrices(decimal Price, decimal BasePrice, decimal DiscountPrice, decimal FinalPrice);
@@ -69,9 +71,8 @@ public static class CartDisplayPricing
             return 0L;
         }
 
-        return (long)decimal.Round(
-            (subtotalMinorUnits - discountMinorUnits) * taxPercent / 100m,
-            0,
-            MidpointRounding.AwayFromZero);
+        return CommercialMoney.TryTaxAfterDiscount(subtotalMinorUnits, discountMinorUnits, taxPercent, out long tax)
+            ? tax
+            : 0L;
     }
 }

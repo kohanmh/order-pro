@@ -1,4 +1,5 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
@@ -10,7 +11,9 @@ internal static class VolumeTierProducts
     public static Guid[] CollectEligible(IReadOnlyList<DiscountTierInput>? tiers) =>
         [
             .. (tiers ?? [])
-                .SelectMany(tier => tier.ProductIds ?? [])
+                .SelectMany(tier => DiscountTierInputRules.TryReadProducts(tier, out IReadOnlyList<DiscountTierProductCondition> products)
+                    ? products.Select(product => product.ProductId)
+                    : [])
                 .Where(id => id != Guid.Empty)
                 .Distinct()
         ];
@@ -44,9 +47,10 @@ internal static class VolumeTierProducts
     public static Guid[] CollectCarton(IReadOnlyList<DiscountTierInput>? tiers) =>
         [
             .. (tiers ?? [])
-                .Where(tier => VolumeCalculationBases.TryParse(tier.CalculationBasis, out VolumeCalculationBasis basis)
-                    && basis == VolumeCalculationBasis.Carton)
-                .SelectMany(tier => tier.ProductIds ?? [])
+                .Where(tier => !string.IsNullOrWhiteSpace(tier.MinCartons) || !string.IsNullOrWhiteSpace(tier.MaxCartons))
+                .SelectMany(tier => DiscountTierInputRules.TryReadProducts(tier, out IReadOnlyList<DiscountTierProductCondition> products)
+                    ? products.Select(product => product.ProductId)
+                    : [])
                 .Where(id => id != Guid.Empty)
                 .Distinct()
         ];
@@ -54,7 +58,7 @@ internal static class VolumeTierProducts
     public static Guid[] CollectCarton(Discount discount) =>
         [
             .. discount.Tiers
-                .Where(tier => tier.CalculationBasis == VolumeCalculationBasis.Carton)
+                .Where(tier => tier.HasCartonCondition)
                 .SelectMany(tier => tier.ProductIds)
                 .Where(id => id != Guid.Empty)
                 .Distinct()

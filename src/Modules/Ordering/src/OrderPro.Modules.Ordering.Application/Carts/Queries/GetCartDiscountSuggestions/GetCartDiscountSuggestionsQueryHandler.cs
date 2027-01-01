@@ -199,9 +199,18 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
 
         if (request.VendorBranchId is Guid requestedBranch)
         {
-            IReadOnlyList<Guid> assignedBranches = requestedBranch == Guid.Empty
-                ? []
-                : await customerDirectory.GetStoreVendorBranchIdsAsync(scope.StoreId, cancellationToken);
+            Guid[] assignedBranches = [];
+            if (requestedBranch != Guid.Empty)
+            {
+                Result<IReadOnlyList<CustomerStoreVendorBranch>> mappings =
+                    await customerDirectory.GetStoreVendorBranchesAsync(scope.StoreId, cancellationToken);
+                if (mappings.IsFailure)
+                {
+                    return Result.Failure<CartDiscountSuggestionsPageResponse>(mappings.Error);
+                }
+
+                assignedBranches = [.. mappings.Value.Select(branch => branch.VendorBranchId)];
+            }
             Guid[] cartBranches =
             [
                 .. currentItems
@@ -211,7 +220,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             ];
             Error? branchError = CartSuggestionBranchGuard.Validate(
                 requestedBranch,
-                assignedBranches as Guid[] ?? [.. assignedBranches],
+                assignedBranches,
                 cartBranches);
             if (branchError is not null)
             {
@@ -896,7 +905,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 quotes[item.Key],
                 baselineQuote,
                 currentCandidates))
-            .Where(item => item.IncrementalSavingsMinorUnits > 0)
+            .Where(item => item.IncrementalSavingsMinorUnits > 0 || item.HasNewlyUnlockedGift())
             .Where(item => item.IsConfirmedForIntendedDiscount())
             .OrderBy(item => item.AdditionalPurchaseMinorUnits)
             .ThenByDescending(item => item.IncrementalSavingsMinorUnits)
@@ -1880,7 +1889,21 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                             tier.ProductIds,
                             tier.CalculationBasis,
                             tier.TierOrder,
-                            tier.RewardKind))
+                            tier.RewardKind,
+                            tier.TierId,
+                            tier.MinDistinctProducts,
+                            tier.MaxDistinctProducts,
+                            tier.MinCartons,
+                            tier.MaxCartons,
+                            tier.MaxAmount,
+                            tier.RewardScope,
+                            tier.Products is null
+                                ? null
+                                : [.. tier.Products.Select(product => new DiscountCartonVolumeTierProduct(
+                                    product.ProductId,
+                                    product.MinQuantity,
+                                    product.MaxQuantity,
+                                    product.IsRequired))]))
                     ],
                     candidate.IsPercentReward))
             ],
@@ -1898,7 +1921,21 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                             tier.ProductIds,
                             tier.CalculationBasis,
                             tier.TierOrder,
-                            tier.RewardKind))
+                            tier.RewardKind,
+                            tier.TierId,
+                            tier.MinDistinctProducts,
+                            tier.MaxDistinctProducts,
+                            tier.MinCartons,
+                            tier.MaxCartons,
+                            tier.MaxAmount,
+                            tier.RewardScope,
+                            tier.Products is null
+                                ? null
+                                : [.. tier.Products.Select(product => new DiscountCartonVolumeTierProduct(
+                                    product.ProductId,
+                                    product.MinQuantity,
+                                    product.MaxQuantity,
+                                    product.IsRequired))]))
                     ],
                     candidate.IsPercentReward))
             ],
@@ -1916,7 +1953,21 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                             tier.ProductIds,
                             tier.CalculationBasis,
                             tier.TierOrder,
-                            tier.RewardKind))
+                            tier.RewardKind,
+                            tier.TierId,
+                            tier.MinDistinctProducts,
+                            tier.MaxDistinctProducts,
+                            tier.MinCartons,
+                            tier.MaxCartons,
+                            tier.MaxAmount,
+                            tier.RewardScope,
+                            tier.Products is null
+                                ? null
+                                : [.. tier.Products.Select(product => new DiscountCartonVolumeTierProduct(
+                                    product.ProductId,
+                                    product.MinQuantity,
+                                    product.MaxQuantity,
+                                    product.IsRequired))]))
                     ],
                     candidate.IsPercentReward))
             ]);
@@ -2105,7 +2156,11 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                             ]))
                     ],
                     reward.Name,
-                    reward.TierMinimum))
+                    reward.TierMinimum,
+                    reward.TierOrder,
+                    reward.MinDistinctProducts,
+                    reward.MaxDistinctProducts,
+                    reward.ActualDistinctProducts))
             ]
         };
 
@@ -2279,7 +2334,12 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     plan.CurrentCartonShare,
                     plan.TargetCartonShare,
                     plan.TierPercent,
-                    plan.TierFixedAmountMinorUnits);
+                    plan.TierFixedAmountMinorUnits,
+                    plan.TierId,
+                    plan.CalculationBasis,
+                    plan.RewardKind,
+                    plan.MinDistinctProducts,
+                    plan.MaxDistinctProducts);
         }
         finally
         {

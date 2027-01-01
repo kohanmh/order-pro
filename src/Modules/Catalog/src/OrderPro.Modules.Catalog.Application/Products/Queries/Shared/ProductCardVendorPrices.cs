@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.PublicApi;
 using OrderPro.Modules.Catalog.Domain.Products;
 
@@ -31,10 +32,7 @@ internal static class ProductCardVendorPrices
                         offer.VendorId,
                         offer.VendorBranchId,
                         offer.VendorProductId,
-                        Math.Max(card.FirstValidOrderQuantity,
-                            Product.FirstPackMultiple(
-                                Math.Max(card.MinOrderQuantity, offer.MinimumQuantity ?? 1),
-                                Math.Max(1, card.PackSize))),
+                        PriceLookupQuantity(card, offer.MinimumQuantity),
                         offer.MinimumQuantity)))];
             if (selected.Length > 0)
             {
@@ -155,5 +153,17 @@ internal static class ProductCardVendorPrices
                 listedPriceValidFromUtc: listed.ValidFromUtc == default ? null : listed.ValidFromUtc,
                 listedPriceValidUntilUtc: listed.ValidUntilUtc);
         }).ToArray();
+    }
+
+    /// <summary>Price lookup uses the storefront first valid quantity. Price-tier minima stay in Pricing.</summary>
+    private static int PriceLookupQuantity(ProductCardResponse card, int? offerMinimum)
+    {
+        OrderQuantityDecision bounds = CatalogPresentationPolicy.DescribeStorefrontQuantity(
+            card.MinOrderQuantity,
+            offerMinimum,
+            card.MaxOrderQuantity,
+            card.PackSize);
+        int firstValid = bounds.FirstValidQuantity ?? card.FirstValidOrderQuantity;
+        return Math.Max(card.FirstValidOrderQuantity, firstValid);
     }
 }

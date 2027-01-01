@@ -30,6 +30,14 @@ public sealed class PriceCartRecoveryTests
     }
 
     [Fact]
+    public async Task Unauthorized_price_cart_is_not_a_recoverable_http_failure()
+    {
+        Result<CartPricingBundle> result = await Send(HttpStatusCode.Unauthorized, "");
+        Assert.True(result.IsFailure);
+        Assert.Equal(OrderingErrors.DiscountQuoteUnauthorized.Code, result.Error.Code);
+    }
+
+    [Fact]
     public async Task Html_bad_gateway_is_recoverable()
     {
         Result<CartPricingBundle> result = await Send(HttpStatusCode.BadGateway, "<html>down</html>");
@@ -299,28 +307,29 @@ public sealed class PriceCartRecoveryTests
             CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("known facts must not be read again");
 
-        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
-            ImportCatalogProductsRequest request,
+
+
+
+
+        public Task<IReadOnlyList<OrderPro.Modules.Catalog.PublicApi.CatalogProductLookupItem>> LookupProductsAsync(
+            IReadOnlyCollection<Guid> productIds,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-
+    
         public Task<ImportCatalogBrandsResponse> ImportBrandsAsync(
             ImportCatalogBrandsRequest request,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-
         public Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(
             ImportCatalogCategoriesRequest request,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-
         public Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
             ImportCatalogProductCategoriesRequest request,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-
-        public Task<IReadOnlyList<OrderPro.Modules.Catalog.PublicApi.CatalogProductLookupItem>> LookupProductsAsync(
-            IReadOnlyCollection<Guid> productIds,
+        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
+            ImportCatalogProductsRequest request,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }

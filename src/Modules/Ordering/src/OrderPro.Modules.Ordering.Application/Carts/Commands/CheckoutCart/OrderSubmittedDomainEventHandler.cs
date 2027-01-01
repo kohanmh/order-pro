@@ -86,7 +86,8 @@ internal sealed class OrderSubmittedDomainEventHandler(
                     line.TaxMinorUnits))],
                 paymentMethodId,
                 payment?.UsesCustomerCredit ?? false,
-                payment?.UsesWallet ?? false),
+                payment?.UsesWallet ?? false,
+                (byte)order.InventoryReservationMode),
             new EventDeliveryOptions { SeparateBroadcastDeliveryId = true },
             cancellationToken);
     }

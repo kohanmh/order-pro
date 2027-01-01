@@ -1,3 +1,4 @@
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetActiveOwnedProducts;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Catalog.Application.Products.Queries;
@@ -66,4 +67,26 @@ internal sealed class ProductLookupQueryRepository(IDapperQueryExecutor<CatalogQ
     public Task<IReadOnlyList<ProductLookupRow>> LookupAsync(Guid[] ids, CancellationToken cancellationToken) =>
         executor.QueryAsync<ProductLookupRow>(
             QueryConsistency.Eventual, "catalog.LookupProducts", ProductLookupSql.LookupSql, new { Ids = ids }, cancellationToken);
+
+    public Task<IReadOnlyList<OwnedProductResponse>> GetActiveOwnedProductsAsync(Guid[] vendorIds, CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            SELECT
+                p.[Id],
+                p.[VendorID] AS VendorId,
+                p.[MinOrderQuantity],
+                p.[MaxOrderQuantity],
+                p.[PackSize],
+                p.[IsActive]
+            FROM [catalog].[Products] AS p
+            INNER JOIN OPENJSON(@VendorIds) WITH (Id uniqueidentifier '$') AS owner
+                ON owner.Id = p.[VendorID]
+            WHERE p.[IsActive] = 1
+              AND p.[VendorID] IS NOT NULL
+              AND p.[VendorID] <> @EmptyId;
+            """;
+        return executor.QueryAsync<OwnedProductResponse>(QueryConsistency.Strong, "catalog.ActiveOwnedProducts", sql,
+            new { VendorIds = System.Text.Json.JsonSerializer.Serialize(vendorIds), EmptyId = Guid.Empty }, cancellationToken);
+    }
 }

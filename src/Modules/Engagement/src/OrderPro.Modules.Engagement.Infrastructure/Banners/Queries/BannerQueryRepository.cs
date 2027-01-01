@@ -28,12 +28,15 @@ internal sealed class BannerQueryRepository(IDapperQueryExecutor<EngagementQuery
         return executor.QueryDetailAsync<BannerAdminRow, Guid, Guid>(QueryConsistency.Strong, "engagement.Banner.Detail", sql, new { Id = id }, cancellationToken);
     }
 
-    public Task<(int TotalCount, IReadOnlyList<BannerAdminListRow> Items)> GetPageAsync(string term, int page, int pageSize, CancellationToken cancellationToken)
+    public Task<(int TotalCount, IReadOnlyList<BannerAdminListRow> Items)> GetPageAsync(string term, int page, int pageSize, bool? isActive, DateTime? startsFromUtc, DateTime? startsToUtc, CancellationToken cancellationToken)
     {
         const string baseSql =
             """
             FROM [engagement].Banners AS b
-            WHERE @Search IS NULL OR @Search = '' OR b.Title LIKE '%' + @Search + '%'
+            WHERE (@Search IS NULL OR @Search = '' OR b.Title LIKE '%' + @Search + '%')
+              AND (@IsActive IS NULL OR b.IsActive = @IsActive)
+              AND (@StartsFromUtc IS NULL OR b.StartsAtUtc >= @StartsFromUtc)
+              AND (@StartsToUtc IS NULL OR b.StartsAtUtc < DATEADD(day, 1, @StartsToUtc))
             """;
 
 
@@ -55,7 +58,7 @@ internal sealed class BannerQueryRepository(IDapperQueryExecutor<EngagementQuery
 
 
         return executor.QueryPageAsync<BannerAdminListRow>(QueryConsistency.Eventual, "engagement.Banner.Page",
-            $"SELECT COUNT(*) {baseSql};\n{dataSql}", new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken);
+            $"SELECT COUNT(*) {baseSql};\n{dataSql}", new { Search = term, IsActive = isActive, StartsFromUtc = startsFromUtc, StartsToUtc = startsToUtc, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken);
     }
 
     public Task<IReadOnlyList<HomepageBannerRow>> GetHomepageAsync(Guid customerId, Guid[] customerCategoryIds, string? search, DateTime now, CancellationToken cancellationToken)

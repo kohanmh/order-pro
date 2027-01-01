@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Assistant.Application.Assistant;
 
 internal enum AssistantQuantityUnit
@@ -56,9 +58,14 @@ internal static class AssistantCartQuantity
     /// </summary>
     internal static int FirstValidOrderQuantity(int minOrderQuantity, int packSize)
     {
-        int pack = Math.Max(1, packSize);
-        int minimum = Math.Max(1, minOrderQuantity);
-        return (minimum + pack - 1) / pack * pack;
+        OrderQuantityDecision bounds = OrderQuantityMath.Describe(
+            minOrderQuantity,
+            offerMinimum: null,
+            productMaximum: 0,
+            offerMaximum: null,
+            packSize,
+            OrderMinimumCombination.Simultaneous);
+        return bounds.FirstValidQuantity ?? 0;
     }
 
     /// <summary>
@@ -156,20 +163,37 @@ internal static class AssistantCartQuantity
         int maxOrderQuantity,
         int packSize)
     {
-        int firstValid = FirstValidOrderQuantity(minOrderQuantity, packSize);
-        if (baseQuantity < firstValid)
-        {
-            return Result.Failure(Error.Problem(
-                "Assistant.BelowMinOrder",
-                $"حداقل تعداد قابل سفارش {firstValid} است."));
-        }
-
-        int max = maxOrderQuantity <= 0 ? int.MaxValue : maxOrderQuantity;
-        if (baseQuantity > max)
+        OrderQuantityDecision decision = OrderQuantityMath.Evaluate(
+            minOrderQuantity,
+            offerMinimum: null,
+            maxOrderQuantity,
+            offerMaximum: null,
+            packSize,
+            baseQuantity,
+            currentQuantity: 0,
+            OrderQuantityOperation.Replace,
+            OrderMinimumCombination.Simultaneous);
+        if (decision.RejectionCode == OrderQuantityMath.PurchaseImpossible
+            || decision.FirstValidQuantity is int first && maxOrderQuantity > 0 && first > maxOrderQuantity)
         {
             return Result.Failure(Error.Problem(
                 "Assistant.AboveMaxOrder",
-                $"حداکثر تعداد قابل سفارش {max} است."));
+                $"حداکثر تعداد قابل سفارش {maxOrderQuantity} است."));
+        }
+
+        if (!decision.IsValid || decision.FirstValidQuantity is not int)
+        {
+            int shown = decision.FirstValidQuantity ?? FirstValidOrderQuantity(minOrderQuantity, packSize);
+            if (decision.RejectionCode == OrderQuantityMath.AboveMaximum)
+            {
+                return Result.Failure(Error.Problem(
+                    "Assistant.AboveMaxOrder",
+                    $"حداکثر تعداد قابل سفارش {maxOrderQuantity} است."));
+            }
+
+            return Result.Failure(Error.Problem(
+                "Assistant.BelowMinOrder",
+                $"حداقل تعداد قابل سفارش {shown} است."));
         }
 
         return Result.Success();

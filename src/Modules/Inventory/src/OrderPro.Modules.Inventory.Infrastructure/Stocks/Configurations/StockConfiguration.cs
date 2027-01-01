@@ -12,6 +12,7 @@ internal sealed class StockConfiguration : IEntityTypeConfiguration<Stock>
         builder.HasKey(x => x.Id);
         builder.Property(x => x.OnHandQuantity).HasPrecision(12, 2);
         builder.Property(x => x.ReservedQuantity).HasPrecision(12, 2);
+        builder.Property(x => x.DistributorReservedQuantity).HasPrecision(12, 2).HasDefaultValue(0m);
         builder.Property(x => x.QuarantinedQuantity).HasPrecision(12, 2);
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.Ignore(x => x.AvailableQuantity);

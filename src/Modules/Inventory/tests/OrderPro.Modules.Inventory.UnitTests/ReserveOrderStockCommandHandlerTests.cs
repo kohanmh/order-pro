@@ -1,3 +1,4 @@
+using OrderPro.Modules.Inventory.Domain.Distributor;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Domain;
@@ -15,7 +16,9 @@ public sealed class ReserveOrderStockCommandHandlerTests
     public async Task PlaceOrder_reserves_warehouse_stock_without_lots()
     {
         DateTime now = new(2026, 10, 31, 12, 0, 0, DateTimeKind.Utc);
-        Warehouse warehouse = InventoryFactory.Value(Warehouse.Create("Main", "MAIN"));
+        var branchId = Guid.NewGuid();
+        Warehouse warehouse = InventoryFactory.Value(Warehouse.Create("Main", "MAIN", branchId));
+        warehouse.SetDistributorManaged(true);
         var productId = Guid.NewGuid();
         Stock stock = InventoryFactory.CreateStock(productId, warehouse.Id, 50, 0, now);
         var bus = new FakeEventBus();
@@ -26,7 +29,8 @@ public sealed class ReserveOrderStockCommandHandlerTests
             new FakeMovementRepository(),
             new FakeClock(now),
             new FakeUnitOfWork(),
-            bus);
+            bus,
+            new FakeDistributorReservationLookup());
 
         var orderId = Guid.NewGuid();
         Result result = await handler.Handle(
@@ -49,7 +53,9 @@ public sealed class ReserveOrderStockCommandHandlerTests
     public async Task PlaceOrder_fails_on_warehouse_quantity_not_lot_stock()
     {
         DateTime now = new(2026, 10, 31, 12, 0, 0, DateTimeKind.Utc);
-        Warehouse warehouse = InventoryFactory.Value(Warehouse.Create("Main", "MAIN"));
+        var branchId = Guid.NewGuid();
+        Warehouse warehouse = InventoryFactory.Value(Warehouse.Create("Main", "MAIN", branchId));
+        warehouse.SetDistributorManaged(true);
         var productId = Guid.NewGuid();
         Stock stock = InventoryFactory.CreateStock(productId, warehouse.Id, 2, 0, now);
         var handler = new ReserveOrderStockCommandHandler(
@@ -59,12 +65,13 @@ public sealed class ReserveOrderStockCommandHandlerTests
             new FakeMovementRepository(),
             new FakeClock(now),
             new FakeUnitOfWork(),
-            new FakeEventBus());
+            new FakeEventBus(),
+            new FakeDistributorReservationLookup());
 
         Result result = await handler.Handle(
             new ReserveOrderStockCommand(
                 Guid.NewGuid(),
-                [new ReserveOrderStockItem(productId, 5, Guid.NewGuid(), null)]),
+                [new ReserveOrderStockItem(productId, 5, Guid.NewGuid(), warehouse.VendorBranchId)]),
             CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -74,6 +81,19 @@ public sealed class ReserveOrderStockCommandHandlerTests
                 .OfType<OrderPro.Modules.Inventory.Domain.Stock.Events.InventoryReservationFailedDomainEvent>()
                 .Single()
                 .Reason);
+    }
+
+    private sealed class FakeDistributorReservationLookup : IDistributorReservationCommandRepository
+    {
+        public Task<DistributorOrderReservation?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> ExistsAsync(System.Linq.Expressions.Expression<Func<DistributorOrderReservation, bool>> predicate, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public void Add(DistributorOrderReservation entity) => throw new NotSupportedException();
+        public void Delete(DistributorOrderReservation entity) => throw new NotSupportedException();
+        public Task<bool> ExistsForOrderAsync(Guid orderId, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
+
+        public Task<bool> ExistsForOrderLineAsync(Guid orderLineId, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
     }
 
     private sealed class FakeClock(DateTime utcNow) : IDateTimeProvider

@@ -11,5 +11,5 @@ namespace OrderPro.Modules.FieldSales.Application.SalesRoutes.Queries.Persistenc
 
 internal partial interface ISalesRouteQueryRepository : IQueryRepository
 {
-    Task<(int TotalCount, List<SalesRouteListRow> Rows)> GetSalesRoutesAsync(int page, int pageSize, string term, CancellationToken cancellationToken);
+    Task<(int TotalCount, List<SalesRouteListRow> Rows)> GetSalesRoutesAsync(int page, int pageSize, string term, Guid? salesLineId, Guid? verificationPolicyId, bool? isActive, CancellationToken cancellationToken);
 }

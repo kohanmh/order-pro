@@ -56,4 +56,10 @@ public interface IPricingAvailabilityApi
         Guid vendorBranchId,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
+
+    Task<Result<IReadOnlyList<PricingSupplyOffer>>> ResolveActiveSupplyPairsAsync(
+        IReadOnlyList<PricingSupplyPair> pairs,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<IReadOnlyList<PricingSupplyOffer>>(
+            Error.Problem("Pricing.SupplyPairsUnavailable", "عرضه زوج محصول و شعبه در دسترس نیست.")));
 }

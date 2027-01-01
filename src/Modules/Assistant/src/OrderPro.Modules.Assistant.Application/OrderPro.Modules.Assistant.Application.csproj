@@ -13,5 +13,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="OrderPro.Modules.Assistant.Infrastructure" />
     <InternalsVisibleTo Include="OrderPro.Modules.Assistant.UnitTests" />
+    <InternalsVisibleTo Include="OrderPro.Modules.Assistant.ContractTests" />
   </ItemGroup>
 </Project>

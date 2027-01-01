@@ -18,6 +18,7 @@ namespace OrderPro.Modules.Inventory.Application.Stocks.Queries;
 internal interface IStocksQueryRepository : IQueryRepository
 {
     Task<AvailableStockResponse?> GetAvailableStockAsync(Guid productId, Guid warehouseId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<AvailableStockResponse>> GetBulkAvailableStockAsync(IReadOnlyList<BulkAvailableStockItem> items, CancellationToken cancellationToken);
     Task<AvailableStockResponse?> GetBulkAvailableStockAsync(Guid productId, Guid warehouseId, CancellationToken cancellationToken);
     Task<GetStocksQueryHandler.StockRow?> GetStockAsync(Guid stockId, CancellationToken cancellationToken);
     Task<int> GetStocksCountAsync(Guid? warehouseId, Guid? productId, int hasSearch, int hasProductMatch, int hasWarehouseMatch, IReadOnlyCollection<Guid> productIds, IReadOnlyCollection<Guid> warehouseIds, CancellationToken cancellationToken);

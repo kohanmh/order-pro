@@ -3,6 +3,7 @@ using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.Orders.OrderStatusHistories;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
+using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 
 namespace OrderPro.Modules.Ordering.Application.Orders.Commands.CompleteOrder;
 
@@ -10,10 +11,29 @@ internal sealed class CompleteOrderCommandHandler(
     IOrderCommandRepository orders,
     ICartCommandRepository carts,
     IUnitOfWork unitOfWork,
-    IDateTimeProvider dateTimeProvider)
+    IDateTimeProvider dateTimeProvider,
+    IOrderStockReservationCoordinator stockReservation)
     : ICommandHandler<CompleteOrderCommand>
 {
     public async Task<Result> Handle(CompleteOrderCommand request, CancellationToken cancellationToken)
+    {
+        Order? preview = await orders.GetByIdAsync(request.OrderId, cancellationToken);
+        if (preview?.InventoryReservationMode == InventoryReservationMode.DistributorAtomic)
+        {
+            return await unitOfWork.ExecuteSingleFlushSerializableAsync(
+                ct => CompleteLoadedAsync(request, persist: false, ct),
+                OrderErrors.ConcurrencyConflict,
+                OrderErrors.Conflict,
+                cancellationToken);
+        }
+
+        return await CompleteLoadedAsync(request, persist: true, cancellationToken);
+    }
+
+    private async Task<Result> CompleteLoadedAsync(
+        CompleteOrderCommand request,
+        bool persist,
+        CancellationToken cancellationToken)
     {
         Order? order = await orders.GetByIdAsync(request.OrderId, cancellationToken);
         if (order is null)
@@ -35,6 +55,11 @@ internal sealed class CompleteOrderCommandHandler(
             or OrderStatus.PartiallyDelivered
             or OrderStatus.Delivered)
         {
+            if (!persist)
+            {
+                return Result.Success();
+            }
+
             return await unitOfWork.SaveAsync(
                 OrderErrors.ConcurrencyConflict,
                 OrderErrors.Conflict,
@@ -63,6 +88,20 @@ internal sealed class CompleteOrderCommandHandler(
             historyKey,
             dateTimeProvider.UtcNow));
         order.RecordCompleted();
+
+        if (order.InventoryReservationMode == InventoryReservationMode.DistributorAtomic)
+        {
+            Result ready = await stockReservation.MarkReadyToSendAsync(order.Id, cancellationToken);
+            if (ready.IsFailure)
+            {
+                return ready;
+            }
+        }
+
+        if (!persist)
+        {
+            return Result.Success();
+        }
 
         return await unitOfWork.SaveAsync(
             OrderErrors.ConcurrencyConflict,

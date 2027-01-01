@@ -15,15 +15,8 @@ internal sealed class AdminProductQueryRepository(IDapperQueryExecutor<CatalogQu
 {
     public async Task<(int TotalCount, IReadOnlyList<ProductAdminRow> Items)> GetAdminProductsAsync(
         GetAdminProductsQuery request, string term, string normalized, string? unit,
-        string sortKey, bool sortDescending, int page, int pageSize, CancellationToken cancellationToken)
+        string sortKey, bool sortDescending, int page, int pageSize, IReadOnlyList<Guid> vendorProductIds, CancellationToken cancellationToken)
     {
-        Guid? categoryId = request.CategoryId is { } category && category != Guid.Empty ? category : null;
-        Guid? brandId = request.BrandId is { } brand && brand != Guid.Empty ? brand : null;
-        Guid? taxRateId = request.TaxRateId is { } taxRate && taxRate != Guid.Empty ? taxRate : null;
-        Guid[] categoryIds = await AdminProductListSql.WithDescendantsAsync(
-            executor,
-            AdminProductListSql.ParseCategoryIds(request.CategoryIds),
-            cancellationToken);
         const string whereSql = AdminProductListSql.Where;
 
         string countSql = $"SELECT COUNT(*) FROM [catalog].Products AS p {whereSql};";
@@ -46,7 +39,8 @@ internal sealed class AdminProductQueryRepository(IDapperQueryExecutor<CatalogQu
                 p.[IsActive],
                 p.[IsFeatured],
                 p.[RowVersion],
-                img.[ImagePath]
+                img.[ImagePath],
+                p.[VendorID] AS VendorId
             FROM [catalog].Products AS p
             LEFT JOIN [catalog].Brands AS b ON b.Id = p.BrandId
             LEFT JOIN [catalog].TaxRates AS t ON t.Id = p.TaxRateId
@@ -81,16 +75,10 @@ internal sealed class AdminProductQueryRepository(IDapperQueryExecutor<CatalogQu
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        DynamicParameters parameters = AdminProductListSql.Parameters(
-            term,
-            normalized,
-            request.HasImage,
-            categoryId,
-            categoryIds,
-            brandId,
-            taxRateId,
-            request.IsActive,
-            unit);
+        DynamicParameters parameters = await AdminProductListSql.BindAsync(executor,
+            new AdminProductListFilter(request.SearchTerm, request.HasImage, request.CategoryId, request.CategoryIds,
+                request.BrandId, request.TaxRateId, request.IsActive, request.Sku, request.Barcode, request.VendorId),
+            unit, vendorProductIds, cancellationToken);
         parameters.Add("SortKey", sortKey);
         parameters.Add("SortDesc", sortDescending);
         parameters.Add("Offset", (page - 1) * pageSize);
@@ -101,12 +89,8 @@ internal sealed class AdminProductQueryRepository(IDapperQueryExecutor<CatalogQu
     }
 
     public async Task<IReadOnlyList<ProductExportResponse>> ExportAdminProductsAsync(
-        ExportAdminProductsQuery request, string term, string? unit, CancellationToken cancellationToken)
+        ExportAdminProductsQuery request, string term, string? unit, IReadOnlyList<Guid> vendorProductIds, CancellationToken cancellationToken)
     {
-        Guid[] categoryIds = await AdminProductListSql.WithDescendantsAsync(
-            executor,
-            AdminProductListSql.ParseCategoryIds(request.CategoryIds),
-            cancellationToken);
         const string whereSql = AdminProductListSql.Where;
         string sql =
             $"""
@@ -132,28 +116,18 @@ internal sealed class AdminProductQueryRepository(IDapperQueryExecutor<CatalogQu
             ORDER BY p.Name ASC;
             """;
 
-        DynamicParameters parameters = AdminProductListSql.Bind(request, term, unit, categoryIds);
+        DynamicParameters parameters = await AdminProductListSql.BindAsync(executor,
+            new AdminProductListFilter(request.SearchTerm, request.HasImage, request.CategoryId, request.CategoryIds,
+                request.BrandId, request.TaxRateId, request.IsActive, request.Sku, request.Barcode, request.VendorId),
+            unit, vendorProductIds, cancellationToken);
 
         return await executor.QueryAsync<ProductExportResponse>(
             QueryConsistency.Eventual, "catalog.ExportAdminProducts", sql, parameters, cancellationToken);
     }
 
     public async Task<IReadOnlyList<GetAdminProductSelectionQueryHandler.SelectionRow>> GetAdminProductSelectionAsync(
-        GetAdminProductSelectionQuery request, string term, string? unit, CancellationToken cancellationToken)
+        GetAdminProductSelectionQuery request, string term, string? unit, IReadOnlyList<Guid> vendorProductIds, CancellationToken cancellationToken)
     {
-        var export = new ExportAdminProductsQuery(
-            request.SearchTerm,
-            request.HasImage,
-            request.CategoryId,
-            request.BrandId,
-            request.TaxRateId,
-            request.IsActive,
-            request.Unit,
-            request.CategoryIds);
-        Guid[] categoryIds = await AdminProductListSql.WithDescendantsAsync(
-            executor,
-            AdminProductListSql.ParseCategoryIds(request.CategoryIds),
-            cancellationToken);
         const string whereSql = AdminProductListSql.Where;
         string sql =
             $"""
@@ -163,8 +137,13 @@ internal sealed class AdminProductQueryRepository(IDapperQueryExecutor<CatalogQu
             ORDER BY p.Name ASC;
             """;
 
+        DynamicParameters parameters = await AdminProductListSql.BindAsync(executor,
+            new AdminProductListFilter(request.SearchTerm, request.HasImage, request.CategoryId, request.CategoryIds,
+                request.BrandId, request.TaxRateId, request.IsActive, request.Sku, request.Barcode, request.VendorId),
+            unit, vendorProductIds, cancellationToken);
+
         return await executor.QueryAsync<GetAdminProductSelectionQueryHandler.SelectionRow>(
-            QueryConsistency.Eventual, "catalog.GetAdminProductSelection", sql, AdminProductListSql.Bind(export, term, unit, categoryIds), cancellationToken);
+            QueryConsistency.Eventual, "catalog.GetAdminProductSelection", sql, parameters, cancellationToken);
     }
 
     public Task<GetAdminProductQueryHandler.DetailRow?> LoadAdminProductAsync(Guid id, CancellationToken cancellationToken)

@@ -7,6 +7,8 @@ public sealed record ProductAdminBrandResponse(Guid Id, string Name);
 
 public sealed record ProductAdminTaxRateResponse(Guid Id, string Name, decimal Percent);
 
+public sealed record ProductAdminVendorResponse(Guid Id, string Name);
+
 public sealed record ProductAdminResponse(
     Guid Id,
     string Name,
@@ -21,4 +23,5 @@ public sealed record ProductAdminResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     string? ImagePath,
     ProductAdminBrandResponse? Brand,
-    ProductAdminTaxRateResponse? TaxRate);
+    ProductAdminTaxRateResponse? TaxRate,
+    IReadOnlyList<ProductAdminVendorResponse> Vendors);

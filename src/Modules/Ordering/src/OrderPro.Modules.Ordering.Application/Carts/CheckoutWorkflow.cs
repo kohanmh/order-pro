@@ -146,8 +146,9 @@ internal static class CheckoutWorkflow
         }
 
         Result<IReadOnlyList<CatalogProductDiscountFacts>> catalogFacts =
-            await catalog.GetProductDiscountFactsManyAsync(
-                [.. items.Select(x => x.ProductId).Distinct()],
+            await CatalogDiscountFactsBatch.LoadAsync(
+                catalog,
+                [.. items.Select(x => x.ProductId)],
                 cart.CustomerId,
                 storeId,
                 actorUserId,
@@ -254,6 +255,66 @@ internal static class CheckoutWorkflow
             QuoteLines = quoteLines,
             SnapshotFingerprint = CartPricing.ItemsFingerprint(items)
         };
+    }
+
+    public static async Task<Result<IReadOnlyList<VerifiedQuote>>> RecheckLivePricesAsync(
+        Cart cart,
+        IReadOnlyList<CartItem> items,
+        IPricingOfferApi pricing,
+        string bearer,
+        CancellationToken cancellationToken,
+        Guid pricingUserId = default,
+        bool isVisitorSession = false)
+    {
+        if (cart.StoreId is not Guid storeId || storeId == Guid.Empty)
+        {
+            return Result.Failure<IReadOnlyList<VerifiedQuote>>(OrderingErrors.CatalogStoreRequired);
+        }
+
+        PricingVerifiedOfferRequest[] quoteRequests =
+        [
+            .. items.Select(item => new PricingVerifiedOfferRequest(item.VendorProductId, item.Quantity)).Distinct()
+        ];
+        Result<IReadOnlyList<PricingVerifiedOffer>> offerResults = await pricing.ResolveVerifiedOffersAsync(
+            cart.CustomerId,
+            storeId,
+            quoteRequests,
+            bearer,
+            pricingUserId,
+            isVisitorSession,
+            cancellationToken);
+        if (offerResults.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<VerifiedQuote>>(offerResults.Error);
+        }
+
+        VerifiedQuote[] quoteResults = [.. offerResults.Value.Select(Map)];
+        if (quoteResults.Length != quoteRequests.Length
+            || quoteResults.Where((quote, index) =>
+                    quote.VendorProductId != quoteRequests[index].VendorProductId).Any())
+        {
+            return Result.Failure<IReadOnlyList<VerifiedQuote>>(OrderingErrors.PricingQuoteFailed);
+        }
+
+        var quotesByPair = quoteResults
+            .Zip(quoteRequests)
+            .ToDictionary(
+                pair => new VerifiedQuoteRequest(pair.Second.VendorProductId, pair.Second.Quantity),
+                pair => pair.First);
+        VerifiedQuote[] liveQuotes =
+        [
+            .. items.Select(item => quotesByPair[new VerifiedQuoteRequest(item.VendorProductId, item.Quantity)])
+        ];
+        foreach (int index in Enumerable.Range(0, items.Count))
+        {
+            Result live = CartPricing.ValidateLiveQuote(items[index], liveQuotes[index]);
+            if (live.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<VerifiedQuote>>(live.Error);
+            }
+        }
+
+        return liveQuotes;
     }
 
     public static Result ValidateOptionalMethods(

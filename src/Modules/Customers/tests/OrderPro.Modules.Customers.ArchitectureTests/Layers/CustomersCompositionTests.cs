@@ -381,7 +381,7 @@ public sealed class CustomersCompositionTests : BaseTest
         using IServiceScope second = provider.CreateScope();
 
         Type[] ports = [.. ApplicationAssembly.GetTypes().Where(type => type.IsInterface && typeof(IQueryRepository).IsAssignableFrom(type))];
-        Assert.Equal(8, ports.Length);
+        Assert.Equal(9, ports.Length);
         foreach (Type port in ports)
         {
             Assert.False(port.IsVisible);

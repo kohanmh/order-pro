@@ -36,6 +36,40 @@ public enum VolumeTierRewardKind
     GiftChoice = 3
 }
 
+#pragma warning disable CA1028 // Spec requires byte-backed enum mapped to tinyint.
+public enum VolumeRewardScope : byte
+{
+    QualifiedProducts = 0,
+    AllPresentTierProducts = 1
+}
+#pragma warning restore CA1028
+
+public static class VolumeRewardScopes
+{
+    public static bool TryParse(string? value, out VolumeRewardScope scope)
+    {
+        string text = (value ?? string.Empty).Trim();
+        if (text.Length == 0
+            || text.Equals(nameof(VolumeRewardScope.QualifiedProducts), StringComparison.OrdinalIgnoreCase)
+            || text.Equals("0", StringComparison.Ordinal))
+        {
+            scope = VolumeRewardScope.QualifiedProducts;
+            return true;
+        }
+
+        if (text.Equals(nameof(VolumeRewardScope.AllPresentTierProducts), StringComparison.OrdinalIgnoreCase)
+            || text.Equals("AllPresentProducts", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("1", StringComparison.Ordinal))
+        {
+            scope = VolumeRewardScope.AllPresentTierProducts;
+            return true;
+        }
+
+        scope = default;
+        return false;
+    }
+}
+
 /// <summary>
 /// Per-tier volume basis. Wire aliases Piece/Unit and Rial/Amount stay accepted
 /// so existing clients and the new contract resolve to the same calculation.
@@ -44,7 +78,8 @@ public enum VolumeCalculationBasis
 {
     Unit = 1,
     Carton = 2,
-    Amount = 3
+    Amount = 3,
+    None = 4
 }
 
 public static class VolumeCalculationBases
@@ -72,6 +107,12 @@ public static class VolumeCalculationBases
             return true;
         }
 
+        if (text.Equals(nameof(VolumeCalculationBasis.None), StringComparison.OrdinalIgnoreCase))
+        {
+            basis = VolumeCalculationBasis.None;
+            return true;
+        }
+
         basis = default;
         return false;
     }
@@ -81,7 +122,8 @@ public static class VolumeCalculationBases
         {
             VolumeCalculationBasis.Carton => DiscountQuantityUnit.Carton,
             VolumeCalculationBasis.Amount => DiscountQuantityUnit.Rial,
-            _ => DiscountQuantityUnit.Piece
+            VolumeCalculationBasis.Unit => DiscountQuantityUnit.Piece,
+            _ => throw new InvalidOperationException($"Volume calculation basis '{basis}' has no quantity unit.")
         };
 
     public static string ToWire(VolumeCalculationBasis basis) => basis.ToString();
@@ -142,17 +184,10 @@ public static class DiscountQuantityUnits
         return false;
     }
 
-    public static DiscountQuantityUnit Parse(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return DiscountQuantityUnit.Piece;
-        }
-
-        return TryParse(value, out DiscountQuantityUnit unit)
+    public static DiscountQuantityUnit Parse(string? value) =>
+        TryParse(value, out DiscountQuantityUnit unit)
             ? unit
             : throw new FormatException($"Unknown discount quantity unit: {value}");
-    }
 }
 
 public enum DiscountReservationState

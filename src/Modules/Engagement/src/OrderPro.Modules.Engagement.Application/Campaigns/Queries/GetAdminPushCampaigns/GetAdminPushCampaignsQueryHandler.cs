@@ -17,7 +17,7 @@ internal sealed class GetAdminPushCampaignsQueryHandler(IPushCampaignQueryReposi
             request.PageSize,
             request.SearchTerm);
 
-        (int totalCount, IReadOnlyList<PushCampaignAdminRow> rows) = await queries.GetPageAsync(term, page, pageSize, cancellationToken);
+        (int totalCount, IReadOnlyList<PushCampaignAdminRow> rows) = await queries.GetPageAsync(term, page, pageSize, request.Status, request.CreatedFromUtc, request.CreatedToUtc, cancellationToken);
         var items = rows.Select(PushCampaignAdminMapping.ToResponse).ToList();
         return new PaginatedResult<PushCampaignAdminResponse>(items, page, pageSize, totalCount);
     }

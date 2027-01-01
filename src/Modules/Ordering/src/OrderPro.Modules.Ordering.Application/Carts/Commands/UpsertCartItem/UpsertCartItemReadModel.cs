@@ -1,6 +1,7 @@
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
+using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -82,7 +83,8 @@ internal sealed class UpsertCartItemReadModel(
                 OrderingErrors.CatalogStoreRequired);
         }
 
-        Result<IReadOnlyList<CatalogProductDiscountFacts>> facts = await catalog.GetProductDiscountFactsManyAsync(
+        Result<IReadOnlyList<CatalogProductDiscountFacts>> facts = await CatalogDiscountFactsBatch.LoadAsync(
+            catalog,
             productIds,
             customerId,
             storeId.Value,

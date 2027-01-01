@@ -44,6 +44,17 @@ internal sealed class EngagementSqlReadPrincipal : IAsyncDisposable
     {
         await using SqlConnection master = new(new SqlConnectionStringBuilder(_server) { InitialCatalog = "master" }.ConnectionString);
         await master.OpenAsync(CancellationToken.None);
-        await master.ExecuteAsync(new CommandDefinition($"IF SUSER_ID(N'{_login}') IS NOT NULL DROP LOGIN [{_login}];", cancellationToken: CancellationToken.None));
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                await master.ExecuteAsync(new CommandDefinition($"IF SUSER_ID(N'{_login}') IS NOT NULL DROP LOGIN [{_login}];", cancellationToken: CancellationToken.None));
+                return;
+            }
+            catch (SqlException exception) when (exception.Number == 15434 && attempt < 4)
+            {
+                await Task.Delay(100);
+            }
+        }
     }
 }

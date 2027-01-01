@@ -22,6 +22,70 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
 
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+
+
+            modelBuilder.Entity("OrderPro.Modules.Ordering.Infrastructure.Orders.DistributorTransferInboxEntry", b =>
+                {
+                    b.Property<Guid>("EventId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ProcessedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("EventId");
+
+                    b.ToTable("DistributorTransferInbox", "ordering");
+                });
+            modelBuilder.Entity("OrderPro.Modules.Ordering.Domain.Orders.DistributorVendorOrderStatus", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnName("VendorOrderId").HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CompensationState")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("ExternalInvoiceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ExternalInvoiceNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ExternalOrderId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ExternalStatusCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("TransferState")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("VendorBranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DistributorVendorOrderStatuses", "ordering");
+                });
         modelBuilder.Entity("OrderPro.BuildingBlocks.Infrastructure.Inbox.InboxMessage", b =>
             {
                 b.Property<Guid>("Id")
@@ -825,6 +889,11 @@ partial class OrderingDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTime?>("DistributorOTPVerfiy")
                     .HasColumnType("datetime");
+
+                b.Property<byte>("InventoryReservationMode")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("tinyint")
+                    .HasDefaultValue((byte)0);
 
                 b.Property<decimal?>("P_DistID")
                     .HasColumnType("decimal(18,3)");

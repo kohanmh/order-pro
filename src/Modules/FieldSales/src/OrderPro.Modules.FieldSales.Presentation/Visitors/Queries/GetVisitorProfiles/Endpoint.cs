@@ -20,7 +20,9 @@ internal sealed class Endpoint : IEndpoint
             CancellationToken cancellationToken,
             int page = 1,
             int? pageSize = 10,
-            string? searchTerm = null) =>
+            string? searchTerm = null,
+            Guid? vendorBranchId = null,
+            bool? isActive = null) =>
         {
             Result<PaginatedResult<VisitorProfileListItemResponse>> result =
                 await sender.Send(
@@ -28,7 +30,9 @@ internal sealed class Endpoint : IEndpoint
                         Page: page,
                         PageSize: pageSize ?? 10,
                         SearchTerm: searchTerm ?? string.Empty,
-                        AccessToken: CurrentUser.AccessToken(httpContext)),
+                        AccessToken: CurrentUser.AccessToken(httpContext),
+                        VendorBranchId: vendorBranchId,
+                        IsActive: isActive),
                     cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

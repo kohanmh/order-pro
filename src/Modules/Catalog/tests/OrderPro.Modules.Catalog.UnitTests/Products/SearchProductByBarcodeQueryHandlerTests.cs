@@ -1,3 +1,4 @@
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Catalog.Application.ProductStockAlerts.Queries;
 using OrderPro.Modules.Catalog.Domain.Products;
 using System.Data.Common;
@@ -130,7 +131,7 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
         SearchProductByBarcodeQueryHandler handler = new(
             new ThrowingProductCards(),
             new UnusedAccess(),
-            new StorefrontProductPricing(customerApi, new FakePricingApi(), preview),
+            new StorefrontProductPricing(customerApi, new FakePricingApi(), new UnusedCatalogApi(), preview),
             customerApi,
             new UnusedInventory(),
             new UnusedStockAlerts(),
@@ -488,5 +489,11 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
         public string ToPublicPath(string? relativePath) => throw new InvalidOperationException("storage");
 
         public string ToRelativePath(string? path) => throw new InvalidOperationException("storage");
+    }
+
+    private sealed class UnusedCatalogApi : ICatalogProductDirectoryApi
+    {
+        public Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(IReadOnlyCollection<Guid> productIds,
+            CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<CatalogProductLookupItem>>([]);
     }
 }

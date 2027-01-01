@@ -1,7 +1,7 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.SalesAi.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Data;
 using OrderPro.Modules.SalesAi.Application.Offers;
 using OrderPro.Modules.SalesAi.Application.Policies;
@@ -13,7 +13,8 @@ internal sealed class ProposeOfferCommandHandler(
     IPersonalizedOfferCommandRepository offers, ISalesDecisionCommandRepository decisions, ISalesPolicyCommandRepository policyRepository, IPersonalizedOfferEventCommandRepository offerEvents,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
-    ICatalogProductClient catalog) : ICommandHandler<ProposeOfferCommand, Guid>
+    ICatalogQueryApi catalog,
+    StoreProductPurchasability purchasability) : ICommandHandler<ProposeOfferCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(ProposeOfferCommand request, CancellationToken cancellationToken)
     {
@@ -21,18 +22,27 @@ internal sealed class ProposeOfferCommandHandler(
         Guid? productId = request.ProductId is Guid id && id != Guid.Empty ? id : null;
         if (productId is Guid catalogId)
         {
-            IReadOnlySet<Guid> existing = await catalog.FindExistingProductIdsAsync([catalogId], cancellationToken);
-            if (!existing.Contains(catalogId))
+            Result productCheck = await OfferProductGate.EnsureAsync(
+                catalog,
+                purchasability,
+                catalogId,
+                request.CustomerId,
+                request.StoreId,
+                request.UserId,
+                request.SuggestedQuantity,
+                request.VisitorSession,
+                cancellationToken);
+            if (productCheck.IsFailure)
             {
                 decisions.Add(SalesDecision.Record(
                     SalesDecisionKind.Offer,
                     request.CustomerId,
                     catalogId,
                     SalesDecisionOutcome.Blocked,
-                    "policy-blocked: product is not orderable",
+                    productCheck.Error.Code,
                     now));
                 await unitOfWork.SaveChangesAsync(cancellationToken);
-                return Result.Failure<Guid>(SalesAiErrors.ProductNotOrderable);
+                return Result.Failure<Guid>(productCheck.Error);
             }
         }
 

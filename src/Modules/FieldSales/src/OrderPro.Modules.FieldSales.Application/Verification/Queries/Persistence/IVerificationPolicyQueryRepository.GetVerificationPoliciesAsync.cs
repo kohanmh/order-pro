@@ -10,5 +10,5 @@ namespace OrderPro.Modules.FieldSales.Application.Verification.Queries.Persisten
 
 internal partial interface IVerificationPolicyQueryRepository : IQueryRepository
 {
-    Task<List<VerificationPolicyMapper.PolicyRow>> GetVerificationPoliciesAsync(string? search, CancellationToken cancellationToken);
+    Task<List<VerificationPolicyMapper.PolicyRow>> GetVerificationPoliciesAsync(string? search, bool? isDefault, string? mode, CancellationToken cancellationToken);
 }

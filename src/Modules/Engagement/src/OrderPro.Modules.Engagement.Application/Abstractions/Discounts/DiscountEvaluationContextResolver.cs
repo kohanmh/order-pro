@@ -45,13 +45,19 @@ internal sealed class DiscountEvaluationContextResolver(
         }
 
         CustomerStorefrontAudience audience = audienceResult.Value;
-        (IReadOnlyList<DiscountSupplyContext> supplies, IReadOnlyList<Guid> assignedVendorIds) =
+        Result<(IReadOnlyList<DiscountSupplyContext> Supplies, IReadOnlyList<Guid> AssignedVendorIds)> supplyResult =
             await LoadSuppliesAsync(
                 userId,
                 customerId,
                 storeId,
                 visitorVendorBranchId,
                 cancellationToken);
+        if (supplyResult.IsFailure)
+        {
+            return Result.Failure<DiscountEvaluationContext>(supplyResult.Error);
+        }
+
+        (IReadOnlyList<DiscountSupplyContext> supplies, IReadOnlyList<Guid> assignedVendorIds) = supplyResult.Value;
         if (supplies.Count == 0)
         {
             return new DiscountEvaluationContext(
@@ -121,13 +127,18 @@ internal sealed class DiscountEvaluationContextResolver(
             return Result.Failure<DiscountEvaluationContext>(DiscountErrors.InvalidPreview);
         }
 
-        IReadOnlyList<Guid> customerCategoryIds =
-            await customerDirectory.GetAssignedCustomerCategoryIdsAsync(customerId, cancellationToken);
+        Result<IReadOnlyList<Guid>> customerCategories =
+            await customerDirectory.LookupAssignedCustomerCategoryIdsAsync(customerId, cancellationToken);
+        if (customerCategories.IsFailure)
+        {
+            return Result.Failure<DiscountEvaluationContext>(DiscountErrors.AudienceUnavailable);
+        }
+
         return new DiscountEvaluationContext(
             null,
             customerId,
             null,
-            customerCategoryIds,
+            customerCategories.Value,
             [],
             [],
             [],
@@ -150,16 +161,21 @@ internal sealed class DiscountEvaluationContextResolver(
             return new CustomerStorefrontAudienceLookup(CustomerStorefrontAudienceStatus.StoreNotAllowed, null);
         }
 
-        IReadOnlyList<Guid> customerCategoryIds =
-            await customerDirectory.GetAssignedCustomerCategoryIdsAsync(customerId, cancellationToken);
-        IReadOnlyList<Guid> storeCategoryIds =
-            await customerDirectory.GetAssignedStoreCategoryIdsAsync(storeId, cancellationToken);
+        Result<IReadOnlyList<Guid>> customerCategories =
+            await customerDirectory.LookupAssignedCustomerCategoryIdsAsync(customerId, cancellationToken);
+        Result<IReadOnlyList<Guid>> storeCategories =
+            await customerDirectory.LookupAssignedStoreCategoryIdsAsync(storeId, cancellationToken);
+        if (customerCategories.IsFailure || storeCategories.IsFailure)
+        {
+            return new CustomerStorefrontAudienceLookup(CustomerStorefrontAudienceStatus.Unavailable, null);
+        }
+
         return new CustomerStorefrontAudienceLookup(
             CustomerStorefrontAudienceStatus.Accessible,
-            new CustomerStorefrontAudience(customerId, storeId, customerCategoryIds, storeCategoryIds));
+            new CustomerStorefrontAudience(customerId, storeId, customerCategories.Value, storeCategories.Value));
     }
 
-    private async Task<(IReadOnlyList<DiscountSupplyContext> Supplies, IReadOnlyList<Guid> AssignedVendorIds)> LoadSuppliesAsync(
+    private async Task<Result<(IReadOnlyList<DiscountSupplyContext> Supplies, IReadOnlyList<Guid> AssignedVendorIds)>> LoadSuppliesAsync(
         Guid userId,
         Guid customerId,
         Guid storeId,
@@ -173,25 +189,28 @@ internal sealed class DiscountEvaluationContextResolver(
                 storeId,
                 delegated: false,
                 cancellationToken);
-        IReadOnlyList<CustomerOrderableBranch> branches;
-        bool mappingMissing = !orderable.IsSuccess
-            && string.Equals(
-                orderable.Error.Code,
-                "Customers.OrderableBranchVendorMappingMissing",
-                StringComparison.Ordinal);
+        CustomerOrderableBranch[] branches;
         if (orderable.IsSuccess)
         {
-            branches = orderable.Value;
+            branches = [.. orderable.Value];
         }
-        else if (userId == Guid.Empty || mappingMissing)
+        else if (userId == Guid.Empty)
         {
-            IReadOnlyList<Guid> branchIds =
-                await customerDirectory.GetStoreVendorBranchIdsAsync(storeId, cancellationToken);
-            branches = [.. branchIds.Select(id => new CustomerOrderableBranch(id, Guid.Empty))];
+            Result<IReadOnlyList<CustomerStoreVendorBranch>> mappings =
+                await customerDirectory.GetStoreVendorBranchesAsync(storeId, cancellationToken);
+            if (mappings.IsFailure)
+            {
+                return Result.Failure<(IReadOnlyList<DiscountSupplyContext>, IReadOnlyList<Guid>)>(mappings.Error);
+            }
+
+            branches =
+            [
+                .. mappings.Value.Select(branch => new CustomerOrderableBranch(branch.VendorBranchId, branch.VendorId))
+            ];
         }
         else
         {
-            branches = [];
+            return Result.Failure<(IReadOnlyList<DiscountSupplyContext>, IReadOnlyList<Guid>)>(orderable.Error);
         }
 
         if (visitorVendorBranchId is Guid visitorBranch && visitorBranch != Guid.Empty)
@@ -199,15 +218,27 @@ internal sealed class DiscountEvaluationContextResolver(
             branches = [.. branches.Where(branch => branch.VendorBranchId == visitorBranch)];
         }
 
-        IReadOnlyList<Guid> assignedVendorIds =
-            await customerDirectory.GetAssignedVendorIdsForStoreAsync(storeId, cancellationToken);
+        Result<IReadOnlyList<Guid>> assignedLookup =
+            await customerDirectory.LookupAssignedVendorIdsForStoreAsync(storeId, cancellationToken);
+        if (assignedLookup.IsFailure)
+        {
+            return Result.Failure<(IReadOnlyList<DiscountSupplyContext>, IReadOnlyList<Guid>)>(
+                DiscountErrors.SupplyUnavailable);
+        }
+
         DiscountSupplyContext[] supplies =
         [
             .. branches
-                .Where(branch => branch.VendorBranchId != Guid.Empty)
+                .Where(branch => branch.VendorBranchId != Guid.Empty && branch.VendorId != Guid.Empty)
                 .Select(branch => new DiscountSupplyContext(branch.VendorId, branch.VendorBranchId))
         ];
-        return (supplies, assignedVendorIds);
+        if (supplies.GroupBy(supply => supply.VendorId).Any(group => group.Select(item => item.VendorBranchId).Distinct().Count() > 1))
+        {
+            return Result.Failure<(IReadOnlyList<DiscountSupplyContext>, IReadOnlyList<Guid>)>(
+                DiscountErrors.AmbiguousVendorBranch);
+        }
+
+        return (supplies, assignedLookup.Value);
     }
 
     private async Task<Result<IReadOnlyList<DiscountProductContext>>> LoadProductsAsync(
@@ -226,14 +257,15 @@ internal sealed class DiscountEvaluationContextResolver(
         }
 
         var branchByVendor = supplies
-            .Where(supply => supply.VendorId != Guid.Empty)
+            .Where(supply => supply.VendorId != Guid.Empty && supply.VendorBranchId != Guid.Empty)
             .GroupBy(supply => supply.VendorId)
-            .ToDictionary(group => group.Key, group => group.First().VendorBranchId);
-        var allowedVendors = new HashSet<Guid>(
-        [
-            .. branchByVendor.Keys,
-            .. assignedVendorIds.Where(id => id != Guid.Empty)
-        ]);
+            .ToDictionary(group => group.Key, group => group.Select(item => item.VendorBranchId).Distinct().ToArray());
+        if (branchByVendor.Values.Any(branches => branches.Length != 1))
+        {
+            return Result.Failure<IReadOnlyList<DiscountProductContext>>(DiscountErrors.AmbiguousVendorBranch);
+        }
+
+        _ = assignedVendorIds;
 
         var products = new List<DiscountProductContext>(ids.Length);
         foreach (Guid[] batch in ids.Chunk(ProductFactsBatchSize))
@@ -252,12 +284,14 @@ internal sealed class DiscountEvaluationContextResolver(
 
             foreach (CatalogProductDiscountFacts fact in facts.Value)
             {
-                if (fact.VendorId == Guid.Empty || !allowedVendors.Contains(fact.VendorId))
+                if (fact.VendorId == Guid.Empty
+                    || !branchByVendor.TryGetValue(fact.VendorId, out Guid[]? branches)
+                    || branches.Length != 1)
                 {
                     continue;
                 }
 
-                branchByVendor.TryGetValue(fact.VendorId, out Guid branchId);
+                Guid branchId = branches[0];
                 products.Add(new DiscountProductContext(
                     fact.ProductId,
                     fact.VendorId,

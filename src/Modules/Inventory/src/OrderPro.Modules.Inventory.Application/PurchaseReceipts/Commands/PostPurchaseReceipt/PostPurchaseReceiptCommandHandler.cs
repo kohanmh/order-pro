@@ -50,6 +50,11 @@ internal sealed class PostPurchaseReceiptCommandHandler(
                 return Result.Failure<PurchaseReceiptResponse>(InventoryDocumentErrors.WarehouseVendorBranchMismatch);
             }
 
+            if (warehouse.IsDistributorManaged)
+            {
+                return Result.Failure<PurchaseReceiptResponse>(StockErrors.DistributorManagedStock);
+            }
+
             Result<byte[]> version = RowVersionParser.Parse(request.RowVersion);
             if (version.IsFailure)
             {

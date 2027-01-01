@@ -1,3 +1,4 @@
+using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranches;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Application.Stores.Queries.Vendors;
@@ -157,4 +158,33 @@ internal sealed class StoreVendorQueryRepository(IDapperQueryExecutor<CustomersQ
         const string sql = $"SELECT COUNT(*) {baseSql};{dataSql}";
         return executor.QueryPageAsync<StoreVendorBranchRow>(QueryConsistency.Eventual, "Customers.GetAdminStoreVendorBranchPage", sql, parameters, cancellationToken);
     }
+    public Task<IReadOnlyList<StoreBranchStatusRow>> GetStoreBranchStatusRowsAsync(Guid storeId, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT b.Id, b.StoreId, b.VendorId, b.VendorBranchId,
+                   c.OutSourceCompanyID AS OwnerCompanyId, c.OutSourceStatusID AS OwnerStatus,
+                   c.NationalCode, s.TagCode, s.PostalCode
+            FROM [customers].StoreVendorBranches AS b
+            LEFT JOIN [customers].Stores AS s ON s.Id = b.StoreId
+            LEFT JOIN [customers].Customers AS c ON c.Id = s.CustomerId AND c.IsDeleted = 0
+            WHERE b.StoreId = @StoreId
+            ORDER BY b.VendorId;
+            """;
+        return executor.QueryAsync<StoreBranchStatusRow>(QueryConsistency.Strong, "Customers.GetStoreBranchStatusRows", sql, new { StoreId = storeId }, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<BranchCustomerStatus>> GetBranchCustomerStatusesAsync(int[] companies, string[] nationalCodes, string tagCode, string postalCode, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT c.OutSourceCompanyID AS CompanyId, c.OutSourceStatusID AS StatusId
+            FROM [customers].Customers AS c
+            INNER JOIN [customers].Stores AS s ON s.CustomerId = c.Id
+            WHERE c.IsDeleted = 0 AND c.OutSourceCompanyID IN @Companies
+              AND c.NationalCode IN @NationalCodes
+              AND s.TagCode = @TagCode AND s.PostalCode = @PostalCode;
+            """;
+        return executor.QueryAsync<BranchCustomerStatus>(QueryConsistency.Strong, "Customers.GetBranchCustomerStatuses", sql,
+            new { Companies = companies, NationalCodes = nationalCodes, TagCode = tagCode, PostalCode = postalCode }, cancellationToken);
+    }
+
 }

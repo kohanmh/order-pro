@@ -1,3 +1,4 @@
+using OrderPro.Modules.Inventory.Domain.Distributor;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.Stock;
@@ -11,10 +12,11 @@ internal sealed class ReverseCommittedOrderItemCommandHandler(
     IStockReservationLotAllocationCommandRepository allocations,
     IStockMovementCommandRepository movements,
     IDateTimeProvider clock,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IDistributorReservationCommandRepository distributorReservations)
     : ICommandHandler<ReverseCommittedOrderItemCommand>
 {
     public Task<Result> Handle(ReverseCommittedOrderItemCommand request, CancellationToken cancellationToken) =>
         OrderItemReservationWorkflow.ReverseAsync(
-            stocks, lots, reservations, allocations, movements, clock, unitOfWork, request.OrderItemId, cancellationToken);
+            stocks, lots, reservations, allocations, movements, clock, unitOfWork, request.OrderItemId, cancellationToken, distributorReservations);
 }

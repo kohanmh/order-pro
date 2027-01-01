@@ -66,14 +66,19 @@ internal sealed class GetProductsByIdsQueryHandler(
         StoreProductScope storeProducts = StoreProductScope.Empty;
         if (storefront.Value is { } ctx)
         {
-            storeProducts = await storefrontPricing.ResolveScopeAsync(
+            Result<StoreProductScope> resolvedScope = await storefrontPricing.ResolveScopeAsync(
                 ctx.StoreId,
                 vendorId: null,
                 request.VisitorVendorBranchId,
                 ids,
                 request.VisitorProductIds,
                 cancellationToken);
-            storeProducts = storeProducts.RestrictToVendors(selectedVendorIds);
+            if (resolvedScope.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<GetProductsByIdsResponse>>(resolvedScope.Error);
+            }
+
+            storeProducts = resolvedScope.Value.RestrictToVendors(selectedVendorIds);
             if (!includeCatalogPreview)
             {
                 ids = [.. ids.Where(storeProducts.ProductIds.Contains)];
@@ -113,7 +118,14 @@ internal sealed class GetProductsByIdsQueryHandler(
 
         if (storefront.Value is not null)
         {
-            priced = await StorefrontStock.ApplyAsync(inventoryApi, request.StoreId, priced, cancellationToken);
+            Result<IReadOnlyList<ProductCardResponse>> stocked = await StorefrontStock.ApplyAsync(
+                inventoryApi, request.StoreId, priced, cancellationToken);
+            if (stocked.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<GetProductsByIdsResponse>>(stocked.Error);
+            }
+
+            priced = stocked.Value;
         }
 
         bool storeScoped = storefront.Value is not null;

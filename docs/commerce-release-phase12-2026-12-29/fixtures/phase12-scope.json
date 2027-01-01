@@ -1,0 +1,24 @@
+{
+  "clockUtc": "2026-12-29T08:00:00Z",
+  "sourceFixture": "docs/commerce-baseline-phase1-2026-12-29/fixtures/commerce-baseline.json",
+  "customers": 2,
+  "stores": 2,
+  "companies": 2,
+  "checks": [
+    "unauthorized branch with higher stock",
+    "visitor product limit",
+    "forbidden category",
+    "dedicated price",
+    "expired price",
+    "pack step",
+    "conflicting minimum",
+    "multi-branch cart",
+    "volume numeric carton and rial",
+    "combo fixed and gift",
+    "quantity 6 of 12",
+    "quantity 12 of 24",
+    "22 distinct carton factors",
+    "101 suggestion targets"
+  ],
+  "liveExecution": "blocked"
+}

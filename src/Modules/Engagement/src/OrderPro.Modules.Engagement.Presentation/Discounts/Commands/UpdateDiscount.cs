@@ -36,7 +36,6 @@ internal sealed class UpdateDiscount : IEndpoint
                 request.Priority,
                 request.UsageLimit,
                 request.MaximumDiscountedQuantity,
-                request.QuantityUnit,
                 request.PaymentMethodId,
                 request.StartsAtUtc,
                 request.EndsAtUtc,
@@ -81,7 +80,6 @@ internal sealed class UpdateDiscount : IEndpoint
         public int Priority { get; init; }
         public int UsageLimit { get; init; }
         public int MaximumDiscountedQuantity { get; init; }
-        public string QuantityUnit { get; init; } = string.Empty;
         public Guid? PaymentMethodId { get; init; }
         public DateTime? StartsAtUtc { get; init; }
         public DateTime? EndsAtUtc { get; init; }

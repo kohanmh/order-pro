@@ -1,3 +1,4 @@
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Catalog.Application.ProductStockAlerts.Queries;
 using Microsoft.Extensions.Logging.Abstractions;
 using OrderPro.Modules.Catalog.Domain.Products;
@@ -165,7 +166,7 @@ public sealed class GetProductQueryHandlerTests
             customerApi,
             customerApi,
             prices,
-            new StorefrontProductPricing(customerApi, prices, new UnusedPreview()),
+            new StorefrontProductPricing(customerApi, prices, new UnusedCatalogApi(), new UnusedPreview()),
             new FakeInventoryApi(),
             new FakeProductStockAlerts(),
             new UnusedStorage(),
@@ -509,5 +510,11 @@ public sealed class GetProductQueryHandlerTests
         public string ToPublicPath(string? relativePath) => throw new InvalidOperationException("storage");
 
         public string ToRelativePath(string? path) => throw new InvalidOperationException("storage");
+    }
+
+    private sealed class UnusedCatalogApi : ICatalogProductDirectoryApi
+    {
+        public Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(IReadOnlyCollection<Guid> productIds,
+            CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<CatalogProductLookupItem>>([]);
     }
 }

@@ -7,6 +7,7 @@ using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
+using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts;
@@ -237,7 +238,8 @@ public sealed class CheckoutUncertainResponseTests
                 engagement,
                 new ImmediateUnitOfWork(),
                 new FixedClock(),
-                NullLogger<CheckoutCartCommandHandler>.Instance);
+                NullLogger<CheckoutCartCommandHandler>.Instance,
+                new DisabledStockReservationCoordinator());
 
             return new Session(engagement, handler, cart.Id, payment.Id, delivery.Id, rowVersion);
         }
@@ -645,21 +647,9 @@ public sealed class CheckoutUncertainResponseTests
             Task.FromResult(Result.Success<IReadOnlyList<CatalogProductDiscountFacts>>(
                 [.. productIds.Distinct().Select(Facts)]));
 
-        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
-            ImportCatalogProductsRequest request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
-        public Task<ImportCatalogBrandsResponse> ImportBrandsAsync(
-            ImportCatalogBrandsRequest request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
-        public Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(
-            ImportCatalogCategoriesRequest request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
-        public Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
-            ImportCatalogProductCategoriesRequest request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
         public Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(
             IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default) =>
@@ -667,6 +657,19 @@ public sealed class CheckoutUncertainResponseTests
 
         private static CatalogProductDiscountFacts Facts(Guid productId) =>
             new(productId, "Product", "SKU", "piece", 1, 0, 1, 1, 0m, [], null, null);
+    
+        public Task<ImportCatalogBrandsResponse> ImportBrandsAsync(
+            ImportCatalogBrandsRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(
+            ImportCatalogCategoriesRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
+            ImportCatalogProductCategoriesRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
+            ImportCatalogProductsRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class MemoryPricing : IPricingQueryApi, IPricingImportApi
@@ -688,13 +691,7 @@ public sealed class CheckoutUncertainResponseTests
                 new(VendorBranchId, "Branch", "branch", VendorId, "Vendor", true)
             ]);
 
-        public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
-            ImportPricingVendorProductsRequest request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
-        public Task<ImportPricingVendorPricesResponse> ImportVendorPricesAsync(
-            ImportPricingVendorPricesRequest request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
         public Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
             IReadOnlyList<PricingVendorListPriceItem> items, Guid? vendorId = null, Guid? customerId = null,
@@ -756,6 +753,31 @@ public sealed class CheckoutUncertainResponseTests
                 1,
                 null,
                 null);
+    
+        public Task<ImportPricingVendorPricesResponse> ImportVendorPricesAsync(
+            ImportPricingVendorPricesRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
+            ImportPricingVendorProductsRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class DisabledStockReservationCoordinator : IOrderStockReservationCoordinator
+    {
+        public bool IsDistributorAtomicReservationEnabled => false;
+
+        public Task<Result> ReserveAsync(Order order, IReadOnlyList<OrderPro.Modules.Ordering.Domain.VendorOrders.VendorOrder> vendorOrders, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success());
+
+        public Task<Result> CancelBeforeDispatchAsync(
+            Guid orderId, Guid? vendorOrderId, string reasonCode, string idempotencyKey, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success());
+
+        public Task<Result> MarkReadyToSendAsync(Guid orderId, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success());
+
+        public Task<bool> HasDistributorReservationAsync(Guid orderId, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
     }
 
     private sealed class MemoryInventory : IInventoryAvailabilityApi

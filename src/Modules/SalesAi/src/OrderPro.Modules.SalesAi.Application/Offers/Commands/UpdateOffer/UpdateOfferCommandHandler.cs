@@ -1,7 +1,7 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.SalesAi.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Data;
 using OrderPro.Modules.SalesAi.Application.Offers;
 using OrderPro.Modules.SalesAi.Application.Policies;
@@ -13,7 +13,8 @@ internal sealed class UpdateOfferCommandHandler(
     ISalesPolicyCommandRepository policyRepository, IPersonalizedOfferCommandRepository offers,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
-    ICatalogProductClient catalog) : ICommandHandler<UpdateOfferCommand>
+    ICatalogQueryApi catalog,
+    StoreProductPurchasability purchasability) : ICommandHandler<UpdateOfferCommand>
 {
     public async Task<Result> Handle(UpdateOfferCommand request, CancellationToken cancellationToken)
     {
@@ -27,10 +28,19 @@ internal sealed class UpdateOfferCommandHandler(
         Guid? productId = request.ProductId is Guid id && id != Guid.Empty ? id : null;
         if (productId is Guid catalogId)
         {
-            IReadOnlySet<Guid> existing = await catalog.FindExistingProductIdsAsync([catalogId], cancellationToken);
-            if (!existing.Contains(catalogId))
+            Result productCheck = await OfferProductGate.EnsureAsync(
+                catalog,
+                purchasability,
+                catalogId,
+                request.CustomerId,
+                request.StoreId,
+                request.UserId,
+                request.SuggestedQuantity,
+                request.VisitorSession,
+                cancellationToken);
+            if (productCheck.IsFailure)
             {
-                return Result.Failure(SalesAiErrors.ProductNotOrderable);
+                return productCheck;
             }
         }
 

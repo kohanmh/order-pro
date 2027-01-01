@@ -350,14 +350,24 @@ internal sealed class GetPromotionCartQueryHandler(
             return Result.Failure<PromotionCartAppliedDiscount[]>(OrderingErrors.DiscountQuoteFailed);
         }
 
-        return Result.Success<PromotionCartAppliedDiscount[]>(
+        PromotionCartAppliedDiscount[] monetary =
         [
             .. quoted.Quote.Applied
                 .Where(discount => discount.AmountMinorUnits > 0)
                 .Select(discount => new PromotionCartAppliedDiscount(
                     discount.DiscountId,
                     discount.AmountMinorUnits))
-        ]);
+        ];
+        HashSet<Guid> monetaryIds = [.. monetary.Select(discount => discount.DiscountId)];
+        PromotionCartAppliedDiscount[] gifts =
+        [
+            .. quoted.Quote.VolumeRewards
+                .Select(reward => reward.DiscountId)
+                .Where(discountId => discountId != Guid.Empty && monetaryIds.Add(discountId))
+                .Distinct()
+                .Select(discountId => new PromotionCartAppliedDiscount(discountId, 0))
+        ];
+        return Result.Success<PromotionCartAppliedDiscount[]>([.. monetary, .. gifts]);
     }
 
     private static bool CatalogFallback(VerifiedQuote quote, CartItemResponse item) =>

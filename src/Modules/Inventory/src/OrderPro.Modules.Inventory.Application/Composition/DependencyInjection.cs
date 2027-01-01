@@ -12,6 +12,8 @@ public static class DependencyInjection
         services.AddScoped<InventoryReadApi>();
         services.AddScoped<IInventoryAssistantApi>(provider => provider.GetRequiredService<InventoryReadApi>());
         services.AddScoped<IInventoryIntelligenceApi>(provider => provider.GetRequiredService<InventoryReadApi>());
+        services.AddScoped<IStoreSellableInventoryApi, StoreSellableInventoryApi>();
+        services.AddScoped<OrderPro.Modules.Inventory.Application.Stocks.Queries.Shared.SellableStockRequestCache>();
         return services;
     }
 }

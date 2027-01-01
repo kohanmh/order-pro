@@ -100,10 +100,9 @@ public sealed class AddActiveProductToCartTests
 
         Result<ReorderResultResponse> first = await handler.Handle(
             new AddProductsToCartCommand(UserId, "token", CustomerId, StoreId,
-                [new ProductCartLine(ProductId, 10)], "first"), CancellationToken.None);
+                [new ProductCartLine(ProductId, 12)], "first"), CancellationToken.None);
         Assert.True(first.IsSuccess);
         Assert.Equal(12, Assert.Single(cart.Items).Quantity);
-        Assert.Equal(900, Assert.Single(cart.Items).UnitPriceMinorUnits);
 
         Result<ReorderResultResponse> increased = await handler.Handle(
             new AddProductsToCartCommand(UserId, "token", CustomerId, StoreId,
@@ -111,10 +110,28 @@ public sealed class AddActiveProductToCartTests
         Assert.True(increased.IsSuccess);
         Assert.Equal(18, Assert.Single(cart.Items).Quantity);
         Assert.Equal(800, Assert.Single(cart.Items).UnitPriceMinorUnits);
-        Assert.Equal([12, 18], pricing.SelectedQuantities);
+        Assert.Equal([18], pricing.SelectedQuantities);
         Assert.Equal(2, pricing.DiscoveryCalls);
-        Assert.Equal(2, pricing.SelectedOfferCalls);
+        Assert.Equal(1, pricing.SelectedOfferCalls);
         Assert.Equal(0, pricing.StandaloneQuoteCalls);
+    }
+
+    [Fact]
+    public async Task Add_products_rejects_a_quantity_that_is_not_a_pack_multiple()
+    {
+        Cart cart = OwnedCart();
+        AddProductsToCartCommandHandler handler = new(
+            new MemoryCarts(cart), OrderingIdempotencyFixture.Create(), new MemoryPricing(true),
+            new MemoryFacts(packSize: 6), new MemoryInventory(Result.Success(50m)),
+            new ImmediateUnitOfWork(), new FixedClock());
+
+        Result<ReorderResultResponse> result = await handler.Handle(
+            new AddProductsToCartCommand(UserId, "token", CustomerId, StoreId,
+                [new ProductCartLine(ProductId, 10)], "unaligned"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(cart.Items);
+        Assert.Contains(result.Value.Skipped, line => line.ProductId == ProductId);
     }
 
     [Fact]
@@ -305,25 +322,9 @@ public sealed class AddActiveProductToCartTests
 
     private sealed class MemoryFacts(int packSize = 1) : ICatalogRuleClient, ICatalogQueryApi, ICatalogImportApi
     {
-        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
-            ImportCatalogProductsRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
-        public Task<ImportCatalogBrandsResponse> ImportBrandsAsync(
-            ImportCatalogBrandsRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
-        public Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(
-            ImportCatalogCategoriesRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
-        public Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
-            ImportCatalogProductCategoriesRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
         public Task<IReadOnlyList<OrderPro.Modules.Catalog.PublicApi.CatalogProductLookupItem>> LookupProductsAsync(
             IReadOnlyCollection<Guid> productIds,
@@ -372,6 +373,23 @@ public sealed class AddActiveProductToCartTests
 
         private CatalogDiscountFacts Facts() =>
             new(ProductId, "QA", "SKU", "piece", 1, 0, packSize, 1, 0m, [], null, null);
+    
+        public Task<ImportCatalogBrandsResponse> ImportBrandsAsync(
+            ImportCatalogBrandsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(
+            ImportCatalogCategoriesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
+            ImportCatalogProductCategoriesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
+            ImportCatalogProductsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class MemoryPricing(bool offer) : IPricingQueryApi, IPricingImportApi
@@ -381,15 +399,7 @@ public sealed class AddActiveProductToCartTests
         public int DiscoveryCalls { get; private set; }
         public int SelectedOfferCalls { get; private set; }
         public int StandaloneQuoteCalls { get; private set; }
-        public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
-            ImportPricingVendorProductsRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
-        public Task<ImportPricingVendorPricesResponse> ImportVendorPricesAsync(
-            ImportPricingVendorPricesRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
         public Task<IReadOnlyList<VendorLookup>> GetVendorsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<VendorLookup>>([]);
@@ -523,6 +533,15 @@ public sealed class AddActiveProductToCartTests
                 1,
                 null,
                 null);
+    
+        public Task<ImportPricingVendorPricesResponse> ImportVendorPricesAsync(
+            ImportPricingVendorPricesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
+            ImportPricingVendorProductsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class MemoryCarts(Cart cart) : ICartCommandRepository

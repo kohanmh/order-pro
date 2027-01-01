@@ -10,5 +10,6 @@ internal sealed class SetCartCouponsCommandValidator : AbstractValidator<SetCart
         RuleFor(x => x.CouponCodes).NotNull();
         RuleFor(x => x.RowVersion).NotEmpty();
         RuleFor(x => x.IdempotencyKey).ValidIdempotencyKey();
+        RuleFor(x => x.BearerToken).NotEmpty();
     }
 }

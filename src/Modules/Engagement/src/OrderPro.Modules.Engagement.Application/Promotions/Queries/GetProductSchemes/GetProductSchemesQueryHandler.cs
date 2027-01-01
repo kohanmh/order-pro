@@ -8,6 +8,7 @@ using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotions;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.Shared;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Ordering.PublicApi;
 
@@ -112,10 +113,7 @@ internal sealed class GetProductSchemesQueryHandler(
             customerId,
             piecesPerCarton,
             cancellationToken);
-        if (cart.Error is not null)
-        {
-            return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(cart.Error);
-        }
+        bool cartProgressAvailable = !cart.Unavailable;
 
         DateTime now = dateTimeProvider.UtcNow;
         var load = Stopwatch.StartNew();
@@ -159,16 +157,12 @@ internal sealed class GetProductSchemesQueryHandler(
                 || x.VendorIds.Contains(productVendorId))
             .Select(x =>
             {
-                LadderProgress? progress = x.Scheme.Category == DiscountCategory.Volume
-                    ? VolumeIndependentProgressPolicy.Summarize(
-                        x,
-                        BuildSchemeLines(x, request.ProductId, Math.Max(0, request.Quantity), piecesPerCarton, cart))
-                    : DiscountProgressPolicy.Calculate(
-                        x,
-                        Math.Max(0, request.Quantity),
-                        piecesPerCarton,
-                        cart.SubtotalMinorUnits,
-                        cart.ProductIds.ToHashSet());
+                LadderProgress? progress = ResolveSchemeProgress(
+                    cartProgressAvailable,
+                    x,
+                    request,
+                    piecesPerCarton,
+                    cart);
                 LadderProgressResponse? progressResponse = progress is null
                     ? null
                     : new LadderProgressResponse(
@@ -188,7 +182,7 @@ internal sealed class GetProductSchemesQueryHandler(
                     now.AddDays(3),
                     progressResponse,
                     endingSoonOverride: false);
-                if (x.Scheme.Category != DiscountCategory.Volume)
+                if (x.Scheme.Category != DiscountCategory.Volume || !cartProgressAvailable)
                 {
                     return response;
                 }
@@ -200,21 +194,7 @@ internal sealed class GetProductSchemesQueryHandler(
                         .. VolumeIndependentProgressPolicy.Evaluate(
                             x,
                             BuildSchemeLines(x, request.ProductId, Math.Max(0, request.Quantity), piecesPerCarton, cart))
-                            .Select(tier => new VolumeTierProgressResponse(
-                                tier.TierId,
-                                tier.TierOrder,
-                                tier.CalculationBasis,
-                                tier.MinValue,
-                                tier.MaxValue,
-                                tier.CurrentValue,
-                                tier.RemainingValue,
-                                tier.ProgressPercent,
-                                tier.IsEligible,
-                                tier.IsSelected,
-                                tier.ExceededMaximum,
-                                tier.RewardText,
-                                tier.Status,
-                                tier.EligibleProductIds))
+                            .Select(VolumeTierProgressMapper.ToResponse)
                     ]
                 };
             })
@@ -254,6 +234,33 @@ internal sealed class GetProductSchemesQueryHandler(
         return items;
     }
 
+    private static LadderProgress? ResolveSchemeProgress(
+        bool cartProgressAvailable,
+        DiscountCandidate candidate,
+        GetProductSchemesQuery request,
+        int piecesPerCarton,
+        CartProgressContext cart)
+    {
+        if (!cartProgressAvailable)
+        {
+            return null;
+        }
+
+        if (candidate.Scheme.Category == DiscountCategory.Volume)
+        {
+            return VolumeIndependentProgressPolicy.Summarize(
+                candidate,
+                BuildSchemeLines(candidate, request.ProductId, Math.Max(0, request.Quantity), piecesPerCarton, cart));
+        }
+
+        return DiscountProgressPolicy.Calculate(
+            candidate,
+            Math.Max(0, request.Quantity),
+            piecesPerCarton,
+            cart.SubtotalMinorUnits,
+            cart.ProductIds.ToHashSet());
+    }
+
     private async Task<CartProgressContext> LoadCartProgressAsync(
         GetProductSchemesQuery request,
         Guid? customerId,
@@ -276,7 +283,7 @@ internal sealed class GetProductSchemesQueryHandler(
             cancellationToken);
         if (snapshot.IsFailure)
         {
-            return CartProgressContext.Failed(snapshot.Error);
+            return CartProgressContext.UnavailableProgress();
         }
 
         Dictionary<Guid, int> quantities = [];
@@ -305,21 +312,25 @@ internal sealed class GetProductSchemesQueryHandler(
         pieces[focusId] = focusPiecesPerCarton;
         if (productIds.Length > 0)
         {
-            Result<IReadOnlyList<CatalogProductDiscountFacts>> facts =
-                await catalogApi.GetProductDiscountFactsManyAsync(
-                    productIds,
-                    scopedCustomer,
-                    storeId,
-                    request.UserId,
-                    cancellationToken);
-            if (facts.IsFailure)
+            foreach (Guid[] batch in productIds.Chunk(CatalogProductDiscountFactsLimits.MaxProductIds))
             {
-                return CartProgressContext.Failed(facts.Error);
-            }
+                cancellationToken.ThrowIfCancellationRequested();
+                Result<IReadOnlyList<CatalogProductDiscountFacts>> facts =
+                    await catalogApi.GetProductDiscountFactsManyAsync(
+                        batch,
+                        scopedCustomer,
+                        storeId,
+                        request.UserId,
+                        cancellationToken);
+                if (facts.IsFailure)
+                {
+                    return CartProgressContext.UnavailableProgress();
+                }
 
-            foreach (CatalogProductDiscountFacts fact in facts.Value)
-            {
-                pieces[fact.ProductId] = Math.Max(0, fact.PiecesPerCarton);
+                foreach (CatalogProductDiscountFacts fact in facts.Value)
+                {
+                    pieces[fact.ProductId] = Math.Max(0, fact.PiecesPerCarton);
+                }
             }
 
             pieces[focusId] = focusPiecesPerCarton > 0 ? focusPiecesPerCarton : pieces.GetValueOrDefault(focusId);
@@ -390,7 +401,8 @@ internal sealed class GetProductSchemesQueryHandler(
         IReadOnlyList<int> PiecesPerCarton,
         long SubtotalMinorUnits,
         Error? Error,
-        IReadOnlyList<long> UnitPrices)
+        IReadOnlyList<long> UnitPrices,
+        bool Unavailable = false)
     {
         public static CartProgressContext FromRequest(GetProductSchemesQuery request, int focusPiecesPerCarton)
         {
@@ -411,7 +423,7 @@ internal sealed class GetProductSchemesQueryHandler(
                 [.. ids.Select(_ => 0L)]);
         }
 
-        public static CartProgressContext Failed(Error error) =>
-            new([], [], [], 0, error, []);
+        public static CartProgressContext UnavailableProgress() =>
+            new([], [], [], 0, null, [], Unavailable: true);
     }
 }

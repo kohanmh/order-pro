@@ -100,14 +100,14 @@ public sealed class EngagementTypedReadSqlTests
                 Assert.Equal(banner.Id, detail.Header!.Id);
                 Assert.Equal(customer, Assert.Single(detail.CustomerIds));
                 Assert.Equal(category, Assert.Single(detail.CategoryIds));
-                Assert.Equal(banner.Id, Assert.Single((await banners.GetPageAsync("Fixture banner", 1, 10, ct)).Items).Id);
+                Assert.Equal(banner.Id, Assert.Single((await banners.GetPageAsync("Fixture banner", 1, 10, null, null, null, ct)).Items).Id);
                 Assert.Equal(banner.Id, Assert.Single(await banners.GetHomepageAsync(customer, [], null, now, ct)).Id);
                 Assert.Empty(await banners.GetHomepageAsync(Guid.NewGuid(), [], null, now, ct));
                 Assert.Equal("fixture/banner.jpg", await banners.GetMediaAsync(banner.Id, now, ct));
 
                 IPushCampaignQueryRepository campaigns = services.GetRequiredService<IPushCampaignQueryRepository>();
                 Assert.Equal(campaign.Id, (await campaigns.GetDetailAsync(campaign.Id, ct))!.Id);
-                Assert.Equal(campaign.Id, Assert.Single((await campaigns.GetPageAsync("Fixture campaign", 1, 10, ct)).Items).Id);
+                Assert.Equal(campaign.Id, Assert.Single((await campaigns.GetPageAsync("Fixture campaign", 1, 10, null, null, null, ct)).Items).Id);
                 Assert.Equal(campaign.Id, (await campaigns.GetAudienceAsync(campaign.Id, ct))!.Id);
                 INotificationInboxQueryRepository notifications = services.GetRequiredService<INotificationInboxQueryRepository>();
                 Assert.NotNull(await notifications.GetAsync(campaign.Id, actor, ct));
@@ -121,9 +121,9 @@ public sealed class EngagementTypedReadSqlTests
                 Assert.Equal(promotion.Id, Assert.Single((await promotions.GetPageAsync("FIX-PROMO", 1, 10, ct)).Items).Id);
                 IDiscountLedgerQueryRepository ledger = services.GetRequiredService<IDiscountLedgerQueryRepository>();
                 Assert.Equal(usage.Id, (await ledger.GetUsageAsync(usage.Id, ct))!.Id);
-                Assert.Equal(usage.Id, Assert.Single((await ledger.GetUsagePageAsync(null, [], 1, 10, ct)).Items).Id);
+                Assert.Equal(usage.Id, Assert.Single((await ledger.GetUsagePageAsync(null, [], 1, 10, null, null, ct)).Items).Id);
                 Assert.Equal(line.Id, (await ledger.GetLineAsync(line.Id, ct))!.Id);
-                Assert.Equal(line.Id, Assert.Single((await ledger.GetLinePageAsync("FIX-DISC", 1, 10, ct)).Items).Id);
+                Assert.Equal(line.Id, Assert.Single((await ledger.GetLinePageAsync("FIX-DISC", 1, 10, null, null, ct)).Items).Id);
 
                 IDiscountReservationQueryRepository reservations = services.GetRequiredService<IDiscountReservationQueryRepository>();
                 IReadOnlyList<EngagementStaleReservation> firstPage = await reservations.ListStaleAsync(now, 1, null, null, ct);

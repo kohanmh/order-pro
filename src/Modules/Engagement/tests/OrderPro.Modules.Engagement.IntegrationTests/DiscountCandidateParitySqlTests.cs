@@ -431,7 +431,6 @@ public sealed class DiscountCandidateParitySqlTests
                 MinimumCartAmount decimal(18,2) NOT NULL,
                 MaximumDiscountAmount decimal(18,2) NOT NULL,
                 PaymentMethodId uniqueidentifier NULL,
-                QuantityUnit nvarchar(10) NOT NULL,
                 MinimumQuantity int NOT NULL,
                 IsExclusive bit NOT NULL,
                 IsActive bit NOT NULL,
@@ -466,11 +465,28 @@ public sealed class DiscountCandidateParitySqlTests
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 DiscountId uniqueidentifier NOT NULL,
                 TierOrder int NOT NULL,
-                CalculationBasis nvarchar(10) NOT NULL);
+                CalculationBasis nvarchar(10) NOT NULL,
+                ThresholdFrom decimal(18,6) NULL,
+                ThresholdTo decimal(18,6) NULL,
+                RewardKind nvarchar(20) NULL,
+                PercentValue decimal(9,4) NULL,
+                FixedAmount decimal(18,2) NULL,
+                MinDistinctProducts int NULL,
+                MaxDistinctProducts int NULL,
+                MinQuantity int NULL,
+                MaxQuantity int NULL,
+                MinCartons decimal(18,6) NULL,
+                MaxCartons decimal(18,6) NULL,
+                MinAmount bigint NULL,
+                MaxAmount bigint NULL,
+                RewardScope tinyint NOT NULL DEFAULT 0);
             CREATE TABLE [engagement].DiscountTierProducts (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 DiscountTierId uniqueidentifier NOT NULL,
-                ProductId uniqueidentifier NOT NULL);
+                ProductId uniqueidentifier NOT NULL,
+                MinQuantity int NULL,
+                MaxQuantity int NULL,
+                IsRequired bit NOT NULL DEFAULT 0);
             """);
     }
 
@@ -489,11 +505,11 @@ public sealed class DiscountCandidateParitySqlTests
             """
             INSERT INTO [engagement].Discounts
                 (Id, Name, Code, RequiresCode, Category, ValueKind, Value, MinimumCartAmount,
-                 MaximumDiscountAmount, PaymentMethodId, QuantityUnit, MinimumQuantity, IsExclusive,
+                 MaximumDiscountAmount, PaymentMethodId, MinimumQuantity, IsExclusive,
                  IsActive, StartsAtUtc, EndsAtUtc, Priority, UsageLimit, UsageCount, ReservedUsageCount,
                  MaximumDiscountedQuantity, DiscountedQuantity, ReservedDiscountedQuantity, CreatedAtUtc)
             VALUES
-                (@Id, @Code, @Code, @RequiresCode, @Category, 'Percent', 10, 0, 0, NULL, 'Piece', 0, 0,
+                (@Id, @Code, @Code, @RequiresCode, @Category, 'Percent', 10, 0, 0, NULL, 0, 0,
                  @IsActive, @StartsAtUtc, @EndsAtUtc, @Priority, 0, 0, 0, 0, 0, 0, SYSUTCDATETIME());
             """,
             connection);

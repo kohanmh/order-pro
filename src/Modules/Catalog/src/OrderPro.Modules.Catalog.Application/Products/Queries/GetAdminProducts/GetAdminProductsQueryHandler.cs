@@ -5,12 +5,13 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProducts;
 
 internal sealed class GetAdminProductsQueryHandler(
     IAdminProductQueryRepository repository,
-    IStorageProvider storage)
+    IStorageProvider storage, IPricingQueryApi pricingApi)
     : IQueryHandler<GetAdminProductsQuery, PaginatedResult<ProductAdminResponse>>
 {
     public async Task<Result<PaginatedResult<ProductAdminResponse>>> Handle(
@@ -23,7 +24,6 @@ internal sealed class GetAdminProductsQueryHandler(
             request.SearchTerm);
 
         string normalized = PersianSearchNormalizer.NormalizeCollapsed(term);
-
         string? unit = null;
         if (!string.IsNullOrWhiteSpace(request.Unit))
         {
@@ -55,8 +55,10 @@ internal sealed class GetAdminProductsQueryHandler(
             sortDescending = descending.Value;
         }
 
-        (int totalCount, IReadOnlyList<ProductAdminRow> rows) = await repository.GetAdminProductsAsync(request, term, normalized, unit, sortKey, sortDescending, page, pageSize, cancellationToken);
-        List<ProductAdminResponse> items = await ProductAdminComposer.ComposeAsync(rows, storage);
+        IReadOnlyList<Guid> vendorProductIds = request.VendorId is Guid vendor && vendor != Guid.Empty
+            ? await pricingApi.GetActiveProductIdsForVendorAsync(vendor, cancellationToken) : [];
+        (int totalCount, IReadOnlyList<ProductAdminRow> rows) = await repository.GetAdminProductsAsync(request, term, normalized, unit, sortKey, sortDescending, page, pageSize, vendorProductIds, cancellationToken);
+        List<ProductAdminResponse> items = await ProductAdminComposer.ComposeAsync(rows, storage, pricingApi, cancellationToken);
 
         return new PaginatedResult<ProductAdminResponse>(items, page, pageSize, totalCount);
     }

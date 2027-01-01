@@ -19,7 +19,7 @@ internal sealed class GetAdminBannersQueryHandler(
             request.PageSize,
             request.SearchTerm);
 
-        (int totalCount, IReadOnlyList<BannerAdminListRow> rows) = await queries.GetPageAsync(term, page, pageSize, cancellationToken);
+        (int totalCount, IReadOnlyList<BannerAdminListRow> rows) = await queries.GetPageAsync(term, page, pageSize, request.IsActive, request.StartsFromUtc, request.StartsToUtc, cancellationToken);
         var items = rows.Select(row => BannerAdminMapping.ToListResponse(row, storage)).ToList();
         return new PaginatedResult<BannerAdminListItemResponse>(items, page, pageSize, totalCount);
     }

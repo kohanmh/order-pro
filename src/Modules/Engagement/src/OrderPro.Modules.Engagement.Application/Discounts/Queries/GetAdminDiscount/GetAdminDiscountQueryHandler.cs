@@ -102,11 +102,6 @@ internal sealed class GetAdminDiscountQueryHandler(
                 vendorNames.GetValueOrDefault(vendorId) ?? string.Empty))
         ];
 
-        if (!TryMapQuantityUnit(row.QuantityUnit, out string quantityUnit))
-        {
-            return Result.Failure<GetAdminDiscountResponse>(DiscountErrors.InvalidQuantityUnit);
-        }
-
         if (!TryMapComboRules(row.ComboRulesJson, out ComboDiscountRules? comboRules))
         {
             return Result.Failure<GetAdminDiscountResponse>(DiscountErrors.InvalidComboRules);
@@ -127,7 +122,6 @@ internal sealed class GetAdminDiscountQueryHandler(
             row.Priority,
             row.UsageLimit,
             row.MaximumDiscountedQuantity,
-            quantityUnit,
             row.PaymentMethodId,
             row.StartsAtUtc,
             row.EndsAtUtc,
@@ -142,24 +136,6 @@ internal sealed class GetAdminDiscountQueryHandler(
             tiers,
             comboRules,
             DiscountImagePlanner.ToPublicOrNull(storage, row.ImagePath));
-    }
-
-    internal static bool TryMapQuantityUnit(string? raw, out string quantityUnit)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            quantityUnit = nameof(DiscountQuantityUnit.Piece);
-            return true;
-        }
-
-        if (DiscountQuantityUnits.TryParse(raw, out DiscountQuantityUnit unit))
-        {
-            quantityUnit = unit.ToString();
-            return true;
-        }
-
-        quantityUnit = string.Empty;
-        return false;
     }
 
     internal static bool TryMapComboRules(string? json, out ComboDiscountRules? comboRules)
@@ -207,7 +183,7 @@ internal sealed class GetAdminDiscountQueryHandler(
                     option.Title))
                 .ToArray(),
             tier.TierOrder,
-            string.IsNullOrWhiteSpace(tier.CalculationBasis) ? "Unit" : tier.CalculationBasis,
+            "Stepped",
             tier.MinQuantity,
             tier.MaxQuantity,
             tierProducts.Where(product => product.DiscountTierId == tier.Id)
@@ -215,6 +191,20 @@ internal sealed class GetAdminDiscountQueryHandler(
                     product.Id,
                     productNames.GetValueOrDefault(product.Id) ?? string.Empty,
                     0))
+                .ToArray(),
+            tier.MinDistinctProducts,
+            tier.MaxDistinctProducts,
+            tier.MinCartons,
+            tier.MaxCartons,
+            tier.MinAmount,
+            tier.MaxAmount,
+            tier.RewardScope == 1 ? "AllPresentTierProducts" : "QualifiedProducts",
+            tierProducts.Where(product => product.DiscountTierId == tier.Id)
+                .Select(product => new GetAdminDiscountTierProductResponse(
+                    product.Id,
+                    product.MinQuantity,
+                    product.MaxQuantity,
+                    product.IsRequired))
                 .ToArray())).ToList();
 
     private static List<GetAdminDiscountNamedRef> ExpandCategoryPaths(
@@ -287,7 +277,6 @@ internal sealed class DiscountAdminDetailDataRow
     public int Priority { get; init; }
     public int UsageLimit { get; init; }
     public int MaximumDiscountedQuantity { get; init; }
-    public string QuantityUnit { get; init; } = string.Empty;
     public Guid? PaymentMethodId { get; init; }
     public DateTime? StartsAtUtc { get; init; }
     public DateTime? EndsAtUtc { get; init; }
@@ -304,19 +293,28 @@ internal sealed class DiscountAdminIdRow
 internal sealed class DiscountAdminTierRow
 {
     public Guid Id { get; init; }
-    public decimal? MinQuantity { get; init; }
-    public decimal? MaxQuantity { get; init; }
+    public int? MinQuantity { get; init; }
+    public int? MaxQuantity { get; init; }
     public string RewardKind { get; init; } = "";
     public decimal? Percent { get; init; }
     public decimal? FixedAmount { get; init; }
     public int TierOrder { get; init; }
-    public string CalculationBasis { get; init; } = "";
+    public decimal? MinCartons { get; init; }
+    public decimal? MaxCartons { get; init; }
+    public long? MinAmount { get; init; }
+    public long? MaxAmount { get; init; }
+    public byte RewardScope { get; init; }
+    public int? MinDistinctProducts { get; init; }
+    public int? MaxDistinctProducts { get; init; }
 }
 
 internal sealed class DiscountAdminTierProductRow
 {
     public Guid DiscountTierId { get; init; }
     public Guid Id { get; init; }
+    public int? MinQuantity { get; init; }
+    public int? MaxQuantity { get; init; }
+    public bool IsRequired { get; init; }
 }
 
 internal sealed class DiscountAdminGiftOptionRow

@@ -1,3 +1,4 @@
+using OrderPro.Modules.Inventory.Domain.Distributor;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.Stock;
@@ -11,7 +12,8 @@ internal sealed class ExpireReservationsMaintenanceCommandHandler(
     IStockReservationLotAllocationCommandRepository allocations,
     IStockMovementCommandRepository movements,
     IDateTimeProvider clock,
-    IUnitOfWork unitOfWork) : ICommandHandler<ExpireReservationsMaintenanceCommand, MaintenanceCountResponse>
+    IUnitOfWork unitOfWork,
+    IDistributorReservationCommandRepository distributorReservations) : ICommandHandler<ExpireReservationsMaintenanceCommand, MaintenanceCountResponse>
 {
     public async Task<Result<MaintenanceCountResponse>> Handle(
         ExpireReservationsMaintenanceCommand request,
@@ -31,6 +33,11 @@ internal sealed class ExpireReservationsMaintenanceCommandHandler(
                 await reservations.GetExpiredActiveAsync(now, limit, ct);
             foreach (StockReservation reservation in toExpire)
             {
+                if (await distributorReservations.ExistsForOrderLineAsync(reservation.OrderItemId, ct))
+                {
+                    continue;
+                }
+
                 Stock? stock = await stocks.GetByIdAsync(reservation.StockId, ct);
                 if (stock is null)
                 {

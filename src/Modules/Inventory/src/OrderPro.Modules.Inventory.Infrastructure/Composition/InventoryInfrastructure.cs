@@ -1,3 +1,7 @@
+using OrderPro.Modules.Inventory.Domain.Distributor;
+using OrderPro.Modules.Inventory.PublicApi;
+using OrderPro.Modules.Inventory.Infrastructure.Distributor;
+using OrderPro.Modules.Inventory.Infrastructure.PublicApi;
 using System.Reflection;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
@@ -56,6 +60,11 @@ public static class InventoryInfrastructure
         services.AddScoped<IRouteReturnReceiptCommandRepository, RouteReturnReceiptRepository>();
         services.AddScoped<StockTransferWorkflow>();
         services.AddScoped<IInventoryCaller, InventoryCaller>();
+        services.AddScoped<IDistributorStockReservationApi, DistributorStockReservationApi>();
+        services.AddScoped<IDistributorReservationLookup, DistributorReservationLookup>();
+        services.AddScoped<IDistributorTransferEventCommandRepository, DistributorTransferEventCommandRepository>();
+        services.AddScoped<IDistributorReservationCommandRepository, DistributorReservationCommandRepository>();
+        services.ConfigureOptions<ConfigureProcessDistributorTransferEventsJob>();
         services.AddHttpContextAccessor();
         services.AddScoped<InventoryReservedDomainEventHandler>();
         services.AddScoped<InventoryReleasedDomainEventHandler>();
@@ -71,6 +80,7 @@ public static class InventoryInfrastructure
         routes.AddDomainHandler<InventoryReleasedDomainEvent, InventoryReleasedDomainEventHandler>();
         routes.AddDomainHandler<InventoryReservationFailedDomainEvent, InventoryReservationFailedDomainEventHandler>();
         routes.AddOutgoing<InventoryReservedIntegrationEvent>();
+        routes.AddOutgoing<DistributorOrderAcceptedIntegrationEvent>();         routes.AddOutgoing<DistributorOrderRejectedIntegrationEvent>();         routes.AddOutgoing<DistributorOrderReconciledIntegrationEvent>();         routes.AddOutgoing<DistributorOrderOutcomeUnknownIntegrationEvent>();
         routes.AddOutgoing<InventoryReleasedIntegrationEvent>();
         routes.AddOutgoing<InventoryReservationFailedIntegrationEvent>();
         services.AddModuleMessaging<InventoryWriteModule, InventoryDbContext, IUnitOfWork>(routes,

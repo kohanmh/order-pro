@@ -39,9 +39,7 @@ internal sealed class AssistantQueryRepository(IDapperQueryExecutor<InventoryQue
                 ISNULL(SUM(s.[OnHandQuantity]), 0) AS {nameof(AssistantAvailabilityResponse.OnHand)},
                 ISNULL(SUM(s.[ReservedQuantity]), 0) AS {nameof(AssistantAvailabilityResponse.Reserved)},
                 ISNULL(SUM(s.[QuarantinedQuantity]), 0) AS {nameof(AssistantAvailabilityResponse.Quarantined)},
-                ISNULL(SUM(CASE WHEN s.[OnHandQuantity] - s.[ReservedQuantity] - s.[QuarantinedQuantity] < 0
-                    THEN CAST(0 AS decimal(12,2))
-                    ELSE s.[OnHandQuantity] - s.[ReservedQuantity] - s.[QuarantinedQuantity] END), 0)
+                ISNULL(SUM({SellableStockSql.RowAvailableS}), 0)
                     AS {nameof(AssistantAvailabilityResponse.Available)},
                 COUNT(*) AS {nameof(AssistantAvailabilityResponse.WarehouseCount)}
             FROM [inventory].[Stocks] AS s

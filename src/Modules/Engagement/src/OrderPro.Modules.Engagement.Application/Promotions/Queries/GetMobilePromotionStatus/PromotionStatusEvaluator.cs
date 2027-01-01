@@ -8,6 +8,7 @@ using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotions;
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.Shared;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Ordering.PublicApi;
@@ -21,7 +22,7 @@ internal sealed class PromotionStatusEvaluator(
     ICatalogClient catalogClient,
     ICustomerDirectoryApi customerApi,
     IPricingAvailabilityApi pricingApi,
-    ICatalogPromotionApi catalogApi,
+    ICatalogQueryApi catalogApi,
     ILogger<PromotionStatusEvaluator>? logger = null)
     : IPromotionStatusEvaluator
 {
@@ -54,17 +55,21 @@ internal sealed class PromotionStatusEvaluator(
             null,
             []);
 
-        IReadOnlyList<Guid> branchIds = await customerApi.GetStoreVendorBranchIdsAsync(storeId, cancellationToken);
         HashSet<Guid> assignedVendors = [];
         if (loaded.Any(candidate => candidate.ProductIds.Count == 0 && candidate.VendorIds.Count > 0))
         {
-            IReadOnlyList<Guid> assigned = await customerApi.GetAssignedVendorIdsForStoreAsync(
+            Result<IReadOnlyList<Guid>> assigned = await customerApi.LookupAssignedVendorIdsForStoreAsync(
                 storeId, cancellationToken);
-            assignedVendors = assigned.Where(id => id != Guid.Empty).ToHashSet();
+            if (assigned.IsFailure)
+            {
+                return [.. ids.Select(id => (id, Result.Failure<MobilePromotionStatusResponse>(DiscountErrors.SupplyUnavailable)))];
+            }
+
+            assignedVendors = assigned.Value.Where(id => id != Guid.Empty).ToHashSet();
         }
 
         Result<SharedOfferScope> offerScope = await LoadSharedOfferScopeAsync(
-            userId, customerId, storeId, loaded, branchIds, cancellationToken);
+            userId, customerId, storeId, loaded, cancellationToken);
         if (offerScope.IsFailure)
         {
             return [.. ids.Select(id => (id, Result.Failure<MobilePromotionStatusResponse>(offerScope.Error)))];
@@ -76,7 +81,7 @@ internal sealed class PromotionStatusEvaluator(
         [
             .. loaded
                 .Where(candidate => candidate.Scheme.Category == DiscountCategory.Volume
-                    && candidate.Tiers.Any(tier => tier.CalculationBasis == VolumeCalculationBasis.Carton)
+                    && candidate.Tiers.Any(tier => tier.HasCartonCondition)
                     && candidate.ProductIds.Count > 0)
                 .SelectMany(candidate => offerScope.Value.OfferedByPromotion.GetValueOrDefault(candidate.Scheme.Id) ?? [])
                 .Distinct()
@@ -217,8 +222,7 @@ internal sealed class PromotionStatusEvaluator(
         ];
 
         PromotionCartAppliedDiscount? match = cart?.AppliedDiscounts
-            .FirstOrDefault(entry => entry.DiscountId == candidate.Scheme.Id
-                && entry.AmountMinorUnits > 0);
+            .FirstOrDefault(entry => entry.DiscountId == candidate.Scheme.Id);
         bool applied = match is not null;
         long? appliedAmount = match?.AmountMinorUnits;
         bool? comboPurchaseMet = comboQualification is null
@@ -233,7 +237,7 @@ internal sealed class PromotionStatusEvaluator(
             cart?.CouponCodes ?? [],
             comboPurchaseMet);
         bool amountDependsOnPricing = candidate.Scheme.MinimumCartAmount > 0
-            || candidate.Tiers.Any(tier => tier.CalculationBasis == VolumeCalculationBasis.Amount);
+            || candidate.Tiers.Any(tier => tier.HasAmountCondition);
         if (cart is { PricingComplete: false } && amountDependsOnPricing)
         {
             statusCode = MobilePromotionStatusCodes.Unavailable;
@@ -279,7 +283,6 @@ internal sealed class PromotionStatusEvaluator(
             [.. candidate.CategoryIds],
             candidate.Scheme.Name,
             candidate.Scheme.Category.ToString(),
-            candidate.Scheme.QuantityUnit.ToString(),
             comboQualification,
             comboRewardKind == "Fixed" ? "FixedAmount" : comboRewardKind,
             comboRules?.GiftOptions,
@@ -298,21 +301,7 @@ internal sealed class PromotionStatusEvaluator(
                                 line.CategoryIds.ToHashSet(),
                                 line.VendorBranchId))
                         ])
-                        .Select(tier => new VolumeTierProgressResponse(
-                            tier.TierId,
-                            tier.TierOrder,
-                            tier.CalculationBasis,
-                            tier.MinValue,
-                            tier.MaxValue,
-                            tier.CurrentValue,
-                            tier.RemainingValue,
-                            tier.ProgressPercent,
-                            tier.IsEligible,
-                            tier.IsSelected,
-                            tier.ExceededMaximum,
-                            tier.RewardText,
-                            tier.Status,
-                            tier.EligibleProductIds))
+                        .Select(VolumeTierProgressMapper.ToResponse)
                 ]
                 : null);
     }
@@ -322,7 +311,6 @@ internal sealed class PromotionStatusEvaluator(
         Guid customerId,
         Guid storeId,
         IReadOnlyList<DiscountCandidate> candidates,
-        IReadOnlyList<Guid> branchIds,
         CancellationToken cancellationToken)
     {
         var offeredByPromotion = candidates.ToDictionary(candidate => candidate.Scheme.Id, _ => new HashSet<Guid>());
@@ -371,42 +359,52 @@ internal sealed class PromotionStatusEvaluator(
 
         HashSet<Guid> branchOfferedExplicit = [];
         Dictionary<Guid, HashSet<Guid>> vendorsByProduct = [];
-        if (branchIds.Count > 0 && scopedExplicit.Count > 0)
-        {
-            foreach (Guid[] batch in scopedExplicit.Chunk(500))
-            {
-                IReadOnlyList<PricingActiveBranchProduct> products =
-                    await pricingApi.GetActiveBranchProductsAsync(branchIds, batch, cancellationToken);
-                foreach (PricingActiveBranchProduct product in products)
-                {
-                    branchOfferedExplicit.Add(product.ProductId);
-                    AddVendor(vendorsByProduct, product.ProductId, product.VendorId);
-                }
-            }
-        }
-
-        IReadOnlyList<PricingActiveBranchProduct> vendorBranchProducts = [];
+        Dictionary<(Guid ProductId, Guid VendorId), bool> branchVendor = [];
         bool needsVendorCatalog = candidates.Any(candidate =>
             candidate.ProductIds.Count == 0 && candidate.VendorIds.Count > 0);
-        if (needsVendorCatalog && branchIds.Count > 0)
+        Guid[] vendorSchemeIds =
+        [
+            .. candidates
+                .Where(candidate => candidate.ProductIds.Count == 0)
+                .SelectMany(candidate => candidate.VendorIds)
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+        ];
+        Guid[] categoryProductIds = [.. productsByCategory.Values.SelectMany(set => set).Distinct()];
+        HashSet<Guid> offerProductIds = [.. scopedExplicit, .. categoryProductIds];
+        if (needsVendorCatalog && vendorSchemeIds.Length > 0)
         {
-            vendorBranchProducts = await pricingApi.GetActiveBranchProductsAsync(branchIds, cancellationToken);
+            Result<IReadOnlyList<CatalogProductLookupItem>> owned =
+                await catalogApi.LookupActiveOwnedProductsAsync(vendorSchemeIds, cancellationToken);
+            if (owned.IsFailure)
+            {
+                return Result.Failure<SharedOfferScope>(owned.Error);
+            }
+
+            offerProductIds.UnionWith(owned.Value.Select(item => item.Id));
         }
 
-        Dictionary<(Guid ProductId, Guid VendorId), bool> branchVendor = [];
-        if (branchIds.Count > 0)
+        if (offerProductIds.Count > 0)
         {
-            Guid[] categoryProductIds = [.. productsByCategory.Values.SelectMany(set => set).Distinct()];
-            foreach (Guid[] batch in categoryProductIds.Chunk(500))
+            Result<IReadOnlyList<PricingSupplyOffer>> offers = await StoreSupplyOfferScope.ResolveActiveAsync(
+                customerApi,
+                catalogApi,
+                pricingApi,
+                storeId,
+                [.. offerProductIds],
+                vendorIds: null,
+                narrowedBranchId: null,
+                cancellationToken);
+            if (offers.IsFailure)
             {
-                IReadOnlyList<PricingActiveBranchProduct> products =
-                    await pricingApi.GetActiveBranchProductsAsync(branchIds, batch, cancellationToken);
-                foreach (PricingActiveBranchProduct product in products)
-                {
-                    branchVendor[(product.ProductId, product.VendorId)] = true;
-                    branchOfferedExplicit.Add(product.ProductId);
-                    AddVendor(vendorsByProduct, product.ProductId, product.VendorId);
-                }
+                return Result.Failure<SharedOfferScope>(offers.Error);
+            }
+
+            foreach (PricingSupplyOffer offer in offers.Value)
+            {
+                branchVendor[(offer.ProductId, offer.VendorId)] = true;
+                branchOfferedExplicit.Add(offer.ProductId);
+                AddVendor(vendorsByProduct, offer.ProductId, offer.VendorId);
             }
         }
 
@@ -423,7 +421,7 @@ internal sealed class PromotionStatusEvaluator(
                     }
                 }
 
-                if (candidate.VendorIds.Count > 0 && branchIds.Count > 0)
+                if (candidate.VendorIds.Count > 0)
                 {
                     offered.RemoveWhere(productId =>
                         !vendorsByProduct.TryGetValue(productId, out HashSet<Guid>? vendors)
@@ -446,11 +444,6 @@ internal sealed class PromotionStatusEvaluator(
 
                 foreach (Guid productId in categoryProducts)
                 {
-                    if (branchIds.Count == 0)
-                    {
-                        continue;
-                    }
-
                     if (candidate.VendorIds.Count == 0)
                     {
                         if (branchOfferedExplicit.Contains(productId))
@@ -467,16 +460,17 @@ internal sealed class PromotionStatusEvaluator(
                 continue;
             }
 
-            if (candidate.VendorIds.Count == 0 || branchIds.Count == 0)
+            if (candidate.VendorIds.Count == 0)
             {
                 continue;
             }
 
             Guid[] vendorProductIds =
             [
-                .. vendorBranchProducts
-                    .Where(product => candidate.VendorIds.Contains(product.VendorId))
-                    .Select(product => product.ProductId)
+                .. branchOfferedExplicit
+                    .Where(productId =>
+                        vendorsByProduct.TryGetValue(productId, out HashSet<Guid>? vendors)
+                        && vendors.Overlaps(candidate.VendorIds))
                     .Distinct()
             ];
             foreach (Guid[] batch in vendorProductIds.Chunk(500))

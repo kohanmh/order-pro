@@ -12,13 +12,13 @@ internal interface IAdminProductQueryRepository : IQueryRepository
 {
     Task<(int TotalCount, IReadOnlyList<ProductAdminRow> Items)> GetAdminProductsAsync(
         GetAdminProductsQuery request, string term, string normalized, string? unit,
-        string sortKey, bool sortDescending, int page, int pageSize, CancellationToken cancellationToken);
+        string sortKey, bool sortDescending, int page, int pageSize, IReadOnlyList<Guid> vendorProductIds, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ProductExportResponse>> ExportAdminProductsAsync(
-        ExportAdminProductsQuery request, string term, string? unit, CancellationToken cancellationToken);
+        ExportAdminProductsQuery request, string term, string? unit, IReadOnlyList<Guid> vendorProductIds, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<GetAdminProductSelectionQueryHandler.SelectionRow>> GetAdminProductSelectionAsync(
-        GetAdminProductSelectionQuery request, string term, string? unit, CancellationToken cancellationToken);
+        GetAdminProductSelectionQuery request, string term, string? unit, IReadOnlyList<Guid> vendorProductIds, CancellationToken cancellationToken);
 
     Task<GetAdminProductQueryHandler.DetailRow?> LoadAdminProductAsync(Guid id, CancellationToken cancellationToken);
 

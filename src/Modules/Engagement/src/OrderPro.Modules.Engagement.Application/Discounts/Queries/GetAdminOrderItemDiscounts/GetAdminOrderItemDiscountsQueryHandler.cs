@@ -19,7 +19,7 @@ internal sealed class GetAdminOrderItemDiscountsQueryHandler(
             request.PageSize,
             request.SearchTerm);
 
-        (int totalCount, IReadOnlyList<OrderItemDiscountRow> rows) = await queries.GetLinePageAsync(term, page, pageSize, cancellationToken);
+        (int totalCount, IReadOnlyList<OrderItemDiscountRow> rows) = await queries.GetLinePageAsync(term, page, pageSize, request.CreatedFromUtc, request.CreatedToUtc, cancellationToken);
 
         Guid[] orderItemIds = [.. rows.Select(row => row.OrderItemId).Distinct()];
         IReadOnlyDictionary<Guid, OrderItemSnapshot> orderItems = await ordering.GetOrderItemsAsync(

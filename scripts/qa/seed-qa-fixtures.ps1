@@ -292,7 +292,7 @@ $promotion = Invoke-Api 'promotion' 'POST' '/v1/engagement/admin/promotions' $ad
 $promotionId = IdOf $promotion.Value
 if ($promotionId -ne [Guid]::Empty) { Add-Entity 'promotion' $promotionId 'Engagement.Promotion' | Out-Null }
 
-$discount = Invoke-Api 'discount' 'POST' '/v1/engagement/admin/discounts' $adminHeaders @{ name = "$prefix Discount"; code = "$prefix-DISCOUNT"; category = 'Cart'; valueKind = 'Percent'; value = 10; minimumCartAmount = 0; maximumDiscountAmount = 1000000; minimumQuantity = 1; isExclusive = $false; requiresCode = $false; priority = 1; usageLimit = 10; maximumDiscountedQuantity = 0; quantityUnit = 'Piece'; startsAtUtc = $now.AddMinutes(-5).ToString('o'); endsAtUtc = $now.AddDays(7).ToString('o'); isActive = $true; idempotencyKey = "$prefix-discount"; customerIds = @($customerId) }
+$discount = Invoke-Api 'discount' 'POST' '/v1/engagement/admin/discounts' $adminHeaders @{ name = "$prefix Discount"; code = "$prefix-DISCOUNT"; category = 'Cart'; valueKind = 'Percent'; value = 10; minimumCartAmount = 0; maximumDiscountAmount = 1000000; minimumQuantity = 1; isExclusive = $false; requiresCode = $false; priority = 1; usageLimit = 10; maximumDiscountedQuantity = 0; startsAtUtc = $now.AddMinutes(-5).ToString('o'); endsAtUtc = $now.AddDays(7).ToString('o'); isActive = $true; idempotencyKey = "$prefix-discount"; customerIds = @($customerId) }
 $discountId = IdOf $discount.Value
 if ($discountId -ne [Guid]::Empty) { Add-Entity 'discount' $discountId 'Engagement.Discount' | Out-Null }
 

@@ -1,3 +1,6 @@
+using OrderPro.Modules.Inventory.IntegrationEvents;
+using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
+using OrderPro.Modules.Ordering.Infrastructure.Inventory;
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 using OrderPro.Modules.Ordering.Application.Orders.Events;
@@ -91,6 +94,8 @@ public static class OrderingInfrastructure
         services.AddModuleCommandPersistence<OrderingDbContext, IUnitOfWork, OrderingUnitOfWork>();
         services.AddModuleBusinessIdempotency<OrderingWriteModule, OrderingDbContext, OrderPro.Modules.Ordering.Application.Abstractions.Idempotency.OrderingIdempotencyPolicy>();
         services.AddScoped<IOrderCommandRepository, OrderCommandRepository>();
+        services.AddScoped<IOrderStockReservationCoordinator, OrderStockReservationCoordinator>();
+        services.AddScoped<IDistributorVendorOrderStatusRepository, DistributorVendorOrderStatusRepository>();
         services.AddScoped<IDiscountCommitRecoveryStore, DiscountCommitRecoveryStore>();
         services.AddScoped<ICartCommandRepository, CartCommandRepository>();
         services.AddHttpContextAccessor();
@@ -128,6 +133,10 @@ public static class OrderingInfrastructure
         }
         var routes = new ModuleMessagingRoutes("ordering", preserveLegacyTypedInbox: true);
         routes.AddInboxHandler<OrderCancellationRequestedIntegrationEvent>(handlers, "ordering", "ordering.cancellation-requested");
+        routes.AddInboxHandler<DistributorOrderAcceptedIntegrationEvent>(handlers, "inventory", "ordering.distributor-accepted");
+        routes.AddInboxHandler<DistributorOrderRejectedIntegrationEvent>(handlers, "inventory", "ordering.distributor-rejected");
+        routes.AddInboxHandler<DistributorOrderReconciledIntegrationEvent>(handlers, "inventory", "ordering.distributor-reconciled");
+        routes.AddInboxHandler<DistributorOrderOutcomeUnknownIntegrationEvent>(handlers, "inventory", "ordering.distributor-outcomeunknown");
         routes.AddInboxHandler<OrderCompletionRequestedIntegrationEvent>(handlers, "ordering", "ordering.completion-requested");
         routes.AddDomainHandler<OrderSubmittedDomainEvent, OrderSubmittedDomainEventHandler>();
         routes.AddDomainHandler<OrderCompletedDomainEvent, OrderCompletedDomainEventHandler>();
@@ -182,6 +191,10 @@ public static class OrderingInfrastructure
     {
         registration.AddModuleEnvelopeConsumer<OrderingDbContext, IUnitOfWork>("ordering", options);
         registration.AddModuleContractConsumer<OrderingDbContext, IUnitOfWork, OrderCancellationRequestedIntegrationEvent>("order-cancellation-requested-integration-event", instanceId);
+        registration.AddModuleContractConsumer<OrderingDbContext, IUnitOfWork, DistributorOrderAcceptedIntegrationEvent>("distributor-order-accepted-integration-event", instanceId);
+        registration.AddModuleContractConsumer<OrderingDbContext, IUnitOfWork, DistributorOrderRejectedIntegrationEvent>("distributor-order-rejected-integration-event", instanceId);
+        registration.AddModuleContractConsumer<OrderingDbContext, IUnitOfWork, DistributorOrderReconciledIntegrationEvent>("distributor-order-reconciled-integration-event", instanceId);
+        registration.AddModuleContractConsumer<OrderingDbContext, IUnitOfWork, DistributorOrderOutcomeUnknownIntegrationEvent>("distributor-order-outcomeunknown-integration-event", instanceId);
         registration.AddModuleContractConsumer<OrderingDbContext, IUnitOfWork, OrderCompletionRequestedIntegrationEvent>("order-completion-requested-integration-event", instanceId);
     }
 }

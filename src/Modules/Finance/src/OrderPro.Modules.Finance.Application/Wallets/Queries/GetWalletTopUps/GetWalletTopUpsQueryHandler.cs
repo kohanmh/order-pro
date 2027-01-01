@@ -35,6 +35,8 @@ internal sealed class GetWalletTopUpsQueryHandler(
         var filter = new
         {
             Status = status,
+            request.CreatedFromUtc,
+            request.CreatedToUtc,
             Search = search,
             HasCustomerMatch = hasCustomerMatch ? 1 : 0,
             CustomerIds = hasCustomerMatch ? matchedCustomerIds : [Guid.Empty]
@@ -45,6 +47,8 @@ internal sealed class GetWalletTopUpsQueryHandler(
         var parameters = new
         {
             filter.Status,
+            filter.CreatedFromUtc,
+            filter.CreatedToUtc,
             filter.Search,
             filter.HasCustomerMatch,
             filter.CustomerIds,
@@ -65,7 +69,8 @@ internal sealed class GetWalletTopUpsQueryHandler(
                 x.ReviewedAtUtc,
                 x.ReviewNote,
                 Convert.ToBase64String(x.RowVersion),
-                false))
+                false,
+                x.CreatedAtUtc))
             .ToList();
 
         return new PaginatedResult<WalletTopUpResponse>(mapped, page, pageSize, totalCount);
@@ -81,6 +86,7 @@ internal sealed class GetWalletTopUpsQueryHandler(
         Guid? ReviewedBy,
         DateTime? ReviewedAtUtc,
         string ReviewNote,
+        DateTime CreatedAtUtc,
         byte[] RowVersion);
 }
 

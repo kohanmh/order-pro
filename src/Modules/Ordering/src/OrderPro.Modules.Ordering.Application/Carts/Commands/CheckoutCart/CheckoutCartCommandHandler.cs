@@ -14,6 +14,7 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Catalog.PublicApi;
@@ -41,7 +42,8 @@ internal sealed class CheckoutCartCommandHandler(
     IEngagementReservationApi engagement,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
-    ILogger<CheckoutCartCommandHandler> logger) : ICommandHandler<CheckoutCartCommand, CheckoutResponse>
+    ILogger<CheckoutCartCommandHandler> logger,
+    IOrderStockReservationCoordinator stockReservation) : ICommandHandler<CheckoutCartCommand, CheckoutResponse>
 {
     public async Task<Result<CheckoutResponse>> Handle(
         CheckoutCartCommand request,
@@ -257,8 +259,38 @@ internal sealed class CheckoutCartCommandHandler(
         Result<CheckoutResponse> persisted;
         try
         {
-            persisted = await PersistWithActiveStoreAsync(
-                request, evaluated.Value, notes, payment.Value, delivery.Value, context.Value, order, reservation, cancellationToken);
+            persisted = Result.Failure<CheckoutResponse>(CartErrors.ConcurrencyConflict);
+            for (int attempt = 1; attempt <= 3; attempt++)
+            {
+                if (attempt > 1)
+                {
+                    await Task.Delay(attempt == 2 ? 50 : 150, cancellationToken);
+                    Result<Order> retryOrder = Order.Create(
+                        request.OrderUserId,
+                        previewCart.CustomerId,
+                        now,
+                        previewCart.StoreId,
+                        request.OrderUserId,
+                        request.VisitId,
+                        CheckoutOrderIdentity.FromCheckoutKey(request.ActorUserId, request.CartId, request.IdempotencyKey));
+                    if (retryOrder.IsFailure)
+                    {
+                        persisted = Result.Failure<CheckoutResponse>(retryOrder.Error);
+                        break;
+                    }
+
+                    order = retryOrder.Value;
+                }
+
+                persisted = await PersistWithActiveStoreAsync(
+                    request, evaluated.Value, notes, payment.Value, delivery.Value, context.Value, order, reservation, cancellationToken);
+                if (persisted.IsSuccess
+                    || persisted.Error.Code != "Inventory.ConcurrencyConflict"
+                    || attempt == 3)
+                {
+                    break;
+                }
+            }
         }
         catch (Exception exception)
         {
@@ -471,6 +503,60 @@ internal sealed class CheckoutCartCommandHandler(
             return Result.Failure<CheckoutResponse>(CartErrors.ConcurrencyConflict);
         }
 
+        Result<IReadOnlyList<VerifiedQuote>> livePrices = await CheckoutWorkflow.RecheckLivePricesAsync(
+            cart,
+            scoped.Value,
+            pricing,
+            request.BearerToken,
+            cancellationToken,
+            request.PricingUserId,
+            request.IsVisitorSession);
+        if (livePrices.IsFailure)
+        {
+            return Result.Failure<CheckoutResponse>(livePrices.Error);
+        }
+
+        IReadOnlyList<PaymentMethod> commitPayments = await payments.ListAsync(cancellationToken);
+        IReadOnlyList<DeliveryMethod> commitDeliveries = await deliveries.ListAsync(cancellationToken);
+        Result<Guid> commitPayment = CheckoutMethodResolver.ResolvePayment(commitPayments, paymentMethodId);
+        if (commitPayment.IsFailure)
+        {
+            return Result.Failure<CheckoutResponse>(commitPayment.Error);
+        }
+
+        Result<Guid> commitDelivery = CheckoutMethodResolver.ResolveDelivery(commitDeliveries, deliveryMethodId);
+        if (commitDelivery.IsFailure)
+        {
+            return Result.Failure<CheckoutResponse>(commitDelivery.Error);
+        }
+
+        Result commitProductMethods = CartPricing.ValidateMethodRestrictions(
+            preview.Facts.Values,
+            commitPayment.Value,
+            commitDelivery.Value);
+        if (commitProductMethods.IsFailure)
+        {
+            return Result.Failure<CheckoutResponse>(commitProductMethods.Error);
+        }
+
+        Result commitAudienceMethods = CartPricing.ValidateAudienceMethodRestrictions(
+            preview.Audience,
+            commitPayment.Value,
+            commitDelivery.Value);
+        if (commitAudienceMethods.IsFailure)
+        {
+            return Result.Failure<CheckoutResponse>(commitAudienceMethods.Error);
+        }
+
+        Result commitVendorMethods = CartPricing.ValidateVendorMethodRestrictions(
+            livePrices.Value,
+            commitPayment.Value,
+            commitDelivery.Value);
+        if (commitVendorMethods.IsFailure)
+        {
+            return Result.Failure<CheckoutResponse>(commitVendorMethods.Error);
+        }
+
         var allocation = reservation.Quote.Applied
             .SelectMany(x => x.Allocations)
             .GroupBy(x => x.ItemId)
@@ -572,6 +658,11 @@ internal sealed class CheckoutCartCommandHandler(
             audience.StoreAddress);
 
         order.AttachDiscountReservation(reservation.ReservationId);
+        if (stockReservation.IsDistributorAtomicReservationEnabled)
+        {
+            order.SetInventoryReservationMode(InventoryReservationMode.DistributorAtomic);
+        }
+
         Result submitted = order.Submit();
         if (submitted.IsFailure)
         {
@@ -580,6 +671,7 @@ internal sealed class CheckoutCartCommandHandler(
 
         orders.Add(order);
 
+        var createdVendorOrders = new List<VendorOrder>();
         foreach (IGrouping<Guid?, OrderLine> group in order.Lines.GroupBy(x => x.VendorBranchId))
         {
             if (!group.Key.HasValue)
@@ -612,6 +704,7 @@ internal sealed class CheckoutCartCommandHandler(
             }
 
             vendorOrders.Add(vendorOrder.Value);
+            createdVendorOrders.Add(vendorOrder.Value);
         }
 
         claim(order.Id);
@@ -637,6 +730,18 @@ internal sealed class CheckoutCartCommandHandler(
         }
 
         cart.Touch(now);
+
+        if (order.InventoryReservationMode == InventoryReservationMode.DistributorAtomic)
+        {
+            Result reservedStock = await stockReservation.ReserveAsync(order, createdVendorOrders, cancellationToken);
+            if (reservedStock.IsFailure)
+            {
+                return Result.Failure<CheckoutResponse>(reservedStock.Error);
+            }
+
+            return CheckoutResponse.Submitted(order.Id);
+        }
+
         return CheckoutResponse.PendingReservation(order.Id);
     }
 
@@ -748,7 +853,8 @@ internal sealed class CheckoutCartCommandHandler(
         }
 
         Guid[] productIds = [.. option.Items.Select(item => item.ProductId).Distinct()];
-        Result<IReadOnlyList<CatalogProductDiscountFacts>> facts = await catalog.GetProductDiscountFactsManyAsync(
+        Result<IReadOnlyList<CatalogProductDiscountFacts>> facts = await CatalogDiscountFactsBatch.LoadAsync(
+            catalog,
             productIds,
             cart.CustomerId,
             storeId,

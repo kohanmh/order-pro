@@ -630,11 +630,6 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.Property<int>("Priority")
                         .HasColumnType("int");
 
-                    b.Property<string>("QuantityUnit")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("nvarchar(10)");
-
                     b.Property<bool>("RequiresCode")
                         .HasColumnType("bit");
 
@@ -789,17 +784,38 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("CalculationBasis")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("nvarchar(10)");
-
                     b.Property<Guid>("DiscountId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal?>("FixedAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<long?>("MaxAmount")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("MaxCartons")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<int?>("MaxDistinctProducts")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MaxQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("MinAmount")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("MinCartons")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<int?>("MinDistinctProducts")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MinQuantity")
+                        .HasColumnType("int");
 
                     b.Property<decimal?>("Percent")
                         .HasPrecision(9, 4)
@@ -811,13 +827,8 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
-                    b.Property<decimal>("ThresholdFrom")
-                        .HasPrecision(18, 6)
-                        .HasColumnType("decimal(18,6)");
-
-                    b.Property<decimal?>("ThresholdTo")
-                        .HasPrecision(18, 6)
-                        .HasColumnType("decimal(18,6)");
+                    b.Property<byte>("RewardScope")
+                        .HasColumnType("tinyint");
 
                     b.Property<int>("TierOrder")
                         .HasColumnType("int");
@@ -825,8 +836,6 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("DiscountId");
-
-                    b.HasIndex("DiscountId", "ThresholdFrom");
 
                     b.HasIndex("DiscountId", "TierOrder")
                         .IsUnique();
@@ -893,6 +902,15 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.Property<Guid>("DiscountTierId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsRequired")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("MaxQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MinQuantity")
+                        .HasColumnType("int");
 
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");

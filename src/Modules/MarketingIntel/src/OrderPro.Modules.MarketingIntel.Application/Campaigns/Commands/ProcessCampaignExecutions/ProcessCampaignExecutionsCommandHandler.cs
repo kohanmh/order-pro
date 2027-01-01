@@ -25,6 +25,8 @@ internal sealed class ProcessCampaignExecutionsCommandHandler(
     IInventoryStockClient stock)
     : ICommandHandler<ProcessCampaignExecutionsCommand, int>
 {
+    internal const int MaxStockRetries = 3;
+
     public async Task<Result<int>> Handle(ProcessCampaignExecutionsCommand request, CancellationToken cancellationToken)
     {
         DateTime now = clock.UtcNow;
@@ -38,17 +40,34 @@ internal sealed class ProcessCampaignExecutionsCommandHandler(
                     continue;
                 }
 
-                campaignExecutionCommands.Add(CampaignExecution.Pending(campaign.Id, assignment.UserId, now));
+                campaignExecutionCommands.Add(CampaignExecution.Pending(campaign.Id, assignment.UserId, now, assignment.CustomerId));
             }
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
         int processed = 0;
         IReadOnlyList<KillSwitch> switches = await killSwitchCommands.GetKillSwitchesAsync(cancellationToken);
-        foreach (CampaignExecution execution in await campaignExecutionCommands.ListPendingExecutionsAsync(cancellationToken))
+        IReadOnlyList<CampaignExecution> pending = await campaignExecutionCommands.ListPendingExecutionsAsync(cancellationToken);
+        Dictionary<Guid, IntelCampaign> campaignsById = [];
+        foreach (CampaignExecution execution in pending)
         {
             IntelCampaign? campaign = await intelCampaignCommands.GetByIdAsync(execution.CampaignId, cancellationToken);
-            if (campaign is null)
+            if (campaign is not null)
+            {
+                campaignsById[campaign.Id] = campaign;
+            }
+        }
+
+        Dictionary<Guid, InventoryStockCheck> stockByProduct = await CheckDistinctProductsAsync(
+            campaignsById.Values,
+            cancellationToken);
+        Dictionary<Guid, InventoryStockCheck> sendTimeStock = await RecheckConfirmedAsync(
+            stockByProduct,
+            cancellationToken);
+
+        foreach (CampaignExecution execution in pending)
+        {
+            if (!campaignsById.TryGetValue(execution.CampaignId, out IntelCampaign? campaign))
             {
                 continue;
             }
@@ -58,6 +77,29 @@ internal sealed class ProcessCampaignExecutionsCommandHandler(
                 Result delayed = execution.Mark(ExecutionStatus.Skipped, now, CampaignSendGates.NotScheduled);
                 if (delayed.IsSuccess)
                 {
+                    processed++;
+                }
+
+                continue;
+            }
+
+            InventoryStockCheck stockCheck = ResolveStock(campaign, sendTimeStock);
+            if (stockCheck.Status == InventoryStockStatus.Unknown)
+            {
+                if (DeferOrFailUnknown(execution, now))
+                {
+                    processed++;
+                }
+
+                continue;
+            }
+
+            if (stockCheck.Status == InventoryStockStatus.Unauthorized)
+            {
+                Result denied = execution.Mark(ExecutionStatus.Failed, now);
+                if (denied.IsSuccess)
+                {
+                    execution.RecordStockReview(now, stockCheck.PublicReason);
                     processed++;
                 }
 
@@ -75,7 +117,6 @@ internal sealed class ProcessCampaignExecutionsCommandHandler(
                 cancellationToken);
             CustomerScore? churn = await customerScoreCommands.GetScoreAsync(execution.UserId, "churn_score", cancellationToken);
             CustomerScore? propensity = await customerScoreCommands.GetScoreAsync(execution.UserId, "propensity_score", cancellationToken);
-            bool inStock = await stock.IsInStockAsync(campaign.RequireInStockProductId, cancellationToken);
             DateTime since = now.AddHours(-campaign.FrequencyCapHours);
             int recent = await channelDeliveryLogCommands.CountDeliveriesAsync(execution.UserId, campaign.Channel, since, cancellationToken);
             string? skip = CampaignSendGates.EvaluateSkipReason(
@@ -86,7 +127,7 @@ internal sealed class ProcessCampaignExecutionsCommandHandler(
                 churn?.Value,
                 campaign.MinPropensityScore,
                 propensity?.Value,
-                inStock,
+                stockCheck.AllowsSend,
                 campaign.BudgetLimit,
                 campaign.BudgetSpent,
                 campaign.CostPerMessage,
@@ -114,5 +155,79 @@ internal sealed class ProcessCampaignExecutionsCommandHandler(
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return processed;
+    }
+
+    private async Task<Dictionary<Guid, InventoryStockCheck>> CheckDistinctProductsAsync(
+        IEnumerable<IntelCampaign> campaigns,
+        CancellationToken cancellationToken)
+    {
+        var results = new Dictionary<Guid, InventoryStockCheck>();
+        foreach (Guid productId in campaigns
+            .Select(campaign => campaign.RequireInStockProductId)
+            .Where(id => id is Guid value && value != Guid.Empty)
+            .Select(id => id!.Value)
+            .Distinct())
+        {
+            results[productId] = await stock.CheckAsync(productId, cancellationToken);
+        }
+
+        return results;
+    }
+
+    private async Task<Dictionary<Guid, InventoryStockCheck>> RecheckConfirmedAsync(
+        Dictionary<Guid, InventoryStockCheck> previous,
+        CancellationToken cancellationToken)
+    {
+        var results = new Dictionary<Guid, InventoryStockCheck>();
+        foreach ((Guid productId, InventoryStockCheck check) in previous)
+        {
+            results[productId] = check.Status == InventoryStockStatus.Confirmed
+                ? await stock.CheckAsync(productId, cancellationToken)
+                : check;
+        }
+
+        return results;
+    }
+
+    private static InventoryStockCheck ResolveStock(
+        IntelCampaign campaign,
+        Dictionary<Guid, InventoryStockCheck> stockByProduct)
+    {
+        if (campaign.RequireInStockProductId is not Guid productId || productId == Guid.Empty)
+        {
+            return new InventoryStockCheck(InventoryStockStatus.ConditionOff, "stock_condition_off");
+        }
+
+        return stockByProduct.TryGetValue(productId, out InventoryStockCheck? check)
+            ? check
+            : new InventoryStockCheck(InventoryStockStatus.Unknown, "stock_unchecked");
+    }
+
+    private static bool DeferOrFailUnknown(CampaignExecution execution, DateTime now)
+    {
+        int attempt = ReadAttempt(execution.DecisionReason) + 1;
+        if (attempt >= MaxStockRetries)
+        {
+            Result failed = execution.Mark(ExecutionStatus.Failed, now);
+            if (failed.IsSuccess)
+            {
+                execution.RecordStockReview(now, "stock_unverified");
+            }
+
+            return failed.IsSuccess;
+        }
+
+        return execution.RecordStockReview(now, $"stock_unknown:{attempt}").IsSuccess;
+    }
+
+    private static int ReadAttempt(string decisionReason)
+    {
+        const string prefix = "stock_unknown:";
+        if (!decisionReason.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return 0;
+        }
+
+        return int.TryParse(decisionReason[prefix.Length..], out int attempt) ? attempt : 0;
     }
 }

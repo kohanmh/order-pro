@@ -68,12 +68,9 @@ public sealed class IndependentVolumeTierSqlTests
             DiscountCandidate loaded = Assert.Single(candidates, item => item.Scheme.Id == discountId);
             Assert.Equal(3, loaded.Tiers.Count);
             Assert.Equal([1, 2, 3], loaded.Tiers.Select(tier => tier.TierOrder).ToArray());
-            Assert.Equal(VolumeCalculationBasis.Unit, loaded.Tiers[0].CalculationBasis);
-            Assert.Equal(VolumeCalculationBasis.Carton, loaded.Tiers[1].CalculationBasis);
-            Assert.Equal(VolumeCalculationBasis.Amount, loaded.Tiers[2].CalculationBasis);
-            Assert.Equal(12m, loaded.Tiers[0].ThresholdFrom);
-            Assert.Equal(3m, loaded.Tiers[1].ThresholdFrom);
-            Assert.Equal(50_000_000m, loaded.Tiers[2].ThresholdFrom);
+            Assert.Equal(12, loaded.Tiers[0].MinQuantity);
+            Assert.Equal(3m, loaded.Tiers[1].MinCartons);
+            Assert.Equal(50_000_000L, loaded.Tiers[2].MinAmount);
             Assert.Contains(productA, loaded.Tiers[0].ProductIds);
             Assert.Contains(productB, loaded.Tiers[0].ProductIds);
             Assert.Contains(productA, loaded.Tiers[1].ProductIds);
@@ -82,10 +79,10 @@ public sealed class IndependentVolumeTierSqlTests
             Assert.Equal("بسته جایزه", option.Title);
             Assert.Equal(gift, Assert.Single(option.Items).ProductId);
 
-            decimal from = await connection.ExecuteScalarAsync<decimal>(
-                "SELECT ThresholdFrom FROM [engagement].DiscountTiers WHERE Id = @Id",
+            long from = await connection.ExecuteScalarAsync<long>(
+                "SELECT MinAmount FROM [engagement].DiscountTiers WHERE Id = @Id",
                 new { Id = tier3 });
-            Assert.Equal(50_000_000m, from);
+            Assert.Equal(50_000_000L, from);
         }
         finally
         {
@@ -114,7 +111,6 @@ public sealed class IndependentVolumeTierSqlTests
                 MinimumCartAmount decimal(18,2) NOT NULL,
                 MaximumDiscountAmount decimal(18,2) NOT NULL,
                 PaymentMethodId uniqueidentifier NULL,
-                QuantityUnit nvarchar(10) NOT NULL,
                 MinimumQuantity int NOT NULL,
                 IsExclusive bit NOT NULL,
                 IsActive bit NOT NULL,
@@ -136,17 +132,29 @@ public sealed class IndependentVolumeTierSqlTests
             CREATE TABLE [engagement].DiscountTiers (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 DiscountId uniqueidentifier NOT NULL,
-                ThresholdFrom decimal(18,6) NOT NULL,
+                ThresholdFrom decimal(18,6) NULL,
                 ThresholdTo decimal(18,6) NULL,
                 RewardKind nvarchar(20) NOT NULL,
                 PercentValue decimal(9,4) NULL,
                 FixedAmount decimal(18,2) NULL,
                 TierOrder int NOT NULL,
-                CalculationBasis nvarchar(10) NOT NULL);
+                CalculationBasis nvarchar(10) NOT NULL,
+                MinDistinctProducts int NULL,
+                MaxDistinctProducts int NULL,
+                MinQuantity int NULL,
+                MaxQuantity int NULL,
+                MinCartons decimal(18,6) NULL,
+                MaxCartons decimal(18,6) NULL,
+                MinAmount bigint NULL,
+                MaxAmount bigint NULL,
+                RewardScope tinyint NOT NULL DEFAULT 0);
             CREATE TABLE [engagement].DiscountTierProducts (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 DiscountTierId uniqueidentifier NOT NULL,
-                ProductId uniqueidentifier NOT NULL);
+                ProductId uniqueidentifier NOT NULL,
+                MinQuantity int NULL,
+                MaxQuantity int NULL,
+                IsRequired bit NOT NULL DEFAULT 0);
             CREATE TABLE [engagement].DiscountTierGiftOptions (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 TierId uniqueidentifier NOT NULL,
@@ -179,11 +187,11 @@ public sealed class IndependentVolumeTierSqlTests
             $"""
             INSERT INTO [engagement].Discounts
                 (Id, Name, Code, RequiresCode, Category, ValueKind, Value, MinimumCartAmount,
-                 MaximumDiscountAmount, PaymentMethodId, QuantityUnit, MinimumQuantity, IsExclusive,
+                 MaximumDiscountAmount, PaymentMethodId, MinimumQuantity, IsExclusive,
                  IsActive, StartsAtUtc, EndsAtUtc, Priority, UsageLimit, UsageCount, ReservedUsageCount,
                  MaximumDiscountedQuantity, DiscountedQuantity, ReservedDiscountedQuantity, CreatedAtUtc)
             VALUES
-                ('{id}', '{code}', '{code}', 0, 'Volume', 'Percent', 0, 0, 0, NULL, 'Piece', 0, 0,
+                ('{id}', '{code}', '{code}', 0, 'Volume', 'Percent', 0, 0, 0, NULL, 0, 0,
                  1, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, SYSUTCDATETIME());
             """);
 
@@ -202,14 +210,22 @@ public sealed class IndependentVolumeTierSqlTests
             connection,
             $"""
             INSERT INTO [engagement].DiscountTiers
-                (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount, TierOrder, CalculationBasis)
+                (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount, TierOrder, CalculationBasis,
+                 MinQuantity, MaxQuantity, MinCartons, MaxCartons, MinAmount, MaxAmount, RewardScope)
             VALUES
                 ('{id}', '{discountId}', {from.ToString(System.Globalization.CultureInfo.InvariantCulture)},
                  {(to is null ? "NULL" : to.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))},
                  N'{reward}',
                  {(percent is null ? "NULL" : percent.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))},
                  {(fixedAmount is null ? "NULL" : fixedAmount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))},
-                 {order}, N'{basis}');
+                 {order}, N'{basis}',
+                 {(basis == "Unit" ? ((int)from).ToString(System.Globalization.CultureInfo.InvariantCulture) : "NULL")},
+                 {(basis == "Unit" && to is not null ? ((int)to.Value).ToString(System.Globalization.CultureInfo.InvariantCulture) : "NULL")},
+                 {(basis == "Carton" ? from.ToString(System.Globalization.CultureInfo.InvariantCulture) : "NULL")},
+                 {(basis == "Carton" && to is not null ? to.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "NULL")},
+                 {(basis == "Amount" ? ((long)from).ToString(System.Globalization.CultureInfo.InvariantCulture) : "NULL")},
+                 {(basis == "Amount" && to is not null ? ((long)to.Value).ToString(System.Globalization.CultureInfo.InvariantCulture) : "NULL")},
+                 0);
             """);
 
     private static Task InsertTierProductAsync(SqlConnection connection, Guid tierId, Guid productId) =>

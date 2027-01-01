@@ -1,3 +1,4 @@
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetActiveOwnedProducts;
 using System.Reflection;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
@@ -173,6 +174,8 @@ public sealed class ProductVendorEnrichmentTests
 
         public Task<Guid[]> GetProductsWithoutCategoryAsync(CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+    
+        Task<IReadOnlyList<OwnedProductResponse>> IProductLookupQueryRepository.GetActiveOwnedProductsAsync(Guid[] vendorIds, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     #pragma warning disable CA1852 // DispatchProxy generates a subclass at runtime.

@@ -10,6 +10,6 @@ namespace OrderPro.Modules.Inventory.Application.Lots.Queries;
 internal interface ILotsQueryRepository : IQueryRepository
 {
     Task<InventoryLotMapping.LotRow?> GetLotAsync(Guid lotId, CancellationToken cancellationToken);
-    Task<int> GetLotsCountAsync(Guid? warehouseId, Guid? productId, string? status, string? search, int hasProductMatch, IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken);
-    Task<List<InventoryLotMapping.LotRow>> GetLotsRowsAsync(Guid? warehouseId, Guid? productId, string? status, string? search, int hasProductMatch, IReadOnlyCollection<Guid> productIds, int offset, int pageSize, CancellationToken cancellationToken);
+    Task<int> GetLotsCountAsync(Guid? warehouseId, Guid? productId, string? status, DateTime? expiresFromUtc, DateTime? expiresToUtc, string? search, int hasProductMatch, IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken);
+    Task<List<InventoryLotMapping.LotRow>> GetLotsRowsAsync(Guid? warehouseId, Guid? productId, string? status, DateTime? expiresFromUtc, DateTime? expiresToUtc, string? search, int hasProductMatch, IReadOnlyCollection<Guid> productIds, int offset, int pageSize, CancellationToken cancellationToken);
 }

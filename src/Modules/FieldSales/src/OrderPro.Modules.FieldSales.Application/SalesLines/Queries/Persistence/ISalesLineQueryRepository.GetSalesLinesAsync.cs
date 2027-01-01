@@ -10,5 +10,5 @@ namespace OrderPro.Modules.FieldSales.Application.SalesLines.Queries.Persistence
 
 internal partial interface ISalesLineQueryRepository : IQueryRepository
 {
-    Task<(int TotalCount, List<SalesLineMapper.SalesLineRow> Rows)> GetSalesLinesAsync(int page, int pageSize, string? search, CancellationToken cancellationToken);
+    Task<(int TotalCount, List<SalesLineMapper.SalesLineRow> Rows)> GetSalesLinesAsync(int page, int pageSize, string? search, IReadOnlyList<Guid> matchingBranchIds, Guid? vendorBranchId, bool? isActive, CancellationToken cancellationToken);
 }

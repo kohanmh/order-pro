@@ -14,7 +14,9 @@ using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.ChooseCartVolumeGift;
+using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
+using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
 using OrderPro.Modules.Ordering.Application.Deliveries;
 using OrderPro.Modules.Ordering.Application.Deliveries.Queries.GetDriverDeliveries;
@@ -155,7 +157,7 @@ public sealed class CartQuoteApplierEfRegressionTests
             var checkoutHandler = new CheckoutCartCommandHandler(repository, new OrderCommandRepository(OrderingPersistenceFixture.RepositoryContext(context)),
                 new VendorOrderCommandRepository(OrderingPersistenceFixture.RepositoryContext(context)), OrderingPersistenceFixture.Idempotency(context),
                 payments, deliveries, customer, customer, catalog, pricing, stock, engagement, new OrderingUnitOfWork(context),
-                clock, NullLogger<CheckoutCartCommandHandler>.Instance);
+                clock, NullLogger<CheckoutCartCommandHandler>.Instance, new DisabledStockReservationCoordinator());
             var checkout = new CheckoutCartCommand(UserId, UserId, null, "token", cart.Id, payment.Id,
                 delivery.Id, VendorId, VendorBranchId, null, updated.Value.CartRowVersion, "gift-checkout-integration");
             context.ChangeTracker.Clear();
@@ -573,25 +575,9 @@ public sealed class CartQuoteApplierEfRegressionTests
                 productId == TargetProductId ? TargetBarcode : "OTHER")));
         }
 
-        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
-            ImportCatalogProductsRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
-        public Task<ImportCatalogBrandsResponse> ImportBrandsAsync(
-            ImportCatalogBrandsRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
-        public Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(
-            ImportCatalogCategoriesRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
-        public Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
-            ImportCatalogProductCategoriesRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
         public Task<IReadOnlyList<OrderPro.Modules.Catalog.PublicApi.CatalogProductLookupItem>> LookupProductsAsync(
             IReadOnlyCollection<Guid> productIds,
@@ -613,6 +599,23 @@ public sealed class CartQuoteApplierEfRegressionTests
 
             return productId == TargetProductId ? 12 : 15;
         }
+    
+        public Task<ImportCatalogBrandsResponse> ImportBrandsAsync(
+            ImportCatalogBrandsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(
+            ImportCatalogCategoriesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
+            ImportCatalogProductCategoriesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
+            ImportCatalogProductsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class CheckoutPricingClient : IPricingQueryApi, IPricingImportApi
@@ -665,15 +668,7 @@ public sealed class CartQuoteApplierEfRegressionTests
                     IsActive: true))
             ]);
 
-        public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
-            ImportPricingVendorProductsRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
-        public Task<ImportPricingVendorPricesResponse> ImportVendorPricesAsync(
-            ImportPricingVendorPricesRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
         public Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
             IReadOnlyList<PricingVendorListPriceItem> items,
@@ -751,6 +746,15 @@ public sealed class CartQuoteApplierEfRegressionTests
                 quote.OfferMinimumQuantity,
                 quote.SupportedPaymentMethodIds,
                 quote.SupportedDeliveryMethodIds);
+    
+        public Task<ImportPricingVendorPricesResponse> ImportVendorPricesAsync(
+            ImportPricingVendorPricesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
+            ImportPricingVendorProductsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class CustomerClient : ICustomerStoreAccessApi, ICustomerCheckoutApi, ICustomerRuleClient
@@ -1160,5 +1164,14 @@ public sealed class CartQuoteApplierEfRegressionTests
     {
         public DateTime UtcNow => At;
         public DateTime Now => At;
+    }
+
+    private sealed class DisabledStockReservationCoordinator : IOrderStockReservationCoordinator
+    {
+        public bool IsDistributorAtomicReservationEnabled => false;
+        public Task<Result> ReserveAsync(Order order, IReadOnlyList<OrderPro.Modules.Ordering.Domain.VendorOrders.VendorOrder> vendorOrders, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
+        public Task<Result> CancelBeforeDispatchAsync(Guid orderId, Guid? vendorOrderId, string reasonCode, string idempotencyKey, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
+        public Task<Result> MarkReadyToSendAsync(Guid orderId, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
+        public Task<bool> HasDistributorReservationAsync(Guid orderId, CancellationToken cancellationToken) => Task.FromResult(false);
     }
 }

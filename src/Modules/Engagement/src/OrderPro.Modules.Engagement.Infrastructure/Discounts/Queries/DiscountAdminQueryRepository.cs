@@ -1,3 +1,5 @@
+using System.Text.Json;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscount;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
@@ -37,7 +39,7 @@ internal sealed class DiscountAdminQueryRepository(IDapperQueryExecutor<Engageme
             SELECT d.Id, d.Name, d.Code, d.Category, d.ValueKind, d.Value,
                    d.MinimumCartAmount, d.MaximumDiscountAmount, d.MinimumQuantity,
                    d.IsExclusive, d.RequiresCode, d.Priority, d.UsageLimit,
-                   d.MaximumDiscountedQuantity, d.QuantityUnit, d.PaymentMethodId,
+                   d.MaximumDiscountedQuantity, d.PaymentMethodId,
                    d.StartsAtUtc, d.EndsAtUtc, d.IsActive, d.RowVersion, d.ComboRulesJson,
                    d.ImagePath
             FROM [engagement].Discounts AS d
@@ -61,9 +63,10 @@ internal sealed class DiscountAdminQueryRepository(IDapperQueryExecutor<Engageme
             SELECT t.VendorId AS Id
             FROM [engagement].DiscountVendors AS t WHERE t.DiscountId = @Id;
 
-            SELECT t.Id, t.ThresholdFrom AS MinQuantity, t.ThresholdTo AS MaxQuantity,
+            SELECT t.Id, t.MinQuantity, t.MaxQuantity,
                    t.RewardKind, t.PercentValue AS [Percent], t.FixedAmount,
-                   t.TierOrder, t.CalculationBasis
+                   t.TierOrder, t.MinCartons, t.MaxCartons, t.MinAmount, t.MaxAmount,
+                   t.RewardScope, t.MinDistinctProducts, t.MaxDistinctProducts
             FROM [engagement].DiscountTiers AS t
             WHERE t.DiscountId = @Id
             ORDER BY t.TierOrder, t.Id;
@@ -81,7 +84,7 @@ internal sealed class DiscountAdminQueryRepository(IDapperQueryExecutor<Engageme
             WHERE t.DiscountId = @Id
             ORDER BY i.Id;
 
-            SELECT p.DiscountTierId, p.ProductId AS Id
+            SELECT p.DiscountTierId, p.ProductId AS Id, p.MinQuantity, p.MaxQuantity, p.IsRequired
             FROM [engagement].DiscountTierProducts AS p
             INNER JOIN [engagement].DiscountTiers AS t ON t.Id = p.DiscountTierId
             WHERE t.DiscountId = @Id
@@ -92,16 +95,19 @@ internal sealed class DiscountAdminQueryRepository(IDapperQueryExecutor<Engageme
         return executor.QueryBatchAsync(QueryConsistency.Strong, "engagement.Discount.Detail", sql, new { Id = id, Category = category }, DetailMapping, cancellationToken);
     }
 
-    public Task<(int TotalCount, IReadOnlyList<GetAdminDiscountsDataRow> Items)> GetPageAsync(
-        string term, string? category, bool? isActive, DateTime? activeFromUtc, DateTime? activeToUtc, Guid? vendorId,
-        int page, int pageSize, CancellationToken cancellationToken)
-    {
         // A scheme with no vendor row applies to every vendor, so a vendor filter keeps it.
-        const string filterSql =
-            """
+    private const string StatusSql = """
+            CASE WHEN d.IsActive = 0 THEN 'inactive'
+                 WHEN d.EndsAtUtc < @Now THEN 'ended'
+                 WHEN d.StartsAtUtc > @Now THEN 'scheduled'
+                 ELSE 'running' END
+            """;
+    private const string FilterSql =
+            $"""
             FROM [engagement].Discounts AS d
-            WHERE
-                (@Search IS NULL OR @Search = ''
+            CROSS APPLY (SELECT {StatusSql} AS PlanStatus) st
+            WHERE (@PlanStatus IS NULL OR st.PlanStatus = @PlanStatus)
+                AND (@Search IS NULL OR @Search = ''
                     OR d.Name LIKE '%' + @Search + '%'
                     OR d.Code LIKE '%' + @Search + '%')
                 AND (@Category IS NULL OR d.Category = @Category)
@@ -119,7 +125,39 @@ internal sealed class DiscountAdminQueryRepository(IDapperQueryExecutor<Engageme
                         WHERE v.DiscountId = d.Id AND v.VendorId = @VendorId))
             """;
 
+    private static object Args(DiscountAdminPageFilter filter, int page, int pageSize, Guid[]? matchIds) => new
+    {
+        filter.Search, filter.Category, filter.IsActive, filter.ActiveFromUtc, filter.ActiveToUtc,
+        filter.VendorId, filter.Now, filter.PlanStatus, Offset = (page - 1) * pageSize, PageSize = pageSize,
+        Matches = JsonSerializer.Serialize(matchIds)
+    };
 
+    public async Task<Guid[]> GetCandidateIdsAsync(DiscountAdminPageFilter filter, CancellationToken cancellationToken) =>
+        (await executor.QueryAsync<Guid>(QueryConsistency.Strong, "engagement.Discount.CandidateIds",
+            $"SELECT d.Id {FilterSql}", Args(filter, 1, 1, null), cancellationToken)).ToArray();
+
+    public async Task<bool> IsVolumeAsync(Guid id, CancellationToken cancellationToken) =>
+        await executor.ExecuteScalarAsync<int>(QueryConsistency.Strong, "engagement.Discount.IsVolume",
+            "SELECT COUNT(*) FROM [engagement].Discounts WHERE Id = @Id AND Category = 'Volume'", new { Id = id }, cancellationToken) > 0;
+
+    public Task<(int TotalCount, IReadOnlyList<GetAdminDiscountsDataRow> Items)> GetPageAsync(
+        string term, string? category, bool? isActive, DateTime? activeFromUtc, DateTime? activeToUtc, Guid? vendorId,
+        int page, int pageSize, CancellationToken cancellationToken) =>
+        GetPageAsync(new DiscountAdminPageFilter(term, category, isActive, activeFromUtc, activeToUtc, vendorId,
+            DateTime.UtcNow, null, null, null), page, pageSize, null, cancellationToken);
+
+    public Task<(int TotalCount, IReadOnlyList<GetAdminDiscountsDataRow> Items)> GetPageAsync(
+        DiscountAdminPageFilter filter, int page, int pageSize, Guid[]? matchIds, CancellationToken cancellationToken)
+    {
+        string filterSql = FilterSql + (matchIds is null ? "" : " AND d.Id IN (SELECT Id FROM OPENJSON(@Matches) WITH (Id uniqueidentifier '$'))");
+        string order = filter.SortBy switch
+        {
+            "name" => "d.Name",
+            "startsAtUtc" => "d.StartsAtUtc",
+            "endsAtUtc" => "d.EndsAtUtc",
+            _ => "d.CreatedAtUtc"
+        };
+        string direction = filter.SortDirection == "asc" ? "ASC" : "DESC";
         const string dataSql =
             """
             SELECT
@@ -133,21 +171,66 @@ internal sealed class DiscountAdminQueryRepository(IDapperQueryExecutor<Engageme
                 d.IsExclusive,
                 d.StartsAtUtc,
                 d.EndsAtUtc,
-                d.RowVersion
+                d.RowVersion, st.PlanStatus
             """;
-
-
-        string batch =
-            $"""
+        string batch = $"""
             SELECT COUNT(*) {filterSql};
             {dataSql}
             {filterSql}
-            ORDER BY d.CreatedAtUtc DESC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
+            ORDER BY {order} {direction}, d.Id
+            OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
             """;
-        return executor.QueryPageAsync<GetAdminDiscountsDataRow>(QueryConsistency.Eventual, "engagement.Discount.Page", batch,
-            new { Search = term, Category = category, IsActive = isActive, ActiveFromUtc = activeFromUtc,
-                ActiveToUtc = activeToUtc, VendorId = vendorId, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken);
+        return executor.QueryPageAsync<GetAdminDiscountsDataRow>(QueryConsistency.Eventual,
+            "engagement.Discount.Page", batch, Args(filter, page, pageSize, matchIds), cancellationToken);
     }
+    private sealed record SummaryRow(Guid Id, Guid? VendorId, bool IsPublic);
+
+    public async Task<DiscountAdminScopeSummary[]> LoadSummariesAsync(
+        IEnumerable<Guid> ids, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT d.Id, v.VendorId, CAST(CASE WHEN
+                EXISTS (SELECT 1 FROM [engagement].DiscountCustomers c WHERE c.DiscountId = d.Id)
+                OR EXISTS (SELECT 1 FROM [engagement].DiscountCustomerCategories g WHERE g.DiscountId = d.Id)
+                OR EXISTS (SELECT 1 FROM [engagement].DiscountStoreCategories s WHERE s.DiscountId = d.Id)
+                THEN 0 ELSE 1 END AS bit) AS IsPublic
+            FROM OPENJSON(@Ids) WITH (Id uniqueidentifier '$') d
+            LEFT JOIN [engagement].DiscountVendors v ON v.DiscountId = d.Id;
+            """;
+        IEnumerable<SummaryRow> rows = await executor.QueryAsync<SummaryRow>(QueryConsistency.Strong, "engagement.Discount.Summaries",
+            sql, new { Ids = JsonSerializer.Serialize(ids) }, cancellationToken);
+        return rows.GroupBy(x => x.Id).Select(group => new DiscountAdminScopeSummary(
+            group.Key,
+            group.Select(x => x.VendorId).OfType<Guid>().Distinct().ToArray(),
+            group.First().IsPublic)).ToArray();
+    }
+
+    public async Task<DiscountScope[]> LoadScopesAsync(
+        IEnumerable<Guid> ids, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT d.Id, v.VendorId AS Target, 'v' AS Kind
+            FROM OPENJSON(@Ids) WITH (Id uniqueidentifier '$') d
+            LEFT JOIN [engagement].DiscountVendors v ON v.DiscountId = d.Id
+            UNION ALL
+            SELECT d.Id, c.CustomerId, 'c' FROM OPENJSON(@Ids) WITH (Id uniqueidentifier '$') d
+            JOIN [engagement].DiscountCustomers c ON c.DiscountId = d.Id
+            UNION ALL
+            SELECT d.Id, g.CustomerCategoryId, 'g' FROM OPENJSON(@Ids) WITH (Id uniqueidentifier '$') d
+            JOIN [engagement].DiscountCustomerCategories g ON g.DiscountId = d.Id
+            UNION ALL
+            SELECT d.Id, s.StoreCategoryId, 's' FROM OPENJSON(@Ids) WITH (Id uniqueidentifier '$') d
+            JOIN [engagement].DiscountStoreCategories s ON s.DiscountId = d.Id;
+            """;
+        IEnumerable<ScopeRow> rows = await executor.QueryAsync<ScopeRow>(QueryConsistency.Strong, "engagement.Discount.Scopes",
+            sql, new { Ids = JsonSerializer.Serialize(ids) }, cancellationToken);
+        return rows.GroupBy(x => x.Id).Select(group =>
+        {
+            Guid[] Read(string kind) => group.Where(x => x.Kind == kind && x.Target.HasValue)
+                .Select(x => x.Target.GetValueOrDefault()).Distinct().ToArray();
+            return new DiscountScope(group.Key, Read("v"), Read("c"), Read("g"), Read("s"));
+        }).ToArray();
+    }
+
+    private sealed record ScopeRow(Guid Id, Guid? Target, string Kind);
 }

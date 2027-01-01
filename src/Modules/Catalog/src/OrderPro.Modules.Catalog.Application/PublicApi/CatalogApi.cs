@@ -12,6 +12,7 @@ using OrderPro.Modules.Catalog.Application.Products.Commands.ImportProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetPermittedProductIds;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductDiscountFacts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.FilterStorefrontCandidateIds;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetActiveOwnedProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductLookups;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetPromotionCategoryProductIds;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetPromotionStoreProductIds;
@@ -215,6 +216,89 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
         ];
     }
 
+    public async Task<Result<IReadOnlyList<CatalogProductLookupItem>>> LookupProductsResultAsync(
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (productIds is null || productIds.Count == 0)
+        {
+            return Result.Success<IReadOnlyList<CatalogProductLookupItem>>([]);
+        }
+
+        List<CatalogProductLookupItem> items = [];
+        foreach (Guid[] batch in productIds.Where(id => id != Guid.Empty).Distinct().Chunk(500))
+        {
+            Result<IReadOnlyList<ProductLookupItemResponse>> result =
+                await sender.Send(new GetProductLookupsQuery(batch), cancellationToken);
+            if (result.IsFailure)
+            {
+                if (logger.IsEnabled(LogLevel.Error))
+                {
+                    logger.LogError(
+                        "CatalogApi LookupProductsResultAsync failed: {ErrorCode} - {ErrorMessage}",
+                        result.Error.Code,
+                        result.Error.Description);
+                }
+
+                return Result.Failure<IReadOnlyList<CatalogProductLookupItem>>(result.Error);
+            }
+
+            items.AddRange(result.Value.Select(MapLookup));
+        }
+
+        return items;
+    }
+
+    public async Task<Result<IReadOnlyList<CatalogProductLookupItem>>> LookupActiveOwnedProductsAsync(
+        IReadOnlyCollection<Guid> vendorIds,
+        CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<OwnedProductResponse>> result =
+            await sender.Send(new GetActiveOwnedProductsQuery(vendorIds), cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CatalogApi LookupActiveOwnedProductsAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return Result.Failure<IReadOnlyList<CatalogProductLookupItem>>(result.Error);
+        }
+
+        return Result.Success<IReadOnlyList<CatalogProductLookupItem>>(
+        [
+            .. result.Value.Select(item => new CatalogProductLookupItem(
+                item.Id,
+                string.Empty,
+                string.Empty,
+                item.MinOrderQuantity <= 0 ? 1 : item.MinOrderQuantity,
+                item.MaxOrderQuantity,
+                item.PackSize <= 0 ? 1 : item.PackSize,
+                BasePrice: 0m,
+                VendorId: item.VendorId,
+                IsActive: item.IsActive))
+        ]);
+    }
+
+    private static CatalogProductLookupItem MapLookup(ProductLookupItemResponse item) =>
+        new(
+            item.Id,
+            item.Name ?? string.Empty,
+            item.Sku ?? string.Empty,
+            item.MinOrderQuantity <= 0 ? 1 : item.MinOrderQuantity,
+            item.MaxOrderQuantity,
+            item.PackSize <= 0 ? 1 : item.PackSize,
+            item.BasePrice,
+            item.TaxPercent,
+            DiscountPercent: 0m,
+            MaxMarginPercent: 0m,
+            VendorId: item.VendorId,
+            IsActive: item.IsActive,
+            PiecesPerCarton: item.PiecesPerCarton);
+
     public Task<IReadOnlyList<Guid>> SearchProductIdsAsync(
         string searchTerm,
         CancellationToken cancellationToken = default) =>
@@ -282,22 +366,7 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
         CatalogStorefrontCandidateFilterRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (request.ProductIds is null || request.ProductIds.Count == 0 || request.StoreId == Guid.Empty)
-        {
-            return [];
-        }
-
-        Result<IReadOnlyList<Guid>> result = await sender.Send(
-            new FilterStorefrontCandidateIdsQuery(
-                request.ProductIds,
-                request.StoreId,
-                request.BrandIds,
-                request.VendorIds,
-                request.CategoryIds,
-                request.SortBy,
-                request.SortDirection),
-            cancellationToken);
-
+        Result<IReadOnlyList<Guid>> result = await FilterStorefrontCandidateIdsResultAsync(request, cancellationToken);
         if (result.IsFailure)
         {
             if (logger.IsEnabled(LogLevel.Error))
@@ -312,6 +381,37 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
         }
 
         return result.Value;
+    }
+
+    public async Task<Result<IReadOnlyList<Guid>>> FilterStorefrontCandidateIdsResultAsync(
+        CatalogStorefrontCandidateFilterRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.ProductIds is null || request.ProductIds.Count == 0 || request.StoreId == Guid.Empty)
+        {
+            return Result.Success<IReadOnlyList<Guid>>([]);
+        }
+
+        Result<IReadOnlyList<Guid>> result = await sender.Send(
+            new FilterStorefrontCandidateIdsQuery(
+                request.ProductIds,
+                request.StoreId,
+                request.BrandIds,
+                request.VendorIds,
+                request.CategoryIds,
+                request.SortBy,
+                request.SortDirection),
+            cancellationToken);
+
+        if (result.IsFailure && logger.IsEnabled(LogLevel.Error))
+        {
+            logger.LogError(
+                "CatalogApi FilterStorefrontCandidateIdsResultAsync failed: {ErrorCode} - {ErrorMessage}",
+                result.Error.Code,
+                result.Error.Description);
+        }
+
+        return result;
     }
 
     public async Task<ImportCatalogProductsResponse> ImportProductsAsync(

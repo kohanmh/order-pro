@@ -74,13 +74,19 @@ internal sealed class GetRelatedProductIdsQueryHandler(
             }
         }
 
-        StoreProductScope scope = await storefrontPricing.ResolveScopeAsync(
+        Result<StoreProductScope> resolvedScope = await storefrontPricing.ResolveScopeAsync(
             request.StoreId,
             vendorId: null,
             request.VisitorVendorBranchId,
             candidateIds,
             request.VisitorProductIds,
             cancellationToken);
+        if (resolvedScope.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(resolvedScope.Error);
+        }
+
+        StoreProductScope scope = resolvedScope.Value;
         HashSet<Guid> eligibleIds = scope.ProductIds.ToHashSet();
         CandidateRow[] eligible = [.. candidates.Where(item => eligibleIds.Contains(item.Id))];
         if (eligible.Length == 0)
@@ -88,7 +94,7 @@ internal sealed class GetRelatedProductIdsQueryHandler(
             return Result.Success<IReadOnlyList<Guid>>([]);
         }
 
-        IReadOnlyList<ProductCardResponse> rankedStock = await StorefrontStock.ForRankingAsync(
+        Result<IReadOnlyList<ProductCardResponse>> rankedLookup = await StorefrontStock.ForRankingAsync(
             inventoryApi, pricingApi, storefront.Value, scope,
             [.. eligible.Select(row => new ProductCardResponse
             {
@@ -99,6 +105,12 @@ internal sealed class GetRelatedProductIdsQueryHandler(
                 FirstValidOrderQuantity = Product.FirstPackMultiple(row.MinOrderQuantity, Math.Max(1, row.PackSize))
             })],
             cancellationToken);
+        if (rankedLookup.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(rankedLookup.Error);
+        }
+
+        IReadOnlyList<ProductCardResponse> rankedStock = rankedLookup.Value;
         var stockGroups = rankedStock.ToDictionary(
             card => card.Id,
             card => StorefrontOrdering.StockGroup(card.InStock));

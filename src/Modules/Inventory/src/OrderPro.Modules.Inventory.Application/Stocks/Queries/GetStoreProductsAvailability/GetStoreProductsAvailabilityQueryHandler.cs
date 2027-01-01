@@ -1,13 +1,17 @@
 using OrderPro.Modules.Inventory.Application.Stocks.Queries;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductAvailability;
+using OrderPro.Modules.Inventory.Application.Stocks.Queries.Shared;
 using OrderPro.Modules.Inventory.Domain.Stock;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductsAvailability;
 
 internal sealed class GetStoreProductsAvailabilityQueryHandler(
     IStocksQueryRepository repository,
-    ICustomerDirectoryApi customerApi)
+    ICustomerDirectoryApi customerApi,
+    ICatalogProductDirectoryApi catalogApi,
+    SellableStockRequestCache cache)
     : IQueryHandler<GetStoreProductsAvailabilityQuery, IReadOnlyList<StoreProductAvailabilityResponse>>
 {
     public async Task<Result<IReadOnlyList<StoreProductAvailabilityResponse>>> Handle(
@@ -19,19 +23,17 @@ internal sealed class GetStoreProductsAvailabilityQueryHandler(
             return Result.Failure<IReadOnlyList<StoreProductAvailabilityResponse>>(StockErrors.StoreRequired);
         }
 
-        Guid[] productIds = request.ProductIds
-            .Where(id => id != Guid.Empty)
-            .Distinct()
-            .Take(500)
-            .ToArray();
+        Guid[] productIds = [.. request.ProductIds.Where(id => id != Guid.Empty).Distinct()];
         if (productIds.Length == 0)
         {
             return (StoreProductAvailabilityResponse[])[];
         }
 
-        Result<IReadOnlyList<Guid>> branches = await StoreAvailabilityScope.ResolveVendorBranchIdsAsync(
+        Result<IReadOnlyDictionary<Guid, Guid>> branches = await StoreAvailabilityScope.ResolveProductBranchesAsync(
+            catalogApi,
             customerApi,
             request.StoreId,
+            productIds,
             request.VendorBranchId,
             cancellationToken);
         if (branches.IsFailure)
@@ -39,41 +41,46 @@ internal sealed class GetStoreProductsAvailabilityQueryHandler(
             return Result.Failure<IReadOnlyList<StoreProductAvailabilityResponse>>(branches.Error);
         }
 
-        if (branches.Value.Count == 0)
+
+        var rows = new List<StoreProductAvailabilityResponse>(productIds.Length);
+        foreach (IGrouping<Guid, Guid> branchGroup in productIds.GroupBy(id => branches.Value[id]))
         {
-            return Zero(request.StoreId, productIds);
+            IReadOnlyList<Guid> warehouseIds = await StoreAvailabilityScope.LoadWarehouseIdsAsync(
+                repository,
+                [branchGroup.Key],
+                cancellationToken);
+            if (warehouseIds.Count > 1)
+            {
+                return Result.Failure<IReadOnlyList<StoreProductAvailabilityResponse>>(StockErrors.DistributorWarehouseAmbiguous);
+            }
+
+            if (warehouseIds.Count == 0)
+            {
+                return Result.Failure<IReadOnlyList<StoreProductAvailabilityResponse>>(StockErrors.WarehouseScopeUnknown);
+            }
+
+            foreach (Guid[] batch in branchGroup.Chunk(SellableStockLimits.MaxBulkPairs))
+            {
+                var available = (await repository.GetStoreProductsAvailabilityAsync(warehouseIds, batch, cancellationToken))
+                    .ToDictionary(row => row.ProductId, row => row.Available);
+
+                foreach (Guid productId in batch)
+                {
+                    decimal quantity = available.GetValueOrDefault(productId);
+                    cache.Set(productId, branchGroup.Key, quantity);
+                    rows.Add(new StoreProductAvailabilityResponse(
+                        productId,
+                        request.StoreId,
+                        quantity,
+                        warehouseIds.Count,
+                        branchGroup.Key));
+                }
+            }
         }
 
-        IReadOnlyList<Guid> warehouseIds = await StoreAvailabilityScope.LoadWarehouseIdsAsync(
-            repository,
-            branches.Value,
-            cancellationToken);
-        if (request.ForReservation)
-        {
-            warehouseIds = [.. warehouseIds.Take(1)];
-        }
-        if (warehouseIds.Count == 0)
-        {
-            return Zero(request.StoreId, productIds);
-        }
-
-
-        var available = (await repository.GetStoreProductsAvailabilityAsync(warehouseIds, productIds, cancellationToken))
-            .ToDictionary(row => row.ProductId, row => row.Available);
-
-        return productIds
-            .Select(id => new StoreProductAvailabilityResponse(
-                id,
-                request.StoreId,
-                available.GetValueOrDefault(id),
-                warehouseIds.Count))
-            .ToArray();
+        var byProduct = rows.ToDictionary(row => row.ProductId);
+        return productIds.Select(id => byProduct[id]).ToArray();
     }
-
-    private static StoreProductAvailabilityResponse[] Zero(
-        Guid storeId,
-        IReadOnlyList<Guid> productIds) =>
-        [.. productIds.Select(id => new StoreProductAvailabilityResponse(id, storeId, 0, 0))];
 
     internal sealed record StockRow(Guid ProductId, decimal Available);
 }

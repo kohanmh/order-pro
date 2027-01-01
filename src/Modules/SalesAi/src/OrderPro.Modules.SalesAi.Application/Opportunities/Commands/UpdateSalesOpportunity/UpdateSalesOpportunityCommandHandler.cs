@@ -1,7 +1,7 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.SalesAi.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Data;
 using OrderPro.Modules.SalesAi.Domain;
 
@@ -11,7 +11,7 @@ internal sealed class UpdateSalesOpportunityCommandHandler(
     ISalesOpportunityCommandRepository opportunities, ISalesDecisionCommandRepository decisions,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
-    ICatalogProductClient catalog) : ICommandHandler<UpdateSalesOpportunityCommand>
+    ICatalogQueryApi catalog) : ICommandHandler<UpdateSalesOpportunityCommand>
 {
     public async Task<Result> Handle(UpdateSalesOpportunityCommand request, CancellationToken cancellationToken)
     {
@@ -21,7 +21,7 @@ internal sealed class UpdateSalesOpportunityCommandHandler(
             return Result.Failure(SalesAiErrors.NotFound);
         }
 
-        Result productCheck = await SalesOpportunityCommandSupport.EnsureProductOrderableAsync(
+        Result productCheck = await SalesOpportunityCommandSupport.EnsureProductExistsAsync(
             decisions,
             unitOfWork,
             catalog,

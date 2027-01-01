@@ -10,14 +10,27 @@ internal sealed record AmazingDiscountTierCandidate(
     string CalculationBasis = "",
     int TierOrder = 0,
     IReadOnlyList<Guid>? ProductIds = null,
-    string RewardKind = "");
+    string RewardKind = "",
+    Guid TierId = default,
+    int? MinDistinctProducts = null,
+    int? MaxDistinctProducts = null,
+    decimal? MinCartons = null,
+    decimal? MaxCartons = null,
+    byte RewardScope = 0,
+    decimal? MaxAmount = null,
+    IReadOnlyList<AmazingDiscountTierProductCandidate>? Products = null);
+
+internal sealed record AmazingDiscountTierProductCandidate(
+    Guid ProductId,
+    int? MinQuantity,
+    int? MaxQuantity,
+    bool IsRequired);
 
 internal sealed record AmazingDiscountCandidate(
     Guid DiscountId,
     string Name,
     DiscountCategory Category,
     PromotionValueKind ValueKind,
-    DiscountQuantityUnit QuantityUnit,
     decimal Value,
     decimal MaximumDiscountAmount,
     DateTime? EndsAtUtc,
@@ -26,7 +39,6 @@ internal sealed record AmazingDiscountCandidate(
     IReadOnlyList<AmazingDiscountTierCandidate> Tiers,
     IReadOnlyDictionary<Guid, int> ProductQuantities,
     ComboDiscountRules? ComboRules = null);
-
 
 internal interface IAmazingProductCandidateQueryRepository : IQueryRepository
 {

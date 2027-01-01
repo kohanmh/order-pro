@@ -87,7 +87,7 @@ public sealed class PricingPersistenceBoundaryTests
     {
         Type[] repositories = [.. typeof(PricingDbContext).Assembly.GetTypes().Where(type => !type.IsAbstract
             && typeof(OrderPro.BuildingBlocks.Application.Data.IQueryRepository).IsAssignableFrom(type))];
-        Assert.Equal(5, repositories.Length);
+        Assert.Equal(6, repositories.Length);
         Assert.All(repositories, repository => Assert.Contains(repository.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
             .SelectMany(constructor => constructor.GetParameters()), parameter => parameter.ParameterType.IsGenericType
                 && parameter.ParameterType.GetGenericTypeDefinition() == typeof(IDapperQueryExecutor<>)

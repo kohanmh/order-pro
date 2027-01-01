@@ -19,10 +19,10 @@ internal sealed class GetVerificationPolicies : IEndpoint
         app.MapGet("fieldsales/admin/policies", async (
             ISender sender,
             CancellationToken cancellationToken,
-            string? searchTerm = null) =>
+            string? searchTerm = null, bool? isDefault = null, string? mode = null) =>
         {
             Result<IReadOnlyList<VisitVerificationPolicyResponse>> result =
-                await sender.Send(new GetVerificationPoliciesQuery(searchTerm ?? string.Empty), cancellationToken);
+                await sender.Send(new GetVerificationPoliciesQuery(searchTerm ?? string.Empty, isDefault, mode), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.ReadFieldSales)

@@ -79,7 +79,7 @@ internal sealed class AssistantToolRegistry(
         Schema("suggest_promoted_repeats", "Usual products that currently have a promotion.", Param(("period", "string"), ("periodDays", "integer"))),
         Schema("fill_cart_from_history", "Fill the live cart from typical purchase history.", Param(("period", "string"), ("periodDays", "integer"))),
         Schema("reorder_to_cart", "Add lines of a past order to the cart.", Param(("order_number", "string")), "order_number"),
-        Schema("add_to_cart", "Add catalog products to the live cart. Use product_id from the latest suggestion list, or from_shown_list=true to add every orderable item in that list. quantity is the amount; unit is piece (عدد) or carton (کارتن) and is converted with Catalog pack size. only_available=true adds only lines that pass stock for the final quantity. After this, stop tools and report the Persian per-line summary.", Param(("product_id", "string"), ("product_query", "string"), ("barcode", "string"), ("quantity", "number"), ("unit", "string"), ("only_available", "boolean"), ("from_shown_list", "boolean")), "quantity"),
+        Schema("add_to_cart", "Add catalog products to the live cart. Use product_id from the latest suggestion list, or from_shown_list=true to add every orderable item in that list. quantity is optional; without it the first allowed base quantity is used. unit is piece (عدد) or carton (کارتن). Carton converts with that product PiecesPerCarton, not PackSize. PackSize is only the order step. only_available=true adds only lines that pass stock for the final quantity. After this, stop tools and report the Persian per-line summary.", Param(("product_id", "string"), ("product_query", "string"), ("barcode", "string"), ("quantity", "number"), ("unit", "string"), ("only_available", "boolean"), ("from_shown_list", "boolean"))),
         Schema("remove_from_cart", "Remove a catalog product from the live cart. product_id from search_products or get_cart. After this, stop tools and report the result.", Param(("product_id", "string")), "product_id"),
         Schema("get_recent_orders", "Recent orders: number, status, amount.", Param()),
         Schema("get_wallet_and_credit", "Wallet balance and remaining credit.", Param()),
@@ -156,7 +156,7 @@ internal sealed class AssistantToolRegistry(
                 }
 
                 decimal amount = AssistantCartPurchase.ReadDecimal(root, "quantity", fallback: 0m);
-                if (amount <= 0)
+                if (amount < 0)
                 {
                     return Result.Failure<AssistantToolResult>(Error.Problem(
                         "Assistant.InvalidQuantity",
@@ -389,6 +389,7 @@ internal sealed class AssistantToolRegistry(
         {
             toolWatch.Stop();
             AssistantRequestCache.Current?.NoteStage("assistant.tool.execution", toolWatch.ElapsedMilliseconds);
+            AssistantRequestCache.Current?.NoteToolSizes(argumentsJson?.Length ?? 0, 0);
         }
     }
 
@@ -586,7 +587,7 @@ internal sealed class AssistantToolRegistry(
         }
 
         decimal amount = AssistantCartPurchase.ReadDecimal(root, "quantity", fallback: 0m);
-        if (amount <= 0)
+        if (amount < 0)
         {
             return Result.Failure<string>(Error.Problem(
                 "Assistant.InvalidQuantity",
@@ -1048,11 +1049,11 @@ internal sealed class AssistantToolRegistry(
 
         int maxItems = Math.Clamp(ReadInt(root, "max_items", 8), 1, 24);
         decimal quantity = AssistantCartPurchase.ReadDecimal(root, "quantity", fallback: 0m);
-        if (quantity <= 0)
+        if (quantity < 0)
         {
             return Result.Failure<string>(Error.Problem(
                 "Assistant.InvalidQuantity",
-                "تعداد باید بزرگ\u200Cتر از صفر باشد. بدون تعداد مشخص سبد تغییر نمی\u200Cکند."));
+                "تعداد باید بزرگ\u200Cتر از صفر باشد."));
         }
 
         if (!AssistantCartQuantity.TryParseUnit(ReadString(root, "unit"), out AssistantQuantityUnit unit))
@@ -2121,8 +2122,8 @@ internal sealed class AssistantToolRegistry(
                 "واحد باید عدد یا کارتن باشد."));
         }
 
-        decimal amount = AssistantCartPurchase.ReadDecimal(root, "quantity", fallback: 1m);
-        if (amount <= 0)
+        decimal amount = AssistantCartPurchase.ReadDecimal(root, "quantity", fallback: 0m);
+        if (amount < 0)
         {
             return Result.Failure<string>(Error.Problem(
                 "Assistant.InvalidQuantity",
@@ -2703,6 +2704,20 @@ internal sealed class AssistantToolRegistry(
                 return false;
             }
 
+            string status = ReadString(root, "status");
+            if (status is "failed" or "unavailable" or "unverified" or "error" or "empty")
+            {
+                return false;
+            }
+
+            if (tool is "search_products" or "browse_catalog"
+                && root.TryGetProperty("items", out JsonElement searchItems)
+                && searchItems.ValueKind == JsonValueKind.Array
+                && searchItems.GetArrayLength() == 0)
+            {
+                return false;
+            }
+
             if (LooksLikeCartMutation(root)
                 && (tool is null
                     || tool is "add_to_cart" or "remove_from_cart" or "reorder_to_cart"
@@ -2731,11 +2746,19 @@ internal sealed class AssistantToolRegistry(
         }
     }
 
-    private static bool HasOrderIdentity(JsonElement root) =>
-        TryReadGuid(root, out Guid orderId, "id", "orderId", "order_id") && orderId != Guid.Empty
-        || ReadString(root, "orderNumber").Length > 0
-        || ReadString(root, "status").Length > 0
-        || (root.TryGetProperty("items", out JsonElement items) && items.ValueKind == JsonValueKind.Array && items.GetArrayLength() > 0);
+    private static bool HasOrderIdentity(JsonElement root)
+    {
+        string status = ReadString(root, "status");
+        if (status is "failed" or "unavailable" or "unverified" or "error")
+        {
+            return false;
+        }
+
+        return TryReadGuid(root, out Guid orderId, "id", "orderId", "order_id") && orderId != Guid.Empty
+            || ReadString(root, "orderNumber").Length > 0
+            || status.Length > 0
+            || (root.TryGetProperty("items", out JsonElement items) && items.ValueKind == JsonValueKind.Array && items.GetArrayLength() > 0);
+    }
 
     private static bool HasSuggestionPayload(JsonElement root) =>
         (root.TryGetProperty("suggestions", out JsonElement suggestions) && suggestions.ValueKind == JsonValueKind.Array)
@@ -2938,32 +2961,73 @@ internal sealed class AssistantToolRegistry(
         AssistantToolScope scope,
         CancellationToken cancellationToken)
     {
-        Result<IReadOnlyList<CatalogProductDiscountFacts>> facts = await catalog.GetProductDiscountFactsManyAsync(
-            [.. lines.Select(line => line.ProductId)],
-            scope.CustomerId,
-            scope.StoreId,
-            scope.UserId,
-            cancellationToken);
-        if (facts.IsFailure)
+        Guid[] factIds = [.. lines.Select(line => line.ProductId).Where(id => id != Guid.Empty).Distinct()];
+        if (factIds.Length == 0)
         {
-            return Result.Failure<string>(facts.Error);
+            Result<IReadOnlyList<CatalogProductDiscountFacts>> emptyFacts = await catalog.GetProductDiscountFactsManyAsync(
+                factIds,
+                scope.CustomerId,
+                scope.StoreId,
+                scope.UserId,
+                cancellationToken);
+            if (emptyFacts.IsFailure)
+            {
+                return Result.Failure<string>(emptyFacts.Error);
+            }
         }
+
+        var loadedFacts = new List<CatalogProductDiscountFacts>(factIds.Length);
+        foreach (Guid[] batch in factIds.Chunk(CatalogProductDiscountFactsLimits.MaxProductIds))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Result<IReadOnlyList<CatalogProductDiscountFacts>> batchFacts = await catalog.GetProductDiscountFactsManyAsync(
+                batch,
+                scope.CustomerId,
+                scope.StoreId,
+                scope.UserId,
+                cancellationToken);
+            if (batchFacts.IsFailure)
+            {
+                return Result.Failure<string>(batchFacts.Error);
+            }
+
+            loadedFacts.AddRange(batchFacts.Value);
+        }
+
+        IReadOnlyList<CatalogProductDiscountFacts> facts = loadedFacts;
 
         var proposals = new List<object>();
         foreach ((Guid productId, int quantity) in lines)
         {
-            CatalogProductDiscountFacts? fact = facts.Value.FirstOrDefault(item => item.ProductId == productId);
+            CatalogProductDiscountFacts? fact = facts.FirstOrDefault(item => item.ProductId == productId);
             if (fact is null)
             {
                 proposals.Add(new { productId, requestedQuantity = quantity, reason = "supply_unconfirmed" });
                 continue;
             }
 
-            int step = fact.PackSize > 1 ? fact.PackSize : 1;
-            int minimum = Math.Max(fact.MinOrderQuantity, step);
-            if (quantity < minimum || quantity % step != 0)
+            OrderQuantityDecision bounds = OrderQuantityMath.Describe(
+                fact.MinOrderQuantity,
+                offerMinimum: null,
+                fact.MaxOrderQuantity,
+                offerMaximum: null,
+                fact.PackSize,
+                OrderMinimumCombination.Simultaneous);
+            int step = bounds.PackSize;
+            int minimum = bounds.FirstValidQuantity ?? 0;
+            if (!bounds.CanPurchase || quantity < minimum || step < 1 || quantity % step != 0)
             {
-                int suggested = Math.Max(minimum, ((quantity + step - 1) / step) * step);
+                int suggested = minimum;
+                if (bounds.CanPurchase && step > 0 && quantity > minimum)
+                {
+                    int remainder = quantity % step;
+                    suggested = remainder == 0 ? quantity : quantity + (step - remainder);
+                    if (fact.MaxOrderQuantity > 0 && suggested > fact.MaxOrderQuantity)
+                    {
+                        suggested = minimum;
+                    }
+                }
+
                 proposals.Add(new { productId, requestedQuantity = quantity, suggestedQuantity = suggested, reason = "order_step" });
             }
         }

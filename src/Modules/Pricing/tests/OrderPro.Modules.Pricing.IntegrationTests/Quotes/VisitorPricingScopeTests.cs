@@ -249,6 +249,17 @@ public sealed class VisitorPricingScopeTests
             return Task.FromResult<IReadOnlyList<Guid>>([]);
         }
 
+        public Task<Result<IReadOnlyList<CustomerStoreVendorBranch>>> GetStoreVendorBranchesAsync(
+            Guid storeId,
+            CancellationToken cancellationToken = default)
+        {
+            StoreBranchCalls++;
+            return Task.FromResult(Result.Success<IReadOnlyList<CustomerStoreVendorBranch>>([]));
+        }
+
+
+
+
         public Task<bool> IsVendorAssignedToStoreAsync(
             Guid storeId,
             Guid vendorId,
@@ -310,23 +321,24 @@ public sealed class VisitorPricingScopeTests
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
-            ImportCatalogProductsRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
+
+
+    
         public Task<ImportCatalogBrandsResponse> ImportBrandsAsync(
             ImportCatalogBrandsRequest request,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-
         public Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(
             ImportCatalogCategoriesRequest request,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-
         public Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
             ImportCatalogProductCategoriesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
+            ImportCatalogProductsRequest request,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }

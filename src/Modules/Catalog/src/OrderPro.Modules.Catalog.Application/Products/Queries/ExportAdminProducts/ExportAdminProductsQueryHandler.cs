@@ -1,13 +1,14 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Search;
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.ExportAdminProducts;
 
-internal sealed class ExportAdminProductsQueryHandler(IAdminProductQueryRepository repository)
+internal sealed class ExportAdminProductsQueryHandler(IAdminProductQueryRepository repository, IPricingAvailabilityApi pricingApi)
     : IQueryHandler<ExportAdminProductsQuery, IReadOnlyList<ProductExportResponse>>
 {
     public async Task<Result<IReadOnlyList<ProductExportResponse>>> Handle(
@@ -20,7 +21,9 @@ internal sealed class ExportAdminProductsQueryHandler(IAdminProductQueryReposito
             return Result.Failure<IReadOnlyList<ProductExportResponse>>(ProductErrors.InvalidUnit);
         }
 
-        IReadOnlyList<ProductExportResponse> rows = await repository.ExportAdminProductsAsync(request, term, unit, cancellationToken);
+        IReadOnlyList<Guid> vendorProductIds = request.VendorId is Guid vendor && vendor != Guid.Empty
+            ? await pricingApi.GetActiveProductIdsForVendorAsync(vendor, cancellationToken) : [];
+        IReadOnlyList<ProductExportResponse> rows = await repository.ExportAdminProductsAsync(request, term, unit, vendorProductIds, cancellationToken);
 
         return Result.Success(rows);
     }

@@ -1,0 +1,3 @@
+SELECT VendorBranchId, WarehouseId, LastAppliedSequence, LastSuccessfulSyncAtUtc, LastStockCount, LastPendingReservationCount
+FROM inventory.DistributorStockSyncState
+ORDER BY LastSuccessfulSyncAtUtc;

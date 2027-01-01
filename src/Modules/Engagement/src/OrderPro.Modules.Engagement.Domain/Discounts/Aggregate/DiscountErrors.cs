@@ -8,6 +8,9 @@ public static class DiscountErrors
     public static readonly Error InvalidScheme =
         Error.Problem("Discounts.InvalidScheme", "طرح تخفیف نامعتبر است.");
 
+    public static readonly Error InvalidVolumeScheme =
+        Error.Problem("Discounts.InvalidVolumeScheme", "طرح تخفیف حجمی نامعتبر است و محاسبه مالی قابل اعتماد نیست.");
+
     public static readonly Error InvalidText =
         Error.Problem("Discounts.InvalidText", "متن الزامی نامعتبر است.");
 
@@ -32,8 +35,62 @@ public static class DiscountErrors
     public static readonly Error InvalidQuantityUnit =
         Error.Problem("Discounts.InvalidQuantityUnit", "واحد تعداد تخفیف نامعتبر است.");
 
+    public static readonly Error InvalidMinDistinctProducts =
+        Error.Problem("Discounts.InvalidMinDistinctProducts", "حداقل تعداد اقلام متفاوت باید عدد صحیح بزرگ\u200Cتر از صفر باشد.");
+
+    public static readonly Error InvalidMaxDistinctProducts =
+        Error.Problem("Discounts.InvalidMaxDistinctProducts", "حداکثر تعداد اقلام متفاوت باید عدد صحیح بزرگ\u200Cتر از صفر باشد.");
+
+    public static readonly Error DistinctProductsMinExceedsMax =
+        Error.Problem("Discounts.DistinctProductsMinExceedsMax", "حداقل تعداد اقلام متفاوت نمی\u200Cتواند بیشتر از حداکثر باشد.");
+
+    public static readonly Error MinDistinctProductsExceedTierProducts =
+        Error.Problem("Discounts.MinDistinctProductsExceedTierProducts", "حداقل تعداد اقلام متفاوت از تعداد کالاهای این پله بیشتر است.");
+
+    public static readonly Error NoneBasisRequiresDistinctBounds =
+        Error.Problem("Discounts.NoneBasisRequiresDistinctBounds", "برای پله صرفاً سطری، حداقل یا حداکثر تعداد اقلام را مشخص کنید.");
+
+    public static readonly Error NoneBasisMustOmitPurchaseBounds =
+        Error.Problem("Discounts.NoneBasisMustOmitPurchaseBounds", "برای پله صرفاً سطری نباید حداقل یا حداکثر خرید ارسال شود.");
+
+    public static readonly Error PurchaseBoundsRequired =
+        Error.Problem("Discounts.PurchaseBoundsRequired", "برای این مبنای خرید، حداقل یا حداکثر خرید معتبر را مشخص کنید.");
+
     public static readonly Error InvalidComboRules =
         Error.Problem("Discounts.InvalidComboRules", "قواعد تخفیف ترکیبی نامعتبر است.");
+
+    public static readonly Error InvalidProductQuantityBound =
+        Error.Problem("Discounts.InvalidProductQuantityBound", "حداقل و حداکثر تعداد کالا باید عدد صحیح مثبت باشد.");
+
+    public static readonly Error ProductQuantityMinExceedsMax =
+        Error.Problem("Discounts.ProductQuantityMinExceedsMax", "حداقل تعداد نمی\u200Cتواند بیشتر از حداکثر تعداد باشد.");
+
+    public static readonly Error DuplicateTierProduct =
+        Error.Problem("Discounts.DuplicateTierProduct", "این کالا قبلاً به پله اضافه شده است.");
+
+    public static readonly Error TierRequiresEffectiveCondition =
+        Error.Problem("Discounts.TierRequiresEffectiveCondition", "حداقل یک شرط برای این پله تعریف کنید.");
+
+    public static readonly Error InvalidCartonPrecision =
+        Error.Problem("Discounts.InvalidCartonPrecision", "تعداد کارتن حداکثر می\u200Cتواند شش رقم اعشار داشته باشد.");
+
+    public static readonly Error QuantityMustBeWhole =
+        Error.Problem("Discounts.QuantityMustBeWhole", "تعداد قوطی باید عدد صحیح باشد.");
+
+    public static readonly Error LegacyTierContractRejected =
+        Error.Problem("Discounts.LegacyTierContractRejected", "قرارداد قدیمی مبنای محاسبه دیگر پذیرفته نمی\u200Cشود. شرایط پله را با فیلدهای حداقل و حداکثر مستقل ارسال کنید.");
+
+    public static readonly Error RequiredProductsExceedMaxDistinct =
+        Error.Problem("Discounts.RequiredProductsExceedMaxDistinct", "تعداد کالاهای اجباری از حداکثر تعداد کالاهای مجاز این پله بیشتر است.");
+
+    public static readonly Error RequiredProductMinimumsExceedTierQuantity =
+        Error.Problem("Discounts.RequiredProductMinimumsExceedTierQuantity", "مجموع حداقل تعداد کالاهای اجباری از حداکثر تعداد قوطی این پله بیشتر است.");
+
+    public static readonly Error ProductCeilingsBelowTierMinimum =
+        Error.Problem("Discounts.ProductCeilingsBelowTierMinimum", "مجموع سقف تعداد کالاها از حداقل تعداد قوطی این پله کمتر است.");
+
+    public static readonly Error DistinctBoundExceedsTierProducts =
+        Error.Problem("Discounts.DistinctBoundExceedsTierProducts", "حداقل یا حداکثر تعداد کالاهای متمایز نمی\u200Cتواند از تعداد کالاهای پله بیشتر باشد.");
 
     public static readonly Error InvalidUsageSource =
         Error.Problem("Discounts.InvalidUsageSource", "دقیقا یک منبع تخفیف الزامی است.");
@@ -58,6 +115,12 @@ public static class DiscountErrors
 
     public static readonly Error AudienceUnavailable =
         Error.Problem("Discounts.AudienceUnavailable", "مخاطب تخفیف قابل تعیین نبود.");
+
+    public static readonly Error SupplyUnavailable =
+        Error.Problem("Discounts.SupplyUnavailable", "محدوده عرضه فروشگاه قابل تعیین نبود. دوباره تلاش کنید.");
+
+    public static readonly Error AmbiguousVendorBranch =
+        Error.Problem("Discounts.AmbiguousVendorBranch", "برای یک شرکت پخش بیش از یک شعبه فعال در این فروشگاه وجود دارد.");
 
     public static readonly Error CodeAlreadyExists =
         Error.Conflict("Discounts.CodeAlreadyExists", "کد تخفیف از قبل وجود دارد.");

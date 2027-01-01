@@ -598,8 +598,6 @@ public sealed class StorefrontGlobalOrderingSqlTests
 
         public Task<IReadOnlyList<Guid>> GetActiveProductIdsForVendorAsync(Guid vendorId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveVendorOffersAsync(Guid vendorId, IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(ImportPricingVendorProductsRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<ImportPricingVendorPricesResponse> ImportVendorPricesAsync(ImportPricingVendorPricesRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(IReadOnlyCollection<Guid> vendorBranchIds, IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<PricingBranchProductIdsLookup> GetActiveProductIdsForBranchAsync(Guid vendorBranchId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(IReadOnlyCollection<Guid> vendorBranchIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -611,6 +609,9 @@ public sealed class StorefrontGlobalOrderingSqlTests
         public Task<IReadOnlyList<Guid>> GetActiveVendorIdsAsync(
             IReadOnlyCollection<Guid> vendorIds, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>([.. vendorIds.Where(id => id == VendorId)]);
+    
+        public Task<ImportPricingVendorPricesResponse> ImportVendorPricesAsync(ImportPricingVendorPricesRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(ImportPricingVendorProductsRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class FakeStorefrontPricing : IStorefrontProductPricing
@@ -618,7 +619,7 @@ public sealed class StorefrontGlobalOrderingSqlTests
         private static HashSet<Guid> OfferedIds =>
             [.. Fixture.Where(row => row.Offered).Select(row => P(row.N)), P(16)];
 
-        public Task<Guid[]> EligibleProductIdsAsync(
+        public Task<Result<Guid[]>> EligibleProductIdsAsync(
             Guid storeId,
             Guid? vendorId,
             Guid? visitorVendorBranchId,
@@ -637,10 +638,10 @@ public sealed class StorefrontGlobalOrderingSqlTests
                 eligible = eligible.Where(visitorProductIds.Contains);
             }
 
-            return Task.FromResult(eligible.ToArray());
+            return Task.FromResult(Result.Success(eligible.ToArray()));
         }
 
-        public Task<StoreProductScope> ResolveScopeAsync(
+        public Task<Result<StoreProductScope>> ResolveScopeAsync(
             Guid storeId,
             Guid? vendorId,
             Guid? visitorVendorBranchId,
@@ -663,7 +664,7 @@ public sealed class StorefrontGlobalOrderingSqlTests
                         Guid.Parse($"30000000-0000-0000-0000-{id.ToString("N")[20..]}"),
                         null))
                 ]);
-            return Task.FromResult(scope);
+            return Task.FromResult(Result.Success(scope));
         }
 
         public Task<IReadOnlyList<ProductCardResponse>> ApplyAsync(

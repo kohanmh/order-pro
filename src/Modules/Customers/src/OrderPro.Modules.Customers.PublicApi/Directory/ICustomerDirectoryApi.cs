@@ -94,4 +94,25 @@ public interface ICustomerDirectoryApi
         Task.FromResult<IReadOnlyList<Guid>>([]);
     Task<IReadOnlyList<Guid>> SearchStoreIdsAsync(string searchTerm, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Guid>>([]);
+
+    Task<Result<IReadOnlyList<CustomerStoreVendorBranch>>> GetStoreVendorBranchesAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<IReadOnlyList<CustomerStoreVendorBranch>>(
+            Error.Problem("Customers.StoreVendorBranchesUnavailable", "شعب فروشگاه در دسترس نیست.")));
+
+    async Task<Result<IReadOnlyList<Guid>>> LookupAssignedVendorIdsForStoreAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default) =>
+        Result.Success(await GetAssignedVendorIdsForStoreAsync(storeId, cancellationToken));
+
+    async Task<Result<IReadOnlyList<Guid>>> LookupAssignedCustomerCategoryIdsAsync(
+        Guid customerId,
+        CancellationToken cancellationToken = default) =>
+        Result.Success(await GetAssignedCustomerCategoryIdsAsync(customerId, cancellationToken));
+
+    async Task<Result<IReadOnlyList<Guid>>> LookupAssignedStoreCategoryIdsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default) =>
+        Result.Success(await GetAssignedStoreCategoryIdsAsync(storeId, cancellationToken));
 }

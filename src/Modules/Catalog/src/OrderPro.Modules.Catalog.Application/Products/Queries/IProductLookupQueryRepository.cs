@@ -1,3 +1,4 @@
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetActiveOwnedProducts;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductLookups;
 
@@ -5,6 +6,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries;
 
 internal interface IProductLookupQueryRepository : IQueryRepository
 {
+    Task<IReadOnlyList<OwnedProductResponse>> GetActiveOwnedProductsAsync(Guid[] vendorIds, CancellationToken cancellationToken);
     Task<List<ProductLookupItemResponse>> GetProductLookupsAsync(Guid[] ids, CancellationToken cancellationToken);
 
     Task<Guid[]> GetProductsWithoutCategoryAsync(CancellationToken cancellationToken);

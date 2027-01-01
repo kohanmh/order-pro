@@ -19,7 +19,7 @@ internal sealed class GetCustomersQueryHandler(ICustomerQueryRepository reposito
 
         (string sortKey, bool sortDescending) = sort.Value;
         var filter = new CustomerPageFilter(page, pageSize, term, request.IsActive, request.CustomerCategoryId,
-            request.VendorId, request.VendorBranchId, request.IncludeDeleted, sortKey, sortDescending);
+            request.VendorId, request.VendorBranchId, request.IncludeDeleted, sortKey, sortDescending, request.Name.Trim(), request.Code.Trim());
         return await repository.GetPageAsync(filter, cancellationToken);
     }
 

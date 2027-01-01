@@ -15,4 +15,7 @@ public sealed record GetAdminProductsQuery(
     string? Unit = null,
     string? CategoryIds = null,
     string? SortBy = null,
-    string? SortDirection = null) : IQuery<PaginatedResult<ProductAdminResponse>>;
+    string? SortDirection = null,
+    string? Sku = null,
+    string? Barcode = null,
+    Guid? VendorId = null) : IQuery<PaginatedResult<ProductAdminResponse>>;

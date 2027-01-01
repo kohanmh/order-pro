@@ -30,12 +30,15 @@ internal sealed class PushCampaignQueryRepository(IDapperQueryExecutor<Engagemen
         return executor.QuerySingleOrDefaultAsync<PushCampaignAdminRow>(QueryConsistency.Strong, "engagement.Campaign.Detail", sql, new { Id = id }, cancellationToken);
     }
 
-    public Task<(int TotalCount, IReadOnlyList<PushCampaignAdminRow> Items)> GetPageAsync(string term, int page, int pageSize, CancellationToken cancellationToken)
+    public Task<(int TotalCount, IReadOnlyList<PushCampaignAdminRow> Items)> GetPageAsync(string term, int page, int pageSize, string? status, DateTime? createdFromUtc, DateTime? createdToUtc, CancellationToken cancellationToken)
     {
         const string baseSql =
             """
             FROM [engagement].PushCampaigns AS c
-            WHERE @Search IS NULL OR @Search = '' OR c.Title LIKE '%' + @Search + '%'
+            WHERE (@Search IS NULL OR @Search = '' OR c.Title LIKE '%' + @Search + '%')
+              AND (@Status IS NULL OR c.Status = @Status)
+              AND (@CreatedFromUtc IS NULL OR c.CreatedAtUtc >= @CreatedFromUtc)
+              AND (@CreatedToUtc IS NULL OR c.CreatedAtUtc < DATEADD(day, 1, @CreatedToUtc))
             """;
 
 
@@ -61,7 +64,7 @@ internal sealed class PushCampaignQueryRepository(IDapperQueryExecutor<Engagemen
 
 
         return executor.QueryPageAsync<PushCampaignAdminRow>(QueryConsistency.Eventual, "engagement.Campaign.Page",
-            $"SELECT COUNT(*) {baseSql};\n{dataSql}", new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken);
+            $"SELECT COUNT(*) {baseSql};\n{dataSql}", new { Search = term, Status = status, CreatedFromUtc = createdFromUtc, CreatedToUtc = createdToUtc, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken);
     }
 
     public Task<CampaignAudienceRow?> GetAudienceAsync(Guid id, CancellationToken cancellationToken)

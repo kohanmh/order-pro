@@ -163,7 +163,7 @@ public sealed class FieldSalesProviderSqlTests
                 Assert.Equal(store.Id, Assert.Single(await stores.GetRouteStoresAsync(new GetRouteStoresQuery(route.Id, ""), ct)).Id);
                 ISalesLineQueryRepository lines = services.GetRequiredService<ISalesLineQueryRepository>();
                 Assert.Equal(product, Assert.Single(await lines.GetSalesLineProductsAsync(new GetSalesLineProductsQuery(lineId, null, ""), ct)).ProductId);
-                Assert.Equal("Fixture line updated", Assert.Single((await lines.GetSalesLinesAsync(1, 10, "FIXLINE", ct)).Rows).Name);
+                Assert.Equal("Fixture line updated", Assert.Single((await lines.GetSalesLinesAsync(1, 10, "FIXLINE", [], null, null, ct)).Rows).Name);
                 Assert.Equal(product, Assert.Single(await lines.GetSalesLineScopeAsync(lineId, ct)));
                 Assert.Equal(branch, (await lines.FindLineAsync(lineId, ct))!.VendorBranchId);
                 OrderPro.Modules.FieldSales.Application.SalesLines.Queries.SearchSalesLines.SalesLineRow searchLine = Assert.Single(await lines.SearchSalesLinesAsync(new SearchSalesLinesQuery("FIXLINE", true, 10, null), "FIXLINE", null, 10, ct));
@@ -171,7 +171,7 @@ public sealed class FieldSalesProviderSqlTests
                 Assert.Empty(await lines.SearchSalesLinesAsync(new SearchSalesLinesQuery("FIXLINE", false, 10, "cursor"), "FIXLINE", new SalesLineSearchCursor(searchLine.CreatedAtUtc, searchLine.Id), 10, ct));
                 ISalesRouteQueryRepository routes = services.GetRequiredService<ISalesRouteQueryRepository>();
                 Assert.Equal(route.Id, (await routes.GetSalesRouteAsync(new GetSalesRouteQuery(route.Id), ct))!.Id);
-                Assert.Equal(route.Id, Assert.Single((await routes.GetSalesRoutesAsync(1, 10, "FIXROUTE", ct)).Rows).Id);
+                Assert.Equal(route.Id, Assert.Single((await routes.GetSalesRoutesAsync(1, 10, "FIXROUTE", null, null, null, ct)).Rows).Id);
                 Assert.Equal(route.Id, Assert.Single(await routes.GetVisitorSalesRoutesAsync(visitor.Id, null, ct)).Id);
                 OrderPro.Modules.FieldSales.Application.SalesRoutes.Queries.SearchSalesRoutes.RouteRow searchRoute = Assert.Single(await routes.SearchSalesRoutesAsync(new SearchSalesRoutesQuery("FIXROUTE", true, 10, null), "FIXROUTE", null, 10, ct));
                 Assert.Equal(route.Id, searchRoute.Id);
@@ -179,7 +179,7 @@ public sealed class FieldSalesProviderSqlTests
                 IScheduleQueryRepository rules = services.GetRequiredService<IScheduleQueryRepository>();
                 Assert.Equal(exception.Id, Assert.Single(await rules.GetScheduleExceptionsAsync(new GetScheduleExceptionsQuery(day.AddDays(1)), ct)).Id);
                 IVerificationPolicyQueryRepository policies = services.GetRequiredService<IVerificationPolicyQueryRepository>();
-                Assert.Equal(policy.Id, Assert.Single(await policies.GetVerificationPoliciesAsync("Fixture", ct)).Id);
+                Assert.Equal(policy.Id, Assert.Single(await policies.GetVerificationPoliciesAsync("Fixture", null, null, ct)).Id);
                 OrderPro.Modules.FieldSales.Application.Verification.Queries.SearchVerificationPolicies.PolicyRow searchPolicy = Assert.Single(await policies.SearchVerificationPoliciesAsync(new SearchVerificationPoliciesQuery("Fixture", true, 10, null), "Fixture", null, 10, ct));
                 Assert.Equal(policy.Id, searchPolicy.Id);
                 Assert.Empty(await policies.SearchVerificationPoliciesAsync(new SearchVerificationPoliciesQuery("Fixture", false, 10, "cursor"), "Fixture", new VerificationPolicySearchCursor(searchPolicy.CreatedAtUtc, searchPolicy.Id), 10, ct));
@@ -191,7 +191,7 @@ public sealed class FieldSalesProviderSqlTests
                 IVisitorQueryRepository visitors = services.GetRequiredService<IVisitorQueryRepository>();
                 Assert.Equal(customer, Assert.Single(await visitors.GetVisitorAccessScopeAsync(visitor.Id, ct)).CustomerId);
                 Assert.Equal(visitor.Id, (await visitors.GetVisitorProfileAsync(visitor.Id, ct))!.Id);
-                Assert.Equal(visitor.Id, Assert.Single((await visitors.GetVisitorProfilesAsync(1, 10, null, true, [actor], ct)).Rows).Id);
+                Assert.Equal(visitor.Id, Assert.Single((await visitors.GetVisitorProfilesAsync(1, 10, null, true, [actor], [], null, null, ct)).Rows).Id);
                 OrderPro.Modules.FieldSales.Application.Visitors.Queries.SearchVisitors.VisitorRow searchVisitor = Assert.Single(await visitors.SearchVisitorsAsync(new SearchVisitorsQuery("FIXVISITOR", true, 10, null), "FIXVISITOR", null, 10, ct));
                 Assert.Equal(visitor.Id, searchVisitor.Id);
                 Assert.Empty(await visitors.SearchVisitorsAsync(new SearchVisitorsQuery("FIXVISITOR", false, 10, "cursor"), "FIXVISITOR", new VisitorSearchCursor(searchVisitor.CreatedAtUtc, searchVisitor.Id), 10, ct));

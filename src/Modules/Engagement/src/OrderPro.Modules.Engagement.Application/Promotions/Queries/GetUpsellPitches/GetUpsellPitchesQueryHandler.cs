@@ -44,7 +44,7 @@ internal sealed class GetUpsellPitchesQueryHandler(
         UpsellScheme[] schemes = candidates
             .Where(x => x.Scheme.Category == DiscountCategory.Volume
                 && x.Tiers.Count > 0
-                && x.Tiers.All(tier => tier.CalculationBasis == VolumeCalculationBasis.Unit && tier.ProductIds.Count > 0))
+                && x.Tiers.All(tier => tier.HasQuantityCondition && tier.ProductIds.Count > 0))
             .Select(x => new UpsellScheme(
                 x.Scheme.Id,
                 x.Scheme.Name,
@@ -52,9 +52,9 @@ internal sealed class GetUpsellPitchesQueryHandler(
                 x.Scheme.ValueKind,
                 x.Scheme.Value,
                 checked((long)x.Scheme.MaximumDiscountAmount),
-                (int)decimal.Ceiling(x.Tiers.Min(tier => tier.ThresholdFrom)),
+                x.Tiers.Min(tier => tier.MinQuantity ?? 0),
                 x.ProductIds,
-                [.. x.Tiers.OrderBy(tier => tier.TierOrder).Select(t => new UpsellTier((int)decimal.Ceiling(t.ThresholdFrom), t.Value))],
+                [.. x.Tiers.OrderBy(tier => tier.TierOrder).Select(t => new UpsellTier(t.MinQuantity ?? 0, t.Value))],
                 x.Scheme.EndsAtUtc))
             .ToArray();
         UpsellPitch[] pitches = UpsellPitchCalculator.Calculate(

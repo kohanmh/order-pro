@@ -345,9 +345,12 @@ internal static class AssistantCatalogSuggest
                 "جست\u200Cوجوی کاتالوگ انجام نشد."));
         }
 
+        bool unverified = items.Count == 0
+            && orderability.Map.Values.Any(decision => decision.Orderable is null);
         return JsonSerializer.Serialize(new
         {
-            success = true,
+            success = !unverified,
+            status = unverified ? "unverified" : "ok",
             intent = intent == AssistantSuggestionIntent.PreferDiscount ? "prefer_discount" : "general",
             groups = groupSummaries,
             items,
@@ -491,6 +494,11 @@ internal static class AssistantCatalogSuggest
             }
 
             if (!orderability.Map.TryGetValue((hit.ProductId, groupRequest.PricedQuantity), out (bool? Orderable, string Status) decision))
+            {
+                continue;
+            }
+
+            if (AssistantAttributeMatch.ConflictsWithRequest(hit.Name, hit.Brand, line.Query))
             {
                 continue;
             }

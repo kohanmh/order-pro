@@ -1,3 +1,4 @@
+using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranches;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendors;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.Vendors;
@@ -31,4 +32,6 @@ internal interface IStoreVendorQueryRepository : IQueryRepository
         int page,
         int pageSize,
         CancellationToken cancellationToken);
+    Task<IReadOnlyList<StoreBranchStatusRow>> GetStoreBranchStatusRowsAsync(Guid storeId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<BranchCustomerStatus>> GetBranchCustomerStatusesAsync(int[] companies, string[] nationalCodes, string tagCode, string postalCode, CancellationToken cancellationToken);
 }

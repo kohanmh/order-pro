@@ -1,3 +1,4 @@
+using System.Text;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
@@ -104,50 +105,129 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
     public async Task<PaginatedResult<CustomerItemResponse>> GetPageAsync(
         CustomerPageFilter filter, CancellationToken cancellationToken)
     {
-        const string baseSql =
+        int page = filter.Page;
+        int pageSize = filter.PageSize;
+        string term = filter.Search;
+        string name = filter.Name;
+        string code = filter.Code;
+        // Optional predicates stay out of the SQL when unused. A cached plan for
+        // "@VendorId IS NULL OR EXISTS (...)" scanned ~1.4M customers and took ~20s.
+        var baseSql = new StringBuilder(
             """
             FROM [customers].Customers AS c
             WHERE (@IncludeDeleted = 1 OR c.IsDeleted = 0)
             AND (@IsActive IS NULL OR c.IsActive = @IsActive)
-            AND (
-                @Search IS NULL
-                OR @Search = ''
-                OR LOWER(c.Name) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(c.Code) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(c.FirstName) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(c.LastName) LIKE '%' + LOWER(@Search) + '%'
-                OR c.NationalCode = @Search
-                OR c.EconomicCode = @Search
-                OR c.Code = @Search
-            )
-            AND (
-                @CustomerCategoryId IS NULL
-                OR EXISTS (
+            """);
+
+        if (term.Length > 0)
+        {
+            baseSql.Append(
+                """
+
+                AND (
+                    LOWER(c.Name) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(c.FirstName) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(c.LastName) LIKE '%' + LOWER(@Search) + '%'
+                    OR c.NationalCode = @Search
+                    OR c.EconomicCode = @Search
+                    OR LOWER(c.Code) LIKE '%' + LOWER(@Search) + '%'
+                )
+                """);
+        }
+
+        if (name.Length > 0)
+        {
+            baseSql.Append(
+                """
+
+                AND (
+                    LOWER(c.Name) LIKE '%' + LOWER(@Name) + '%'
+                    OR LOWER(c.FirstName) LIKE '%' + LOWER(@Name) + '%'
+                    OR LOWER(c.LastName) LIKE '%' + LOWER(@Name) + '%'
+                    OR c.NationalCode = @Name
+                )
+                """);
+        }
+
+        if (code.Length > 0)
+        {
+            baseSql.Append(
+                """
+
+                AND LOWER(c.Code) LIKE '%' + LOWER(@Code) + '%'
+                """);
+        }
+
+        if (filter.CustomerCategoryId is not null)
+        {
+            baseSql.Append(
+                """
+
+                AND EXISTS (
                     SELECT 1
                     FROM [customers].CustomerCategoryMemberships AS m
                     WHERE m.CustomerId = c.Id AND m.CategoryId = @CustomerCategoryId)
-            )
-            AND (
-                (@VendorId IS NULL AND @VendorBranchId IS NULL)
-                OR EXISTS (
-                    SELECT 1
-                    FROM [customers].Stores AS s
-                    INNER JOIN [customers].StoreVendorBranches AS svb ON svb.StoreId = s.Id
-                    WHERE s.CustomerId = c.Id
-                      AND (@VendorId IS NULL OR svb.VendorId = @VendorId)
-                      AND (@VendorBranchId IS NULL OR svb.VendorBranchId = @VendorBranchId))
-            )
-            """;
+                """);
+        }
 
-        const string sql =
+        if (filter.VendorId is not null || filter.VendorBranchId is not null)
+        {
+            baseSql.Append(
+                """
+
+                AND c.Id IN (
+                    SELECT s.CustomerId
+                    FROM [customers].StoreVendorBranches AS svb
+                    INNER JOIN [customers].Stores AS s ON s.Id = svb.StoreId
+                    WHERE
+                """);
+            if (filter.VendorId is not null && filter.VendorBranchId is not null)
+            {
+                baseSql.Append(" svb.VendorId = @VendorId AND svb.VendorBranchId = @VendorBranchId");
+            }
+            else if (filter.VendorId is not null)
+            {
+                baseSql.Append(" svb.VendorId = @VendorId");
+            }
+            else
+            {
+                baseSql.Append(" svb.VendorBranchId = @VendorBranchId");
+            }
+
+            baseSql.Append(')');
+        }
+
+        var lookupParameters = new
+        {
+            Search = term,
+            Name = name,
+            Code = code,
+            filter.IsActive,
+            filter.CustomerCategoryId,
+            filter.VendorId,
+            filter.VendorBranchId,
+            IncludeDeleted = filter.IncludeDeleted ? 1 : 0
+        };
+
+        string fromWhere = baseSql.ToString();
+        // SQL fragments are constants; filter values stay Dapper parameters.
+#pragma warning disable S2077
+        string countSql = string.Concat("SELECT COUNT(*) ", fromWhere, ";");
+
+        
+
+        string dataSql = string.Concat(
             $"""
-            SELECT COUNT(*) {baseSql};
-
             SELECT
-                c.Id AS {nameof(CustomerItemResponse.Id)},
-                c.Code AS {nameof(CustomerItemResponse.Code)},
-                c.Name AS {nameof(CustomerItemResponse.Name)}
-            {baseSql}
+                c.Id AS Id,
+                c.Code AS Code,
+                c.Name AS Name,
+                ISNULL(c.NationalCode, '') AS NationalCode
+
+            """,
+            fromWhere,
+            """
+
             ORDER BY
                 CASE WHEN @SortDesc = 0 AND @SortKey = 'name' THEN c.[Name] END ASC,
                 CASE WHEN @SortDesc = 1 AND @SortKey = 'name' THEN c.[Name] END DESC,
@@ -157,26 +237,92 @@ internal sealed class CustomerQueryRepository(IDapperQueryExecutor<CustomersQuer
                 CASE WHEN @SortDesc = 1 THEN c.[Id] END DESC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
-            """;
+            """);
+#pragma warning restore S2077
+
+        (string SortKey, bool SortDescending) = (filter.SortKey, filter.SortDescending);
 
         var parameters = new
         {
-            filter.Search,
-            filter.IsActive,
-            filter.CustomerCategoryId,
-            filter.VendorId,
-            filter.VendorBranchId,
-            IncludeDeleted = filter.IncludeDeleted ? 1 : 0,
-            filter.SortKey,
-            SortDesc = filter.SortDescending,
-            Offset = ((long)filter.Page - 1) * filter.PageSize,
-            filter.PageSize
+            lookupParameters.Search,
+            lookupParameters.Name,
+            lookupParameters.Code,
+            lookupParameters.IsActive,
+            lookupParameters.CustomerCategoryId,
+            lookupParameters.VendorId,
+            lookupParameters.VendorBranchId,
+            lookupParameters.IncludeDeleted,
+            SortKey,
+            SortDesc = SortDescending,
+            Offset = ((long)page - 1) * pageSize,
+            PageSize = pageSize
         };
-        (int totalCount, IReadOnlyList<CustomerItemResponse> items) = await executor.QueryPageAsync<CustomerItemResponse>(
-            QueryConsistency.Eventual, "Customers.GetCustomers", sql, parameters, cancellationToken);
+#pragma warning disable S2077
+        (int totalCount, IReadOnlyList<CustomerRow> selected) = await executor.QueryPageAsync<CustomerRow>(QueryConsistency.Eventual, "Customers.GetCustomers", countSql + dataSql, parameters, cancellationToken);
+        List<CustomerRow> rows = [.. selected];
+#pragma warning restore S2077
 
-        return new PaginatedResult<CustomerItemResponse>([.. items], filter.Page, filter.PageSize, totalCount);
+        Dictionary<Guid, List<CustomerListCategoryResponse>> categoriesByCustomer =
+            await LoadCategoriesAsync(rows, cancellationToken);
+
+        var items = rows
+            .Select(x => new CustomerItemResponse(
+                x.Id,
+                x.Code,
+                x.Name,
+                x.NationalCode,
+                categoriesByCustomer.TryGetValue(x.Id, out List<CustomerListCategoryResponse>? categories)
+                    ? categories
+                    : []))
+            .ToList();
+
+        return new PaginatedResult<CustomerItemResponse>(items, page, pageSize, totalCount);
     }
+
+    private async Task<Dictionary<Guid, List<CustomerListCategoryResponse>>> LoadCategoriesAsync(
+        List<CustomerRow> rows,
+        CancellationToken cancellationToken)
+    {
+        var categoriesByCustomer = new Dictionary<Guid, List<CustomerListCategoryResponse>>();
+        if (rows.Count == 0)
+        {
+            return categoriesByCustomer;
+        }
+
+        Guid[] customerIds = [.. rows.Select(x => x.Id)];
+        const string categorySql =
+            """
+            SELECT
+                m.CustomerId AS CustomerId,
+                cc.Id AS Id,
+                cc.Name AS Name,
+                cc.Color AS Color
+            FROM [customers].CustomerCategoryMemberships AS m
+            INNER JOIN [customers].CustomerCategories AS cc ON cc.Id = m.CategoryId
+            WHERE m.CustomerId IN @CustomerIds
+              AND cc.IsActive = 1
+            ORDER BY cc.Name ASC, cc.Id ASC;
+            """;
+
+        IEnumerable<CategoryMembershipRow> memberships =
+            await executor.QueryAsync<CategoryMembershipRow>(QueryConsistency.Eventual, "Customers.GetCustomers.Categories", categorySql, new { CustomerIds = customerIds }, cancellationToken);
+
+        foreach (CategoryMembershipRow membership in memberships)
+        {
+            if (!categoriesByCustomer.TryGetValue(membership.CustomerId, out List<CustomerListCategoryResponse>? list))
+            {
+                list = [];
+                categoriesByCustomer[membership.CustomerId] = list;
+            }
+
+            list.Add(new CustomerListCategoryResponse(membership.Id, membership.Name, membership.Color));
+        }
+
+        return categoriesByCustomer;
+    }
+
+    private sealed record CustomerRow(Guid Id, string Code, string Name, string NationalCode);
+    private sealed record CategoryMembershipRow(Guid CustomerId, Guid Id, string Name, string Color);
 
     public async Task<SearchCustomersResponse> SearchAsync(
         CustomerSearchScope scope, string? search, CustomerSearchCursor? cursor, int limit, bool all, CancellationToken cancellationToken)

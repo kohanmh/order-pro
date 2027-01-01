@@ -3,6 +3,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.SalesLineProducts.Moldes;
+using OrderPro.Modules.Pricing.PublicApi;
 
 using OrderPro.Modules.FieldSales.Application.SalesLines;
 using OrderPro.Modules.FieldSales.Application.SalesLines.Queries.Persistence;
@@ -11,7 +12,7 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.SalesLines.Queries;
 
 internal sealed partial class SalesLineQueryRepository
 {
-    public async Task<(int TotalCount, List<SalesLineMapper.SalesLineRow> Rows)> GetSalesLinesAsync(int page, int pageSize, string? search, CancellationToken cancellationToken)
+    public async Task<(int TotalCount, List<SalesLineMapper.SalesLineRow> Rows)> GetSalesLinesAsync(int page, int pageSize, string? search, IReadOnlyList<Guid> matchingBranchIds, Guid? vendorBranchId, bool? isActive, CancellationToken cancellationToken)
     {
         const string baseSql =
             """
@@ -22,9 +23,12 @@ internal sealed partial class SalesLineQueryRepository
                     OR LOWER(l.Name) LIKE N'%' + LOWER(@Search) + N'%'
                     OR LOWER(l.Code) LIKE N'%' + LOWER(@Search) + N'%'
                     OR CONVERT(nvarchar(36), l.Id) LIKE N'%' + @Search + N'%'
+                    OR (@HasBranchMatches = 1 AND l.VendorBranchId IN @MatchingBranchIds)
                 )
+                AND (@VendorBranchId IS NULL OR l.VendorBranchId = @VendorBranchId)
+                AND (@IsActive IS NULL OR l.IsActive = @IsActive)
             """;
-        var filter = new { Search = search };
+        var filter = new { Search = search, HasBranchMatches = matchingBranchIds.Count > 0 ? 1 : 0, MatchingBranchIds = matchingBranchIds.Count > 0 ? matchingBranchIds : [Guid.Empty], VendorBranchId = vendorBranchId, IsActive = isActive };
         int totalCount = await executor.ExecuteScalarAsync<int>(QueryConsistency.Eventual, "fieldsales.GetSalesLines.ExecuteScalarAsync", $"SELECT COUNT(*) {baseSql};",
             filter,
             cancellationToken);
@@ -56,6 +60,10 @@ internal sealed partial class SalesLineQueryRepository
                 new
                 {
                     Search = search,
+                    HasBranchMatches = matchingBranchIds.Count > 0 ? 1 : 0,
+                    MatchingBranchIds = matchingBranchIds.Count > 0 ? matchingBranchIds : [Guid.Empty],
+                    VendorBranchId = vendorBranchId,
+                    IsActive = isActive,
                     Offset = (page - 1) * pageSize,
                     PageSize = pageSize
                 },

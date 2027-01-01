@@ -1,3 +1,4 @@
+using System.Net;
 // Historical HTTP wire fixture only; never registered by runtime.
 using OrderPro.Modules.Ordering.Domain;
 using System.Net.Http.Headers;
@@ -129,7 +130,21 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                             tier.ProductIds,
                             tier.CalculationBasis,
                             tier.TierOrder,
-                            tier.RewardKind))
+                            tier.RewardKind,
+                            tier.TierId,
+                            tier.MinDistinctProducts,
+                            tier.MaxDistinctProducts,
+                            tier.MinCartons,
+                            tier.MaxCartons,
+                            tier.MaxAmount,
+                            tier.RewardScope,
+                            tier.Products is null
+                                ? null
+                                : [.. tier.Products.Select(product => new DiscountCartonVolumeTierProduct(
+                                    product.ProductId,
+                                    product.MinQuantity,
+                                    product.MaxQuantity,
+                                    product.IsRequired))]))
                         .ToArray(),
                     candidate.IsPercentReward))
                 .Where(candidate => candidate.Tiers.Count > 0)
@@ -279,6 +294,11 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
 
         using (response)
         {
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteUnauthorized);
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteHttpFailed);
@@ -371,7 +391,13 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                                 (option.Items ?? [])
                                     .Select(item => new CheckoutVolumeGiftItem(item.ProductId, item.Quantity, item.Unit))
                                     .ToArray()))
-                            .ToArray()))
+                            .ToArray(),
+                        reward.Name,
+                        reward.TierMinimum,
+                        reward.TierOrder,
+                        reward.MinDistinctProducts,
+                        reward.MaxDistinctProducts,
+                        reward.ActualDistinctProducts))
                     .ToArray()
             };
         return new CartPricingBundle(previews, quote);
@@ -582,7 +608,13 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         string RewardKind,
         decimal? Percent,
         long? FixedAmountMinorUnits,
-        VolumeGiftOptionBody[]? GiftOptions);
+        VolumeGiftOptionBody[]? GiftOptions,
+        string Name = "",
+        decimal? TierMinimum = null,
+        int TierOrder = 0,
+        int? MinDistinctProducts = null,
+        int? MaxDistinctProducts = null,
+        int ActualDistinctProducts = 0);
     private sealed record VolumeGiftOptionBody(Guid OptionId, VolumeGiftItemBody[]? Items);
     private sealed record VolumeGiftItemBody(Guid ProductId, int Quantity, string Unit);
     private sealed record AppliedBody(
@@ -627,7 +659,20 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         IReadOnlyList<Guid>? ProductIds = null,
         string? CalculationBasis = null,
         int TierOrder = 0,
-        string? RewardKind = null);
+        string? RewardKind = null,
+        Guid TierId = default,
+        int? MinDistinctProducts = null,
+        int? MaxDistinctProducts = null,
+        decimal? MinCartons = null,
+        decimal? MaxCartons = null,
+        decimal? MaxAmount = null,
+        byte RewardScope = 0,
+        IReadOnlyList<CartonVolumeTierProductBody>? Products = null);
+    private sealed record CartonVolumeTierProductBody(
+        Guid ProductId,
+        int? MinQuantity,
+        int? MaxQuantity,
+        bool IsRequired);
     private sealed record ComboCandidateBody(
         Guid DiscountId,
         string Name,

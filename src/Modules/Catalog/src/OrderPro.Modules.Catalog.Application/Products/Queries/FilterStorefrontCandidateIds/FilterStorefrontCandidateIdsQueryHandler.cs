@@ -84,21 +84,28 @@ internal sealed class FilterStorefrontCandidateIdsQueryHandler(
             return Result.Success<IReadOnlyList<Guid>>([]);
         }
 
-        StoreProductScope scope = await storefrontPricing.ResolveScopeAsync(
+        Result<StoreProductScope> resolvedScope = await storefrontPricing.ResolveScopeAsync(
             request.StoreId,
             vendorId: null,
             visitorVendorBranchId: null,
             filtered,
             visitorProductIds: null,
             cancellationToken);
+        if (resolvedScope.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(resolvedScope.Error);
+        }
+
+        StoreProductScope scope = resolvedScope.Value;
         if (vendorFilter.Count > 0)
         {
             scope = scope.RestrictToVendors(vendorFilter);
-            filtered = [.. filtered.Where(scope.ProductIds.Contains)];
-            if (filtered.Length == 0)
-            {
-                return Result.Success<IReadOnlyList<Guid>>([]);
-            }
+        }
+
+        filtered = [.. filtered.Where(scope.ProductIds.Contains)];
+        if (filtered.Length == 0)
+        {
+            return Result.Success<IReadOnlyList<Guid>>([]);
         }
 
         StorefrontOrderRow[] orderRows =
@@ -130,11 +137,17 @@ internal sealed class FilterStorefrontCandidateIdsQueryHandler(
             })
         ];
 
-        IReadOnlyList<ProductCardResponse> rankedStock = await StorefrontStock.ApplyAsync(
+        Result<IReadOnlyList<ProductCardResponse>> rankedLookup = await StorefrontStock.ApplyAsync(
             inventoryApi,
             request.StoreId,
             StorefrontProductPricing.CompleteOfferDetails(rankingCards, scope),
             cancellationToken);
+        if (rankedLookup.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(rankedLookup.Error);
+        }
+
+        IReadOnlyList<ProductCardResponse> rankedStock = rankedLookup.Value;
 
         var stockGroups = rankedStock.ToDictionary(
             card => card.Id,

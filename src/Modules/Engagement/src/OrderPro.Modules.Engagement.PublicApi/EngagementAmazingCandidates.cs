@@ -8,7 +8,21 @@ public sealed record EngagementCartonVolumeTier(
     IReadOnlyList<Guid>? ProductIds = null,
     string? CalculationBasis = null,
     int TierOrder = 0,
-    string? RewardKind = null);
+    string? RewardKind = null,
+    Guid TierId = default,
+    int? MinDistinctProducts = null,
+    int? MaxDistinctProducts = null,
+    decimal? MinCartons = null,
+    decimal? MaxCartons = null,
+    decimal? MaxAmount = null,
+    byte RewardScope = 0,
+    IReadOnlyList<EngagementCartonVolumeTierProduct>? Products = null);
+
+public sealed record EngagementCartonVolumeTierProduct(
+    Guid ProductId,
+    int? MinQuantity,
+    int? MaxQuantity,
+    bool IsRequired);
 
 public sealed record EngagementCartonVolumeCandidate(
     Guid DiscountId,

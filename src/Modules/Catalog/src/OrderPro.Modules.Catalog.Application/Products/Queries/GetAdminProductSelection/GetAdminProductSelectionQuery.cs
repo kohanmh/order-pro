@@ -12,4 +12,7 @@ public sealed record GetAdminProductSelectionQuery(
     Guid? TaxRateId = null,
     bool? IsActive = null,
     string? Unit = null,
-    string? CategoryIds = null) : IQuery<IReadOnlyList<ProductSelectionResponse>>;
+    string? CategoryIds = null,
+    string? Sku = null,
+    string? Barcode = null,
+    Guid? VendorId = null) : IQuery<IReadOnlyList<ProductSelectionResponse>>;

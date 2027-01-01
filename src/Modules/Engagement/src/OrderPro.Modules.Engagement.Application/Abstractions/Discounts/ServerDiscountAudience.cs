@@ -1,4 +1,4 @@
-﻿using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 
@@ -43,8 +43,13 @@ internal static class ServerDiscountAudience
             return Result.Failure<(IReadOnlyList<Guid>, IReadOnlyList<Guid>)>(DiscountErrors.StoreNotAllowed);
         }
 
-        IReadOnlyList<Guid> customerCategories =
-            await customerDirectory.GetAssignedCustomerCategoryIdsAsync(customerId, cancellationToken);
-        return (customerCategories, Array.Empty<Guid>());
+        Result<IReadOnlyList<Guid>> customerCategories =
+            await customerDirectory.LookupAssignedCustomerCategoryIdsAsync(customerId, cancellationToken);
+        if (customerCategories.IsFailure)
+        {
+            return Result.Failure<(IReadOnlyList<Guid>, IReadOnlyList<Guid>)>(DiscountErrors.AudienceUnavailable);
+        }
+
+        return (customerCategories.Value, Array.Empty<Guid>());
     }
 }

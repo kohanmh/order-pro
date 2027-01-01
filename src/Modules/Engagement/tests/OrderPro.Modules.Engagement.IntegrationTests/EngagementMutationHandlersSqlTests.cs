@@ -97,14 +97,14 @@ public sealed class EngagementMutationHandlersSqlTests
 
             Guid initialCustomer = Guid.NewGuid(), replacementCustomer = Guid.NewGuid();
             var discountCreate = new CreateDiscountCommand("Fixture discount", "FIXTURE-DISCOUNT", "Cart", "Percent", 5,
-                0, 0, 0, false, false, 1, 0, 0, "Piece", null, null, null, true, "discount-create",
+                0, 0, 0, false, false, 1, 0, 0, null, null, null, true, "discount-create",
                 [], [], [initialCustomer], [], [], [], []);
             Result<Guid> discount = await RunAsync<CreateDiscountCommandHandler, Result<Guid>>(handler => handler.Handle(discountCreate, ct));
             Assert.True(discount.IsSuccess, discount.Error.Description);
             Assert.Equal(discount.Value, (await RunAsync<CreateDiscountCommandHandler, Result<Guid>>(handler => handler.Handle(discountCreate, ct))).Value);
             string discountVersion = Convert.ToBase64String((await db.Set<Discount>().AsNoTracking().SingleAsync(row => row.Id == discount.Value, ct)).RowVersion);
             var discountUpdate = new UpdateDiscountCommand(discount.Value, "Updated discount", "FIXTURE-DISCOUNT", "Cart", "Percent", 6,
-                0, 0, 0, false, false, 1, 0, 0, "Piece", null, null, null, true, "discount-update", discountVersion,
+                0, 0, 0, false, false, 1, 0, 0, null, null, null, true, "discount-update", discountVersion,
                 [], [], [replacementCustomer], [], [], [], []);
             await TwiceAsync<UpdateDiscountCommandHandler>(handler => handler.Handle(discountUpdate, ct));
             Discount saved = await db.Set<Discount>().Include(row => row.Customers).AsNoTracking().SingleAsync(row => row.Id == discount.Value, ct);

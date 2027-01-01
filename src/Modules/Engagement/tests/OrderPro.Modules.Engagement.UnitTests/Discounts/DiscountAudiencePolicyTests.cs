@@ -55,7 +55,6 @@ public sealed class DiscountAudiencePolicyTests
             0m,
             0m,
             null,
-            DiscountQuantityUnit.Carton,
             1,
             false,
             true,

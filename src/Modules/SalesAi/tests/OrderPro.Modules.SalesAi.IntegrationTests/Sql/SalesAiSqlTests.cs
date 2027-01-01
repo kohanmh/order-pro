@@ -1,3 +1,4 @@
+using OrderPro.Modules.Catalog.PublicApi;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -192,7 +193,10 @@ public sealed class SalesAiSqlTests
         builder.Services.AddSalesAiModule(builder.Configuration);
         builder.Services.AddSingleton<IDateTimeProvider, FixtureClock>();
         builder.Services.AddSingleton<ICustomerDirectoryClient>(new FixtureCustomers(customer, store));
-        builder.Services.AddSingleton<ICatalogProductClient, FixtureCatalog>();
+        var product = Guid.NewGuid();
+        var catalog = new FixtureCatalog(product);
+        builder.Services.AddSingleton<ICatalogProductClient>(catalog);
+        builder.Services.AddSingleton<ICatalogQueryApi>(catalog);
         builder.Services.AddAuthentication("Fixture").AddScheme<AuthenticationSchemeOptions, FixtureAuthentication>("Fixture", null);
         builder.Services.AddAuthorization(options =>
         {
@@ -249,6 +253,19 @@ public sealed class SalesAiSqlTests
         string query = $"?customerId={customer:D}&storeId={store:D}";
         Assert.Equal(await client.GetStringAsync("/v1/sales-ai/opportunities" + query, ct), await client.GetStringAsync("/fixture/opportunities" + query, ct));
         await DeleteAsync<SalesOpportunity, ISalesOpportunityCommandRepository>(app.Services, opportunityId, ct);
+
+        // The incoming product-existence gate uses the real typed Catalog query contract.
+        using HttpResponseMessage knownProduct = await client.PostAsJsonAsync("/fixture/opportunities",
+            request with { ProductId = product, Title = "fixture-product" }, ct);
+        Assert.Equal(HttpStatusCode.OK, knownProduct.StatusCode);
+        Guid knownId = (await knownProduct.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        Assert.Equal(product, Assert.IsType<Guid>(await fixture.ScalarAsync("SELECT ProductId FROM [salesai].Opportunities WHERE Id = @id", knownId, ct)));
+        var missingProduct = Guid.NewGuid();
+        using HttpResponseMessage rejectedProduct = await client.PostAsJsonAsync("/fixture/opportunities",
+            request with { ProductId = missingProduct }, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, rejectedProduct.StatusCode);
+        Assert.Equal(0, await fixture.ScalarAsync("SELECT COUNT(*) FROM [salesai].Opportunities WHERE ProductId = @id", missingProduct, ct));
+        await DeleteAsync<SalesOpportunity, ISalesOpportunityCommandRepository>(app.Services, knownId, ct);
         client.DefaultRequestHeaders.Remove("X-Sales-Permission");
         client.DefaultRequestHeaders.Add("X-Sales-Permission", "sales-ai:write");
         using HttpResponseMessage updated = await client.PutAsJsonAsync($"/v1/sales-ai/policies/{id:D}", new { name = "fixture-updated", ruleJson = "{}" }, ct);
@@ -297,12 +314,21 @@ public sealed class SalesAiSqlTests
             Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
     }
 
-    private sealed class FixtureCatalog : ICatalogProductClient
+    private sealed class FixtureCatalog(Guid product) : ICatalogProductClient, ICatalogQueryApi
     {
         public Task<IReadOnlySet<Guid>> FindExistingProductIdsAsync(IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlySet<Guid>>(productIds.ToHashSet());
         public Task<IReadOnlyDictionary<Guid, string>> GetProductNamesAsync(IReadOnlyList<Guid> productIds, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
+    
+        Task<Result<IReadOnlySet<Guid>>> ICatalogProductClient.LookupExistingProductIdsAsync(IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success<IReadOnlySet<Guid>>(productIds.Where(id => id == product).ToHashSet()));
+
+        public Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CatalogProductLookupItem>>(productIds.Contains(product) ? [new(product, "Fixture product", "SKU", 1, 0, 1, 100m)] : []);
+
+        public Task<Result<CatalogProductDiscountFacts>> GetProductDiscountFactsAsync(Guid productId, Guid customerId, Guid storeId, Guid userId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("The opportunity existence flow must not query promotional rules.");
     }
 
     private sealed class FixtureAuthentication(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)

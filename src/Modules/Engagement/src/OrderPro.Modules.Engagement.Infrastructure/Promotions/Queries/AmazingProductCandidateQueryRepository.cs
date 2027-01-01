@@ -177,7 +177,6 @@ internal sealed class AmazingProductCandidateQueryRepository(IDapperQueryExecuto
                 d.Name,
                 d.Category,
                 d.ValueKind,
-                d.QuantityUnit,
                 d.Value,
                 d.MaximumDiscountAmount,
                 d.MinimumQuantity,
@@ -193,17 +192,22 @@ internal sealed class AmazingProductCandidateQueryRepository(IDapperQueryExecuto
             SELECT
                 tier.Id,
                 tier.DiscountId,
-                tier.ThresholdFrom AS MinQuantity,
-                tier.ThresholdTo AS MaxQuantity,
-                CAST(0 AS decimal(18, 2)) AS MinAmount,
+                tier.MinQuantity,
+                tier.MaxQuantity,
+                tier.MinCartons,
+                tier.MaxCartons,
+                COALESCE(tier.MinAmount, 0) AS MinAmount,
+                tier.MaxAmount,
                 CASE tier.RewardKind
                     WHEN N'FixedAmount' THEN tier.FixedAmount
                     WHEN N'Percent' THEN tier.PercentValue
                     ELSE CAST(0 AS decimal(18, 2))
                 END AS Value,
-                tier.CalculationBasis,
                 tier.TierOrder,
-                tier.RewardKind
+                tier.RewardKind,
+                tier.RewardScope,
+                tier.MinDistinctProducts,
+                tier.MaxDistinctProducts
             FROM [engagement].DiscountTiers AS tier
             WHERE tier.DiscountId IN (
                 SELECT TRY_CONVERT(uniqueidentifier, [value])
@@ -237,7 +241,10 @@ internal sealed class AmazingProductCandidateQueryRepository(IDapperQueryExecuto
 
             SELECT
                 tierProduct.DiscountTierId,
-                tierProduct.ProductId
+                tierProduct.ProductId,
+                tierProduct.MinQuantity,
+                tierProduct.MaxQuantity,
+                tierProduct.IsRequired
             FROM [engagement].DiscountTierProducts AS tierProduct
             INNER JOIN [engagement].DiscountTiers AS tier ON tier.Id = tierProduct.DiscountTierId
             WHERE tier.DiscountId IN (
@@ -257,46 +264,95 @@ internal sealed class AmazingProductCandidateQueryRepository(IDapperQueryExecuto
 
         ILookup<Guid, TierRow> tiersByDiscount = tiers.ToLookup(item => item.DiscountId);
         ILookup<Guid, ProductRow> productsByDiscount = products.ToLookup(item => item.DiscountId);
-        ILookup<Guid, Guid> productsByTier = tierProducts.ToLookup(item => item.DiscountTierId, item => item.ProductId);
+        ILookup<Guid, TierProductRow> productsByTier = tierProducts.ToLookup(item => item.DiscountTierId);
 
-        return
-        [
-            .. discounts.Select(discount =>
+        var mapped = new List<AmazingDiscountCandidate>(discounts.Count);
+        foreach (DiscountRow discount in discounts)
+        {
+            if (!discount.TryMap(out DiscountCategory category, out PromotionValueKind valueKind))
             {
-                AmazingDiscountTierCandidate[] tierCandidates =
-                [
-                    .. tiersByDiscount[discount.Id].Select(tier => new AmazingDiscountTierCandidate(
-                        tier.MinQuantity,
-                        tier.MaxQuantity,
-                        tier.MinAmount,
-                        tier.Value,
-                        tier.CalculationBasis,
-                        tier.TierOrder,
-                        [.. productsByTier[tier.Id]],
-                        tier.RewardKind))
-                ];
-                return new AmazingDiscountCandidate(
-                    discount.Id,
-                    discount.Name,
-                    discount.Category,
-                    discount.ValueKind,
-                    discount.QuantityUnit,
-                    discount.Value,
-                    discount.MaximumDiscountAmount,
-                    discount.EndsAtUtc,
-                    discount.MinimumQuantity,
-                    [.. tierCandidates.Select(tier => tier.Value)],
-                    tierCandidates,
-                    productsByDiscount[discount.Id]
-                        .GroupBy(product => product.ProductId)
-                        .ToDictionary(
-                            group => group.Key,
-                            group => Math.Max(0, group.Last().Quantity)),
-                    discount.ComboRulesJson is null
-                        ? null
-                        : JsonSerializer.Deserialize<ComboDiscountRules>(discount.ComboRulesJson));
-            })
-        ];
+                continue;
+            }
+
+            TierRow[] discountTiers = [.. tiersByDiscount[discount.Id]];
+            if (category == DiscountCategory.Volume)
+            {
+                bool invalidVolume = discountTiers.Length == 0
+                    || discountTiers.Any(tier =>
+                        !VolumeTierRewardKinds.TryParse(tier.RewardKind, out _)
+                        || tier.RewardScope is not (0 or 1)
+                        || !HasEffectiveCondition(tier, productsByTier[tier.Id]));
+                if (invalidVolume)
+                {
+                    if (DiscountSchemeLoadTelemetry.Current is { } skipTelemetry)
+                    {
+                        skipTelemetry.SkippedInvalidVolumeSchemeIds.Add(discount.Id);
+                        skipTelemetry.SkippedInvalidVolumeSchemeCount =
+                            skipTelemetry.SkippedInvalidVolumeSchemeIds.Count;
+                    }
+
+                    continue;
+                }
+            }
+
+            AmazingDiscountTierCandidate[] tierCandidates =
+            [
+                .. discountTiers.Select(tier => new AmazingDiscountTierCandidate(
+                    tier.MinQuantity,
+                    tier.MaxQuantity,
+                    tier.MinAmount,
+                    tier.Value,
+                    ResolveLegacyBasis(tier),
+                    tier.TierOrder,
+                    [.. productsByTier[tier.Id].Select(item => item.ProductId)],
+                    tier.RewardKind,
+                    tier.Id,
+                    tier.MinDistinctProducts,
+                    tier.MaxDistinctProducts,
+                    tier.MinCartons,
+                    tier.MaxCartons,
+                    tier.RewardScope,
+                    tier.MaxAmount,
+                    [.. productsByTier[tier.Id].Select(item => new AmazingDiscountTierProductCandidate(
+                        item.ProductId,
+                        item.MinQuantity,
+                        item.MaxQuantity,
+                        item.IsRequired))]))
+            ];
+
+            ComboDiscountRules? comboRules = null;
+            if (discount.ComboRulesJson is not null)
+            {
+                try
+                {
+                    comboRules = JsonSerializer.Deserialize<ComboDiscountRules>(discount.ComboRulesJson);
+                }
+                catch (JsonException)
+                {
+                    continue;
+                }
+            }
+
+            mapped.Add(new AmazingDiscountCandidate(
+                discount.Id,
+                discount.Name,
+                category,
+                valueKind,
+                discount.Value,
+                discount.MaximumDiscountAmount,
+                discount.EndsAtUtc,
+                discount.MinimumQuantity,
+                [.. tierCandidates.Select(tier => tier.Value)],
+                tierCandidates,
+                productsByDiscount[discount.Id]
+                    .GroupBy(product => product.ProductId)
+                    .ToDictionary(
+                        group => group.Key,
+                        group => Math.Max(0, group.Last().Quantity)),
+                comboRules));
+        }
+
+        return mapped;
     }
 
     private static string SerializeIds(IEnumerable<Guid> ids) =>
@@ -305,27 +361,90 @@ internal sealed class AmazingProductCandidateQueryRepository(IDapperQueryExecuto
     private sealed record DiscountRow(
         Guid Id,
         string Name,
-        DiscountCategory Category,
-        PromotionValueKind ValueKind,
-        DiscountQuantityUnit QuantityUnit,
+        string Category,
+        string ValueKind,
         decimal Value,
         decimal MaximumDiscountAmount,
         int MinimumQuantity,
         DateTime? EndsAtUtc,
-        string? ComboRulesJson);
+        string? ComboRulesJson)
+    {
+        public bool TryMap(out DiscountCategory category, out PromotionValueKind valueKind)
+        {
+            category = default;
+            valueKind = default;
+            return Enum.TryParse((Category ?? string.Empty).Trim(), true, out category)
+                && Enum.IsDefined(category)
+                && Enum.TryParse((ValueKind ?? string.Empty).Trim(), true, out valueKind)
+                && Enum.IsDefined(valueKind);
+        }
+    }
 
-    private sealed record TierRow(
-        Guid Id,
-        Guid DiscountId,
-        decimal? MinQuantity,
-        decimal? MaxQuantity,
-        decimal MinAmount,
-        decimal Value,
-        string CalculationBasis,
-        int TierOrder,
-        string RewardKind);
+    private static bool HasEffectiveCondition(TierRow tier, IEnumerable<TierProductRow> products)
+    {
+        TierProductRow[] rows = [.. products];
+        return rows.Length > 0 && (
+            tier.MinQuantity is not null
+            || tier.MaxQuantity is not null
+            || tier.MinCartons is not null
+            || tier.MaxCartons is not null
+            || tier.MinAmount > 0
+            || tier.MaxAmount is > 0
+            || tier.MinDistinctProducts is not null
+            || tier.MaxDistinctProducts is not null
+            || rows.Any(item => item.IsRequired || item.MinQuantity is not null || item.MaxQuantity is not null));
+    }
+
+    private static string ResolveLegacyBasis(TierRow tier)
+    {
+        if (tier.MinCartons is not null || tier.MaxCartons is not null)
+        {
+            return "Carton";
+        }
+
+        if (tier.MinAmount > 0)
+        {
+            return "Amount";
+        }
+
+        if (tier.MinQuantity is not null || tier.MaxQuantity is not null)
+        {
+            return "Unit";
+        }
+
+        return "None";
+    }
+
+#pragma warning disable S3459
+    private sealed class TierRow
+    {
+        public Guid Id { get; set; }
+        public Guid DiscountId { get; set; }
+        public int? MinQuantity { get; set; }
+        public int? MaxQuantity { get; set; }
+        public decimal? MinCartons { get; set; }
+        public decimal? MaxCartons { get; set; }
+        public decimal MinAmount { get; set; }
+        public decimal? MaxAmount { get; set; }
+        public decimal Value { get; set; }
+        public int TierOrder { get; set; }
+        public string RewardKind { get; set; } = "";
+        public byte RewardScope { get; set; }
+        public int? MinDistinctProducts { get; set; }
+        public int? MaxDistinctProducts { get; set; }
+    }
+#pragma warning restore S3459
 
     private sealed record ProductRow(Guid DiscountId, Guid ProductId, int Quantity);
 
-    private sealed record TierProductRow(Guid DiscountTierId, Guid ProductId);
+#pragma warning disable S3459
+    private sealed class TierProductRow
+    {
+        public Guid DiscountTierId { get; set; }
+        public Guid ProductId { get; set; }
+        public int? MinQuantity { get; set; }
+        public int? MaxQuantity { get; set; }
+        public bool IsRequired { get; set; }
+    }
+#pragma warning restore S3459
 }

@@ -34,7 +34,7 @@ internal sealed class GetAdminDiscountUsagesQueryHandler(
             ];
         }
 
-        (int totalCount, IReadOnlyList<DiscountUsageRow> rows) = await queries.GetUsagePageAsync(search, matchedCustomerIds, page, pageSize, cancellationToken);
+        (int totalCount, IReadOnlyList<DiscountUsageRow> rows) = await queries.GetUsagePageAsync(search, matchedCustomerIds, page, pageSize, request.CreatedFromUtc, request.CreatedToUtc, cancellationToken);
 
         Guid[] customerIds = [.. rows.Select(row => row.CustomerId).Distinct()];
         IReadOnlyDictionary<Guid, string> customerNames = await customers.GetCustomerNamesAsync(

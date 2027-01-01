@@ -17,6 +17,9 @@ internal sealed class GetAdminProductSelection : IEndpoint
             bool? isActive,
             string? unit,
             string? categoryIds,
+            string? sku,
+            string? barcode,
+            Guid? vendorId,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -29,7 +32,10 @@ internal sealed class GetAdminProductSelection : IEndpoint
                     taxRateId,
                     isActive,
                     unit,
-                    categoryIds),
+                    categoryIds,
+                    sku,
+                    barcode,
+                    vendorId),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
@@ -54,7 +60,10 @@ internal sealed class GetAdminProductSelection : IEndpoint
                     request.TaxRateId,
                     request.IsActive,
                     request.Unit,
-                    request.CategoryIdsText),
+                    request.CategoryIdsText,
+                    request.Sku,
+                    request.Barcode,
+                    request.VendorId),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

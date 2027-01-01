@@ -243,6 +243,7 @@ public sealed class CustomerQueryPersistenceSqlTests
               IsDeleted bit NOT NULL DEFAULT 0, CreatedAt datetime2 NOT NULL, RowVersion rowversion NOT NULL
             );
             CREATE TABLE [customers].CustomerMemberships (CustomerId uniqueidentifier, UserId uniqueidentifier);
+            CREATE TABLE [customers].CustomerCategories (Id uniqueidentifier PRIMARY KEY, Name nvarchar(80), Color nvarchar(80), IsActive bit);
             CREATE TABLE [customers].CustomerCategoryMemberships (CustomerId uniqueidentifier, CategoryId uniqueidentifier);
             CREATE TABLE [customers].Stores (Id uniqueidentifier, CustomerId uniqueidentifier, IsActive bit);
             CREATE TABLE [customers].StoreAccessGrants (CustomerId uniqueidentifier, UserId uniqueidentifier, StoreId uniqueidentifier);

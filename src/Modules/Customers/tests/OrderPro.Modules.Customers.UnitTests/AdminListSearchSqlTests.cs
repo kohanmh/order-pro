@@ -39,6 +39,8 @@ public sealed class AdminListSearchSqlTests
         Assert.Contains(nameof(GetCustomerStoresQuery.SearchTerm), PropertyNames<GetCustomerStoresQuery>());
         Assert.Contains(nameof(GetCustomerCreditLedgerQuery.SearchTerm), PropertyNames<GetCustomerCreditLedgerQuery>());
         Assert.Contains(nameof(GetCustomersQuery.SearchTerm), PropertyNames<GetCustomersQuery>());
+        Assert.Contains(nameof(GetCustomersQuery.Name), PropertyNames<GetCustomersQuery>());
+        Assert.Contains(nameof(GetCustomersQuery.Code), PropertyNames<GetCustomersQuery>());
         Assert.Contains(nameof(GetAdminStoreVendorBranchesQuery.SearchTerm), PropertyNames<GetAdminStoreVendorBranchesQuery>());
         Assert.Contains(nameof(GetProvincesQuery.SearchTerm), PropertyNames<GetProvincesQuery>());
         Assert.Contains(nameof(GetCitiesQuery.SearchTerm), PropertyNames<GetCitiesQuery>());
@@ -49,11 +51,13 @@ public sealed class AdminListSearchSqlTests
     {
         string source = Source("Customers", "Queries", "GetCustomerStores", "GetCustomerStoresQueryHandler.cs");
         Assert.Contains("PagingNormalizer.Normalize(1, 1, request.SearchTerm)", source, StringComparison.Ordinal);
-        Assert.Contains("WHERE CustomerId = @CustomerId", source, StringComparison.Ordinal);
-        Assert.Contains("LOWER(Name) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
-        Assert.Contains("LOWER(Code) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
-        Assert.Contains("LOWER(Phone) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
-        Assert.Contains("CONVERT(nvarchar(36), Id) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("WHERE s.CustomerId = @CustomerId", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(s.Name) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(s.Code) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(s.Phone) LIKE N'%' + LOWER(@Search) + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("CONVERT(nvarchar(36), s.Id) LIKE N'%' + @Search + N'%'", source, StringComparison.Ordinal);
+        Assert.Contains("AS BranchCount", source, StringComparison.Ordinal);
+        Assert.Contains("FROM [customers].StoreVendorBranches AS svb", source, StringComparison.Ordinal);
         Assert.Contains("@Search IS NULL", source, StringComparison.Ordinal);
     }
 
@@ -78,9 +82,16 @@ public sealed class AdminListSearchSqlTests
     {
         string source = Source("Customers", "Queries", "GetCustomers", "GetCustomersQueryHandler.cs");
         Assert.Contains("LOWER(c.Code) LIKE '%' + LOWER(@Search) + '%'", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(c.Name) LIKE '%' + LOWER(@Name) + '%'", source, StringComparison.Ordinal);
+        Assert.Contains("c.NationalCode = @Name", source, StringComparison.Ordinal);
+        Assert.Contains("ISNULL(c.NationalCode, '') AS NationalCode", source, StringComparison.Ordinal);
+        Assert.Contains("m.CustomerId IN @CustomerIds", source, StringComparison.Ordinal);
+        Assert.Contains("LOWER(c.Code) LIKE '%' + LOWER(@Code) + '%'", source, StringComparison.Ordinal);
+        Assert.Contains("FROM [customers].StoreVendorBranches AS svb", source, StringComparison.Ordinal);
+        Assert.Contains("svb.VendorId = @VendorId", source, StringComparison.Ordinal);
         Assert.Contains("c.NationalCode = @Search", source, StringComparison.Ordinal);
         Assert.Contains("c.EconomicCode = @Search", source, StringComparison.Ordinal);
-        Assert.Contains("SELECT COUNT(*) {baseSql}", source, StringComparison.Ordinal);
+        Assert.Contains("string.Concat(\"SELECT COUNT(*) \", fromWhere, \";\")", source, StringComparison.Ordinal);
     }
 
     [Fact]

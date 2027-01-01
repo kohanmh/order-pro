@@ -122,6 +122,32 @@ public sealed class AssistantConfirmedPricingTests
         Assert.Equal(0m, result.Hits[0].FinalAmount);
     }
 
+    [Theory]
+    [InlineData(1, 1000)]
+    [InlineData(1000, 999_900)]
+    public async Task ApplyAsync_reports_checkout_payable_for_tax_inclusive_1000(int quantity, long payable)
+    {
+        var engagement = new FakeEngagementApi();
+        var catalog = new FactsCatalog(taxPercent: 10m, piecesPerCarton: 1);
+        AssistantProductHit[] priced = [new(OilId, "نمونه", null, 1000m, true, TaxPercent: 10m)];
+
+        AssistantConfirmedPricing.ApplyResult result = await AssistantConfirmedPricing.ApplyAsync(
+            engagement,
+            new FakeCustomerApi(),
+            catalog,
+            CustomerId,
+            StoreId,
+            Guid.NewGuid(),
+            priced,
+            new Dictionary<Guid, int> { [OilId] = quantity },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(909m, result.Hits[0].BasePrice);
+        Assert.Equal(payable, result.Hits[0].FinalAmount);
+        Assert.Equal(0m, result.Hits[0].DiscountAmount);
+        Assert.Equal(quantity == 1 ? 91m : 90_900m, result.Hits[0].TaxAmount);
+    }
+
     private sealed class FactsCatalog(decimal taxPercent, int piecesPerCarton) : ICatalogQueryApi, ICatalogImportApi
     {
         public Task<IReadOnlyList<Guid>> SearchProductIdsAsync(
@@ -177,23 +203,24 @@ public sealed class AssistantConfirmedPricingTests
                 null,
                 null)));
 
-        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
-            ImportCatalogProductsRequest request,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
+
+
+    
         public Task<ImportCatalogBrandsResponse> ImportBrandsAsync(
             ImportCatalogBrandsRequest request,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-
         public Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(
             ImportCatalogCategoriesRequest request,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-
         public Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
             ImportCatalogProductCategoriesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
+            ImportCatalogProductsRequest request,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }

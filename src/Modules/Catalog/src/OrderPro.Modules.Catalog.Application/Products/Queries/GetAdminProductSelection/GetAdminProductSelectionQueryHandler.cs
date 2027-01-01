@@ -1,13 +1,14 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.ExportAdminProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProductSelection;
 
-internal sealed class GetAdminProductSelectionQueryHandler(IAdminProductQueryRepository repository)
+internal sealed class GetAdminProductSelectionQueryHandler(IAdminProductQueryRepository repository, IPricingAvailabilityApi pricingApi)
     : IQueryHandler<GetAdminProductSelectionQuery, IReadOnlyList<ProductSelectionResponse>>
 {
     public async Task<Result<IReadOnlyList<ProductSelectionResponse>>> Handle(
@@ -21,7 +22,9 @@ internal sealed class GetAdminProductSelectionQueryHandler(IAdminProductQueryRep
 
         (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
 
-        IReadOnlyList<SelectionRow> rows = await repository.GetAdminProductSelectionAsync(request, term, unit, cancellationToken);
+        IReadOnlyList<Guid> vendorProductIds = request.VendorId is Guid vendor && vendor != Guid.Empty
+            ? await pricingApi.GetActiveProductIdsForVendorAsync(vendor, cancellationToken) : [];
+        IReadOnlyList<SelectionRow> rows = await repository.GetAdminProductSelectionAsync(request, term, unit, vendorProductIds, cancellationToken);
 
         return rows
             .Select(row => new ProductSelectionResponse(row.Id, Convert.ToBase64String(row.RowVersion ?? [])))

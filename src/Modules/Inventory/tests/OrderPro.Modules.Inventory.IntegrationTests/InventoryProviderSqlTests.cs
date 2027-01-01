@@ -324,6 +324,8 @@ public sealed class InventoryProviderSqlTests
             Assert.True((await Send(postCount with { CycleCountId = Guid.NewGuid() })).IsFailure);
             Assert.Equal(7m, await Quantity("SELECT Quantity FROM inventory.InventoryLots WHERE Id=@lotId;", new { lotId }));
 
+            // The incoming distributor warehouse policy applies to the reservation scenario, not the preceding manual CRUD checks.
+            await sql.ExecuteAsync(new CommandDefinition("UPDATE inventory.Warehouses SET IsDistributorManaged=1 WHERE Id=@warehouse;", new { warehouse }, cancellationToken: ct));
             IBus bus = host.Services.GetRequiredService<IBus>();
             Outcomes outcomes = host.Services.GetRequiredService<Outcomes>();
             OrderSubmittedIntegrationEvent order = Order(productId, branchId, 3);
@@ -355,6 +357,7 @@ public sealed class InventoryProviderSqlTests
             {
                 await VerifyQueriesAsync(scope.ServiceProvider, warehouse, branchId, productId, stock.Id, lotId, receipt.Id, transfer.Id, count.Id, reservation, ct);
             }
+            await sql.ExecuteAsync(new CommandDefinition("UPDATE inventory.Warehouses SET IsDistributorManaged=0 WHERE Id=@warehouse;", new { warehouse }, cancellationToken: ct));
             // Legacy allocated reservations are an established input to route returns. Seed that state through the real repository/UoW,
             // then execute the existing commit and return commands (the current order-reservation flow is warehouse-level).
             Guid allocatedReservationId;
@@ -418,6 +421,8 @@ public sealed class InventoryProviderSqlTests
                     null, 0, 0, [Guid.Empty], 0, 100, ct), row => row.CorrelationId == damagedLot);
             }
 
+            // The final reservation contention scenario also uses a distributor-managed warehouse.
+            await sql.ExecuteAsync(new CommandDefinition("UPDATE inventory.Warehouses SET IsDistributorManaged=1 WHERE Id=@warehouse;", new { warehouse }, cancellationToken: ct));
             var firstLine = Guid.NewGuid();
             var secondLine = Guid.NewGuid();
             var firstOrder = new ReserveOrderStockCommand(Guid.NewGuid(), [new(productId, 4, firstLine, branchId)]);
@@ -505,8 +510,8 @@ public sealed class InventoryProviderSqlTests
         Assert.NotEmpty(await s.GetRequiredService<IIntelligenceQueryRepository>().GetIntelligenceStocksAsync(warehouse, product, 0, 0, null, [Guid.Empty], ct));
         ILotsQueryRepository lots = s.GetRequiredService<ILotsQueryRepository>();
         Assert.NotNull(await lots.GetLotAsync(lot, ct));
-        Assert.True(await lots.GetLotsCountAsync(warehouse, null, null, null, 0, [Guid.Empty], ct) > 0);
-        Assert.NotEmpty(await lots.GetLotsRowsAsync(warehouse, null, null, null, 0, [Guid.Empty], 0, 100, ct));
+        Assert.True(await lots.GetLotsCountAsync(warehouse, null, null, null, null, null, 0, [Guid.Empty], ct) > 0);
+        Assert.NotEmpty(await lots.GetLotsRowsAsync(warehouse, null, null, null, null, null, 0, [Guid.Empty], 0, 100, ct));
         Assert.NotNull(await s.GetRequiredService<IMaintenanceQueryRepository>().GetInventoryDiscrepanciesAsync(DateOnly.FromDateTime(DateTime.UtcNow), ct));
         IMovementsQueryRepository movements = s.GetRequiredService<IMovementsQueryRepository>();
         Assert.True(await movements.GetInventoryOperationsCountAsync(null, ct) >= 8);

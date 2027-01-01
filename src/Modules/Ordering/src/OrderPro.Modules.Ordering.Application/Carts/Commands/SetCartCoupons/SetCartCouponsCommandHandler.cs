@@ -1,16 +1,24 @@
+using Microsoft.Extensions.Logging;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
+using OrderPro.Modules.Ordering.Domain.RoutingOperations;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.SetCartCoupons;
 
 internal sealed class SetCartCouponsCommandHandler(
     ICartCommandRepository carts,
     IBusinessIdempotency<OrderingWriteModule> operations,
+    ICatalogQueryApi catalog, IPricingQueryApi pricing, ICustomerStoreAccessApi customers, IEngagementPricingApi engagement,
     IUnitOfWork unitOfWork,
-    IDateTimeProvider dateTimeProvider) : ICommandHandler<SetCartCouponsCommand, CartResponse>
+    IDateTimeProvider dateTimeProvider,
+    ILogger<SetCartCouponsCommandHandler> logger) : ICommandHandler<SetCartCouponsCommand, CartResponse>
 {
     public async Task<Result<CartResponse>> Handle(SetCartCouponsCommand request, CancellationToken cancellationToken)
     {
@@ -70,15 +78,18 @@ internal sealed class SetCartCouponsCommandHandler(
 
                 return saved.IsFailure
                     ? Result.Failure<CartResponse>(saved.Error)
-                    : CartResponseFactory.Create(cart, cart.Items.ToArray(), false);
+                    : await CartPricedResponse.BuildAsync(cart, false, catalog, pricing, customers, engagement, request.ActorUserId, request.BearerToken, ct, logger);
             }, ReplayAsync, CartErrors.ConcurrencyConflict, CartErrors.Conflict, cancellationToken);
 
-        Task<Result<CartResponse>> ReplayAsync(Guid replayId, CancellationToken ct) =>
-            CartResponseFactory.LoadOwnedAsync(
-                carts,
-                request.ActorUserId,
-                request.CartId,
-                true,
-                ct);
+        async Task<Result<CartResponse>> ReplayAsync(Guid replayId, CancellationToken ct)
+        {
+            Cart? replayCart = await carts.GetOwnedAsync(request.ActorUserId, request.CartId, ct);
+            if (replayCart is null)
+            {
+                return Result.Failure<CartResponse>(CartErrors.NotFound(request.CartId));
+            }
+            return await CartPricedResponse.BuildAsync(replayCart, true, catalog, pricing, customers, engagement,
+                request.ActorUserId, request.BearerToken, ct, logger);
+        }
     }
 }

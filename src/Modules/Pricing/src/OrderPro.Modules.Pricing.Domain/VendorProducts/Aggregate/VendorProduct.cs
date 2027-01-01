@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Pricing.Domain.VendorPrices;
 using OrderPro.Modules.Pricing.Domain.VendorProducts.Events;
@@ -187,9 +188,19 @@ public sealed class VendorProduct : AggregateRoot<Guid>
             return Result.Failure<int>(VendorProductErrors.InvalidPackSize);
         }
 
-        int minimum = MinimumQuantity is > 0 ? MinimumQuantity.Value : productMinimum;
-        int first = checked((minimum + packSize - 1) / packSize * packSize);
-        if (productMaximum > 0 && first > productMaximum)
+        OrderQuantityDecision bounds = OrderQuantityMath.Describe(
+            productMinimum,
+            MinimumQuantity,
+            productMaximum,
+            offerMaximum: null,
+            packSize,
+            OrderMinimumCombination.OfferWhenPresent);
+        if (bounds.RejectionCode == OrderQuantityMath.Overflow)
+        {
+            return Result.Failure<int>(VendorProductErrors.NoPackMultipleInRange);
+        }
+
+        if (!bounds.CanPurchase || bounds.FirstValidQuantity is not int first)
         {
             return Result.Failure<int>(VendorProductErrors.NoPackMultipleInRange);
         }

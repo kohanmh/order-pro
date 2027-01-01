@@ -17,7 +17,7 @@ internal sealed class WarehouseRepository(CommandRepositoryContext<InventoryDbCo
     public Task<Warehouse?> GetActiveByVendorBranchAsync(
         Guid vendorBranchId,
         CancellationToken cancellationToken = default) =>
-        FirstOrderedWhereAsync(x => x.IsActive && x.VendorBranchId == vendorBranchId, x => x.Code, x => x.Id, cancellationToken);
+        FirstOrderedWhereAsync(x => x.IsActive && x.VendorBranchId == vendorBranchId && x.IsDistributorManaged, x => x.Id, cancellationToken);
 
     public Task<bool> IsActiveAsync(Guid id, CancellationToken cancellationToken = default) =>
         ExistsAsync(x => x.Id == id && x.IsActive, cancellationToken);

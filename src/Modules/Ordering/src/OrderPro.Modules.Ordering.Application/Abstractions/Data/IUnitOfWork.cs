@@ -6,6 +6,11 @@ namespace OrderPro.Modules.Ordering.Application.Abstractions.Data;
 public interface IUnitOfWork : ICommandUnitOfWork
 {
 
+    IModuleWriteTransaction CaptureAtomicTransaction() => throw new NotSupportedException();
+    Task<Result> ExecuteSingleFlushSerializableAsync(Func<CancellationToken, Task<Result>> action,
+        Error concurrencyError, Error conflictError, CancellationToken cancellationToken = default) =>
+        ExecuteSerializableAsync(action, concurrencyError, conflictError, cancellationToken);
+
     // Release only committed tracking between independently committed bulk items.
     void ReleaseCommittedTracking();
 

@@ -54,8 +54,18 @@ public sealed class ResolveProductOffersScopeSqlTests
     {
         string source = HandlerSource();
 
-        int owners = source.IndexOf("LookupProductsAsync(productIds", StringComparison.Ordinal);
+        int owners = source.IndexOf("LookupProductsResultAsync(productIds", StringComparison.Ordinal);
         int offers = source.IndexOf("repository.GetScopedOffersAsync", StringComparison.Ordinal);
         Assert.True(owners >= 0 && offers > owners);
+    }
+
+    [Fact]
+    public void Duplicate_vendor_branches_are_an_error_not_the_first_branch()
+    {
+        string source = HandlerSource();
+
+        Assert.Contains("OrderableBranchAmbiguous", source);
+        Assert.DoesNotContain("OrderBy(id => id).First()", source);
+        Assert.Contains("offer_ambiguous", source);
     }
 }

@@ -2,6 +2,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
@@ -45,20 +46,22 @@ public sealed class StorefrontProductPricingTests
     public async Task Membership_keeps_store_visitor_and_vendor_scope_before_paging()
     {
         var pricing = new RecordingPricingApi();
-        var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, new RecordingPreview());
+        var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, new FakeCatalogApi(), new RecordingPreview());
 
-        Guid[] eligible = await service.EligibleProductIdsAsync(
+        Result<Guid[]> eligible = await service.EligibleProductIdsAsync(
             StoreId, VendorId, AllowedBranchId,
             [ProductId, OtherProductId], new HashSet<Guid> { ProductId }, CancellationToken.None);
 
-        Assert.Equal([ProductId], eligible);
+        Assert.True(eligible.IsSuccess);
+        Assert.Equal([ProductId], eligible.Value);
         Assert.Equal([AllowedBranchId], pricing.SeenBranches);
         Assert.Equal([ProductId], pricing.SeenProductIds);
 
-        Guid[] forbidden = await service.EligibleProductIdsAsync(
+        Result<Guid[]> forbidden = await service.EligibleProductIdsAsync(
             StoreId, VendorId, Guid.NewGuid(),
             [ProductId], new HashSet<Guid> { ProductId }, CancellationToken.None);
-        Assert.Empty(forbidden);
+        Assert.True(forbidden.IsSuccess);
+        Assert.Empty(forbidden.Value);
     }
 
     [Fact]
@@ -66,15 +69,17 @@ public sealed class StorefrontProductPricingTests
     {
         var pricing = new RecordingPricingApi();
         var preview = new RecordingPreview();
-        var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, preview);
+        var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, new FakeCatalogApi(), preview);
 
-        StoreProductScope scope = await service.ResolveScopeAsync(
+        Result<StoreProductScope> resolved = await service.ResolveScopeAsync(
             StoreId,
             vendorId: null,
             AllowedBranchId,
             [ProductId, OtherProductId],
             new HashSet<Guid> { ProductId },
             CancellationToken.None);
+        Assert.True(resolved.IsSuccess);
+        StoreProductScope scope = resolved.Value;
 
         IReadOnlyList<ProductCardResponse> result = await service.ApplyAsync(
             [Card()],
@@ -122,14 +127,16 @@ public sealed class StorefrontProductPricingTests
     public async Task Catalog_price_fallback_keeps_a_deterministic_orderable_offer_identity()
     {
         var pricing = new RecordingPricingApi { ReturnVendorPrice = false };
-        var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, new RecordingPreview());
-        StoreProductScope scope = await service.ResolveScopeAsync(
+        var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, new FakeCatalogApi(), new RecordingPreview());
+        Result<StoreProductScope> resolved = await service.ResolveScopeAsync(
             StoreId,
             vendorId: null,
             visitorVendorBranchId: null,
             [ProductId],
             visitorProductIds: null,
             CancellationToken.None);
+        Assert.True(resolved.IsSuccess);
+        StoreProductScope scope = resolved.Value;
 
         ProductCardResponse product = Assert.Single(await service.ApplyAsync(
             [Card()],
@@ -154,14 +161,16 @@ public sealed class StorefrontProductPricingTests
     public async Task Returns_selected_offer_minimum_and_aligned_first_order_quantity()
     {
         var pricing = new RecordingPricingApi { OfferMinimumQuantity = 10, Tiered = true };
-        var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, new RecordingPreview());
-        StoreProductScope scope = await service.ResolveScopeAsync(
+        var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, new FakeCatalogApi(), new RecordingPreview());
+        Result<StoreProductScope> resolved = await service.ResolveScopeAsync(
             StoreId,
             vendorId: null,
             visitorVendorBranchId: null,
             [ProductId],
             visitorProductIds: null,
             CancellationToken.None);
+        Assert.True(resolved.IsSuccess);
+        StoreProductScope scope = resolved.Value;
 
         ProductCardResponse product = Assert.Single(await service.ApplyAsync(
             [Card() with { MinOrderQuantity = 1, PackSize = 6, FirstValidOrderQuantity = 6 }],
@@ -185,7 +194,7 @@ public sealed class StorefrontProductPricingTests
     public async Task Prices_each_product_from_its_own_server_scoped_branch()
     {
         var pricing = new RecordingPricingApi();
-        var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, new RecordingPreview());
+        var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, new FakeCatalogApi(), new RecordingPreview());
         var secondOfferId = Guid.Parse("10000000-0000-0000-0000-000000000010");
         StoreProductScope scope = new(
             [ProductId, OtherProductId],
@@ -209,10 +218,10 @@ public sealed class StorefrontProductPricingTests
     }
 
     [Fact]
-    public async Task Multiple_branches_for_one_product_keep_the_legacy_selection_path()
+    public async Task Multiple_branches_for_one_product_are_not_priced()
     {
         var pricing = new RecordingPricingApi();
-        var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, new RecordingPreview());
+        var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, new FakeCatalogApi(), new RecordingPreview());
         StoreProductScope scope = new(
             [ProductId],
             [new StoreBranchProducts(AllowedBranchId, [ProductId]),
@@ -224,9 +233,9 @@ public sealed class StorefrontProductPricingTests
             [Card()], new CatalogStorefrontContext(CustomerId, StoreId, [], []),
             scope, CustomerId, StoreId, vendorId: null, quantities: null, CancellationToken.None);
 
-        Assert.Single(cards);
+        Assert.Empty(cards);
         Assert.Equal(0, pricing.SelectedPriceCalls);
-        Assert.Equal(1, pricing.LegacyPriceCalls);
+        Assert.Equal(0, pricing.LegacyPriceCalls);
     }
 
     private static ProductCardResponse Card() =>
@@ -285,6 +294,15 @@ public sealed class StorefrontProductPricingTests
             Guid storeId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>([AllowedBranchId, OtherBranchId]);
+
+        public Task<Result<IReadOnlyList<CustomerStoreVendorBranch>>> GetStoreVendorBranchesAsync(
+            Guid storeId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<CustomerStoreVendorBranch>>(
+            [
+                new CustomerStoreVendorBranch(AllowedBranchId, VendorId),
+                new CustomerStoreVendorBranch(OtherBranchId, Guid.Parse("10000000-0000-0000-0000-000000000099"))
+            ]));
 
         public Task<bool> IsVendorAssignedToStoreAsync(
             Guid storeId,
@@ -351,21 +369,27 @@ public sealed class StorefrontProductPricingTests
                     selected.VendorProductId, PriceId, ValidFromUtc, ValidUntilUtc))]);
         }
 
+        public Task<Result<IReadOnlyList<PricingSupplyOffer>>> ResolveActiveSupplyPairsAsync(
+            IReadOnlyList<PricingSupplyPair> pairs,
+            CancellationToken cancellationToken = default)
+        {
+            SeenBranches = [.. pairs.Select(pair => pair.VendorBranchId).Distinct()];
+            SeenProductIds = [.. pairs.Select(pair => pair.ProductId).Distinct()];
+            PricingSupplyOffer[] offers =
+            [
+                .. pairs
+                    .Where(pair => pair.ProductId == ProductId && pair.VendorBranchId == AllowedBranchId && pair.VendorId == VendorId)
+                    .Select(pair => new PricingSupplyOffer(
+                        pair.ProductId, pair.VendorId, pair.VendorBranchId, VendorProductId, OfferMinimumQuantity, "active"))
+            ];
+            return Task.FromResult(Result.Success<IReadOnlyList<PricingSupplyOffer>>(offers));
+        }
+
         public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
             IReadOnlyCollection<Guid> vendorBranchIds,
             IReadOnlyCollection<Guid> productIds,
-            CancellationToken cancellationToken = default)
-        {
-            SeenBranches = [.. vendorBranchIds];
-            SeenProductIds = [.. productIds];
-            return Task.FromResult<IReadOnlyList<PricingActiveBranchProduct>>(
-                [new PricingActiveBranchProduct(
-                    VendorId,
-                    AllowedBranchId,
-                    ProductId,
-                    VendorProductId,
-                    OfferMinimumQuantity)]);
-        }
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("cartesian branch products must not be used");
 
         public Task<IReadOnlyList<VendorLookup>> GetVendorsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<VendorLookup>>([]);
@@ -415,17 +439,8 @@ public sealed class StorefrontProductPricingTests
             IReadOnlyCollection<Guid> vendorBranchIds,
             Guid? vendorId,
             IReadOnlyCollection<Guid>? productIds,
-            CancellationToken cancellationToken = default)
-        {
-            SeenBranches = [.. vendorBranchIds];
-            SeenProductIds = [.. productIds ?? []];
-            IReadOnlyList<Guid> ids = vendorBranchIds.Contains(AllowedBranchId)
-                && (vendorId is null || vendorId == VendorId)
-                && (productIds is null || productIds.Contains(ProductId))
-                ? [ProductId]
-                : [];
-            return Task.FromResult(ids);
-        }
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("cartesian branch product ids must not be used");
 
         public Task<IReadOnlyList<Guid>> GetActiveProductIdsForVendorAsync(Guid vendorId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
@@ -441,11 +456,31 @@ public sealed class StorefrontProductPricingTests
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(ImportPricingVendorProductsRequest request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
 
+    
         public Task<ImportPricingVendorPricesResponse> ImportVendorPricesAsync(ImportPricingVendorPricesRequest request, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+        public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(ImportPricingVendorProductsRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class FakeCatalogApi : ICatalogQueryApi
+    {
+        public Task<Result<CatalogProductDiscountFacts>> GetProductDiscountFactsAsync(
+            Guid productId, Guid customerId, Guid storeId, Guid userId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+
+
+
+
+        public Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(
+            IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CatalogProductLookupItem>>(
+            [
+                .. productIds.Where(id => id == ProductId || id == OtherProductId).Select(id => new CatalogProductLookupItem(
+                    id, "Product", "SKU", 1, 0, 1, 1000m, VendorId: VendorId, IsActive: true))
+            ]);
     }
 
     private sealed class RecordingPreview : IProductPricePreview

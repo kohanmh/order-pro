@@ -13,7 +13,12 @@ internal sealed record CandidateTarget(
     decimal? CurrentCartonShare = null,
     decimal? TargetCartonShare = null,
     decimal? TierPercent = null,
-    long? TierFixedAmountMinorUnits = null)
+    long? TierFixedAmountMinorUnits = null,
+    Guid? TierId = null,
+    string? CalculationBasis = null,
+    string? RewardKind = null,
+    int? MinDistinctProducts = null,
+    int? MaxDistinctProducts = null)
 {
     internal static CandidateTargetPlan Create(Candidate candidate, CartPricePreviewResult? preview)
     {

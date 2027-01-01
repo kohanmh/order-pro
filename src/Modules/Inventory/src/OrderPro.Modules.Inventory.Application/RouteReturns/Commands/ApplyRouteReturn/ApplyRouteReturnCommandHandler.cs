@@ -4,6 +4,7 @@ using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.RouteReturns;
 using OrderPro.Modules.Inventory.Domain.Stock;
+using OrderPro.Modules.Inventory.Domain.Warehouses;
 using OrderPro.Modules.Ordering.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Application.RouteReturns.Commands.ApplyRouteReturn;
@@ -17,6 +18,7 @@ internal sealed class ApplyRouteReturnCommandHandler(
     IRouteReturnReceiptCommandRepository receipts,
     IOrderingFulfillmentLookupApi orderingApi,
     IDateTimeProvider clock,
+    IWarehouseCommandRepository warehouses,
     IUnitOfWork unitOfWork) : ICommandHandler<ApplyRouteReturnCommand, RouteReturnReceiptResponse>
 {
     public Task<Result<RouteReturnReceiptResponse>> Handle(
@@ -128,6 +130,12 @@ internal sealed class ApplyRouteReturnCommandHandler(
             if (stock.ProductId != sourceLot.ProductId || stock.WarehouseId != sourceLot.WarehouseId)
             {
                 return Result.Failure<RouteReturnReceiptResponse>(RouteReturnErrors.StockLotMismatch);
+            }
+
+            Warehouse? warehouse = await warehouses.GetByIdAsync(stock.WarehouseId, ct);
+            if (warehouse?.IsDistributorManaged == true)
+            {
+                return Result.Failure<RouteReturnReceiptResponse>(StockErrors.DistributorManagedStock);
             }
 
             DateTime now = clock.UtcNow;

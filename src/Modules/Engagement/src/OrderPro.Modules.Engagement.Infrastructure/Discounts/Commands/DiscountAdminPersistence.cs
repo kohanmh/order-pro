@@ -70,7 +70,6 @@ internal sealed class DiscountAdminPersistence(EngagementDbContext context, IUni
                     .SetProperty(x => x.MinimumCartAmount, discount.MinimumCartAmount)
                     .SetProperty(x => x.MaximumDiscountAmount, discount.MaximumDiscountAmount)
                     .SetProperty(x => x.PaymentMethodId, discount.PaymentMethodId)
-                    .SetProperty(x => x.QuantityUnit, discount.QuantityUnit)
                     .SetProperty(x => x.MinimumQuantity, discount.MinimumQuantity)
                     .SetProperty(x => x.IsExclusive, discount.IsExclusive)
                     .SetProperty(x => x.IsActive, discount.IsActive)
@@ -275,15 +274,21 @@ internal sealed class DiscountAdminPersistence(EngagementDbContext context, IUni
             context.Set<DiscountTier>().Add(DiscountTier.Rehydrate(
                 tier.Id,
                 discountId,
-                tier.ThresholdFrom,
-                tier.ThresholdTo,
+                tier.TierOrder,
                 tier.RewardKind,
                 tier.Percent,
                 tier.FixedAmount,
                 tier.GiftOptions.ToArray(),
-                tier.TierOrder,
-                tier.CalculationBasis,
-                tier.Products.ToArray()));
+                tier.Products.ToArray(),
+                tier.MinQuantity,
+                tier.MaxQuantity,
+                tier.MinCartons,
+                tier.MaxCartons,
+                tier.MinAmount,
+                tier.MaxAmount,
+                tier.MinDistinctProducts,
+                tier.MaxDistinctProducts,
+                tier.RewardScope));
         }
     }
 

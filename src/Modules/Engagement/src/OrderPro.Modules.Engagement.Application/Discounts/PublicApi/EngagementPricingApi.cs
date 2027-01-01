@@ -123,7 +123,8 @@ internal sealed class EngagementPricingApi(ISender sender, IDateTimeProvider clo
                 item.FinalPriceMinorUnits,
                 item.DiscountPercent,
                 item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent,
-                item.HasTimedDiscount))
+                item.HasTimedDiscount,
+                item.LineDiscountAmountMinorUnits))
         ];
 
     public async Task<EngagementCartPricingResult> PriceCartAsync(
@@ -405,6 +406,52 @@ internal sealed class EngagementPricingApi(ISender sender, IDateTimeProvider clo
                 item.CorrelationId))
         ];
 
+    private static EngagementCartQuote? MapQuote(DiscountQuoteResponse? quote) =>
+        quote is null
+            ? null
+            : new EngagementCartQuote(
+                quote.SubtotalMinorUnits,
+                quote.DiscountMinorUnits,
+                quote.TotalMinorUnits,
+                [
+                    .. quote.Applied.Select(applied => new EngagementAppliedCartDiscount(
+                        applied.DiscountId,
+                        applied.Name,
+                        applied.Code,
+                        applied.AmountMinorUnits,
+                        applied.ReservedQuantity,
+                        [
+                            .. applied.Allocations.Select(allocation =>
+                                new EngagementCartDiscountAllocation(
+                                    allocation.ItemId,
+                                    allocation.AmountMinorUnits))
+                        ],
+                        applied.AppliedTierPercent,
+                        applied.AppliedTierFixedAmountMinorUnits))
+                ])
+            {
+                VolumeRewards =
+                [
+                    .. quote.VolumeRewards.Select(reward => new EngagementVolumeReward(
+                        reward.DiscountId,
+                        reward.VendorId,
+                        reward.TierId,
+                        reward.Basis,
+                        reward.RewardKind,
+                        reward.Percent,
+                        reward.FixedAmountMinorUnits,
+                        reward.GiftOptions.Select(option => new EngagementVolumeGiftOption(
+                            option.OptionId,
+                            option.Items.Select(item => new EngagementVolumeGiftItem(item.ProductId, item.Quantity, item.Unit)).ToArray()))
+                            .ToArray(),
+                        reward.Name,
+                        reward.TierMinimum,
+                        reward.TierOrder,
+                        reward.MinDistinctProducts,
+                        reward.MaxDistinctProducts,
+                        reward.ActualDistinctProducts))
+                ]
+            };
     private static EngagementCartonVolumeCandidate MapVolumeCandidate(
         AmazingCartonVolumeCandidateResponse candidate) =>
         new(
@@ -420,7 +467,21 @@ internal sealed class EngagementPricingApi(ISender sender, IDateTimeProvider clo
                     tier.ProductIds,
                     tier.CalculationBasis,
                     tier.TierOrder,
-                    tier.RewardKind))
+                    tier.RewardKind,
+                    tier.TierId,
+                    tier.MinDistinctProducts,
+                    tier.MaxDistinctProducts,
+                    tier.MinCartons,
+                    tier.MaxCartons,
+                    tier.MaxAmount,
+                    tier.RewardScope,
+                    tier.Products is null
+                        ? null
+                        : [.. tier.Products.Select(product => new EngagementCartonVolumeTierProduct(
+                            product.ProductId,
+                            product.MinQuantity,
+                            product.MaxQuantity,
+                            product.IsRequired))]))
             ],
             candidate.IsPercentReward);
 }

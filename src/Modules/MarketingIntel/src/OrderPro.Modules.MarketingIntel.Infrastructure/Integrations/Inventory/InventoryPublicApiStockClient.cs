@@ -7,25 +7,38 @@ namespace OrderPro.Modules.MarketingIntel.Infrastructure.Http;
 
 internal sealed class InventoryPublicApiStockClient(IInventoryAssistantApi inventory) : IInventoryStockClient
 {
-    public async Task<bool> IsInStockAsync(Guid? productId, CancellationToken cancellationToken)
+    public async Task<InventoryStockCheck> CheckAsync(Guid? productId, CancellationToken cancellationToken)
     {
         if (productId is null || productId == Guid.Empty)
         {
-            return true;
+            return new InventoryStockCheck(InventoryStockStatus.ConditionOff, "stock_condition_off");
         }
+
         try
         {
             Result<InventoryAssistantAvailability> result = await inventory.GetAdminAvailabilityAsync(productId.Value, cancellationToken);
-            // Preserve the existing fail-open behavior on an unavailable Inventory dependency.
-            return result.IsFailure || result.Value.Available > 0;
+            if (result.IsFailure)
+            {
+                return result.Error.Type is ErrorType.Forbidden or ErrorType.Unauthorized
+                    ? new InventoryStockCheck(InventoryStockStatus.Unauthorized, "stock_unauthorized")
+                    : new InventoryStockCheck(InventoryStockStatus.Unknown, "stock_lookup_failed");
+            }
+
+            return result.Value.Available > 0
+                ? new InventoryStockCheck(InventoryStockStatus.Confirmed, "stock_confirmed")
+                : new InventoryStockCheck(InventoryStockStatus.Insufficient, "out_of_stock");
         }
-        catch (Exception exception) when (exception is HttpRequestException or DbException or TimeoutException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return true;
+            throw;
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (exception is HttpRequestException or DbException)
         {
-            return true;
+            return new InventoryStockCheck(InventoryStockStatus.Unknown, "stock_lookup_failed");
+        }
+        catch (Exception exception) when (exception is TimeoutException or OperationCanceledException)
+        {
+            return new InventoryStockCheck(InventoryStockStatus.Unknown, "stock_timeout");
         }
     }
 }

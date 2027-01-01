@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Ordering.Domain.Carts;
 
 public sealed record CartSavingsLine(
@@ -70,7 +72,22 @@ public static class CartQuantityPolicy
             return $"تعداد باید مضربی از {packSize} باشد";
         }
 
-        return null;
+        if (minimum < 1 || maximum < 0)
+        {
+            return null;
+        }
+
+        OrderQuantityDecision decision = OrderQuantityMath.Evaluate(
+            minimum,
+            offerMinimum: null,
+            maximum,
+            offerMaximum: null,
+            packSize,
+            quantity,
+            currentQuantity: 0,
+            OrderQuantityOperation.Replace,
+            OrderMinimumCombination.OfferWhenPresent);
+        return decision.IsValid ? null : $"تعداد باید مضربی از {packSize} باشد";
     }
 
     public static bool IsValidationError(string? message) =>

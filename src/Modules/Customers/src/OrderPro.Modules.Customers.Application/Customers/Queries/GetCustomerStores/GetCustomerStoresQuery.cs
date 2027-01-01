@@ -9,4 +9,5 @@ public sealed record CustomerStoreResponse(
     string Name,
     string Code,
     string Phone,
-    bool IsActive);
+    bool IsActive,
+    int BranchCount);

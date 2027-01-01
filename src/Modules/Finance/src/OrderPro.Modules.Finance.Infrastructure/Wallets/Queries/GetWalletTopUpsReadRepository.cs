@@ -11,6 +11,8 @@ internal sealed class GetWalletTopUpsReadRepository(IDapperQueryExecutor<Finance
     private const string BaseSql = """
         FROM [finance].WalletTopUpRequests
         WHERE (@Status IS NULL OR Status = @Status)
+          AND (@CreatedFromUtc IS NULL OR [CreatedAtUtc] >= @CreatedFromUtc)
+          AND (@CreatedToUtc IS NULL OR [CreatedAtUtc] <= @CreatedToUtc)
           AND (
                 @Search IS NULL
                 OR CONVERT(nvarchar(36), [Id]) LIKE N'%' + @Search + N'%'
@@ -54,6 +56,7 @@ internal sealed class GetWalletTopUpsReadRepository(IDapperQueryExecutor<Finance
                 [ReviewedBy]       AS {nameof(Row.ReviewedBy)},
                 [ReviewedAtUtc]    AS {nameof(Row.ReviewedAtUtc)},
                 [ReviewNote]       AS {nameof(Row.ReviewNote)},
+                [CreatedAtUtc]     AS {nameof(Row.CreatedAtUtc)},
                 [RowVersion]       AS {nameof(Row.RowVersion)}
             {BaseSql}
             ORDER BY [CreatedAtUtc] DESC

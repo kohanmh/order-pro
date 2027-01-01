@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Application.Idempotency;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
@@ -7,10 +8,12 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.ValidateCartCoupon;
 
@@ -20,8 +23,10 @@ internal sealed class ValidateCartCouponCommandHandler(
     ICustomerStoreAccessApi customers,
     ICatalogQueryApi catalog,
     IEngagementPricingApi engagement,
+    IPricingQueryApi pricing,
     IUnitOfWork unitOfWork,
-    IDateTimeProvider dateTimeProvider) : ICommandHandler<ValidateCartCouponCommand, CartCouponValidationResponse>
+    IDateTimeProvider dateTimeProvider,
+    ILogger<ValidateCartCouponCommandHandler> logger) : ICommandHandler<ValidateCartCouponCommand, CartCouponValidationResponse>
 {
     public async Task<Result<CartCouponValidationResponse>> Handle(
         ValidateCartCouponCommand request,
@@ -55,24 +60,19 @@ internal sealed class ValidateCartCouponCommandHandler(
 
         if (replay.Value.HasValue)
         {
-            Result<CartResponse> replayCart = await CartResponseFactory.LoadOwnedAsync(
-                carts,
-                request.ActorUserId,
-                request.CartId,
-                true,
-                cancellationToken);
-
-            if (replayCart.IsFailure)
+            Cart? replayCart = await carts.GetOwnedAsync(request.ActorUserId, request.CartId, cancellationToken);
+            if (replayCart is null)
             {
-                return Result.Failure<CartCouponValidationResponse>(replayCart.Error);
+                return Result.Failure<CartCouponValidationResponse>(CartErrors.NotFound(request.CartId));
             }
 
+            CartResponse pricedReplay = await PriceAsync(replayCart, request, true, cancellationToken);
             return new CartCouponValidationResponse(
-                replayCart.Value.CouponCodes.Contains(code, StringComparer.Ordinal),
+                pricedReplay.CouponCodes.Contains(code, StringComparer.Ordinal),
                 code,
                 "replayed",
                 0,
-                replayCart.Value,
+                pricedReplay,
                 true);
         }
 
@@ -104,7 +104,7 @@ internal sealed class ValidateCartCouponCommandHandler(
                 null,
                 "coupon_limit_reached",
                 0,
-                CartResponseFactory.Create(cart, items, false),
+                await PriceAsync(cart, request, false, cancellationToken),
                 false);
         }
 
@@ -126,8 +126,9 @@ internal sealed class ValidateCartCouponCommandHandler(
         }
 
         Result<IReadOnlyList<CatalogProductDiscountFacts>> catalogFacts =
-            await catalog.GetProductDiscountFactsManyAsync(
-                [.. items.Select(item => item.ProductId).Distinct()],
+            await CatalogDiscountFactsBatch.LoadAsync(
+                catalog,
+                [.. items.Select(item => item.ProductId)],
                 cart.CustomerId,
                 storeId,
                 request.ActorUserId,
@@ -190,7 +191,7 @@ internal sealed class ValidateCartCouponCommandHandler(
                 null,
                 "coupon_not_eligible",
                 0,
-                CartResponseFactory.Create(cart, items, false),
+                await PriceAsync(cart, request, false, cancellationToken, facts.Value),
                 false);
         }
 
@@ -221,33 +222,46 @@ internal sealed class ValidateCartCouponCommandHandler(
                     code,
                     "applied",
                     applied.AmountMinorUnits,
-                    CartResponseFactory.Create(cart, items, false),
+                    await PriceAsync(cart, request, false, ct, facts.Value),
                     false);
             },
             async (replayId, ct) =>
             {
-            Result<CartResponse> replayCart = await CartResponseFactory.LoadOwnedAsync(
-                carts,
-                request.ActorUserId,
-                request.CartId,
-                true,
-                ct);
-
-            if (replayCart.IsFailure)
+            Cart? replayedCart = await carts.GetOwnedAsync(request.ActorUserId, request.CartId, ct);
+            if (replayedCart is null)
             {
-                return Result.Failure<CartCouponValidationResponse>(replayCart.Error);
+                return Result.Failure<CartCouponValidationResponse>(CartErrors.NotFound(request.CartId));
             }
-
+            CartResponse replayCart = await PriceAsync(replayedCart, request, true, ct);
             return new CartCouponValidationResponse(
-                replayCart.Value.CouponCodes.Contains(code, StringComparer.Ordinal),
+                replayCart.CouponCodes.Contains(code, StringComparer.Ordinal),
                 code,
                 "replayed",
                 0,
-                replayCart.Value,
+                replayCart,
                 true);
             },
             CartErrors.ConcurrencyConflict, CartErrors.Conflict, cancellationToken);
     }
+
+    private Task<CartResponse> PriceAsync(
+        Cart cart,
+        ValidateCartCouponCommand request,
+        bool replayed,
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<Guid, CatalogDiscountFacts>? knownFacts = null) =>
+        CartPricedResponse.BuildAsync(
+            cart,
+            replayed,
+            catalog,
+            pricing,
+            customers,
+            engagement,
+            request.ActorUserId,
+            request.BearerToken,
+            cancellationToken,
+            logger,
+            knownFacts);
 
     private static CustomerDiscountFacts Map(CustomerDiscountAudience audience) =>
         new(

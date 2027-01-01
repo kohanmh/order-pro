@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Catalog;
+using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Infrastructure.Http;
 
@@ -15,6 +16,24 @@ internal sealed class CatalogProductClient(ICatalogLookupApi catalog, IHttpConte
     {
         IReadOnlyDictionary<Guid, string> names = await GetProductNamesAsync([.. productIds], cancellationToken);
         return names.Keys.ToHashSet();
+    }
+
+    public async Task<Result<IReadOnlySet<Guid>>> LookupExistingProductIdsAsync(
+        IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default)
+    {
+        Guid[] ids = [.. productIds.Where(id => id != Guid.Empty).Distinct()];
+        if (ids.Length == 0)
+        {
+            return Result.Success<IReadOnlySet<Guid>>(new HashSet<Guid>());
+        }
+        if (!Authorized)
+        {
+            return Result.Failure<IReadOnlySet<Guid>>(SalesAiErrors.ProductLookupUnknown);
+        }
+        Result<IReadOnlyList<CatalogLookupProduct>> result = await catalog.LookupProductDetailsAsync(ids, cancellationToken);
+        return result.IsSuccess
+            ? Result.Success<IReadOnlySet<Guid>>(result.Value.Select(item => item.Id).Where(id => id != Guid.Empty).ToHashSet())
+            : Result.Failure<IReadOnlySet<Guid>>(SalesAiErrors.ProductLookupUnknown);
     }
 
     public async Task<IReadOnlyDictionary<Guid, string>> GetProductNamesAsync(

@@ -26,6 +26,15 @@ internal sealed class GetOrderableBranchesQueryHandler(IAccessQueryRepository re
         }
 
         OrderableBranchRow[] rows = (await repository.GetOrderableBranchLinksAsync(request.StoreId, cancellationToken)).ToArray();
+        bool ambiguous = rows
+            .Where(row => row.VendorId != Guid.Empty && row.VendorBranchId != Guid.Empty)
+            .GroupBy(row => row.VendorId)
+            .Any(group => group.Select(row => row.VendorBranchId).Distinct().Skip(1).Any());
+        if (ambiguous)
+        {
+            return Result.Failure<OrderableBranchesResponse>(CustomerErrors.OrderableBranchAmbiguous);
+        }
+
         OrderableBranchItem[] branches =
         [
             .. rows

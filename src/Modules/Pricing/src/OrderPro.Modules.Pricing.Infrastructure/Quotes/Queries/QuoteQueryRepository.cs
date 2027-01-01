@@ -19,36 +19,7 @@ internal sealed class QuoteQueryRepository(IDapperQueryExecutor<PricingQueryModu
 {
     public async Task<EffectivePriceRow?> ResolveAsync(Guid vendorProductId, int quantity, Guid? customerId, Guid? storeId, DateTime atUtc, CancellationToken cancellationToken)
     {
-        const string sql = """
-        SELECT TOP 1
-            p.Id,
-            p.VendorProductId,
-            p.Price,
-            p.UnitCost,
-            p.MinimumQuantity,
-            p.ValidFromUtc,
-            p.ValidUntilUtc
-        FROM [pricing].VendorPrices AS p
-        WHERE p.VendorProductId = @VendorProductId
-          AND p.IsActive = 1
-          AND p.ValidFromUtc <= @AtUtc
-          AND (p.ValidUntilUtc IS NULL OR p.ValidUntilUtc > @AtUtc)
-          AND p.MinimumQuantity <= @Quantity
-          AND (
-                (p.CustomerId IS NULL AND p.StoreId IS NULL)
-                OR (@CustomerId IS NOT NULL AND p.CustomerId = @CustomerId AND p.StoreId IS NULL)
-                OR (@StoreId IS NOT NULL AND p.CustomerId = @CustomerId AND p.StoreId = @StoreId)
-              )
-        ORDER BY
-            CASE
-                WHEN @StoreId IS NOT NULL AND p.StoreId = @StoreId THEN 3
-                WHEN @CustomerId IS NOT NULL AND p.CustomerId = @CustomerId AND p.StoreId IS NULL THEN 2
-                ELSE 1
-            END DESC,
-            p.MinimumQuantity DESC,
-            p.ValidFromUtc DESC,
-            p.Id DESC;
-        """;
+        string sql = EffectivePriceSql.SelectSql;
         return await executor.QuerySingleOrDefaultAsync<EffectivePriceRow>(QueryConsistency.Strong, "pricing.ResolveEffectivePrice", sql,
             new { VendorProductId = vendorProductId, Quantity = quantity, CustomerId = customerId, StoreId = storeId, AtUtc = atUtc }, cancellationToken);
     }
@@ -61,51 +32,7 @@ internal sealed class QuoteQueryRepository(IDapperQueryExecutor<PricingQueryModu
             return [];
         }
 
-        const string sql = """
-            SELECT
-                req.VendorProductId,
-                req.Quantity,
-                p.Id,
-                p.Price,
-                p.UnitCost,
-                p.MinimumQuantity,
-                p.ValidFromUtc,
-                p.ValidUntilUtc
-            FROM OPENJSON(@Requests)
-            WITH (
-                VendorProductId uniqueidentifier '$.VendorProductId',
-                Quantity int '$.Quantity'
-            ) AS req
-            CROSS APPLY (
-                SELECT TOP 1
-                    price.Id,
-                    price.Price,
-                    price.UnitCost,
-                    price.MinimumQuantity,
-                    price.ValidFromUtc,
-                    price.ValidUntilUtc
-                FROM [pricing].VendorPrices AS price
-                WHERE price.VendorProductId = req.VendorProductId
-                  AND price.IsActive = 1
-                  AND price.ValidFromUtc <= @AtUtc
-                  AND (price.ValidUntilUtc IS NULL OR price.ValidUntilUtc > @AtUtc)
-                  AND price.MinimumQuantity <= req.Quantity
-                  AND (
-                        (price.CustomerId IS NULL AND price.StoreId IS NULL)
-                        OR (@CustomerId IS NOT NULL AND price.CustomerId = @CustomerId AND price.StoreId IS NULL)
-                        OR (@StoreId IS NOT NULL AND price.CustomerId = @CustomerId AND price.StoreId = @StoreId)
-                      )
-                ORDER BY
-                    CASE
-                        WHEN @StoreId IS NOT NULL AND price.StoreId = @StoreId THEN 3
-                        WHEN @CustomerId IS NOT NULL AND price.CustomerId = @CustomerId AND price.StoreId IS NULL THEN 2
-                        ELSE 1
-                    END DESC,
-                    price.MinimumQuantity DESC,
-                    price.ValidFromUtc DESC,
-                    price.Id DESC
-            ) AS p;
-            """;
+        string sql = EffectivePriceSql.ManySql;
         return await executor.QueryAsync<EffectivePriceMatch>(QueryConsistency.Strong, "pricing.ResolveEffectivePrices", sql,
             new { Requests = JsonSerializer.Serialize(distinct), CustomerId = customerId, StoreId = storeId, AtUtc = atUtc }, cancellationToken);
     }

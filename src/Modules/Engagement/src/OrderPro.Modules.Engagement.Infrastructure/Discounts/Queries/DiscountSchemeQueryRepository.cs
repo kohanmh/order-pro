@@ -28,7 +28,6 @@ internal sealed class DiscountSchemeQueryRepository(IDapperQueryExecutor<Engagem
         d.MinimumCartAmount,
         d.MaximumDiscountAmount,
         d.PaymentMethodId,
-        d.QuantityUnit,
         d.MinimumQuantity,
         d.IsExclusive,
         d.IsActive,
@@ -51,7 +50,7 @@ internal sealed class DiscountSchemeQueryRepository(IDapperQueryExecutor<Engagem
     public static Discount Rehydrate(DiscountDataRow row, IReadOnlyList<DiscountTier> tiers) =>
         Discount.Rehydrate(
             row.Id, row.Name, row.Code, row.RequiresCode, row.Category, row.ReadValueKind(), row.Value,
-            row.MinimumCartAmount, row.MaximumDiscountAmount, row.PaymentMethodId, row.ReadQuantityUnit(),
+            row.MinimumCartAmount, row.MaximumDiscountAmount, row.PaymentMethodId,
             row.MinimumQuantity, row.IsExclusive, row.IsActive, row.StartsAtUtc, row.EndsAtUtc,
             row.Priority, row.UsageLimit, row.UsageCount, row.ReservedUsageCount,
             row.MaximumDiscountedQuantity, row.DiscountedQuantity, row.ReservedDiscountedQuantity, tiers,
@@ -59,14 +58,21 @@ internal sealed class DiscountSchemeQueryRepository(IDapperQueryExecutor<Engagem
             row.ImagePath);
 
     public static DiscountTier RehydrateTier(DiscountTierDataRow row) =>
-        RehydrateTier(row, [], [], []);
+        TryRehydrateTier(row, [], [], [])
+        ?? throw new InvalidOperationException($"Discount tier {row.Id} has an invalid calculation basis or reward kind.");
 
-    private static DiscountTier RehydrateTier(
+    private static DiscountTier? TryRehydrateTier(
         DiscountTierDataRow row,
         IReadOnlyList<DiscountTierGiftOptionDataRow> options,
         IReadOnlyList<DiscountTierGiftItemDataRow> items,
         IReadOnlyList<DiscountTierProductDataRow> products)
     {
+        if (!VolumeTierRewardKinds.TryParse(row.RewardKind, out VolumeTierRewardKind kind)
+            || row.RewardScope is not (0 or 1))
+        {
+            return null;
+        }
+
         DiscountTierGiftOption[] gifts =
         [
             .. options.Where(option => option.TierId == row.Id).Select(option =>
@@ -87,25 +93,39 @@ internal sealed class DiscountSchemeQueryRepository(IDapperQueryExecutor<Engagem
         DiscountTierProduct[] tierProducts =
         [
             .. products.Where(product => product.DiscountTierId == row.Id)
-                .Select(product => DiscountTierProduct.Rehydrate(product.Id, product.DiscountTierId, product.ProductId))
+                .Select(product => DiscountTierProduct.Rehydrate(
+                    product.Id,
+                    product.DiscountTierId,
+                    product.ProductId,
+                    product.MinQuantity,
+                    product.MaxQuantity,
+                    product.IsRequired))
         ];
-        return DiscountTier.Rehydrate(
+        var tier = DiscountTier.Rehydrate(
             row.Id,
             row.DiscountId,
-            row.ThresholdFrom,
-            row.ThresholdTo,
-            VolumeTierRewardKinds.TryParse(row.RewardKind, out VolumeTierRewardKind kind)
-                ? kind
-                : VolumeTierRewardKind.Percent,
+            row.TierOrder,
+            kind,
             row.PercentValue,
             row.FixedAmount,
             gifts,
-            row.TierOrder,
-            VolumeCalculationBases.TryParse(row.CalculationBasis, out VolumeCalculationBasis basis)
-                ? basis
-                : VolumeCalculationBasis.Unit,
-            tierProducts);
+            tierProducts,
+            row.MinQuantity,
+            row.MaxQuantity,
+            row.MinCartons,
+            row.MaxCartons,
+            row.MinAmount,
+            row.MaxAmount,
+            row.MinDistinctProducts,
+            row.MaxDistinctProducts,
+            (VolumeRewardScope)row.RewardScope);
+        return HasEffectiveCondition(tier) ? tier : null;
     }
+
+    private static bool HasEffectiveCondition(DiscountTier tier) =>
+        tier.HasTierLevelCondition
+        || tier.Products.Any(product =>
+            product.IsRequired || product.MinQuantity is not null || product.MaxQuantity is not null);
 
     public async Task<IReadOnlyList<DiscountCandidate>> LoadAllAsync(CancellationToken cancellationToken = default)
     {
@@ -140,7 +160,7 @@ internal sealed class DiscountSchemeQueryRepository(IDapperQueryExecutor<Engagem
         const string scopedSql =
             """
             SELECT d.Id, d.Name, d.Code, d.RequiresCode, d.Category, d.ValueKind, d.Value,
-                   d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId, d.QuantityUnit,
+                   d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId,
                    d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
                    d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
                    d.DiscountedQuantity, d.ReservedDiscountedQuantity,
@@ -198,7 +218,7 @@ internal sealed class DiscountSchemeQueryRepository(IDapperQueryExecutor<Engagem
         const string sql =
             """
             SELECT d.Id, d.Name, d.Code, d.RequiresCode, d.Category, d.ValueKind, d.Value,
-                   d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId, d.QuantityUnit,
+                   d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId,
                    d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
                    d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
                    d.DiscountedQuantity, d.ReservedDiscountedQuantity,
@@ -239,7 +259,7 @@ internal sealed class DiscountSchemeQueryRepository(IDapperQueryExecutor<Engagem
         const string sql =
             """
             SELECT d.Id, d.Name, d.Code, d.RequiresCode, d.Category, d.ValueKind, d.Value,
-                   d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId, d.QuantityUnit,
+                   d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId,
                    d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
                    d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
                    d.DiscountedQuantity, d.ReservedDiscountedQuantity,
@@ -616,7 +636,7 @@ internal sealed class DiscountSchemeQueryRepository(IDapperQueryExecutor<Engagem
         }
         List<DiscountTierProductDataRow> tierProductRows = await QueryBatchesAsync<DiscountTierProductDataRow>(
             """
-            SELECT p.Id, p.DiscountTierId, p.ProductId
+            SELECT p.Id, p.DiscountTierId, p.ProductId, p.MinQuantity, p.MaxQuantity, p.IsRequired
             FROM [engagement].DiscountTierProducts AS p
             INNER JOIN [engagement].DiscountTiers AS t ON t.Id = p.DiscountTierId
             WHERE t.DiscountId IN @Ids
@@ -645,9 +665,22 @@ internal sealed class DiscountSchemeQueryRepository(IDapperQueryExecutor<Engagem
             """,
             discountIds,
             cancellationToken);
-        ILookup<Guid, DiscountTier> tiers = tierRows.ToLookup(
-            x => x.DiscountId,
-            row => RehydrateTier(row, optionRows, itemRows, tierProductRows));
+        HashSet<Guid> invalidVolumeDiscountIds = [];
+        var mappedTiers = new List<(Guid DiscountId, DiscountTier Tier)>(tierRows.Count);
+        foreach (DiscountTierDataRow row in tierRows)
+        {
+            DiscountTier? tier = TryRehydrateTier(row, optionRows, itemRows, tierProductRows);
+            if (tier is null)
+            {
+                invalidVolumeDiscountIds.Add(row.DiscountId);
+                continue;
+            }
+
+            mappedTiers.Add((row.DiscountId, tier));
+        }
+
+        ILookup<Guid, DiscountTier> tiers = mappedTiers
+            .ToLookup(item => item.DiscountId, item => item.Tier);
         var targetWatch = Stopwatch.StartNew();
         IReadOnlyDictionary<Guid, DiscountTargetSets> targets =
             await LoadTargetSetsAsync(discountIds, customerId, cancellationToken);
@@ -675,6 +708,18 @@ internal sealed class DiscountSchemeQueryRepository(IDapperQueryExecutor<Engagem
                 }
 
                 bool volume = row.Category == DiscountCategory.Volume;
+                if (volume && (rowTiers.Length == 0 || invalidVolumeDiscountIds.Contains(row.Id)))
+                {
+                    if (DiscountSchemeLoadTelemetry.Current is { } skipTelemetry)
+                    {
+                        skipTelemetry.SkippedInvalidVolumeSchemeIds.Add(row.Id);
+                        skipTelemetry.SkippedInvalidVolumeSchemeCount =
+                            skipTelemetry.SkippedInvalidVolumeSchemeIds.Count;
+                    }
+
+                    return null;
+                }
+
                 HashSet<Guid> productIds = volume
                     ? [.. rowTiers.SelectMany(tier => tier.ProductIds)]
                     : set.ProductIds;
@@ -694,6 +739,7 @@ internal sealed class DiscountSchemeQueryRepository(IDapperQueryExecutor<Engagem
                     CustomerMatched = set.CustomerMatched
                 };
             })
+            .OfType<DiscountCandidate>()
             .ToArray();
     }
 
@@ -703,8 +749,9 @@ internal sealed class DiscountSchemeQueryRepository(IDapperQueryExecutor<Engagem
     {
         const string sql =
             """
-            SELECT t.Id, t.DiscountId, t.ThresholdFrom, t.ThresholdTo, t.RewardKind, t.PercentValue, t.FixedAmount,
-                   t.TierOrder, t.CalculationBasis
+            SELECT t.Id, t.DiscountId, t.MinQuantity, t.MaxQuantity, t.MinCartons, t.MaxCartons,
+                   t.MinAmount, t.MaxAmount, t.RewardKind, t.PercentValue, t.FixedAmount,
+                   t.TierOrder, t.RewardScope, t.MinDistinctProducts, t.MaxDistinctProducts
             FROM [engagement].DiscountTiers AS t
             WHERE t.DiscountId IN @Ids
             ORDER BY t.TierOrder, t.Id;

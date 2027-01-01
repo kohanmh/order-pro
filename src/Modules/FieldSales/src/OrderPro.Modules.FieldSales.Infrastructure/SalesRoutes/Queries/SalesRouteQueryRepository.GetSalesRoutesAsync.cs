@@ -12,7 +12,7 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.SalesRoutes.Queries;
 
 internal sealed partial class SalesRouteQueryRepository
 {
-    public async Task<(int TotalCount, List<SalesRouteListRow> Rows)> GetSalesRoutesAsync(int page, int pageSize, string term, CancellationToken cancellationToken)
+    public async Task<(int TotalCount, List<SalesRouteListRow> Rows)> GetSalesRoutesAsync(int page, int pageSize, string term, Guid? salesLineId, Guid? verificationPolicyId, bool? isActive, CancellationToken cancellationToken)
     {
 
         const string baseSql =
@@ -30,9 +30,12 @@ internal sealed partial class SalesRouteQueryRepository
                     OR ISNULL(policy.Name, N'') LIKE N'%' + @Search + N'%'
                     OR CONVERT(nvarchar(36), r.Id) LIKE N'%' + @Search + N'%'
                 )
+                AND (@SalesLineId IS NULL OR r.SalesLineId = @SalesLineId)
+                AND (@VerificationPolicyId IS NULL OR r.VerificationPolicyId = @VerificationPolicyId)
+                AND (@IsActive IS NULL OR r.IsActive = @IsActive)
             """;
 
-        var parameters = new { Search = term };
+        var parameters = new { Search = term, SalesLineId = salesLineId, VerificationPolicyId = verificationPolicyId, IsActive = isActive };
 
         int totalCount = await executor.ExecuteScalarAsync<int>(QueryConsistency.Eventual, "fieldsales.GetSalesRoutes.ExecuteScalarAsync", $"SELECT COUNT(*) {baseSql};",
                 parameters,
@@ -64,10 +67,7 @@ internal sealed partial class SalesRouteQueryRepository
             """;
 
         var rows = (await executor.QueryAsync<SalesRouteListRow>(QueryConsistency.Eventual, "fieldsales.GetSalesRoutes.QueryAsync", dataSql,
-                new
-                {
-                    Search = term,
-                    Offset = (page - 1) * pageSize,
+                new { parameters.Search, parameters.SalesLineId, parameters.VerificationPolicyId, parameters.IsActive, Offset = (page - 1) * pageSize,
                     PageSize = pageSize
                 },
                 cancellationToken)).ToList();

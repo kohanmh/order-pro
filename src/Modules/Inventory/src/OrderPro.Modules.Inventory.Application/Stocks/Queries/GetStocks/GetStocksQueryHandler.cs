@@ -93,7 +93,13 @@ internal sealed class GetStocksQueryHandler(
             row.IsActive,
             Convert.ToBase64String(row.RowVersion),
             new StockProductRef(row.ProductId, productName, productSku),
-            new StockNamedRef(row.WarehouseId, row.WarehouseName ?? string.Empty));
+            new StockNamedRef(row.WarehouseId, row.WarehouseName ?? string.Empty),
+            row.DistributorReserved,
+            row.OtherReserved,
+            row.Shortage,
+            row.LastSuccessfulSyncAtUtc,
+            row.VendorBranchId?.ToString(),
+            row.SyncStatus);
 
     internal static async Task<IReadOnlyDictionary<Guid, CatalogProductLookupItem>> LoadProductsAsync(
         ICatalogProductDirectoryApi catalog,
@@ -180,8 +186,14 @@ internal sealed class GetStocksQueryHandler(
         string? WarehouseName,
         decimal OnHand,
         decimal Reserved,
+        decimal DistributorReserved,
+        decimal OtherReserved,
         decimal Quarantined,
         decimal Available,
+        decimal Shortage,
+        DateTime? LastSuccessfulSyncAtUtc,
+        Guid? VendorBranchId,
+        string? SyncStatus,
         bool IsActive,
         byte[] RowVersion);
 

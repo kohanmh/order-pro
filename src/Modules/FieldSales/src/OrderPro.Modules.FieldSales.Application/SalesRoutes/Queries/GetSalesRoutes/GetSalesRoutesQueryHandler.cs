@@ -18,7 +18,7 @@ internal sealed class GetSalesRoutesQueryHandler(ISalesRouteQueryRepository quer
             request.PageSize,
             request.SearchTerm);
 
-        (int totalCount, List<SalesRouteListRow> rows) = await queries.GetSalesRoutesAsync(page, pageSize, term, cancellationToken);
+        (int totalCount, List<SalesRouteListRow> rows) = await queries.GetSalesRoutesAsync(page, pageSize, term, request.SalesLineId, request.VerificationPolicyId, request.IsActive, cancellationToken);
 
         List<SalesRouteListItemResponse> items = [.. rows.Select(Map)];
         return new PaginatedResult<SalesRouteListItemResponse>(items, page, pageSize, totalCount);

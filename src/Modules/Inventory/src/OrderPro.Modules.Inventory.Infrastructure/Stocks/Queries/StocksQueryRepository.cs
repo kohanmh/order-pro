@@ -1,3 +1,4 @@
+using OrderPro.Modules.Inventory.Application.Stocks.Queries.Shared;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
@@ -30,11 +31,7 @@ internal sealed class StocksQueryRepository(IDapperQueryExecutor<InventoryQueryM
                 s.[OnHandQuantity] AS {nameof(AvailableStockResponse.OnHand)},
                 s.[ReservedQuantity] AS {nameof(AvailableStockResponse.Reserved)},
                 s.[QuarantinedQuantity] AS {nameof(AvailableStockResponse.Quarantined)},
-                CASE
-                    WHEN s.[OnHandQuantity] - s.[ReservedQuantity] - s.[QuarantinedQuantity] < 0
-                    THEN CAST(0 AS decimal(12,2))
-                    ELSE s.[OnHandQuantity] - s.[ReservedQuantity] - s.[QuarantinedQuantity]
-                END AS {nameof(AvailableStockResponse.Available)}
+                {SellableStockSql.RowAvailableS} AS {nameof(AvailableStockResponse.Available)}, CAST(1 AS bit) AS {nameof(AvailableStockResponse.Found)}
             FROM [inventory].[Stocks] AS s
             WHERE s.[IsActive] = 1
               AND s.[ProductId] = @ProductId
@@ -53,17 +50,45 @@ internal sealed class StocksQueryRepository(IDapperQueryExecutor<InventoryQueryM
                 s.[OnHandQuantity] AS {nameof(AvailableStockResponse.OnHand)},
                 s.[ReservedQuantity] AS {nameof(AvailableStockResponse.Reserved)},
                 s.[QuarantinedQuantity] AS {nameof(AvailableStockResponse.Quarantined)},
-                CASE
-                    WHEN s.[OnHandQuantity] - s.[ReservedQuantity] - s.[QuarantinedQuantity] < 0
-                    THEN CAST(0 AS decimal(12,2))
-                    ELSE s.[OnHandQuantity] - s.[ReservedQuantity] - s.[QuarantinedQuantity]
-                END AS {nameof(AvailableStockResponse.Available)}
+                {SellableStockSql.RowAvailableS} AS {nameof(AvailableStockResponse.Available)}, CAST(1 AS bit) AS {nameof(AvailableStockResponse.Found)}
             FROM [inventory].[Stocks] AS s
             WHERE s.[ProductId] = @ProductId AND s.[WarehouseId] = @WarehouseId;
             """;
         return executor.QuerySingleOrDefaultAsync<AvailableStockResponse>(QueryConsistency.Strong, "inventory.GetBulkAvailableStock", sql, new { ProductId = productId, WarehouseId = warehouseId }, cancellationToken);
     }
 
+    public Task<IReadOnlyList<AvailableStockResponse>> GetBulkAvailableStockAsync(
+        IReadOnlyList<BulkAvailableStockItem> items, CancellationToken cancellationToken)
+    {
+        var payload = items.Select((item,index) => new { ordinal = index, productId = item.ProductId, warehouseId = item.WarehouseId }).ToArray();
+        string sql =
+            $"""
+            SELECT
+                req.[ProductId] AS {nameof(AvailableStockResponse.ProductId)},
+                req.[WarehouseId] AS {nameof(AvailableStockResponse.WarehouseId)},
+                ISNULL(s.[OnHandQuantity], 0) AS {nameof(AvailableStockResponse.OnHand)},
+                ISNULL(s.[ReservedQuantity], 0) AS {nameof(AvailableStockResponse.Reserved)},
+                ISNULL(s.[QuarantinedQuantity], 0) AS {nameof(AvailableStockResponse.Quarantined)},
+                CASE WHEN s.[ProductId] IS NULL THEN CAST(0 AS decimal(12,2))
+                     ELSE {SellableStockSql.RowAvailableS}
+                END AS {nameof(AvailableStockResponse.Available)},
+                CASE WHEN s.[ProductId] IS NULL THEN CAST(0 AS bit) ELSE CAST(1 AS bit) END
+                    AS {nameof(AvailableStockResponse.Found)}
+            FROM OPENJSON(@Items) WITH (
+                [Ordinal] int '$.ordinal',
+                [ProductId] uniqueidentifier '$.productId',
+                [WarehouseId] uniqueidentifier '$.warehouseId'
+            ) AS req
+            LEFT JOIN [inventory].[Stocks] AS s
+                ON s.[ProductId] = req.[ProductId]
+               AND s.[WarehouseId] = req.[WarehouseId]
+               AND s.[IsActive] = 1
+            ORDER BY req.[Ordinal];
+            """;
+
+        return executor.QueryAsync<AvailableStockResponse>(QueryConsistency.Strong, "inventory.GetBulkAvailableStockBatch", sql,
+            new { Items = System.Text.Json.JsonSerializer.Serialize(payload) }, cancellationToken);
+    }
     public Task<GetStocksQueryHandler.StockRow?> GetStockAsync(Guid stockId, CancellationToken cancellationToken)
     {
         string sql =
@@ -126,14 +151,9 @@ internal sealed class StocksQueryRepository(IDapperQueryExecutor<InventoryQueryM
     public Task<decimal?> GetStoreProductAvailabilityAsync(Guid productId, IReadOnlyCollection<Guid> warehouseIds, CancellationToken cancellationToken)
     {
         const string stockSql =
-            """
+            $"""
             SELECT
-                SUM(
-                    CASE
-                        WHEN s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity < 0
-                        THEN CAST(0 AS decimal(12,2))
-                        ELSE s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity
-                    END)
+                SUM({SellableStockSql.RowAvailableS})
             FROM [inventory].Stocks AS s
             WHERE s.IsActive = 1
               AND s.ProductId = @ProductId
@@ -150,6 +170,7 @@ internal sealed class StocksQueryRepository(IDapperQueryExecutor<InventoryQueryM
                 w.Id
             FROM [inventory].Warehouses AS w
             WHERE w.IsActive = 1
+              AND w.IsDistributorManaged = 1
               AND w.VendorBranchId IN @VendorBranchIds
             ORDER BY w.Code, w.Id;
             """;
@@ -159,15 +180,10 @@ internal sealed class StocksQueryRepository(IDapperQueryExecutor<InventoryQueryM
     public async Task<List<GetStoreProductsAvailabilityQueryHandler.StockRow>> GetStoreProductsAvailabilityAsync(IReadOnlyCollection<Guid> warehouseIds, IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken)
     {
         const string stockSql =
-            """
+            $"""
             SELECT
                 s.ProductId,
-                SUM(
-                    CASE
-                        WHEN s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity < 0
-                        THEN CAST(0 AS decimal(12,2))
-                        ELSE s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity
-                    END) AS Available
+                SUM({SellableStockSql.RowAvailableS}) AS Available
             FROM [inventory].Stocks AS s
             WHERE s.IsActive = 1
               AND s.WarehouseId IN @WarehouseIds

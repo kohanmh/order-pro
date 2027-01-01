@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Catalog.PublicApi;
 
 public interface ICatalogProductDirectoryApi
@@ -21,4 +23,15 @@ public interface ICatalogProductDirectoryApi
         bool includeInactive,
         CancellationToken cancellationToken = default) =>
         SearchProductIdsAsync(searchTerm, cancellationToken);
+
+    async Task<Result<IReadOnlyList<CatalogProductLookupItem>>> LookupProductsResultAsync(
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default) =>
+        Result.Success(await LookupProductsAsync(productIds, cancellationToken));
+
+    Task<Result<IReadOnlyList<CatalogProductLookupItem>>> LookupActiveOwnedProductsAsync(
+        IReadOnlyCollection<Guid> vendorIds,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<IReadOnlyList<CatalogProductLookupItem>>(
+            Error.Problem("Catalog.OwnedProductsUnavailable", "مالکیت محصولات قابل تعیین نیست.")));
 }

@@ -14,7 +14,7 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Visitors.Queries;
 
 internal sealed partial class VisitorQueryRepository
 {
-    public async Task<(int TotalCount, List<VisitorListRow> Rows)> GetVisitorProfilesAsync(int page, int pageSize, string? search, bool hasUserMatch, Guid[] matchedUserIds, CancellationToken cancellationToken)
+    public async Task<(int TotalCount, List<VisitorListRow> Rows)> GetVisitorProfilesAsync(int page, int pageSize, string? search, bool hasUserMatch, Guid[] matchedUserIds, IReadOnlyList<Guid> matchingBranchIds, Guid? vendorBranchId, bool? isActive, CancellationToken cancellationToken)
     {
 
         const string baseSql =
@@ -31,14 +31,21 @@ internal sealed partial class VisitorQueryRepository
                     OR CONVERT(nvarchar(36), p.Id) LIKE N'%' + @Search + N'%'
                     OR CONVERT(nvarchar(36), p.UserId) LIKE N'%' + @Search + N'%'
                     OR (@HasUserMatch = 1 AND p.UserId IN @UserIds)
+                    OR (@HasBranchMatches = 1 AND p.VendorBranchId IN @BranchIds)
                 )
+                AND (@VendorBranchId IS NULL OR p.VendorBranchId = @VendorBranchId)
+                AND (@IsActive IS NULL OR p.IsActive = @IsActive)
             """;
 
         var parameters = new
         {
             Search = search,
             HasUserMatch = hasUserMatch ? 1 : 0,
-            UserIds = hasUserMatch ? matchedUserIds : [Guid.Empty]
+            UserIds = hasUserMatch ? matchedUserIds : [Guid.Empty],
+            HasBranchMatches = matchingBranchIds.Count > 0 ? 1 : 0,
+            BranchIds = matchingBranchIds.Count > 0 ? matchingBranchIds : [Guid.Empty],
+            VendorBranchId = vendorBranchId,
+            IsActive = isActive
         };
 
         int totalCount = await executor.ExecuteScalarAsync<int>(QueryConsistency.Eventual, "fieldsales.GetVisitorProfiles.ExecuteScalarAsync", $"SELECT COUNT(*) {baseSql};",
@@ -77,6 +84,10 @@ internal sealed partial class VisitorQueryRepository
                     parameters.Search,
                     parameters.HasUserMatch,
                     parameters.UserIds,
+                    parameters.HasBranchMatches,
+                    parameters.BranchIds,
+                    parameters.VendorBranchId,
+                    parameters.IsActive,
                     Offset = (page - 1) * pageSize,
                     PageSize = pageSize
                 },

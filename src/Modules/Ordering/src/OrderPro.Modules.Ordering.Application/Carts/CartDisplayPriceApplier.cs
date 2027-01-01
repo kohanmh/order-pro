@@ -76,6 +76,7 @@ internal static class CartDisplayPriceApplier
             : knownFacts.Where(pair => productIds.Contains(pair.Key))
                 .ToDictionary(pair => pair.Key, pair => pair.Value);
 
+        bool factsBatchFailed = false;
         if (cart.StoreId is Guid storeId && storeId != Guid.Empty)
         {
             foreach (Guid[] group in productIds.Where(id => !facts.ContainsKey(id)).Chunk(100))
@@ -90,7 +91,8 @@ internal static class CartDisplayPriceApplier
                         cancellationToken);
                 if (batch.IsFailure)
                 {
-                    continue;
+                    factsBatchFailed = true;
+                    break;
                 }
 
                 foreach (CatalogProductDiscountFacts fact in batch.Value)
@@ -102,22 +104,35 @@ internal static class CartDisplayPriceApplier
                 }
             }
 
-            // Older Catalog deployments can omit rows from a batch response.
-            // Retain the previous per-product fallback only for missing facts.
-            stage?.Invoke("catalog-rules", stageWatch.ElapsedMilliseconds, factBatches == 0 ? "reused" : "success");
-            stageWatch.Restart();
-            foreach (Guid productId in productIds.Where(id => !facts.ContainsKey(id)))
+            // A failed batch is not retried item by item. Only a successful
+            // batch that omitted a requested row may use the single-product read.
+            string catalogStatus = "success";
+            if (factsBatchFailed)
             {
-                factFallbacks++;
-                Result<CatalogProductDiscountFacts> fact = await catalog.GetProductDiscountFactsAsync(
-                    productId,
-                    cart.CustomerId,
-                    storeId,
-                    actorUserId,
-                    cancellationToken);
-                if (fact.IsSuccess)
+                catalogStatus = "failed";
+            }
+            else if (factBatches == 0)
+            {
+                catalogStatus = "reused";
+            }
+
+            stage?.Invoke("catalog-rules", stageWatch.ElapsedMilliseconds, catalogStatus);
+            stageWatch.Restart();
+            if (!factsBatchFailed)
+            {
+                foreach (Guid productId in productIds.Where(id => !facts.ContainsKey(id)))
                 {
-                    facts[productId] = Map(fact.Value);
+                    factFallbacks++;
+                    Result<CatalogProductDiscountFacts> fact = await catalog.GetProductDiscountFactsAsync(
+                        productId,
+                        cart.CustomerId,
+                        storeId,
+                        actorUserId,
+                        cancellationToken);
+                    if (fact.IsSuccess)
+                    {
+                        facts[productId] = Map(fact.Value);
+                    }
                 }
             }
         }
@@ -128,14 +143,15 @@ internal static class CartDisplayPriceApplier
         }
 
         stage?.Invoke("catalog-fact-fallback", stageWatch.ElapsedMilliseconds, $"count={factFallbacks}");
-        if (productIds.Any(id => !facts.ContainsKey(id)))
+        if (factsBatchFailed || productIds.Any(id => !facts.ContainsKey(id)))
         {
-            pricingComplete = false;
+            return Incomplete(cart);
         }
 
         stageWatch.Restart();
         IReadOnlyList<Guid> customerCategories = [];
         IReadOnlyList<Guid> storeCategories = [];
+        bool audienceReady = cart.CustomerId == Guid.Empty;
         if (cart.CustomerId != Guid.Empty)
         {
             CustomerDiscountAudienceLookup audience = await customers.GetDiscountAudienceAsync(
@@ -148,12 +164,19 @@ internal static class CartDisplayPriceApplier
             {
                 customerCategories = audience.Audience.CustomerCategoryIds;
                 storeCategories = audience.Audience.StoreCategoryIds;
+                audienceReady = true;
             }
             else
             {
                 pricingComplete = false;
             }
         }
+
+        if (!audienceReady)
+        {
+            return cart with { PricingComplete = false };
+        }
+
         stage?.Invoke("discount-audience", stageWatch.ElapsedMilliseconds, cart.CustomerId == Guid.Empty ? "skipped" : "done");
         stageWatch.Restart();
 
@@ -204,7 +227,7 @@ internal static class CartDisplayPriceApplier
         bool hasCartQuote = false;
         bool pricedTogether = false;
         string combinedStatus = previewLines.Count == 0 ? "skipped" : "fallback";
-        if (previewLines.Count > 0)
+        if (previewLines.Count > 0 && audienceReady)
         {
             Result<CartPricingBundle> bundle = await discounts.PriceCartAsync(
                 cart.CustomerId == Guid.Empty ? null : cart.CustomerId,
@@ -228,8 +251,13 @@ internal static class CartDisplayPriceApplier
                 }
                 else if (quoteLines.Count > 0 && cart.CustomerId != Guid.Empty)
                 {
-                    pricingComplete = false;
+                    combinedStatus = "quote-missing";
                 }
+            }
+            else if (!CanRecover(bundle.Error))
+            {
+                stage?.Invoke("preview-quote", stageWatch.ElapsedMilliseconds, "not-recoverable");
+                return Incomplete(cart);
             }
             else
             {
@@ -245,70 +273,76 @@ internal static class CartDisplayPriceApplier
         stage?.Invoke("preview-quote", stageWatch.ElapsedMilliseconds, combinedStatus);
         stageWatch.Restart();
 
-        string previewStatus = pricedTogether || previewLines.Count == 0 ? "skipped" : "separate";
-        if (!pricedTogether && previewLines.Count > 0)
+        bool quoteRequired = quoteLines.Count > 0 && cart.CustomerId != Guid.Empty;
+        bool recoverPreview = !pricedTogether && previewLines.Count > 0 && audienceReady;
+        bool recoverQuote = quoteRequired && !hasCartQuote && audienceReady;
+        using var recoveryBudget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (recoverPreview || recoverQuote)
         {
-            Result<IReadOnlyList<CartPricePreviewResult>> preview = await discounts.PreviewPricesAsync(
-                cart.CustomerId == Guid.Empty ? null : cart.CustomerId,
-                customerCategories,
-                storeCategories,
-                previewLines,
-                bearer,
-                cancellationToken,
-                storeId: cart.StoreId);
-            if (preview.IsSuccess)
+            recoveryBudget.CancelAfter(TimeSpan.FromSeconds(5));
+        }
+
+        string previewStatus = recoverPreview ? "separate" : "skipped";
+        if (recoverPreview)
+        {
+            try
             {
-                ApplyPreview(preview.Value, previewItemIds, previewsByItem, ref pricingComplete);
+                Result<IReadOnlyList<CartPricePreviewResult>> preview = await discounts.PreviewPricesAsync(
+                    cart.CustomerId == Guid.Empty ? null : cart.CustomerId,
+                    customerCategories,
+                    storeCategories,
+                    previewLines,
+                    bearer,
+                    recoveryBudget.Token,
+                    storeId: cart.StoreId);
+                if (preview.IsSuccess)
+                {
+                    ApplyPreview(preview.Value, previewItemIds, previewsByItem, ref pricingComplete);
+                }
+                else
+                {
+                    previewStatus = "failed";
+                    pricingComplete = false;
+                }
             }
-            else
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                previewStatus = "failed";
+                previewStatus = "timeout";
                 pricingComplete = false;
             }
         }
         stage?.Invoke("preview", stageWatch.ElapsedMilliseconds, previewStatus);
         stageWatch.Restart();
 
-        if (!pricedTogether && quoteLines.Count > 0 && cart.CustomerId != Guid.Empty)
+        if (recoverQuote)
         {
-            Result<CheckoutDiscountQuote> quote = await discounts.QuoteAsync(
-                cart.CustomerId,
-                customerCategories,
-                storeCategories,
-                cart.CouponCodes,
-                quoteLines,
-                bearer,
-                cancellationToken);
-            if (quote.IsSuccess)
+            try
             {
-                hasCartQuote = true;
-                quotedDiscountsByItem = quote.Value.Applied
-                    .SelectMany(discount => discount.Allocations)
-                    .GroupBy(allocation => allocation.ItemId)
-                    .ToDictionary(
-                        group => group.Key,
-                        group => group.Sum(allocation => allocation.AmountMinorUnits));
-                quotedDiscountDetailsByItem = quote.Value.Applied
-                    .SelectMany(discount => discount.Allocations
-                        .Where(allocation => allocation.AmountMinorUnits > 0)
-                        .Select(allocation => new CartLineDiscountAllocation(
-                            allocation.ItemId,
-                            discount.DiscountId,
-                            discount.Name,
-                            discount.Code,
-                            allocation.AmountMinorUnits)))
-                    .GroupBy(allocation => allocation.ItemId)
-                    .ToDictionary(
-                        group => group.Key,
-                        group => group.ToArray());
+                Result<CheckoutDiscountQuote> quote = await discounts.QuoteAsync(
+                    cart.CustomerId,
+                    customerCategories,
+                    storeCategories,
+                    cart.CouponCodes,
+                    quoteLines,
+                    bearer,
+                    recoveryBudget.Token);
+                if (quote.IsSuccess)
+                {
+                    hasCartQuote = true;
+                    ApplyQuote(quote.Value, quotedDiscountsByItem, quotedDiscountDetailsByItem);
+                }
+                else
+                {
+                    pricingComplete = false;
+                }
             }
-            else
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 pricingComplete = false;
             }
         }
         string quoteStatus = "separate";
-        if (pricedTogether || quoteLines.Count == 0 || cart.CustomerId == Guid.Empty)
+        if (!recoverQuote)
         {
             quoteStatus = "skipped";
         }
@@ -317,6 +351,10 @@ internal static class CartDisplayPriceApplier
             quoteStatus = "failed";
         }
         stage?.Invoke("quote", stageWatch.ElapsedMilliseconds, quoteStatus);
+        if (quoteRequired && !hasCartQuote)
+        {
+            return Incomplete(cart);
+        }
 
         var linePrices = new Dictionary<Guid, CartDisplayPrices>();
         CartVendorBranchResponse[] branches = [.. cart.VendorBranches.Select(branch =>
@@ -393,6 +431,15 @@ internal static class CartDisplayPriceApplier
 
         return WithTotals(cart, branches, linePrices) with { PricingComplete = pricingComplete };
     }
+
+    private static CartResponse Incomplete(CartResponse cart) =>
+        cart with { PricingComplete = false };
+
+    private static bool CanRecover(Error error) =>
+        error.Code is "Ordering.DiscountQuoteTimedOut"
+            or "Ordering.DiscountQuoteHttpFailed"
+            or "Ordering.DiscountQuoteIncomplete"
+            or "Ordering.DiscountQuoteFailed";
 
     private static CatalogDiscountFacts Map(CatalogProductDiscountFacts facts) =>
         new(

@@ -75,6 +75,7 @@ public static class DependencyInjection
         services.AddHttpContextAccessor();
         services.AddScoped<ISalesAiCaller, SalesAiCaller>();
         services.AddScoped<ICatalogProductClient, CatalogProductClient>();
+        services.AddScoped<OrderPro.Modules.SalesAi.Application.Offers.StoreProductPurchasability>();
         services.AddScoped<ICustomerDirectoryClient, CustomerDirectoryClient>();
         services.AddScoped<IUserDirectoryClient, UserDirectoryClient>();
         services.AddScoped<ISalesCartClient, SalesCartClient>();

@@ -18,6 +18,7 @@ public sealed class Warehouse : AggregateRoot<Guid>
     public string Name { get; private set; } = null!;
     public string Code { get; private set; } = null!;
     public Guid? VendorBranchId { get; private set; }
+    public bool IsDistributorManaged { get; private set; }
     public bool IsActive { get; private set; } = true;
 
     public static Result<Warehouse> Create(string name, string code, Guid? vendorBranchId = null)
@@ -67,6 +68,17 @@ public sealed class Warehouse : AggregateRoot<Guid>
         Code = codeText.Value.ToUpperInvariant();
         VendorBranchId = nextBranch;
         IsActive = isActive;
+        return Result.Success();
+    }
+
+    public Result SetDistributorManaged(bool isDistributorManaged)
+    {
+        if (isDistributorManaged && VendorBranchId is null)
+        {
+            return Result.Failure(WarehouseErrors.InvalidText);
+        }
+
+        IsDistributorManaged = isDistributorManaged;
         return Result.Success();
     }
 
