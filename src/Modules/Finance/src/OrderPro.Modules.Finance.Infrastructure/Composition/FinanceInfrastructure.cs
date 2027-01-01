@@ -42,15 +42,14 @@ public static class FinanceInfrastructure
             scanRepositories: true, normalizedSearchParameters: [],
             enforceSchemaOwnership: true, useKeyedReadConnection: true);
 
-        services.AddModuleCommandPersistence<FinanceDbContext, IUnitOfWork, FinanceUnitOfWork>(
+        services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             databaseConnectionString, Schemas.Finance);
-        services.AddModuleQuartzJobs<FinanceDbContext>();
-        services.AddModuleBusinessIdempotency<FinanceWriteModule, FinanceDbContext, FinanceIdempotencyPolicy>();
+        services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());
         services.Configure<WalletReceiptStorageOptions>(configuration.GetSection(WalletReceiptStorageOptions.SectionName));
         services.AddSingleton<IWalletReceiptStore, FileSystemWalletReceiptStore>();
 
         var routes = new ModuleMessagingRoutes("finance", preserveLegacyTypedInbox: true);
-        services.AddModuleMessaging<FinanceWriteModule, FinanceDbContext, IUnitOfWork>(routes, GetMessagingOptions(configuration), discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+        services.AddDiscoveredModuleMessaging(System.Reflection.Assembly.GetExecutingAssembly(), routes, GetMessagingOptions(configuration));
     }
 
     public static ModuleMessagingOptions GetMessagingOptions(IConfiguration configuration)
@@ -62,7 +61,7 @@ public static class FinanceInfrastructure
 
     public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
     {
-        registration.AddModuleEnvelopeConsumer<FinanceDbContext, IUnitOfWork>("finance", options);
-        registration.AddDiscoveredModuleContractConsumers<FinanceDbContext, IUnitOfWork>(instanceId);
+        registration.AddDiscoveredModuleEnvelopeConsumer(System.Reflection.Assembly.GetExecutingAssembly(), "finance", options);
+        registration.AddDiscoveredModuleContractConsumers(System.Reflection.Assembly.GetExecutingAssembly(), instanceId);
     }
 }

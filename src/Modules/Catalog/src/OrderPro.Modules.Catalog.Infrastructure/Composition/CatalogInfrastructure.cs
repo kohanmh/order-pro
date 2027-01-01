@@ -48,8 +48,8 @@ public static class CatalogInfrastructure
     public static void ConfigureConsumers(IRegistrationConfigurator registrationConfigurator, string instanceId,
         ModuleMessagingOptions options)
     {
-        registrationConfigurator.AddModuleEnvelopeConsumer<CatalogDbContext, IUnitOfWork>("catalog", options);
-        registrationConfigurator.AddDiscoveredModuleContractConsumers<CatalogDbContext, IUnitOfWork>(instanceId);
+        registrationConfigurator.AddDiscoveredModuleEnvelopeConsumer(System.Reflection.Assembly.GetExecutingAssembly(), "catalog", options);
+        registrationConfigurator.AddDiscoveredModuleContractConsumers(System.Reflection.Assembly.GetExecutingAssembly(), instanceId);
     }
 
     public static void AddCatalogInfrastructure(this IServiceCollection services, IConfiguration configuration)
@@ -66,21 +66,19 @@ public static class CatalogInfrastructure
 
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(CatalogQueryModule),
             (_, _) => new DbConnectionFactory(readConnectionString));
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(CatalogWriteModule),
-            (_, _) => new DbConnectionFactory(writeConnectionString));
+        services.AddDiscoveredModuleWriteConnection(System.Reflection.Assembly.GetExecutingAssembly(), writeConnectionString);
 
         services.AddModuleReadPersistence<CatalogQueryModule>(configuration, "catalog", Schemas.Catalog,
             scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
 
         // EF Core - Write
-        services.AddModuleCommandPersistence<CatalogDbContext, IUnitOfWork, CatalogUnitOfWork>(
+        services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             writeConnectionString, Schemas.Catalog);
-        services.AddModuleQuartzJobs<CatalogDbContext>();
+        services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());
 
         services.AddHttpContextAccessor();
         services.AddScoped<ICatalogStorefrontCaller, CatalogStorefrontCaller>();
         services.AddScoped<ICatalogMutationActor, CatalogMutationActor>();
-        services.AddModuleBusinessIdempotency<CatalogWriteModule, CatalogDbContext, CatalogIdempotencyPolicy>();
         services.AddScoped<IVendorProductReadModelRepository, VendorProductReadModelRepository>();
 
         services.AddScoped<IStorefrontProductPricing, StorefrontProductPricing>();
@@ -135,8 +133,8 @@ public static class CatalogInfrastructure
 
         var routes = new ModuleMessagingRoutes("catalog", preserveLegacyTypedInbox: true);
 
-        services.AddModuleMessaging<CatalogWriteModule, CatalogDbContext, IUnitOfWork>(
-            routes, GetCatalogMessagingOptions(configuration), discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+        services.AddDiscoveredModuleMessaging(System.Reflection.Assembly.GetExecutingAssembly(),
+            routes, GetCatalogMessagingOptions(configuration));
     }
 }
 // => Migration & Update Database

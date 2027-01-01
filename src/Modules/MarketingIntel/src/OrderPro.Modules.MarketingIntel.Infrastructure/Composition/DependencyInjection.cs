@@ -54,15 +54,15 @@ public static class DependencyInjection
         services.AddScoped<IHostDirectory, PublicApiHostDirectory>();
         (string readConnection, string writeConnection) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(MarketingIntelQueryModule), (_, _) => new DbConnectionFactory(readConnection));
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(MarketingIntelWriteModule), (_, _) => new DbConnectionFactory(writeConnection));
+        services.AddDiscoveredModuleWriteConnection(System.Reflection.Assembly.GetExecutingAssembly(), writeConnection);
         services.AddModuleReadPersistence<MarketingIntelQueryModule>(
             configuration, "MarketingIntel", Schemas.MarketingIntel, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
-        services.AddModuleCommandPersistence<MarketingIntelDbContext, IUnitOfWork, MarketingIntelUnitOfWork>(
+        services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             writeConnection, Schemas.MarketingIntel);
-        services.AddModuleQuartzJobs<MarketingIntelDbContext>();
-        services.AddModuleMessaging<MarketingIntelWriteModule, MarketingIntelDbContext, IUnitOfWork>(
+        services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());
+        services.AddDiscoveredModuleMessaging(System.Reflection.Assembly.GetExecutingAssembly(),
             new ModuleMessagingRoutes(Schemas.MarketingIntel), new ModuleMessagingOptions(),
-            startWorkers: false, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+            startWorkers: false);
         services.AddHttpClient("MarketingIntel.Webhooks", httpClient =>
         {
             httpClient.Timeout = TimeSpan.FromSeconds(5);

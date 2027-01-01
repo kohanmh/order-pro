@@ -78,7 +78,7 @@ public static class DependencyInjection
         services.AddScoped<IAssistantTurnMetrics, LoggingAssistantTurnMetrics>();
         services.AddScoped<IAssistantOutbound, AssistantNotificationOutbound>();
         services.AddHttpContextAccessor();
-        services.AddModuleQuartzJobs<AssistantDbContext>();
+        services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());
         services.AddScoped<SalesAiPublicApiGateway>();
 
 
@@ -117,14 +117,14 @@ public static class DependencyInjection
 
         (string readConnection, string writeConnection) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(AssistantQueryModule), (_, _) => new DbConnectionFactory(readConnection));
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(AssistantWriteModule), (_, _) => new DbConnectionFactory(writeConnection));
+        services.AddDiscoveredModuleWriteConnection(System.Reflection.Assembly.GetExecutingAssembly(), writeConnection);
         services.AddModuleReadPersistence<AssistantQueryModule>(
             configuration, "Assistant", Schemas.Assistant, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
-        services.AddModuleCommandPersistence<AssistantDbContext, IUnitOfWork, AssistantUnitOfWork>(
+        services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             writeConnection, Schemas.Assistant);
-        services.AddModuleMessaging<AssistantWriteModule, AssistantDbContext, IUnitOfWork>(
+        services.AddDiscoveredModuleMessaging(System.Reflection.Assembly.GetExecutingAssembly(),
             new ModuleMessagingRoutes(Schemas.Assistant), new ModuleMessagingOptions(),
-            startWorkers: false, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+            startWorkers: false);
         return services;
     }
 

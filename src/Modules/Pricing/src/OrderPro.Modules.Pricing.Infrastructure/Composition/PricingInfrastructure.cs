@@ -40,22 +40,21 @@ public static class PricingInfrastructure
         (string readConnectionString, string databaseConnectionString) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
 
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(PricingQueryModule), (_, _) => new DbConnectionFactory(readConnectionString));
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(PricingWriteModule), (_, _) => new DbConnectionFactory(databaseConnectionString));
+        services.AddDiscoveredModuleWriteConnection(System.Reflection.Assembly.GetExecutingAssembly(), databaseConnectionString);
         services.AddModuleReadPersistence<PricingQueryModule>(configuration, "pricing", Schemas.Pricing,
             scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
 
 
-        services.AddModuleCommandPersistence<PricingDbContext, IUnitOfWork, PricingUnitOfWork>(
+        services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             databaseConnectionString, Schemas.Pricing);
-        services.AddModuleQuartzJobs<PricingDbContext>();
-        services.AddModuleBusinessIdempotency<PricingWriteModule, PricingDbContext, PricingIdempotencyPolicy>();
+        services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());
         services.AddScoped<IPricingCaller, PricingCaller>();
 
         services.AddHttpContextAccessor();
 
         var routes = new ModuleMessagingRoutes("pricing");
-        services.AddModuleMessaging<PricingWriteModule, PricingDbContext, IUnitOfWork>(
-            routes, GetPricingMessagingOptions(configuration), discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+        services.AddDiscoveredModuleMessaging(System.Reflection.Assembly.GetExecutingAssembly(),
+            routes, GetPricingMessagingOptions(configuration));
     }
 
     public static ModuleMessagingOptions GetPricingMessagingOptions(IConfiguration configuration)
@@ -82,7 +81,7 @@ public static class PricingInfrastructure
 
     public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
     {
-        registration.AddModuleEnvelopeConsumer<PricingDbContext, IUnitOfWork>("pricing", options);
-        registration.AddDiscoveredModuleContractConsumers<PricingDbContext, IUnitOfWork>(instanceId);
+        registration.AddDiscoveredModuleEnvelopeConsumer(System.Reflection.Assembly.GetExecutingAssembly(), "pricing", options);
+        registration.AddDiscoveredModuleContractConsumers(System.Reflection.Assembly.GetExecutingAssembly(), instanceId);
     }
 }

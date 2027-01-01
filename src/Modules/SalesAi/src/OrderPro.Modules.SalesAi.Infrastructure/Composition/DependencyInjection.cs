@@ -34,15 +34,15 @@ public static class DependencyInjection
     {
         (string readConnection, string writeConnection) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(SalesAiQueryModule), (_, _) => new DbConnectionFactory(readConnection));
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(SalesAiWriteModule), (_, _) => new DbConnectionFactory(writeConnection));
+        services.AddDiscoveredModuleWriteConnection(System.Reflection.Assembly.GetExecutingAssembly(), writeConnection);
         services.AddModuleReadPersistence<SalesAiQueryModule>(
             configuration, "SalesAi", Schemas.SalesAi, scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
-        services.AddModuleCommandPersistence<SalesAiDbContext, IUnitOfWork, SalesAiUnitOfWork>(
+        services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             writeConnection, Schemas.SalesAi);
-        services.AddModuleQuartzJobs<SalesAiDbContext>();
-        services.AddModuleMessaging<SalesAiWriteModule, SalesAiDbContext, IUnitOfWork>(
+        services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());
+        services.AddDiscoveredModuleMessaging(System.Reflection.Assembly.GetExecutingAssembly(),
             new ModuleMessagingRoutes(Schemas.SalesAi), new ModuleMessagingOptions(),
-            startWorkers: false, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+            startWorkers: false);
         services.AddHttpContextAccessor();
         services.AddScoped<ISalesAiCaller, SalesAiCaller>();
         services.AddScoped<ICatalogProductClient, CatalogProductClient>();

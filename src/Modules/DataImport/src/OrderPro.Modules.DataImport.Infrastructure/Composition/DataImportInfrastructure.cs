@@ -44,12 +44,12 @@ public static class DataImportInfrastructure
     {
         string databaseConnectionString = DbConnectionFactory.GetRequiredConnectionString(configuration, "WriteDatabase");
 
-        services.AddModuleCommandPersistence<DataImportDbContext, IUnitOfWork, DataImportUnitOfWork>(
+        services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             databaseConnectionString, Schemas.DataImport);
 
-        services.AddModuleMessaging<DataImportWriteModule, DataImportDbContext, IUnitOfWork>(
+        services.AddDiscoveredModuleMessaging(System.Reflection.Assembly.GetExecutingAssembly(),
             new ModuleMessagingRoutes("dataimport"), new ModuleMessagingOptions(),
-            startWorkers: false, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+            startWorkers: false);
 
         services.Configure<SourceOptions>(configuration.GetSection(SourceOptions.SectionName));
         services.Configure<ExtractOptions>(configuration.GetSection(ExtractOptions.SectionName));
@@ -86,7 +86,7 @@ public static class DataImportInfrastructure
         services.AddScoped<IImportEntityApplicator, CustomersImportApplicator>();
         services.AddScoped<IImportEntityApplicator, StoresImportApplicator>();
         services.AddScoped<IImportEntityApplicator, StoreVendorBranchesImportApplicator>();
-        services.AddModuleQuartzJobs<DataImportDbContext>();
+        services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());
     }
 }
 // => Migration & Update Database

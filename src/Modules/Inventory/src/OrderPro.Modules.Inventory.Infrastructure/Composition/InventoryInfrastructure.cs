@@ -38,21 +38,20 @@ public static class InventoryInfrastructure
     {
         (string read, string write) = DbConnectionFactory.GetRequiredIsolatedConnectionStrings(configuration);
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(InventoryQueryModule), (_, _) => new DbConnectionFactory(read));
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(InventoryWriteModule), (_, _) => new DbConnectionFactory(write));
+        services.AddDiscoveredModuleWriteConnection(System.Reflection.Assembly.GetExecutingAssembly(), write);
         services.AddModuleReadPersistence<InventoryQueryModule>(configuration, "inventory", Schemas.Inventory,
             scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
-        services.AddModuleCommandPersistence<InventoryDbContext, IUnitOfWork, InventoryUnitOfWork>(
+        services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             write, Schemas.Inventory);
-        services.AddModuleBusinessIdempotency<InventoryWriteModule, InventoryDbContext, OrderPro.Modules.Inventory.Application.Abstractions.Idempotency.InventoryIdempotencyPolicy>();
         services.AddScoped<StockTransferWorkflow>();
         services.AddScoped<IInventoryCaller, InventoryCaller>();
         services.AddModulePublicApis(System.Reflection.Assembly.GetExecutingAssembly());
         services.AddScoped<IDistributorReservationLookup, DistributorReservationLookup>();
-        services.AddModuleQuartzJobs<InventoryDbContext>();
+        services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());
         services.AddHttpContextAccessor();
         var routes = new ModuleMessagingRoutes("inventory", preserveLegacyTypedInbox: true);
-        services.AddModuleMessaging<InventoryWriteModule, InventoryDbContext, IUnitOfWork>(routes,
-            GetInventoryMessagingOptions(configuration), discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+        services.AddDiscoveredModuleMessaging(System.Reflection.Assembly.GetExecutingAssembly(), routes,
+            GetInventoryMessagingOptions(configuration));
     }
 
     public static ModuleMessagingOptions GetInventoryMessagingOptions(IConfiguration configuration)
@@ -80,7 +79,7 @@ public static class InventoryInfrastructure
 
     public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
     {
-        registration.AddModuleEnvelopeConsumer<InventoryDbContext, IUnitOfWork>("inventory", options);
-        registration.AddDiscoveredModuleContractConsumers<InventoryDbContext, IUnitOfWork>(instanceId);
+        registration.AddDiscoveredModuleEnvelopeConsumer(System.Reflection.Assembly.GetExecutingAssembly(), "inventory", options);
+        registration.AddDiscoveredModuleContractConsumers(System.Reflection.Assembly.GetExecutingAssembly(), instanceId);
     }
 }

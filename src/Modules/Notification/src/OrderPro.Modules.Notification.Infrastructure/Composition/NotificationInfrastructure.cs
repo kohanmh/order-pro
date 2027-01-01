@@ -48,7 +48,7 @@ public static class NotificationInfrastructure
         services.Configure<DeliveryJobOptions>(configuration.GetSection(DeliveryJobOptions.SectionName));
         services.Configure<NotificationInternalOptions>(configuration.GetSection(NotificationInternalOptions.SectionName));
         services.Configure<MarketingGateOptions>(configuration.GetSection(MarketingGateOptions.SectionName));
-        services.AddModuleQuartzJobs<NotificationDbContext>();
+        services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());
 
         services.AddHttpClient("Notification.WebPush", client => client.Timeout = TimeSpan.FromSeconds(15))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseProxy = false });
@@ -65,7 +65,7 @@ public static class NotificationInfrastructure
         services.AddHttpContextAccessor();
         services.AddScoped<INotificationCaller, NotificationCaller>();
 
-        services.AddModuleCommandPersistence<NotificationDbContext, IUnitOfWork, NotificationUnitOfWork>(
+        services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             write, Schemas.Notification);
         services.AddScoped<IDeliveryLease>(sp => sp.GetRequiredService<NotificationDbContext>());
         services.AddScoped<IChannelSender, WebPushSender>();
@@ -78,8 +78,8 @@ public static class NotificationInfrastructure
         services.AddScoped<ICampaignOutcomeClient, CampaignOutcomeClient>();
 
         var routes = new ModuleMessagingRoutes("notification", preserveLegacyTypedInbox: true);
-        services.AddModuleMessaging<NotificationWriteModule, NotificationDbContext, IUnitOfWork>(
-            routes, MessagingOptions(configuration), discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+        services.AddDiscoveredModuleMessaging(System.Reflection.Assembly.GetExecutingAssembly(),
+            routes, MessagingOptions(configuration));
     }
 
     private static void RemoveSmsResilienceHandlers(IList<DelegatingHandler> handlers, IServiceProvider _)
@@ -106,7 +106,7 @@ public static class NotificationInfrastructure
 
     public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
     {
-        registration.AddModuleEnvelopeConsumer<NotificationDbContext, IUnitOfWork>("notification", options);
-        registration.AddDiscoveredModuleContractConsumers<NotificationDbContext, IUnitOfWork>(instanceId);
+        registration.AddDiscoveredModuleEnvelopeConsumer(System.Reflection.Assembly.GetExecutingAssembly(), "notification", options);
+        registration.AddDiscoveredModuleContractConsumers(System.Reflection.Assembly.GetExecutingAssembly(), instanceId);
     }
 }

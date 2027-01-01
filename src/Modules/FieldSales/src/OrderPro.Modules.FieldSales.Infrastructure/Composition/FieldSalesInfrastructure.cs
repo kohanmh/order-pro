@@ -37,18 +37,18 @@ public static class FieldSalesInfrastructure
             scanRepositories: true, normalizedSearchParameters: [],
             enforceSchemaOwnership: true, useKeyedReadConnection: true);
 
-        services.AddModuleCommandPersistence<FieldSalesDbContext, IUnitOfWork, FieldSalesUnitOfWork>(
+        services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             databaseConnectionString, Schemas.FieldSales);
         services.AddScoped<IFieldSalesTransactionExecutor, FieldSalesTransactionExecutor>();
-        services.AddModuleMessaging<FieldSalesWriteModule, FieldSalesDbContext, IUnitOfWork>(
+        services.AddDiscoveredModuleMessaging(System.Reflection.Assembly.GetExecutingAssembly(),
             new ModuleMessagingRoutes("fieldsales"), new ModuleMessagingOptions(),
-            startWorkers: false, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+            startWorkers: false);
 
         services.Configure<VisitorGpsReminderOptions>(
             configuration.GetSection(VisitorGpsReminderOptions.SectionName));
         services.Configure<FieldSalesNotificationOptions>(
             configuration.GetSection(FieldSalesNotificationOptions.SectionName));
-        services.AddModuleQuartzJobs<FieldSalesDbContext>();
+        services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());
         services.AddScoped<IVisitorGpsReminderNotifier, VisitorGpsReminderNotifier>();
 
         services.AddScoped<IUserDirectoryClient, UserDirectoryClient>();

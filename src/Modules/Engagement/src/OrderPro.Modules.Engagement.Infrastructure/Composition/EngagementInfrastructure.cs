@@ -80,20 +80,19 @@ public static class EngagementInfrastructure
             return new PushMediaStore(root, storageOptions);
         });
 
-        services.AddModuleCommandPersistence<EngagementDbContext, IUnitOfWork, EngagementUnitOfWork>(
+        services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             databaseConnectionString, Schemas.Engagement);
-        services.AddModuleQuartzJobs<EngagementDbContext>();
+        services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());
         services.AddScoped<IDiscountEvaluationContextResolver, DiscountEvaluationContextResolver>();
         services.AddScoped<IPromotionStatusEvaluator, PromotionStatusEvaluator>();
         services.AddScoped<IDiscountAdminPersistence, DiscountAdminPersistence>();
-        services.AddModuleBusinessIdempotency<EngagementWriteModule, EngagementDbContext, EngagementIdempotencyPolicy>();
         services.AddScoped<IEngagementMutationCommitter, EngagementMutationCommitter>();
         services.AddScoped<ICampaignReceiptRetirement, CampaignReceiptRetirement>();
         // No domain/integration event contracts are published or consumed by Engagement.
         // Notification enqueue is a synchronous PublicApi call owned by Notification.
-        services.AddModuleMessaging<EngagementWriteModule, EngagementDbContext, IUnitOfWork>(
+        services.AddDiscoveredModuleMessaging(System.Reflection.Assembly.GetExecutingAssembly(),
             new ModuleMessagingRoutes("engagement"), GetMessagingOptions(configuration),
-            startWorkers: false, discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+            startWorkers: false);
     }
 
     public static ModuleMessagingOptions GetMessagingOptions(IConfiguration configuration)

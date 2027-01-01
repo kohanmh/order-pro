@@ -113,9 +113,9 @@ public static class IdentityInfrastructure
 
         services.AddScoped<IOtpSmsSender, NotificationOtpSender>();
         // EF Core - Write
-        services.AddModuleCommandPersistence<IdentityDbContext, IUnitOfWork, IdentityUnitOfWork>(
+        services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             write, Schemas.Identity);
-        services.AddModuleQuartzJobs<IdentityDbContext>();
+        services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());
 
         services.AddScoped<IEnvironmentRuntimeValues>(sp => new EnvironmentRuntimeValues(
             key => ReadRuntimeValue(sp.GetRequiredService<IConfiguration>(), key),
@@ -131,8 +131,8 @@ public static class IdentityInfrastructure
         services.AddScoped<IPermissionService, PermissionService>();
 
         var routes = new ModuleMessagingRoutes("identity");
-        services.AddModuleMessaging<IdentityWriteModule, IdentityDbContext, IUnitOfWork>(
-            routes, GetMessagingOptions(configuration), discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+        services.AddDiscoveredModuleMessaging(System.Reflection.Assembly.GetExecutingAssembly(),
+            routes, GetMessagingOptions(configuration));
     }
 
     private static string? ReadRuntimeValue(IConfiguration configuration, string key) =>
@@ -176,7 +176,7 @@ public static class IdentityInfrastructure
 
     public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
     {
-        registration.AddModuleEnvelopeConsumer<IdentityDbContext, IUnitOfWork>("identity", options);
-        registration.AddDiscoveredModuleContractConsumers<IdentityDbContext, IUnitOfWork>(instanceId);
+        registration.AddDiscoveredModuleEnvelopeConsumer(System.Reflection.Assembly.GetExecutingAssembly(), "identity", options);
+        registration.AddDiscoveredModuleContractConsumers(System.Reflection.Assembly.GetExecutingAssembly(), instanceId);
     }
 }

@@ -78,7 +78,7 @@ public static class OrderingInfrastructure
             scanRepositories: true, normalizedSearchParameters: [],
             enforceSchemaOwnership: true, useKeyedReadConnection: true);
 
-        services.AddModuleCommandPersistence<OrderingDbContext, IUnitOfWork, OrderingUnitOfWork>(
+        services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             databaseConnectionString, Schemas.Ordering);
 
         services.AddDbContext<OrderSagaDbContext>(options =>
@@ -87,7 +87,6 @@ public static class OrderingInfrastructure
                 sqlServerOptions => sqlServerOptions
                     .MigrationsHistoryTable("__OrderSagaMigrationsHistory", Schemas.Ordering)));
 
-        services.AddModuleBusinessIdempotency<OrderingWriteModule, OrderingDbContext, OrderPro.Modules.Ordering.Application.Abstractions.Idempotency.OrderingIdempotencyPolicy>();
         services.AddScoped<IOrderStockReservationCoordinator, OrderStockReservationCoordinator>();
         services.AddScoped<IDiscountCommitRecoveryStore, DiscountCommitRecoveryStore>();
         services.AddHttpContextAccessor();
@@ -101,8 +100,8 @@ public static class OrderingInfrastructure
 
         var routes = new ModuleMessagingRoutes("ordering", preserveLegacyTypedInbox: true);
         routes.SetDomainFailurePolicy(OutboxRetryPolicy.Classify);
-        services.AddModuleMessaging<OrderingWriteModule, OrderingDbContext, IUnitOfWork>(routes, GetOrderingMessagingOptions(configuration), discoverDomainHandlers: true, discoverIntegrationHandlers: true);
-        services.AddModuleQuartzJobs<OrderingDbContext>();
+        services.AddDiscoveredModuleMessaging(System.Reflection.Assembly.GetExecutingAssembly(), routes, GetOrderingMessagingOptions(configuration));
+        services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());
 
 
 
@@ -145,7 +144,7 @@ public static class OrderingInfrastructure
 
     public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
     {
-        registration.AddModuleEnvelopeConsumer<OrderingDbContext, IUnitOfWork>("ordering", options);
-        registration.AddDiscoveredModuleContractConsumers<OrderingDbContext, IUnitOfWork>(instanceId);
+        registration.AddDiscoveredModuleEnvelopeConsumer(System.Reflection.Assembly.GetExecutingAssembly(), "ordering", options);
+        registration.AddDiscoveredModuleContractConsumers(System.Reflection.Assembly.GetExecutingAssembly(), instanceId);
     }
 }

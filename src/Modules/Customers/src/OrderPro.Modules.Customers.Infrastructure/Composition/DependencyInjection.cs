@@ -48,8 +48,8 @@ public static class DependencyInjection
 
     public static void ConfigureCustomersConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
     {
-        registration.AddModuleEnvelopeConsumer<CustomersDbContext, ICustomersUnitOfWork>("customers", options);
-        registration.AddDiscoveredModuleContractConsumers<CustomersDbContext, ICustomersUnitOfWork>(instanceId);
+        registration.AddDiscoveredModuleEnvelopeConsumer(System.Reflection.Assembly.GetExecutingAssembly(), "customers", options);
+        registration.AddDiscoveredModuleContractConsumers(System.Reflection.Assembly.GetExecutingAssembly(), instanceId);
     }
 
     public static IServiceCollection AddCustomersInfrastructure(this IServiceCollection services, IConfiguration configuration)
@@ -65,13 +65,12 @@ public static class DependencyInjection
             .RemoveAllLoggers();
 
         // EF Core - Write
-        services.AddModuleCommandPersistence<CustomersDbContext, ICustomersUnitOfWork, CustomersUnitOfWork>(
+        services.AddDiscoveredModuleCommandPersistence(System.Reflection.Assembly.GetExecutingAssembly(),
             writeConnectionString, Schemas.Customers);
-        services.AddModuleQuartzJobs<CustomersDbContext>();
+        services.AddDiscoveredModuleQuartzJobs(System.Reflection.Assembly.GetExecutingAssembly());
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersQueryModule),
             (_, _) => new DbConnectionFactory(readConnectionString));
-        services.AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersWriteModule),
-            (_, _) => new DbConnectionFactory(writeConnectionString));
+        services.AddDiscoveredModuleWriteConnection(System.Reflection.Assembly.GetExecutingAssembly(), writeConnectionString);
         services.AddScoped<ICustomersBulkImportSession, CustomersBulkImportSession>();
 
         services.AddModuleReadPersistence<CustomersQueryModule>(
@@ -80,7 +79,6 @@ public static class DependencyInjection
             enforceSchemaOwnership: true,
             useKeyedReadConnection: true,
             readTransactionQuery: ("Customers.CheckoutStoreEligibility", CheckoutStoreLease.EligibilitySql));
-        services.AddModuleBusinessIdempotency<CustomersWriteModule, CustomersDbContext, CustomersIdempotencyPolicy>();
         services.AddScoped<IStoreDelegationScope, VisitorStoreDelegationScope>();
         services.AddScoped<ICustomerCaller, CustomerSearchAuthorization>();
         services.AddScoped<ICustomerSearchScope, CustomerSearchAuthorization>();
@@ -123,8 +121,7 @@ public static class DependencyInjection
         this IServiceCollection services, IConfiguration configuration)
     {
         var routes = new ModuleMessagingRoutes("customers");
-        services.AddModuleMessaging<CustomersWriteModule, CustomersDbContext, ICustomersUnitOfWork>(
-            routes, GetCustomersMessagingOptions(configuration),
-            discoverDomainHandlers: true, discoverIntegrationHandlers: true);
+        services.AddDiscoveredModuleMessaging(System.Reflection.Assembly.GetExecutingAssembly(),
+            routes, GetCustomersMessagingOptions(configuration));
     }
 }
