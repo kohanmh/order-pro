@@ -1,30 +1,29 @@
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.Assistant.Infrastructure.Database;
-using OrderPro.Modules.Catalog.Infrastructure.Database;
-using OrderPro.Modules.Customers.Infrastructure.Database;
-using OrderPro.Modules.Engagement.Infrastructure.Database;
-using OrderPro.Modules.Identity.Infrastructure.Database;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 
 namespace OrderPro.Api.Extensions;
 
 internal static class MigrationExtensions
 {
-    internal static void ApplyMigrations(this IApplicationBuilder app)
+    internal static void ApplyMigrations(this IApplicationBuilder app, IServiceCollection services)
     {
-        using IServiceScope scope = app.ApplicationServices.CreateScope();
+        foreach (Type contextType in DiscoverModuleDbContexts(services))
+        {
+            using IServiceScope scope = app.ApplicationServices.CreateScope();
+            var context = (ModuleDbContext)scope.ServiceProvider.GetRequiredService(contextType);
 
-        ApplyMigration<CustomersDbContext>(scope);
-        ApplyMigration<IdentityDbContext>(scope);
-        ApplyMigration<AssistantDbContext>(scope);
-        ApplyMigration<CatalogDbContext>(scope);
-        ApplyMigration<EngagementDbContext>(scope);
+            context.Database.Migrate();
+        }
     }
 
-    private static void ApplyMigration<TDbContext>(IServiceScope scope)
-        where TDbContext : DbContext
-    {
-        using TDbContext context = scope.ServiceProvider.GetRequiredService<TDbContext>();
-
-        context.Database.Migrate();
-    }
+    // Module composition registers concrete contexts with their own EF options.
+    // Use those registrations rather than loading arbitrary assemblies or constructing contexts.
+    internal static Type[] DiscoverModuleDbContexts(IServiceCollection services) =>
+        services
+            .Where(descriptor => !descriptor.IsKeyedService)
+            .Select(descriptor => descriptor.ServiceType)
+            .Where(type => type.IsClass && !type.IsAbstract && !type.ContainsGenericParameters
+                && typeof(ModuleDbContext).IsAssignableFrom(type))
+            .Distinct()
+            .ToArray();
 }

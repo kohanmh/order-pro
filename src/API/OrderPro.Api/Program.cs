@@ -11,18 +11,12 @@ using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Catalog.Bootstrapper;
 using OrderPro.Modules.Customers.Bootstrapper;
-using OrderPro.Modules.Engagement.Bootstrapper;
-using OrderPro.Modules.MarketingIntel.Bootstrapper;
-using OrderPro.Modules.Assistant.Bootstrapper;
-using OrderPro.Modules.SalesAi.Bootstrapper;
 using OrderPro.Modules.Notification.Bootstrapper;
-using OrderPro.Modules.FieldSales.Bootstrapper;
 using OrderPro.Modules.Finance.Bootstrapper;
 using OrderPro.Modules.Identity.Bootstrapper;
 using OrderPro.Modules.Inventory.Bootstrapper;
 using OrderPro.Modules.Ordering.Bootstrapper;
 using OrderPro.Modules.Pricing.Bootstrapper;
-using OrderPro.Modules.DataImport.Bootstrapper;
 using Serilog;
 using OrderPro.Api.OpenTelemetry;
 using OrderPro.BuildingBlocks.Infrastructure.EventBus;
@@ -108,20 +102,7 @@ builder.Services.AddHealthChecks()
     .AddRabbitMqHealthCheck(rabbitMqSettings)
     .AddUrlGroup(keyCloakHealthUri);
 
-builder.Services.AddIdentityModule(builder.Configuration.ForModule("identity"));
-builder.Services.AddCustomersModule(customersConfiguration);
-builder.Services.AddCatalogModule(catalogConfiguration);
-builder.Services.AddOrderingModule(builder.Configuration.ForModule("ordering"));
-builder.Services.AddPricingModule(builder.Configuration.ForModule("pricing"));
-builder.Services.AddInventoryModule(builder.Configuration.ForModule("inventory"));
-builder.Services.AddFinanceModule(builder.Configuration.ForModule("finance"));
-builder.Services.AddFieldSalesModule(builder.Configuration.ForModule("fieldsales"));
-builder.Services.AddEngagementModule(builder.Configuration.ForModule("engagement"));
-builder.Services.AddNotificationModule(builder.Configuration.ForModule("notification"));
-builder.Services.AddMarketingIntelModule(builder.Configuration.ForModule("marketingintel"));
-builder.Services.AddAssistantModule(builder.Configuration.ForModule("assistant"));
-builder.Services.AddSalesAiModule(builder.Configuration.ForModule("salesai"));
-builder.Services.AddDataImportModule(builder.Configuration.ForModule("dataImport"));
+builder.Services.AddOrderProModules(builder.Configuration, customersConfiguration);
 
 builder.Services.AddCorsConfiguration(builder.Configuration);
 builder.Services.AddRateLimitingConfiguration();
@@ -141,7 +122,7 @@ if (app.Environment.IsDevelopment() || app.Environment.EnvironmentName.Contains(
 
 if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Local"))
 {
-    app.ApplyMigrations();
+    app.ApplyMigrations(builder.Services);
 }
 app.UseSerilogRequestLogging();
 
