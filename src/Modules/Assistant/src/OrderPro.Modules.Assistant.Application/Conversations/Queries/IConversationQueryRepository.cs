@@ -1,9 +1,11 @@
+using OrderPro.BuildingBlocks.Application.Data;
+
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Domain.Conversations;
 
 namespace OrderPro.Modules.Assistant.Application.Conversations.Queries;
 
-public interface IConversationQueryRepository
+public interface IConversationQueryRepository : IQueryRepository
 {
     Task<Conversation?> GetConversationAsync(Guid id, CancellationToken cancellationToken);
     Task<Conversation?> GetOpenConversationAsync(

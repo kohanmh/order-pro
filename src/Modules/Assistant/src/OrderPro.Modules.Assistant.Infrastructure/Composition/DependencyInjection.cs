@@ -1,8 +1,4 @@
 using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
-using OrderPro.Modules.Assistant.Application.Conversations.Queries;
-using OrderPro.Modules.Assistant.Application.Turns.Queries;
-using OrderPro.Modules.Assistant.Application.Messages.Queries;
-using OrderPro.Modules.Assistant.Application.Memories.Queries;
 using Microsoft.Extensions.Http.Resilience;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
@@ -125,7 +121,7 @@ public static class DependencyInjection
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(AssistantWriteModule), (_, _) => new DbConnectionFactory(writeConnection));
         services.AddModuleReadPersistence<AssistantQueryModule>(
             configuration, "Assistant", Schemas.Assistant, typeof(AssistantDbContext).Assembly,
-            scanRepositories: false, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
+            scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
         services.AddDbContext<AssistantDbContext>((provider, options) =>
             options.UseSqlServer(writeConnection,
                 sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Assistant)).AddModuleDomainOutbox<AssistantDbContext>(provider));
@@ -134,10 +130,6 @@ public static class DependencyInjection
         services.AddModuleMessaging<AssistantWriteModule, AssistantDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes(Schemas.Assistant), new ModuleMessagingOptions(),
             Application.AssemblyReference.Assembly, startWorkers: false);
-        services.AddScoped<IConversationQueryRepository, Conversations.Queries.ConversationQueryRepository>();
-        services.AddScoped<IAgentTurnQueryRepository, Turns.Queries.AgentTurnQueryRepository>();
-        services.AddScoped<IConversationMessageQueryRepository, Messages.Queries.ConversationMessageQueryRepository>();
-        services.AddScoped<ICustomerMemoryQueryRepository, Memories.Queries.CustomerMemoryQueryRepository>();
         return services;
     }
 

@@ -1,9 +1,11 @@
+using OrderPro.BuildingBlocks.Application.Data;
+
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Domain.Conversations;
 
 namespace OrderPro.Modules.Assistant.Application.Messages.Queries;
 
-public interface IConversationMessageQueryRepository
+public interface IConversationMessageQueryRepository : IQueryRepository
 {
     Task<IReadOnlyList<ConversationMessage>> ListMessagesForConversationAsync(
         Guid conversationId,

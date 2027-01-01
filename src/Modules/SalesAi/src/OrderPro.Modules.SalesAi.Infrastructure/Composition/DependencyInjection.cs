@@ -38,7 +38,7 @@ public static class DependencyInjection
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(SalesAiWriteModule), (_, _) => new DbConnectionFactory(writeConnection));
         services.AddModuleReadPersistence<SalesAiQueryModule>(
             configuration, "SalesAi", Schemas.SalesAi, typeof(SalesAiDbContext).Assembly,
-            scanRepositories: false, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
+            scanRepositories: true, normalizedSearchParameters: [], enforceSchemaOwnership: true, useKeyedReadConnection: true);
         services.AddDbContext<SalesAiDbContext>((provider, options) =>
             options.UseSqlServer(writeConnection,
                 sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.SalesAi))
@@ -48,24 +48,6 @@ public static class DependencyInjection
         services.AddModuleMessaging<SalesAiWriteModule, SalesAiDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes(Schemas.SalesAi), new ModuleMessagingOptions(),
             Application.AssemblyReference.Assembly, startWorkers: false);
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Briefings.Queries.GetBriefing.IGetBriefingQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Briefings.Queries.GetBriefingQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Briefings.Queries.GetBriefings.IGetBriefingsQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Briefings.Queries.GetBriefingsQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Briefings.Queries.SearchBriefings.ISearchBriefingsQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Briefings.Queries.SearchBriefingsQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Decisions.Queries.ListDecisions.IListDecisionsQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Decisions.Queries.ListDecisionsQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Offers.Queries.GetOffer.IGetOfferQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Offers.Queries.GetOfferQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Offers.Queries.ListOfferEvents.IListOfferEventsQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Offers.Queries.ListOfferEventsQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Offers.Queries.ListOffers.IListOffersQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Offers.Queries.ListOffersQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Offers.Queries.SearchOffers.ISearchOffersQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Offers.Queries.SearchOffersQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Opportunities.Queries.GetSalesOpportunities.IGetSalesOpportunitiesQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Opportunities.Queries.GetSalesOpportunitiesQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Opportunities.Queries.GetSalesOpportunity.IGetSalesOpportunityQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Opportunities.Queries.GetSalesOpportunityQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Opportunities.Queries.ListOpportunities.IListOpportunitiesQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Opportunities.Queries.ListOpportunitiesQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Opportunities.Queries.SearchOpportunities.ISearchOpportunitiesQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Opportunities.Queries.SearchOpportunitiesQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Policies.Queries.GetSalesPolicies.IGetSalesPoliciesQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Policies.Queries.GetSalesPoliciesQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Policies.Queries.GetSalesPolicy.IGetSalesPolicyQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Policies.Queries.GetSalesPolicyQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Policies.Queries.ListPolicies.IListPoliciesQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Policies.Queries.ListPoliciesQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Roi.Queries.GetSalesRoi.IGetSalesRoiQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Roi.Queries.GetSalesRoiQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Visits.Queries.GetVisit.IGetVisitQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Visits.Queries.GetVisitQueryRepository>();
-        services.AddScoped<OrderPro.Modules.SalesAi.Application.Visits.Queries.ListVisits.IListVisitsQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Visits.Queries.ListVisitsQueryRepository>();
         services.AddHttpContextAccessor();
         services.AddScoped<ISalesAiCaller, SalesAiCaller>();
         services.AddScoped<ICatalogProductClient, CatalogProductClient>();
