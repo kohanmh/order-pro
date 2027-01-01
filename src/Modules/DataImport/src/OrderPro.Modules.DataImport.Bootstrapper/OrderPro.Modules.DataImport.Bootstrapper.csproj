@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\OrderPro.Modules.DataImport.Application\OrderPro.Modules.DataImport.Application.csproj" />
+    <ProjectReference Include="..\OrderPro.Modules.DataImport.Infrastructure\OrderPro.Modules.DataImport.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,17 +1,17 @@
-using System.Data;
 using System.Text.Json;
-using Dapper;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
+using OrderPro.Modules.DataImport.Infrastructure.Extract.Source;
 
 namespace OrderPro.Modules.DataImport.Infrastructure.Extract.Readers.StoreVendorBranches;
 
-internal sealed class StoreVendorBranchesEtlTableReader : IEtlTableReader
+internal sealed class StoreVendorBranchesEtlTableReader(IDapperQueryExecutor<DataImportSourceQueryModule> executor) : IEtlTableReader
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public string EntityType => "StoreVendorBranches";
 
     public async Task<IReadOnlyList<EtlExtractedRow>> ReadPageAsync(
-        IDbConnection connection,
         Guid publicationBatchGuid,
         string? lastProcessedId,
         int batchSize,
@@ -34,19 +34,13 @@ internal sealed class StoreVendorBranchesEtlTableReader : IEtlTableReader
             ORDER BY [Id]
             """;
 
-        IReadOnlyList<EtlStoreVendorBranch> rows =
-        [
-            .. await connection.QueryAsync<EtlStoreVendorBranch>(
-                new CommandDefinition(
-                    sql,
-                    new
-                    {
-                        BatchSize = batchSize,
-                        PublicationBatchGuid = publicationBatchGuid,
-                        AfterId = afterId
-                    },
-                    cancellationToken: cancellationToken))
-        ];
+        IReadOnlyList<EtlStoreVendorBranch> rows = await executor.QueryAsync<EtlStoreVendorBranch>(QueryConsistency.Eventual, "dataimport.source.storevendorbranches.page", sql,
+            new
+            {
+                BatchSize = batchSize,
+                PublicationBatchGuid = publicationBatchGuid,
+                AfterId = afterId
+            }, cancellationToken);
 
         return rows
             .Select(row => new EtlExtractedRow(

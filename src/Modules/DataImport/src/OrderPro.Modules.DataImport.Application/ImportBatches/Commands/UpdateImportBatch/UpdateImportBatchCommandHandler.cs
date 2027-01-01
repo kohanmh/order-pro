@@ -7,13 +7,13 @@ using OrderPro.Modules.DataImport.Domain.ImportBatches;
 namespace OrderPro.Modules.DataImport.Application.ImportBatches.Commands.UpdateImportBatch;
 
 internal sealed class UpdateImportBatchCommandHandler(
-    IImportBatchRepository batches,
+    IImportBatchCommandRepository batches,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateImportBatchCommand>
 {
     public async Task<Result> Handle(UpdateImportBatchCommand request, CancellationToken cancellationToken)
     {
-        ImportBatch? batch = await batches.GetAsync(request.Id, cancellationToken);
+        ImportBatch? batch = await batches.GetByIdAsync(request.Id, cancellationToken);
         if (batch is null)
         {
             return Result.Failure(ImportBatchErrors.NotFound(request.Id));

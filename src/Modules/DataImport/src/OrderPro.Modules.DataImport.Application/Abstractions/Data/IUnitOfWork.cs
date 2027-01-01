@@ -1,9 +1,12 @@
+using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.DataImport.Application.Abstractions.Data;
 
-public interface IUnitOfWork
+public interface IUnitOfWork : ICommandUnitOfWork
 {
-    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+    // Extract owns each committed page independently; release only committed EF tracking.
+    void ReleaseCommittedTracking();
+
     Task<Result> SaveAsync(Error concurrencyError, Error conflictError, CancellationToken cancellationToken = default);
 }

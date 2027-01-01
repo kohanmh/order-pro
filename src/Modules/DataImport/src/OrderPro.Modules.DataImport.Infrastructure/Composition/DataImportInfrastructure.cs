@@ -1,7 +1,12 @@
-﻿using Microsoft.EntityFrameworkCore;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using OrderPro.Modules.DataImport.Application.Abstractions.Data;
 using OrderPro.Modules.DataImport.Domain.ImportBatches;
 using OrderPro.Modules.DataImport.Domain.ImportRecords;
@@ -34,34 +39,46 @@ using OrderPro.Modules.DataImport.Infrastructure.SyncCheckpoints;
 
 namespace OrderPro.Modules.DataImport.Infrastructure;
 
-public static class DataImportModule
+public static class DataImportInfrastructure
 {
-    public static IServiceCollection AddDataImportModule(this IServiceCollection services, IConfiguration configuration)
+    public static void AddDataImportInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddInfrastructure(configuration);
+        string databaseConnectionString = DbConnectionFactory.GetRequiredConnectionString(configuration, "WriteDatabase");
 
-        return services;
-    }
-
-    private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
-    {
-        string databaseConnectionString = configuration.GetConnectionString("WriteDatabase")!;
-
-        services.AddDbContext<DataImportDbContext>(options =>
+        services.AddDbContext<DataImportDbContext>((sp, options) =>
             options
                 .UseSqlServer(
                     databaseConnectionString,
                     sqlServerOptions => sqlServerOptions
-                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.DataImport)));
+                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.DataImport))
+                .AddModuleDomainOutbox<DataImportDbContext>(sp));
 
-        services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<DataImportDbContext>());
-        services.AddScoped<IImportBatchRepository, ImportBatchRepository>();
-        services.AddScoped<IImportRecordRepository, ImportRecordRepository>();
-        services.AddScoped<ISyncCheckpointRepository, SyncCheckpointRepository>();
+        services.AddModuleCommandPersistence<DataImportDbContext, IUnitOfWork, DataImportUnitOfWork>();
+        services.AddScoped<IImportBatchCommandRepository, ImportBatchCommandRepository>();
+        services.AddScoped<IImportRecordCommandRepository, ImportRecordCommandRepository>();
+        services.AddScoped<ISyncCheckpointCommandRepository, SyncCheckpointCommandRepository>();
+
+        services.AddModuleMessaging<DataImportWriteModule, DataImportDbContext, IUnitOfWork>(
+            new ModuleMessagingRoutes("dataimport"), new ModuleMessagingOptions(),
+            Application.AssemblyReference.Assembly, startWorkers: false);
 
         services.Configure<SourceOptions>(configuration.GetSection(SourceOptions.SectionName));
         services.Configure<ExtractOptions>(configuration.GetSection(ExtractOptions.SectionName));
-        services.AddScoped<IEtlSourceConnectionFactory, EtlSourceConnectionFactory>();
+        services.AddKeyedScoped<IDbConnectionFactory>(typeof(DataImportSourceQueryModule), (provider, _) =>
+        {
+            string source = provider.GetRequiredService<IOptions<SourceOptions>>().Value.ConnectionString;
+            if (string.IsNullOrWhiteSpace(source))
+            {
+                throw new InvalidOperationException($"{SourceOptions.SectionName}:ConnectionString is not configured.");
+            }
+            // Dedicated external publication database; never use the OrderPro write connection.
+            return new DbConnectionFactory(source);
+        });
+        services.AddModuleReadPersistence<DataImportSourceQueryModule>(configuration, "dataimport", "dbo",
+            typeof(DataImportInfrastructure).Assembly, scanRepositories: false, normalizedSearchParameters: [],
+            enforceSchemaOwnership: true, useKeyedReadConnection: true);
+        DapperDateOnlyMapping.Register();
+        services.AddScoped<EtlPublicationBatchReader>();
         services.AddScoped<IEtlTableReader, ProductsEtlTableReader>();
         services.AddScoped<IEtlTableReader, CategoriesEtlTableReader>();
         services.AddScoped<IEtlTableReader, BrandsEtlTableReader>();

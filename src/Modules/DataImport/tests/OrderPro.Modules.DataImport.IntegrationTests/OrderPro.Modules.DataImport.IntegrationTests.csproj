@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackage>false</IsPackage>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <PackageReference Include="xunit.v3.mtp-v2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OrderPro.Modules.DataImport.Bootstrapper\OrderPro.Modules.DataImport.Bootstrapper.csproj" />
+    <ProjectReference Include="..\..\..\Catalog\src\OrderPro.Modules.Catalog.Bootstrapper\OrderPro.Modules.Catalog.Bootstrapper.csproj" />
+    <ProjectReference Include="..\..\..\Customers\src\OrderPro.Modules.Customers.Bootstrapper\OrderPro.Modules.Customers.Bootstrapper.csproj" />
+    <ProjectReference Include="..\..\..\Pricing\src\OrderPro.Modules.Pricing.Bootstrapper\OrderPro.Modules.Pricing.Bootstrapper.csproj" />
+  </ItemGroup>
+</Project>

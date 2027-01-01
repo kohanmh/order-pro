@@ -1,6 +1,11 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.DataImport.Domain\OrderPro.Modules.DataImport.Domain.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Application\OrderPro.BuildingBlocks.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OrderPro.Modules.DataImport.UnitTests" />
+    <InternalsVisibleTo Include="OrderPro.Modules.DataImport.ArchitectureTests" />
+    <InternalsVisibleTo Include="OrderPro.Modules.DataImport.IntegrationTests" />
   </ItemGroup>
 </Project>

@@ -43,8 +43,14 @@
   <Folder Name="/src/Modules/DataImport/" />
   <Folder Name="/src/Modules/DataImport/src/">
     <Project Path="src/Modules/DataImport/src/OrderPro.Modules.DataImport.Application/OrderPro.Modules.DataImport.Application.csproj" />
+    <Project Path="src/Modules/DataImport/src/OrderPro.Modules.DataImport.Bootstrapper/OrderPro.Modules.DataImport.Bootstrapper.csproj" />
     <Project Path="src/Modules/DataImport/src/OrderPro.Modules.DataImport.Domain/OrderPro.Modules.DataImport.Domain.csproj" />
     <Project Path="src/Modules/DataImport/src/OrderPro.Modules.DataImport.Infrastructure/OrderPro.Modules.DataImport.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/DataImport/tests/">
+    <Project Path="src/Modules/DataImport/tests/OrderPro.Modules.DataImport.UnitTests/OrderPro.Modules.DataImport.UnitTests.csproj" />
+    <Project Path="src/Modules/DataImport/tests/OrderPro.Modules.DataImport.ArchitectureTests/OrderPro.Modules.DataImport.ArchitectureTests.csproj" />
+    <Project Path="src/Modules/DataImport/tests/OrderPro.Modules.DataImport.IntegrationTests/OrderPro.Modules.DataImport.IntegrationTests.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Engagement/" />
   <Folder Name="/src/Modules/Engagement/src/">

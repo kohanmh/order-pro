@@ -1,17 +1,17 @@
-using System.Data;
 using System.Text.Json;
-using Dapper;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
+using OrderPro.Modules.DataImport.Infrastructure.Extract.Source;
 
 namespace OrderPro.Modules.DataImport.Infrastructure.Extract.Readers.Categories;
 
-internal sealed class CategoriesEtlTableReader : IEtlTableReader
+internal sealed class CategoriesEtlTableReader(IDapperQueryExecutor<DataImportSourceQueryModule> executor) : IEtlTableReader
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public string EntityType => "Categories";
 
     public async Task<IReadOnlyList<EtlExtractedRow>> ReadPageAsync(
-        IDbConnection connection,
         Guid publicationBatchGuid,
         string? lastProcessedId,
         int batchSize,
@@ -40,19 +40,13 @@ internal sealed class CategoriesEtlTableReader : IEtlTableReader
             AND (@AfterId IS NULL OR [Id] > @AfterId)ORDER BY [Id]
             """;
 
-        IReadOnlyList<EtlCategory> categories =
-        [
-            .. await connection.QueryAsync<EtlCategory>(
-                new CommandDefinition(
-                    sql,
-                    new
-                    {
-                        BatchSize = batchSize,
-                        PublicationBatchGuid = publicationBatchGuid,
-                        AfterId = afterId
-                    },
-                    cancellationToken: cancellationToken))
-        ];
+        IReadOnlyList<EtlCategory> categories = await executor.QueryAsync<EtlCategory>(QueryConsistency.Eventual, "dataimport.source.categories.page", sql,
+            new
+            {
+                BatchSize = batchSize,
+                PublicationBatchGuid = publicationBatchGuid,
+                AfterId = afterId
+            }, cancellationToken);
 
         return categories
             .Select(category => new EtlExtractedRow(

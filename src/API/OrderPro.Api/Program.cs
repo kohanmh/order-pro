@@ -22,7 +22,7 @@ using OrderPro.Modules.Identity.Bootstrapper;
 using OrderPro.Modules.Inventory.Bootstrapper;
 using OrderPro.Modules.Ordering.Bootstrapper;
 using OrderPro.Modules.Pricing.Bootstrapper;
-using OrderPro.Modules.DataImport.Infrastructure;
+using OrderPro.Modules.DataImport.Bootstrapper;
 using Serilog;
 using OrderPro.Api.OpenTelemetry;
 using OrderPro.BuildingBlocks.Infrastructure.EventBus;

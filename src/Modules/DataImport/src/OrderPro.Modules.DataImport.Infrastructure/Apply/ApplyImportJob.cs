@@ -12,8 +12,8 @@ namespace OrderPro.Modules.DataImport.Infrastructure.Apply;
 [DisallowConcurrentExecution]
 internal sealed class ApplyImportJob(
     IEnumerable<IImportEntityApplicator> applicators,
-    IImportRecordRepository importRecords,
-    IImportBatchRepository importBatches,
+    IImportRecordCommandRepository importRecords,
+    IImportBatchCommandRepository importBatches,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
     IOptions<ApplyOptions> applyOptions,

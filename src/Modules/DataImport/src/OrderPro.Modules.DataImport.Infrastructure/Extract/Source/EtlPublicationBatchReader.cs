@@ -1,20 +1,16 @@
-using System.Data;
-using Dapper;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 
 namespace OrderPro.Modules.DataImport.Infrastructure.Extract.Source;
 
-internal static class EtlPublicationBatchReader
+internal sealed class EtlPublicationBatchReader(IDapperQueryExecutor<DataImportSourceQueryModule> executor)
 {
     // OrderPro_ETL: Status = 0 means PublicationBatch is ready for Extract.
     private const int ReadyForExtractStatus = 0;
 
-    public static async Task<IReadOnlyList<EtlPublicationBatch>> GetCompletedAsync(
-        IDbConnection connection,
-        string tableName,
-        CancellationToken cancellationToken)
+    public Task<IReadOnlyList<EtlPublicationBatch>> GetCompletedAsync(string tableName, CancellationToken cancellationToken)
     {
-        const string sql =
-        """
+        const string sql = """
             SELECT
                 [ID] AS Id,
                 [TableName],
@@ -27,12 +23,7 @@ internal static class EtlPublicationBatchReader
             ORDER BY [StartDate], [ID]
             """;
 
-        IEnumerable<EtlPublicationBatch> batches = await connection.QueryAsync<EtlPublicationBatch>(
-            new CommandDefinition(
-                sql,
-                new { TableName = tableName, ReadyForExtractStatus },
-                cancellationToken: cancellationToken));
-
-        return [.. batches];
+        return executor.QueryAsync<EtlPublicationBatch>(QueryConsistency.Eventual, "dataimport.source.publication-batches.ready",
+            sql, new { TableName = tableName, ReadyForExtractStatus }, cancellationToken);
     }
 }

@@ -1,0 +1,7 @@
+is_global = true
+orderpro_persistence_module = OrderPro.Modules.DataImport
+orderpro_persistence_configuration_owner = OrderPro.Modules.DataImport.Infrastructure.DataImportInfrastructure
+orderpro_persistence_context_owners = OrderPro.Modules.DataImport.Infrastructure.DataImportInfrastructure|OrderPro.Modules.DataImport.Infrastructure.Database.DataImportDbContext|OrderPro.Modules.DataImport.Infrastructure.Database.DataImportUnitOfWork
+orderpro_persistence_query_module = OrderPro.Modules.DataImport.Infrastructure.Extract.Source.DataImportSourceQueryModule
+orderpro_persistence_idempotency_executor = true
+orderpro_persistence_idempotency_write_module = OrderPro.Modules.DataImport.Application.Abstractions.Data.DataImportWriteModule

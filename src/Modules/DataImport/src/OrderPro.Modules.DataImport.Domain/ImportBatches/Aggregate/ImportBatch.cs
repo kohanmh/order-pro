@@ -3,7 +3,7 @@ using OrderPro.Modules.DataImport.Domain.ImportRecords;
 
 namespace OrderPro.Modules.DataImport.Domain.ImportBatches;
 
-public sealed class ImportBatch : AggregateRoot
+public sealed class ImportBatch : AggregateRoot<Guid>
 {
     private readonly List<ImportRecord> _records = [];
 

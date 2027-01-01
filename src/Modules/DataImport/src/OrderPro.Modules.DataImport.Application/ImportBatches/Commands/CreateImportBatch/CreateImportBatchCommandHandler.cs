@@ -7,7 +7,7 @@ using OrderPro.Modules.DataImport.Domain.ImportBatches;
 namespace OrderPro.Modules.DataImport.Application.ImportBatches.Commands.CreateImportBatch;
 
 internal sealed class CreateImportBatchCommandHandler(
-    IImportBatchRepository batches,
+    IImportBatchCommandRepository batches,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateImportBatchCommand, Guid>
 {
@@ -20,7 +20,7 @@ internal sealed class CreateImportBatchCommandHandler(
             return Result.Failure<Guid>(created.Error);
         }
 
-        batches.Insert(created.Value);
+        batches.Add(created.Value);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 

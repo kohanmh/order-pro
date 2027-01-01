@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -16,10 +15,10 @@ namespace OrderPro.Modules.DataImport.Infrastructure.Extract;
 
 [DisallowConcurrentExecution]
 internal sealed class ExtractEtlJob(
-    IEtlSourceConnectionFactory etlSourceConnectionFactory,
+    EtlPublicationBatchReader publicationReader,
     IEnumerable<IEtlTableReader> tableReaders,
-    IImportBatchRepository importBatches,
-    ISyncCheckpointRepository syncCheckpoints,
+    IImportBatchCommandRepository importBatches,
+    ISyncCheckpointCommandRepository syncCheckpoints,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
     IOptions<ExtractOptions> extractOptions,
@@ -29,26 +28,23 @@ internal sealed class ExtractEtlJob(
     {
         logger.LogInformation("DataImport - Beginning ETL extract");
 
-        await using DbConnection connection = await etlSourceConnectionFactory.OpenConnectionAsync(context.CancellationToken);
-
         int batchSize = extractOptions.Value.BatchSize <= 0 ? 5000 : extractOptions.Value.BatchSize;
 
         foreach (IEtlTableReader reader in tableReaders)
         {
-            await ExtractPendingPublicationBatchesAsync(connection, reader, batchSize, context.CancellationToken);
+            await ExtractPendingPublicationBatchesAsync(reader, batchSize, context.CancellationToken);
         }
 
         logger.LogInformation("DataImport - Completed ETL extract");
     }
 
     private async Task ExtractPendingPublicationBatchesAsync(
-        DbConnection connection,
         IEtlTableReader reader,
         int batchSize,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<EtlPublicationBatch> publicationBatches =
-            await EtlPublicationBatchReader.GetCompletedAsync(connection, reader.EntityType, cancellationToken);
+            await publicationReader.GetCompletedAsync(reader.EntityType, cancellationToken);
 
         int processed = 0;
 
@@ -67,7 +63,7 @@ internal sealed class ExtractEtlJob(
                 continue;
             }
 
-            SyncCheckpoint? existingCheckpoint = await syncCheckpoints.GetAsync(
+            SyncCheckpoint? existingCheckpoint = await syncCheckpoints.GetByPublicationAsync(
                 ExtractSourceCodes.OrderProDbEtl,
                 reader.EntityType,
                 sourceBatchId,
@@ -100,7 +96,6 @@ internal sealed class ExtractEtlJob(
             }
 
             Result extracted = await ExtractPublicationBatchAsync(
-                connection,
                 reader,
                 publicationBatch.Guid,
                 sourceBatchId,
@@ -136,7 +131,6 @@ internal sealed class ExtractEtlJob(
     }
 
     private async Task<Result> ExtractPublicationBatchAsync(
-        DbConnection connection,
         IEtlTableReader reader,
         Guid publicationBatchGuid,
         string sourceBatchId,
@@ -150,13 +144,13 @@ internal sealed class ExtractEtlJob(
         ImportBatch batch = existingBatch ?? CreateBatch(reader.EntityType, sourceBatchId, now);
         if (existingBatch is null)
         {
-            importBatches.Insert(batch);
+            importBatches.Add(batch);
         }
 
         SyncCheckpoint checkpoint = existingCheckpoint ?? CreateCheckpoint(reader.EntityType, sourceBatchId, batchSize, now);
         if (existingCheckpoint is null)
         {
-            syncCheckpoints.Insert(checkpoint);
+            syncCheckpoints.Add(checkpoint);
         }
 
         Result processing = batch.MarkProcessing();
@@ -188,7 +182,6 @@ internal sealed class ExtractEtlJob(
         while (true)
         {
             IReadOnlyList<EtlExtractedRow> rows = await reader.ReadPageAsync(
-                connection,
                 publicationBatchGuid,
                 lastProcessedId,
                 batchSize,
@@ -230,6 +223,16 @@ internal sealed class ExtractEtlJob(
             {
                 return savedPage;
             }
+
+            // Records and checkpoint have committed together. Reload only the headers so
+            // subsequent pages do not repeatedly detect changes over all prior rows.
+            Guid batchId = batch.Id;
+            long checkpointId = checkpoint.Id;
+            unitOfWork.ReleaseCommittedTracking();
+            batch = await importBatches.GetHeaderAsync(batchId, cancellationToken)
+                ?? throw new InvalidOperationException("The committed import batch no longer exists.");
+            checkpoint = await syncCheckpoints.GetByIdAsync(checkpointId, cancellationToken)
+                ?? throw new InvalidOperationException("The committed sync checkpoint no longer exists.");
 
             if (logger.IsEnabled(LogLevel.Information))
             {

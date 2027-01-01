@@ -7,13 +7,13 @@ using OrderPro.Modules.DataImport.Domain.ImportRecords;
 namespace OrderPro.Modules.DataImport.Application.ImportRecords.Commands.UpdateImportRecord;
 
 internal sealed class UpdateImportRecordCommandHandler(
-    IImportRecordRepository records,
+    IImportRecordCommandRepository records,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateImportRecordCommand>
 {
     public async Task<Result> Handle(UpdateImportRecordCommand request, CancellationToken cancellationToken)
     {
-        ImportRecord? record = await records.GetAsync(request.Id, cancellationToken);
+        ImportRecord? record = await records.GetByIdAsync(request.Id, cancellationToken);
         if (record is null)
         {
             return Result.Failure(ImportRecordErrors.NotFound(request.Id));

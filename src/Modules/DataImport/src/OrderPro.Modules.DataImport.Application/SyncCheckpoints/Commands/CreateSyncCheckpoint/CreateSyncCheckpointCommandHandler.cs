@@ -7,13 +7,13 @@ using OrderPro.Modules.DataImport.Domain.SyncCheckpoints;
 namespace OrderPro.Modules.DataImport.Application.SyncCheckpoints.Commands.CreateSyncCheckpoint;
 
 internal sealed class CreateSyncCheckpointCommandHandler(
-    ISyncCheckpointRepository checkpoints,
+    ISyncCheckpointCommandRepository checkpoints,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateSyncCheckpointCommand, long>
 {
     public async Task<Result<long>> Handle(CreateSyncCheckpointCommand request, CancellationToken cancellationToken)
     {
-        SyncCheckpoint? existing = await checkpoints.GetAsync(
+        SyncCheckpoint? existing = await checkpoints.GetByPublicationAsync(
             request.SourceCode,
             request.EntityType,
             request.PublicationBatchId,
@@ -37,7 +37,7 @@ internal sealed class CreateSyncCheckpointCommandHandler(
             return Result.Failure<long>(created.Error);
         }
 
-        checkpoints.Insert(created.Value);
+        checkpoints.Add(created.Value);
 
         Result saved = await unitOfWork.SaveAsync(
             SyncCheckpointErrors.ConcurrentUpdate,

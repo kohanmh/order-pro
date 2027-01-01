@@ -8,13 +8,13 @@ using OrderPro.Modules.DataImport.Domain.ImportRecords;
 namespace OrderPro.Modules.DataImport.Application.ImportRecords.Commands.CreateImportRecord;
 
 internal sealed class CreateImportRecordCommandHandler(
-    IImportBatchRepository batches,
+    IImportBatchCommandRepository batches,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateImportRecordCommand, long>
 {
     public async Task<Result<long>> Handle(CreateImportRecordCommand request, CancellationToken cancellationToken)
     {
-        ImportBatch? batch = await batches.GetAsync(request.BatchId, cancellationToken);
+        ImportBatch? batch = await batches.GetByIdAsync(request.BatchId, cancellationToken);
         if (batch is null)
         {
             return Result.Failure<long>(ImportBatchErrors.NotFound(request.BatchId));
