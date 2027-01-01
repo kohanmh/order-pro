@@ -24,6 +24,8 @@ Whenever a Module is added, include its DbContext, schema, Infrastructure projec
 
 ## Data access
 
+The Dapper package belongs to BuildingBlocks.Infrastructure, not BuildingBlocks.Application or module Application projects. Keep Application dependency graphs free of Dapper, including transitive package references; execute SQL through owned Infrastructure query repositories. Preserve the centrally selected version.
+
 | Use | Access |
 |---|---|
 | Command/write | Domain repository implemented with EF in Infrastructure; save through the owning Module's UnitOfWork |
