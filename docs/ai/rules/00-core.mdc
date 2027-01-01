@@ -10,7 +10,7 @@ Prefer the smallest clear change that meets the request and follows the establis
 
 The solution currently targets .NET 10 and uses C#, ASP.NET Core, EF Core, SQL Server, MediatR, FluentValidation, Dapper, Keycloak, and MassTransit/RabbitMQ with Inbox/Outbox where configured. Treat project files, central package management, and the existing implementation as the source of truth for exact versions and per-Module usage. Do not introduce a listed technology into a Module merely because it appears here.
 
-Use the module's Application read port and Infrastructure Dapper executor for new and migrated Queries. See the [read persistence ADR](../../adr/centralized-read-persistence.md) for the pilot baseline.
+Use the module's Application read port and Infrastructure Dapper executor for all Queries. See the [read persistence ADR](../../adr/centralized-read-persistence.md) for historical design context.
 
 ## How to use repository guidance
 
@@ -34,7 +34,7 @@ This file is the entry point, not a complete checklist of every convention.
 | `09-testing.mdc` | Test projects and verification by change type |
 | `10-dotnet10.mdc` | C#/.NET conventions, analyzers, and package management |
 | `11-application-slice-files.mdc` | Application file layout when adding or splitting a use case |
-| `12-customers-reference.mdc` | Customers pilot architecture and shared infrastructure |
+| `12-customers-reference.mdc` | Mandatory shared infrastructure; Customers technical reference |
 | [PBI delivery workflow](../workflows/pbi-delivery.md) | Conditional procedure for Azure DevOps PBI delivery |
 
 ### Resolving conflicts
@@ -43,6 +43,7 @@ Follow applicable higher-priority instructions and the user's explicit scope fir
 
 ## Architecture principles
 
+- All 14 existing modules use the common BuildingBlocks architecture. For a change to a technical mechanism used across modules, inspect the existing shared contract, implementation, and discovery first; extend that single owner when appropriate rather than copying infrastructure into each module. See [shared baseline](12-customers-reference.mdc). Keep module policy, configuration, identities, and behavior owned by the module.
 - Keep business behavior and data owned by their Module; do not share another Module's Domain model, persistence, or private use cases.
 - Preserve the dependency direction and layer responsibilities defined in `01-architecture.mdc`.
 - Keep each Module's writes and transactions within its own data boundary.

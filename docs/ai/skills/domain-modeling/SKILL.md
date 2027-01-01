@@ -111,7 +111,7 @@ For inbound events, the consumer stays outside Domain and dispatches an Applicat
 
 ## Repository ports and dependencies
 
-Define a repository interface beside its Aggregate only when a use case needs to load or persist it. Express operations using Domain types and primitives; do not expose `IQueryable`, DbContext, EF, SQL, Dapper, or another Module's types. Implement the port in Infrastructure. Read models use the Application Query/Dapper path, not Domain repositories. UnitOfWork is an Application/Infrastructure concern.
+Define a repository interface beside its Aggregate only when a use case needs to load or persist it; derive the command port from IGenericCommandRepository<TEntity,TId> and use the matching Infrastructure generic implementation discovered by shared registration. Express operations using Domain types and primitives; do not expose `IQueryable`, DbContext, EF, SQL, Dapper, or another Module's types. Implement the port in Infrastructure. Read models use the Application Query/Dapper path, not Domain repositories. UnitOfWork is an Application/Infrastructure concern.
 
 Domain depends only on `OrderPro.BuildingBlocks.Domain`. Keep persistence mappings, clock services, HTTP, messaging, and all other Module dependencies outside Domain.
 

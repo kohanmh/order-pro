@@ -8,7 +8,7 @@ Keep types organized by business concept and Aggregate. Do not create technical 
 
 ## Entities and Aggregate Roots
 
-Every new Domain Entity must explicitly inherit the appropriate generic base class from `OrderPro.BuildingBlocks.Domain`:
+Every persisted Domain Entity must explicitly inherit the appropriate generic base class from `OrderPro.BuildingBlocks.Domain`:
 
 * Use `AggregateRoot<Guid>` for an Entity that owns an independent consistency boundary.
 * Use `Entity<Guid>` for an Entity within an Aggregate that does not own that boundary.
@@ -42,7 +42,7 @@ Every `DateTime` value in Domain represents UTC. Name timestamps with a `Utc` su
 
 ## Repository Ports
 
-Define a repository interface beside its Aggregate only when a use case must load or persist that Aggregate. Keep its API expressed in Domain types and primitives; do not expose `IQueryable`, DbContext, EF, SQL, or Dapper. Implement the interface in Infrastructure. Read models use the Application query path, not Domain repositories. UnitOfWork is an Application/Infrastructure concern.
+Define a repository interface beside its Aggregate only when a use case must load or persist that Aggregate; inherit `IGenericCommandRepository<TEntity,TId>` for aggregate command repositories, retaining only needed specialized operations. Keep its API expressed in Domain types and primitives; do not expose `IQueryable`, DbContext, EF, SQL, or Dapper. Implement the interface in Infrastructure. Read models use the Application query path, not Domain repositories. UnitOfWork is an Application/Infrastructure concern.
 
 ## Domain Services
 

@@ -22,7 +22,7 @@ An incoming Integration Event normally triggers a Command, not a read Query. Do 
 
 ## Query data access and result contract
 
-Inject a use-case-oriented Application read repository. Implement the contract in the owning Module's Infrastructure with `IDapperQueryExecutor<TModule>`. Apply the [Customers reference rule](../../rules/12-customers-reference.mdc) for its explicit consistency policy. Keep SQL and connection handling out of Application and access only the owning schema. Do not use EF, `DbContext`, Domain repositories, Aggregates, or Dapper writes for a Query.
+Inject a use-case-oriented Application read repository implementing IQueryRepository. Shared read persistence discovers its implementation automatically; no individual registrations. Implement the contract in the owning Module's Infrastructure with `IDapperQueryExecutor<TModule>`. Apply the [shared infrastructure rule](../../rules/12-customers-reference.mdc) for its explicit consistency policy. Keep SQL and connection handling out of Application and access only the owning schema. Do not use EF, `DbContext`, Domain repositories, Aggregates, or Dapper writes for a Query.
 
 When a read model needs foreign data, call that Module's PublicApi in-process and compose the result in Application. Use HTTP only across an actual network/deployment boundary; never join another Module's schema.
 

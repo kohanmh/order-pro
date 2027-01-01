@@ -14,7 +14,7 @@ The handler returns `Result<TResponse>` or `Result<PaginatedResult<TResponse>>`.
 
 ## 3. Query data with Dapper
 
-Inject an Application read port with a method for the Query shape. Implement it in the module's Infrastructure using `IDapperQueryExecutor<TModule>` and pass the `CancellationToken`. In Customers, follow the typed consistency policy in the [pilot rule](../rules/12-customers-reference.mdc). Parameterize values, select only required fields, and query only the owning Module's schema. Keep EF/DbContext, Domain repositories, Aggregates, and Dapper writes out of this path.
+Inject an Application read port with a method for the Query shape. Implement it in the module's Infrastructure using `IDapperQueryExecutor<TModule>` and pass the `CancellationToken`. For every module, implement the shared `IQueryRepository` marker and use the typed consistency policy in the [shared infrastructure rule](../rules/12-customers-reference.mdc). Let shared discovery register the repository; do not add manual DI registration. Parameterize values, select only required fields, and query only the owning Module's schema. Keep EF/DbContext, Domain repositories, Aggregates, and Dapper writes out of this path.
 
 For foreign data, call the owner Module's PublicApi in-process and compose in Application. Use HTTP only over a true network/deployment boundary. Never join another Module's schema.
 

@@ -6,7 +6,7 @@ Customers is the validated OrderPro reference module on fix/agents after CUST-13
 
 The table lists direct production project dependencies, excluding compiler-only analyzer references. Customers denotes the owning module and BB denotes BuildingBlocks. Layer names match the corresponding project suffix.
 
-| Project | Responsibility | Allowed direct references in the pilot |
+| Project | Responsibility | Allowed direct references in the Customers reference |
 | --- | --- | --- |
 | Domain | Entities, aggregates, invariants, domain events and aggregate persistence ports | BB.Domain |
 | Application | MediatR commands and queries, validation, coordination, query ports, PublicApi implementation and transaction contracts | Customers.Domain, Customers.PublicApi, BB.Application, Identity.PublicApi, Pricing.PublicApi |
@@ -92,7 +92,7 @@ See [business idempotency enforcement matrix](business-idempotency.md#idem-01-fi
 
 The [FIX-08 final architecture audit](idem-01-fix-08-reference-audit.md) supersedes preliminary acceptance/inventory counts. It records exact evidence, 44-command classification, module readiness, verified developer guide and constraints; the nine protected Customers mutations are the reference, not blanket production deployment approval.
 
-IDEM-02 technical policy enforcement: see [Business Idempotency enforcement matrix](business-idempotency.md#idem-02-fix-05-technical-enforcement-acceptance) for OPP014–OPP017, exact symbol ownership, production validation and mapping gates, runtime protection, and bounded semantic limitations. Customers remains the only opted-in pilot.
+IDEM-02 technical policy enforcement: see [Business Idempotency enforcement matrix](business-idempotency.md#idem-02-fix-05-technical-enforcement-acceptance) for OPP014–OPP017, exact symbol ownership, production validation and mapping gates, runtime protection, and bounded semantic limitations. Customers is the technical reference for the shared architecture now adopted across all 14 modules; modules with receipt-backed operations use the shared executor according to their own policy. This document records Customers-specific evidence, not other modules' test results.
 
 The current 44-command Idempotency/state-guard acceptance and per-item import protocol is documented in [IDEM-04 operation coverage](idem-04-operation-coverage.md); the prior nine-command audit is historical evidence, not the current coverage count. The split between stable-key replay, natural-state invariants and non-durable inquiry must be preserved in future migrations.
 

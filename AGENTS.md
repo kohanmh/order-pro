@@ -6,7 +6,7 @@ This is the repository entry point for AI tools working on the backend. `docs/ai
 
 Read [Core Engineering Principles](docs/ai/rules/00-core.mdc) for every code task. Inspect the owning Module, nearby code, and applicable tests before changing implementation.
 
-For Customers or its shared BuildingBlocks infrastructure, read the [Customers reference rule](docs/ai/rules/12-customers-reference.mdc) before editing. The pilot does not authorize migration of other modules. Use the [validated Customers architecture and testing reference](src/Modules/Customers/docs/reference-architecture.md) for examples and enforcement limits. Apply the [testing rule](docs/ai/rules/09-testing.mdc) to each new or changed production operation and the [verification workflow](docs/ai/workflows/verification.md) before reporting results.
+All 14 modules now follow the shared BuildingBlocks architecture. Read the [shared infrastructure baseline](docs/ai/rules/12-customers-reference.mdc) for every task that changes architecture, a use case, persistence, messaging, or composition. Customers is the reference implementation, not the only authorized module. Inspect and reuse the existing shared contracts and owner-scoped discovery before writing code; do not recreate infrastructure locally. Use the [validated Customers architecture and testing reference](src/Modules/Customers/docs/reference-architecture.md) for examples and enforcement limits. Apply the [testing rule](docs/ai/rules/09-testing.mdc) to each new or changed production operation and the [verification workflow](docs/ai/workflows/verification.md) before reporting results.
 
 ## Select Rules by task
 
@@ -38,7 +38,7 @@ Use the workflow whose trigger matches the request; it supplements the applicabl
 
 | Work | Workflow |
 |---|---|
-| Migrate an explicitly approved module to Customers architecture | [Module migration](docs/ai/workflows/module-migration.md) |
+| Add a module or reconcile an explicitly authorized architecture gap | [Module migration](docs/ai/workflows/module-migration.md) |
 | Diagnose or fix incorrect behavior | [Bug fix](docs/ai/workflows/bug-fix.md) |
 | Add or change an Application Command | [Command](docs/ai/workflows/command.md) |
 | Add or change an Application Query | [Query](docs/ai/workflows/query.md) |

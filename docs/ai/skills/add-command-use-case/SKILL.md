@@ -24,7 +24,7 @@ Do not add all entry paths by default. Incoming event consumers follow `08-integ
 
 ## Command persistence
 
-The Application handler uses the owning Module's Domain repository and UnitOfWork. The repository is implemented with EF Core in the Module's Infrastructure. Application must not inject `DbContext`, EF types, `IDbConnectionFactory`, or execute Dapper/SQL for a Command.
+The Application handler uses the owning Module's generic Domain command repository contract and UnitOfWork. Follow [the shared baseline](../../rules/12-customers-reference.mdc); let shared discovery register the repository. Existing receipt-backed commands use shared IBusinessIdempotency<TModule> with the module's typed definition. The repository is implemented with EF Core in the Module's Infrastructure. Application must not inject `DbContext`, EF types, `IDbConnectionFactory`, or execute Dapper/SQL for a Command.
 
 Return `Result` or `Result<T>` from the use case. Return expected validation, not-found, conflict, and domain failures through the established `Error` types; do not throw for expected outcomes. Keep invariants in Domain and input-shape validation in the Command validator.
 

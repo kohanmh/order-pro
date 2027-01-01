@@ -20,8 +20,8 @@ Before reporting, inspect `git diff` and status. Confirm no unrelated user chang
 
 ## 4. Report exactly what was checked
 
-State commands or test projects actually run, their pass/fail result, and any checks intentionally not run. Do not imply that untested Stage/production/provider behavior is confirmed. Separate local evidence from external-environment evidence and list remaining blockers.
+State commands or test projects actually run, their pass/fail result, and any checks intentionally not run. Do not imply that untested Development/Stage/provider behavior is confirmed. The current shared environments are Development and Stage; local isolated verification is not deployment acceptance. For an authorized environment acceptance, verify revision, reviewed migration history, connection destinations and principals, host readiness, expected queues, representative smoke tests and logs. Never deploy or run destructive fixture tests on shared environments without explicit authorization. Separate local evidence from external-environment evidence and list remaining blockers.
 
 Report changed files, tests added or modified, checks actually executed, PASS/FAIL/SKIP counts, build errors and warnings, unexecuted tests, coverage gaps, blockers, and cleanup evidence for any dedicated resources. Keep inventory separate from execution totals and distinguish observed behavior from measured line or branch coverage.
 
-Commit, push, merge, deploy, or contact an external party only when authorized for that action and task.
+For infrastructure-wide changes, verify affected module registrations, architecture/analyzer gates and applicable real-provider tests. Compare exact existing failures/skip identities with the baseline; report known business diagnostics separately and do not alter their assertions or business rules without authorization. Commit, push, merge, deploy, or contact an external party only when authorized for that action and task.

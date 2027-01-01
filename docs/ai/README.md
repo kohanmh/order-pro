@@ -28,7 +28,7 @@ Rules are stable engineering constraints. Skills provide focused implementation 
 | Test selection and design | [09-testing.mdc](rules/09-testing.mdc) |
 | .NET and C# conventions | [10-dotnet10.mdc](rules/10-dotnet10.mdc) |
 | Application slice layout | [11-application-slice-files.mdc](rules/11-application-slice-files.mdc) |
-| Customers and its shared BuildingBlocks architecture | [12-customers-reference.mdc](rules/12-customers-reference.mdc) |
+| Mandatory shared infrastructure baseline; Customers examples | [12-customers-reference.mdc](rules/12-customers-reference.mdc) |
 
 ## Skills
 
@@ -44,7 +44,7 @@ Use only the Skill matching the requested work. A Skill's HTTP, PublicApi, or ev
 
 | Workflow | Use when |
 |---|---|
-| [Module migration](workflows/module-migration.md) | Migrate one explicitly authorized module to the Customers reference architecture. |
+| [Module migration](workflows/module-migration.md) | Add a module or reconcile an explicitly authorized architecture gap using the Customers reference. |
 | [Bug fix](workflows/bug-fix.md) | Diagnose or fix incorrect backend behavior or a regression. |
 | [Command](workflows/command.md) | Add or change an Application Command. |
 | [Database migration](workflows/database-migration.md) | Change an EF model, database schema, or migration. |
@@ -54,9 +54,9 @@ Use only the Skill matching the requested work. A Skill's HTTP, PublicApi, or ev
 | [Query](workflows/query.md) | Add or change a read-only Application Query. |
 | [Verification](workflows/verification.md) | Select and report checks before completing implementation or documentation work. |
 
-## Customers pilot
+## Shared architecture baseline (all modules)
 
-The [validated reference architecture](../../src/Modules/Customers/docs/reference-architecture.md) records the current source, allowed dependencies, examples, behavior evidence and limitations. Use the [migration checklist](../../src/Modules/Customers/docs/module-migration-checklist.md) only for an authorized target module.
+All 14 existing modules have adopted the shared architecture. New work must preserve it; do not treat the earlier Customers pilot or legacy direct registrations as an alternative. The [validated reference architecture](../../src/Modules/Customers/docs/reference-architecture.md) records the current source, allowed dependencies, examples, behavior evidence and limitations. Use the [migration checklist](../../src/Modules/Customers/docs/module-migration-checklist.md) only for an authorized target module.
 
 ## Source of truth
 

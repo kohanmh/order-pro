@@ -20,7 +20,7 @@ Scaffolding a migration must update the owning Module's `*DbContextModelSnapshot
 
 Every migration requires a reviewed, idempotent `.sql` artifact before it can be applied outside a disposable local database. Follow the ordered creation, collision check, database-history check, review, and delivery steps in [Database migration workflow](../workflows/database-migration.md).
 
-Whenever a Module is added, include its DbContext, schema, Infrastructure project, migration history table, and migration script generation/application entry in the central migration manifest and CI/deployment matrix. A new Module is not complete until its migration stream is included in those paths; do not rely on a manually remembered list.
+Whenever a Module is added, use its normal Bootstrapper and shared command persistence discovery to register its concrete `ModuleDbContext`, schema and migration history. Development/Local startup discovers registered contexts automatically; no second runtime context list. Maintain the human-readable migration matrix and verify the actual reviewed SQL artifact/deployment path for Stage. Do not assume an automated Stage deployment pipeline exists. See the database migration workflow.
 
 ## Data access
 
@@ -29,19 +29,19 @@ The Dapper package belongs to BuildingBlocks.Infrastructure, not BuildingBlocks.
 | Use | Access |
 |---|---|
 | Command/write | Domain repository implemented with EF in Infrastructure; save through the owning Module's UnitOfWork |
-| Query/read from own Module | Module read repository via `IDapperQueryExecutor<TModule>`; own schema only. Existing direct reads outside Customers follow their module baseline until approved migration. |
+| Query/read from own Module | Module read repository via `IDapperQueryExecutor<TModule>`; own schema only. Use the shared read scope and executor; no direct Query handler SQL. |
 | Synchronous foreign data in this Modular Monolith | Owning Module's PublicApi |
 | Asynchronous foreign facts/projections | Integration Events and the owning consumer's local read model |
 | Separate network/deployment boundary | HTTP adapter, only when that boundary exists |
 
 Never query another Module's schema to obtain a display name or lookup value. Compose a read response from the local Dapper result and the provider PublicApi, or maintain a local projection from Integration Events when asynchronous freshness is acceptable. See `02-modules.mdc` and `04-application.mdc`.
 
-Persist through the owning module's UnitOfWork. For Customers, use shared classification and map only expected failures at the use-case boundary. Set the original `RowVersion` when a command carries the client's concurrency token; preserve stable conflict errors.
+Persist through the owning module's UnitOfWork. Use shared classification and map only expected failures at the use-case boundary. Set the original `RowVersion` when a command carries the client's concurrency token; preserve stable conflict errors.
 
 ## Dapper SQL
 
 * Parameterize all values; never interpolate user input into SQL.
-* Qualify local tables (`[customers].Customers`); do not use `[dbo]` for Module data.
+* Qualify local tables (`[customers].Customers`); do not use `[dbo]` for Module data. The existing DataImport external source is a separate, explicitly configured read boundary and retains its `dbo` schema.
 * Do not use `SELECT *`, cross-schema joins, or SQL against another Module.
 * Use `OFFSET/FETCH` for page lists and clamp `page`/`pageSize`; use cursor pagination only when extending an existing cursor API.
 * Use parameterized `IN @Ids` for lookups and select only the columns required by the response.
@@ -50,6 +50,6 @@ Persist through the owning module's UnitOfWork. For Customers, use shared classi
 
 * `ReadDatabase` is for host read infrastructure; Module EF contexts use `WriteDatabase`.
 * One schema, DbContext, history table, and migration stream per Module.
-* EF repositories persist Commands; read repositories query only their own schema. Use the owning read connection and, for the Customers pilot, provision the dedicated read-only principal on `ConnectionStrings:ReadDatabase`. Confirm permissions separately from connection configuration.
+* EF repositories persist Commands; read repositories query only their own schema. Use the owning read connection and, provision the appropriate dedicated read-only principal on `ConnectionStrings:ReadDatabase`. Confirm permissions separately from connection configuration.
 * Cross-Module data comes through PublicApi, Integration Event projections, or HTTP only at a real network boundary.
 * Keep each migration's generated model snapshot and idempotent SQL artifact aligned with its EF migration.

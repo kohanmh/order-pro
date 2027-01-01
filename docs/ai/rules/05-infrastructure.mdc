@@ -26,9 +26,9 @@ Use this single precedence order, from lowest to highest, for startup configurat
 
 For a runtime-updatable key explicitly allowlisted by the Runtime Settings catalog, the effective value is the valid database Runtime Setting first, then the resolved startup configuration above, then the documented default. Runtime Settings are not a general configuration provider: never store credentials, connection strings, or boot-only settings there. Respect the Runtime Settings cache/refresh behavior.
 
-For Customers persistence, use the module-qualified connection overrides documented in the [Customers reference rule](12-customers-reference.mdc) and its runbook.
+For module persistence, use the module-qualified connection overrides documented in the [Customers reference rule](12-customers-reference.mdc) and its runbook.
 
-The host must add configuration providers in an order that implements this precedence in every environment. Environment variables and command-line values must remain above module JSON in Stage/production as well as local environments. Do not rely on provider load order accidentally changing by environment.
+The host must add configuration providers in an order that implements this precedence in every environment. Environment variables and command-line values must remain above module JSON in Development and Stage as well as isolated local environments. Do not rely on provider load order accidentally changing by environment.
 
 Store secrets in the approved secret store for the environment (User Secrets in Development/Local/Local-stage, deployment secret store in hosted environments). Do not commit credentials or log configuration values, request headers, tokens, connection strings, SMS bodies, or secret-bearing exception data. Log the setting key or provider name only when useful; redact values and sanitize exceptions from external clients.
 
@@ -47,7 +47,7 @@ An existing retry/hedging policy is not evidence that it is safe. Confirm the pr
 
 ## EF Core and repositories
 
-Use one DbContext and schema per Module. Apply that Module's entity configurations and BuildingBlocks Inbox/Outbox configurations only when the Module uses those tables. Keep EF sets inside approved persistence owners. Discover Customers entities through their EF configurations. Implement Domain repositories in Infrastructure and never return `IQueryable`.
+Use one DbContext and schema per Module. Apply that Module's entity configurations and BuildingBlocks Inbox/Outbox configurations only when the Module uses those tables. Keep EF sets inside approved persistence owners. All module contexts derive from `ModuleDbContext` and discover entities through owned EF configurations; do not declare explicit DbSet properties. Aggregate command repositories use `GenericCommandRepository<TEntity,TId,TContext>` and the shared scoped `CommandRepositoryContext<TContext>`; no direct SaveChanges. Use `AddDiscoveredModuleCommandPersistence` for the owned context, UnitOfWork, generic repositories and optional idempotency policy. See [shared baseline](12-customers-reference.mdc). Implement Domain repositories in Infrastructure and never return `IQueryable`.
 
 Configure the default schema and apply mappings from the owning Infrastructure assembly through the shared ModuleDbContext.ConfigureOwnedModuleModel helper, retaining each module's messaging index options. Prefer restrictive cross-row delete behavior and do not add foreign keys to another Module's tables.
 
@@ -61,7 +61,7 @@ DataImport discovers its concrete IEtlTableReader and IImportEntityApplicator im
 
 ## Outbox, Inbox, and background job ownership
 
-Use each module's existing BuildingBlocks messaging path. Customers uses [Unified hosted workers](12-customers-reference.mdc). Modules with established Quartz jobs retain them until an approved migration. Register module Quartz options via AddDiscoveredModuleQuartzJobs(Assembly.GetExecutingAssembly()) in the Infrastructure composition root; it discovers concrete IConfigureOptions<QuartzOptions> implementations from the owning context assembly. Do not register individual configurator types or infer job/trigger identities. Preserve option binding, schedules, enabled switches and concurrency semantics. Outbox stores Domain Events atomically with the owning Module's data change; an Application Domain Event handler publishes Integration Events. Inbox records incoming Integration Events and dispatches their handlers. Keep all message SQL in the owning Module's schema. Never publish to MassTransit from a SaveChanges interceptor.
+Use each module's existing BuildingBlocks messaging path. All modules use [shared Unified messaging](12-customers-reference.mdc) where applicable, preserving existing worker enablement and explicit module-owned route metadata. Quartz jobs remain separate for their existing business purposes. Register module Quartz options via AddDiscoveredModuleQuartzJobs(Assembly.GetExecutingAssembly()) in the Infrastructure composition root; it discovers concrete IConfigureOptions<QuartzOptions> implementations from the owning context assembly. Do not register individual configurator types or infer job/trigger identities. Preserve option binding, schedules, enabled switches and concurrency semantics. Outbox stores Domain Events atomically with the owning Module's data change; an Application Domain Event handler publishes Integration Events. Inbox records incoming Integration Events and dispatches their handlers. Keep all message SQL in the owning Module's schema. Never publish to MassTransit from a SaveChanges interceptor.
 
 `[DisallowConcurrentExecution]` is a Quartz-level guard for executions of the same job definition; it is not sufficient coordination between independent service processes. Correctness must come from an atomic, database-backed claim:
 

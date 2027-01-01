@@ -16,7 +16,7 @@ Inspect the target Module's Aggregate, repository port and EF implementation, Un
 
 Create the public sealed Command record, internal sealed handler, and a non-empty validator only when input-shape validation is needed. Put each type in its own file under the concept/use-case slice, with PascalCase names and matching folder/namespace.
 
-For Customers, follow the [pilot rule](../rules/12-customers-reference.mdc) for repository inheritance, `ICustomersUnitOfWork` and transaction ownership.
+For every module, follow the [shared infrastructure rule](../rules/12-customers-reference.mdc) for generic repository inheritance, module UnitOfWork contract, transaction ownership and receipt-backed idempotency. Reuse the owning module marker and discovery; do not add a manual repository registration.
 
 The handler loads and changes the Aggregate through Domain behavior and saves through the owning Module's UnitOfWork. The repository is backed by EF Core in Infrastructure; Application must not inject EF/DbContext or use Dapper/SQL for a Command. Return `Result` / `Result<T>` for expected outcomes and propagate cancellation.
 

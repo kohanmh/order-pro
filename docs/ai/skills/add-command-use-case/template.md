@@ -29,14 +29,14 @@ The handler uses the Domain repository port and UnitOfWork; Infrastructure imple
 
 ```csharp
 internal sealed class DeleteWidgetCommandHandler(
-    IWidgetRepository repository,
+    IWidgetCommandRepository repository,
     IWidgetsUnitOfWork unitOfWork) : ICommandHandler<DeleteWidgetCommand>
 {
     public async Task<Result> Handle(
         DeleteWidgetCommand request,
         CancellationToken cancellationToken)
     {
-        Widget? widget = await repository.GetAsync(request.Id, cancellationToken);
+        Widget? widget = await repository.GetByIdAsync(request.Id, cancellationToken);
         if (widget is null)
         {
             return Result.Failure(WidgetErrors.NotFound(request.Id));

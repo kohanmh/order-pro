@@ -109,7 +109,7 @@ No business rules. No other Module's Domain or Infrastructure.
 
 Shared technical code only. Never Module entities, commands, DTOs, or Integration Events.
 
-Each layer of a Module uses the matching BuildingBlock.
+Each layer of a Module uses the matching BuildingBlock. The shared baseline in [12-customers-reference.mdc](12-customers-reference.mdc) applies to all 14 modules, including owner-scoped discovery. Do not reintroduce module-local technical implementations or manual lists where a shared mechanism exists.
 
 ---
 
@@ -199,7 +199,7 @@ Do not disable or weaken a test to make a shortcut compile. Update tests only wh
 2. Domain independent of infrastructure.
 3. Application independent of Infrastructure and Presentation.
 4. Presentation has no business rules.
-5. Commands: Domain repository + EF. New and migrated Queries: Application read port + module Infrastructure repository + shared Dapper executor. Apply the migration baseline in the read persistence ADR to existing Queries.
+5. Commands: Domain repository + EF. All Queries: Application read port + module Infrastructure repository + shared Dapper executor. No direct Dapper dependency in Application.
 6. No shared Domain models, no cross-module tables/DbContext.
 7. Cross-module: PublicApi for synchronous in-process calls; Integration Events for asynchronous facts. No HTTP or gRPC between Modules.
 8. Transactions stay in one Module.
