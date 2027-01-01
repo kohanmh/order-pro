@@ -47,19 +47,8 @@ public static class FieldSalesInfrastructure
                 .AddModuleDomainOutbox<FieldSalesDbContext>(sp));
 
         services.AddModuleCommandPersistence<FieldSalesDbContext, IUnitOfWork, FieldSalesUnitOfWork>();
+        services.AddModuleCommandRepositories<FieldSalesDbContext>();
         services.AddScoped<IFieldSalesTransactionExecutor, FieldSalesTransactionExecutor>();
-        services.AddScoped<ISalesRouteCommandRepository, SalesRouteCommandRepository>();
-        services.AddScoped<ISalesLineCommandRepository, SalesLineCommandRepository>();
-        services.AddScoped<IVisitVerificationPolicyCommandRepository, VisitVerificationPolicyCommandRepository>();
-        services.AddScoped<IVisitorProfileCommandRepository, VisitorProfileCommandRepository>();
-        services.AddScoped<IVisitorLocationCommandRepository, VisitorLocationCommandRepository>();
-        services.AddScoped<IRouteStoreCommandRepository, RouteStoreCommandRepository>();
-        services.AddScoped<IRouteScheduleCommandRepository, RouteScheduleCommandRepository>();
-        services.AddScoped<IScheduleExceptionCommandRepository, ScheduleExceptionCommandRepository>();
-        services.AddScoped<IRouteVisitCommandRepository, RouteVisitCommandRepository>();
-        services.AddScoped<IVisitActivityCommandRepository, VisitActivityCommandRepository>();
-        services.AddScoped<IAssistedOrderCommandRepository, AssistedOrderCommandRepository>();
-        services.AddScoped<IRoutePlanningReadPort, RoutePlanningReadPort>();
         services.AddModuleMessaging<FieldSalesWriteModule, FieldSalesDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes("fieldsales"), new ModuleMessagingOptions(),
             Application.AssemblyReference.Assembly, startWorkers: false);

@@ -4,6 +4,7 @@ using OrderPro.Modules.Engagement.Infrastructure.Database;
 
 namespace OrderPro.Modules.Engagement.Infrastructure.Discounts;
 
+[RegisterCommandRepositoryAsSelf]
 internal sealed class DiscountCommandRepository(CommandRepositoryContext<EngagementDbContext> session)
     : GenericCommandRepository<Discount, Guid, EngagementDbContext>(session), IDiscountCommandRepository
 {

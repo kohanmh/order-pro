@@ -123,29 +123,18 @@ public static class IdentityInfrastructure
                         .AddModuleDomainOutbox<IdentityDbContext>(sp));
 
         services.AddModuleCommandPersistence<IdentityDbContext, IUnitOfWork, IdentityUnitOfWork>();
+        services.AddModuleCommandRepositories<IdentityDbContext>();
 
-        services.AddScoped<UserCommandRepository>();
-        services.AddScoped<IUserCommandRepository>(sp => sp.GetRequiredService<UserCommandRepository>());
-        services.AddScoped<IRuntimeSettingCommandRepository, RuntimeSettingCommandRepository>();
         services.AddScoped<IEnvironmentRuntimeValues>(sp => new EnvironmentRuntimeValues(
             key => ReadRuntimeValue(sp.GetRequiredService<IConfiguration>(), key),
             sp.GetRequiredService<IOptions<OtpOptions>>()));
         services.AddScoped<IRuntimeSettingReader, RuntimeSettingReader>();
-        services.AddScoped<IUserProductCategoryCommandRepository>(sp => sp.GetRequiredService<UserCommandRepository>());
-        services.AddScoped<IDeviceCommandRepository, DeviceCommandRepository>();
-        services.AddScoped<IDeviceAccessControlCommandRepository, DeviceAccessControlCommandRepository>();
-        services.AddScoped<IDevicePushTokenCommandRepository, DevicePushTokenCommandRepository>();
-        services.AddScoped<ISessionCommandRepository, SessionCommandRepository>();
         services.AddScoped<ISessionCache, SessionCache>();
         services.AddScoped<ITokenSessionGate, TokenSessionGate>();
-        services.AddScoped<IPushSubscriptionCommandRepository, PushSubscriptionCommandRepository>();
         services.AddScoped<IOtpAtomicOperations>(sp => sp.GetRequiredService<IdentityDbContext>());
-        services.AddScoped<IOtpCommandRepository, OtpCommandRepository>();
         services.AddScoped<IOtpSettings, ConfiguredOtpSettings>();
         services.AddSingleton<ICustomerRegistrationSettings, ConfiguredCustomerRegistrationSettings>();
         services.AddSingleton<ICustomerRegistrationInquiryStore, CachedCustomerRegistrationInquiryStore>();
-        services.AddScoped<IRoleCommandRepository, RoleCommandRepository>();
-        services.AddScoped<IPermissionCommandRepository, PermissionCommandRepository>();
 
         services.AddScoped<IPermissionService, PermissionService>();
 

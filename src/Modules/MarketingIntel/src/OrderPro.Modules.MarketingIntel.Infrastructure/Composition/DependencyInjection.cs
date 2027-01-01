@@ -65,6 +65,7 @@ public static class DependencyInjection
                 sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.MarketingIntel))
                 .AddModuleDomainOutbox<MarketingIntelDbContext>(provider));
         services.AddModuleCommandPersistence<MarketingIntelDbContext, IUnitOfWork, MarketingIntelUnitOfWork>();
+        services.AddModuleCommandRepositories<MarketingIntelDbContext>();
         services.AddModuleMessaging<MarketingIntelWriteModule, MarketingIntelDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes(Schemas.MarketingIntel), new ModuleMessagingOptions(),
             Application.AssemblyReference.Assembly, startWorkers: false);
@@ -73,26 +74,6 @@ public static class DependencyInjection
             httpClient.Timeout = TimeSpan.FromSeconds(5);
         });
         services.AddScoped<IOutboundWebhookDispatcher, OutboundWebhookDispatcher>();
-        services.AddScoped<ICustomerEventCommandRepository, CustomerEventCommandRepository>();
-        services.AddScoped<IConsentRecordCommandRepository, ConsentRecordCommandRepository>();
-        services.AddScoped<IKillSwitchCommandRepository, KillSwitchCommandRepository>();
-        services.AddScoped<IBlacklistEntryCommandRepository, BlacklistEntryCommandRepository>();
-        services.AddScoped<ISegmentDefinitionCommandRepository, SegmentDefinitionCommandRepository>();
-        services.AddScoped<ISegmentMembershipCommandRepository, SegmentMembershipCommandRepository>();
-        services.AddScoped<IIntelCampaignCommandRepository, IntelCampaignCommandRepository>();
-        services.AddScoped<ICampaignAssignmentCommandRepository, CampaignAssignmentCommandRepository>();
-        services.AddScoped<IJourneyDefinitionCommandRepository, JourneyDefinitionCommandRepository>();
-        services.AddScoped<IExperimentDefinitionCommandRepository, ExperimentDefinitionCommandRepository>();
-        services.AddScoped<ICustomerScoreCommandRepository, CustomerScoreCommandRepository>();
-        services.AddScoped<IContentDraftCommandRepository, ContentDraftCommandRepository>();
-        services.AddScoped<IOutboundWebhookCommandRepository, OutboundWebhookCommandRepository>();
-        services.AddScoped<IChannelDeliveryLogCommandRepository, ChannelDeliveryLogCommandRepository>();
-        services.AddScoped<ICampaignExecutionCommandRepository, CampaignExecutionCommandRepository>();
-        services.AddScoped<IJourneyRunCommandRepository, JourneyRunCommandRepository>();
-        services.AddScoped<IIntelAuditLogCommandRepository, IntelAuditLogCommandRepository>();
-        services.AddScoped<ICustomerFeatureSnapshotCommandRepository, CustomerFeatureSnapshotCommandRepository>();
-        services.AddScoped<ICustomerRfmCommandRepository, CustomerRfmCommandRepository>();
-        services.AddScoped<IModelRegistryCommandRepository, ModelRegistryCommandRepository>();
         return services;
     }
 }

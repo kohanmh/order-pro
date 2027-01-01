@@ -54,9 +54,7 @@ public static class DataImportInfrastructure
                 .AddModuleDomainOutbox<DataImportDbContext>(sp));
 
         services.AddModuleCommandPersistence<DataImportDbContext, IUnitOfWork, DataImportUnitOfWork>();
-        services.AddScoped<IImportBatchCommandRepository, ImportBatchCommandRepository>();
-        services.AddScoped<IImportRecordCommandRepository, ImportRecordCommandRepository>();
-        services.AddScoped<ISyncCheckpointCommandRepository, SyncCheckpointCommandRepository>();
+        services.AddModuleCommandRepositories<DataImportDbContext>();
 
         services.AddModuleMessaging<DataImportWriteModule, DataImportDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes("dataimport"), new ModuleMessagingOptions(),

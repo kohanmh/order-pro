@@ -92,31 +92,13 @@ public static class OrderingInfrastructure
                     .MigrationsHistoryTable("__OrderSagaMigrationsHistory", Schemas.Ordering)));
 
         services.AddModuleCommandPersistence<OrderingDbContext, IUnitOfWork, OrderingUnitOfWork>();
+        services.AddModuleCommandRepositories<OrderingDbContext>();
         services.AddModuleBusinessIdempotency<OrderingWriteModule, OrderingDbContext, OrderPro.Modules.Ordering.Application.Abstractions.Idempotency.OrderingIdempotencyPolicy>();
-        services.AddScoped<IOrderCommandRepository, OrderCommandRepository>();
         services.AddScoped<IOrderStockReservationCoordinator, OrderStockReservationCoordinator>();
-        services.AddScoped<IDistributorVendorOrderStatusRepository, DistributorVendorOrderStatusRepository>();
         services.AddScoped<IDiscountCommitRecoveryStore, DiscountCommitRecoveryStore>();
-        services.AddScoped<ICartCommandRepository, CartCommandRepository>();
         services.AddHttpContextAccessor();
         services.AddScoped<IOrderingCaller, OrderingCaller>();
         services.AddScoped<IOrderingCartCaller, OrderingCartCaller>();
-        services.AddScoped<IPaymentMethodCommandRepository, PaymentMethodCommandRepository>();
-        services.AddScoped<IDeliveryMethodCommandRepository, DeliveryMethodCommandRepository>();
-        services.AddScoped<IVendorOrderCommandRepository, VendorOrderCommandRepository>();
-        services.AddScoped<IDeliveryAssignmentCommandRepository, DeliveryAssignmentCommandRepository>();
-        services.AddScoped<IDeliveryStatusHistoryCommandRepository, DeliveryStatusHistoryCommandRepository>();
-        services.AddScoped<IDeliverySlotCommandRepository, DeliverySlotCommandRepository>();
-        services.AddScoped<IDeliveryRouteCommandRepository, DeliveryRouteCommandRepository>();
-        services.AddScoped<IRouteStopCommandRepository, RouteStopCommandRepository>();
-        services.AddScoped<IShipmentCommandRepository, ShipmentCommandRepository>();
-        services.AddScoped<IProductSubstitutionCommandRepository, ProductSubstitutionCommandRepository>();
-        services.AddScoped<IOrderExceptionCommandRepository, OrderExceptionCommandRepository>();
-        services.AddScoped<IReturnRequestCommandRepository, ReturnRequestCommandRepository>();
-        services.AddScoped<IReturnItemCommandRepository, ReturnItemCommandRepository>();
-        services.AddScoped<IReturnReceiptCommandRepository, ReturnReceiptCommandRepository>();
-        services.AddScoped<IDriverLiabilityCommandRepository, DriverLiabilityCommandRepository>();
-        services.AddScoped<IRouteSettlementLineCommandRepository, RouteSettlementLineCommandRepository>();
 
         services.AddScoped<IEngagementDiscountClient, InProcessEngagementDiscountClient>();
         AddProofStorage(services, configuration);

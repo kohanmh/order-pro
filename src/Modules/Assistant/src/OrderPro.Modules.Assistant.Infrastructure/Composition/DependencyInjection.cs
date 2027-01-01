@@ -130,6 +130,7 @@ public static class DependencyInjection
             options.UseSqlServer(writeConnection,
                 sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Assistant)).AddModuleDomainOutbox<AssistantDbContext>(provider));
         services.AddModuleCommandPersistence<AssistantDbContext, IUnitOfWork, AssistantUnitOfWork>();
+        services.AddModuleCommandRepositories<AssistantDbContext>();
         services.AddModuleMessaging<AssistantWriteModule, AssistantDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes(Schemas.Assistant), new ModuleMessagingOptions(),
             Application.AssemblyReference.Assembly, startWorkers: false);
@@ -137,11 +138,6 @@ public static class DependencyInjection
         services.AddScoped<IAgentTurnQueryRepository, Turns.Queries.AgentTurnQueryRepository>();
         services.AddScoped<IConversationMessageQueryRepository, Messages.Queries.ConversationMessageQueryRepository>();
         services.AddScoped<ICustomerMemoryQueryRepository, Memories.Queries.CustomerMemoryQueryRepository>();
-        services.AddScoped<IConversationCommandRepository, Conversations.Commands.ConversationCommandRepository>();
-        services.AddScoped<IAgentTurnCommandRepository, Turns.Commands.AgentTurnCommandRepository>();
-        services.AddScoped<IConversationMessageCommandRepository, Messages.Commands.ConversationMessageCommandRepository>();
-        services.AddScoped<ICustomerMemoryCommandRepository, Memories.Commands.CustomerMemoryCommandRepository>();
-        services.AddScoped<ICheckoutPreviewCommandRepository, CheckoutPreviews.Commands.CheckoutPreviewCommandRepository>();
         return services;
     }
 

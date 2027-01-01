@@ -73,8 +73,8 @@ public static class NotificationInfrastructure
                 .AddModuleDomainOutbox<NotificationDbContext>(sp));
 
         services.AddModuleCommandPersistence<NotificationDbContext, IUnitOfWork, NotificationUnitOfWork>();
+        services.AddModuleCommandRepositories<NotificationDbContext>();
         services.AddScoped<IDeliveryLease>(sp => sp.GetRequiredService<NotificationDbContext>());
-        services.AddScoped<IDeliveryCommandRepository, DeliveryCommandRepository>();
         services.AddScoped<IChannelSender, WebPushSender>();
         services.AddScoped<ISmsProviderSender, GhasedakSmsSender>();
         services.AddScoped<ISmsProviderSender, FavaSmsSender>();

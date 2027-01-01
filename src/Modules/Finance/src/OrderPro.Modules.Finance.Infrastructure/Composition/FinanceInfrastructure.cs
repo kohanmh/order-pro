@@ -52,18 +52,8 @@ public static class FinanceInfrastructure
                 .AddModuleDomainOutbox<FinanceDbContext>(sp));
 
         services.AddModuleCommandPersistence<FinanceDbContext, IUnitOfWork, FinanceUnitOfWork>();
-        services.AddScoped<ICreditAccountCommandRepository, CreditAccountRepository>();
-        services.AddScoped<ICreditReservationCommandRepository, CreditReservationRepository>();
-        services.AddScoped<ICreditLedgerCommandRepository, CreditLedgerRepository>();
-        services.AddScoped<IWalletCommandRepository, WalletRepository>();
-        services.AddScoped<IWalletLedgerCommandRepository, WalletLedgerRepository>();
-        services.AddScoped<IWalletTopUpCommandRepository, WalletTopUpRepository>();
-        services.AddScoped<IWalletTransactionCommandRepository, WalletTransactionRepository>();
-        services.AddScoped<IInvoiceCommandRepository, InvoiceRepository>();
-        services.AddScoped<IPaymentEntryCommandRepository, PaymentEntryRepository>();
-        services.AddScoped<ICreditNoteCommandRepository, CreditNoteRepository>();
+        services.AddModuleCommandRepositories<FinanceDbContext>();
         services.AddModuleBusinessIdempotency<FinanceWriteModule, FinanceDbContext, FinanceIdempotencyPolicy>();
-        services.AddScoped<IReconciliationRunCommandRepository, ReconciliationRunRepository>();
         services.Configure<WalletReceiptStorageOptions>(configuration.GetSection(WalletReceiptStorageOptions.SectionName));
         services.AddSingleton<IWalletReceiptStore, FileSystemWalletReceiptStore>();
 

@@ -80,6 +80,7 @@ public static class DependencyInjection
         });
 
         services.AddModuleCommandPersistence<CustomersDbContext, ICustomersUnitOfWork, CustomersUnitOfWork>();
+        services.AddModuleCommandRepositories<CustomersDbContext>();
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersQueryModule),
             (_, _) => new DbConnectionFactory(readConnectionString));
         services.AddKeyedScoped<IDbConnectionFactory>(typeof(CustomersWriteModule),
@@ -93,7 +94,6 @@ public static class DependencyInjection
             enforceSchemaOwnership: true,
             useKeyedReadConnection: true,
             readTransactionQuery: ("Customers.CheckoutStoreEligibility", CheckoutStoreLease.EligibilitySql));
-        services.AddCustomersCommandRepositories();
         services.AddModuleBusinessIdempotency<CustomersWriteModule, CustomersDbContext, CustomersIdempotencyPolicy>();
         services.AddScoped<IStoreDelegationScope, VisitorStoreDelegationScope>();
         services.AddScoped<ICustomerCaller, CustomerSearchAuthorization>();

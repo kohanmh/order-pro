@@ -90,17 +90,10 @@ public static class EngagementInfrastructure
                 .AddModuleDomainOutbox<EngagementDbContext>(sp));
 
         services.AddModuleCommandPersistence<EngagementDbContext, IUnitOfWork, EngagementUnitOfWork>();
+        services.AddModuleCommandRepositories<EngagementDbContext>();
         services.AddScoped<IDiscountEvaluationContextResolver, DiscountEvaluationContextResolver>();
         services.AddScoped<IPromotionStatusEvaluator, PromotionStatusEvaluator>();
-        services.AddScoped<DiscountCommandRepository>();
-        services.AddScoped<IDiscountCommandRepository>(static sp => sp.GetRequiredService<DiscountCommandRepository>());
         services.AddScoped<IDiscountAdminPersistence, DiscountAdminPersistence>();
-        services.AddScoped<IDiscountReservationCommandRepository, DiscountReservationCommandRepository>();
-        services.AddScoped<IDiscountUsageCommandRepository, DiscountUsageCommandRepository>();
-        services.AddScoped<IBannerCommandRepository, BannerCommandRepository>();
-        services.AddScoped<IPromotionCommandRepository, PromotionCommandRepository>();
-        services.AddScoped<IPromotionReservationCommandRepository, PromotionReservationCommandRepository>();
-        services.AddScoped<IPushCampaignCommandRepository, PushCampaignCommandRepository>();
         services.AddModuleBusinessIdempotency<EngagementWriteModule, EngagementDbContext, EngagementIdempotencyPolicy>();
         services.AddScoped<IEngagementMutationCommitter, EngagementMutationCommitter>();
         services.AddScoped<ICampaignReceiptRetirement, CampaignReceiptRetirement>();

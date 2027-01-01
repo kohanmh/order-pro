@@ -90,15 +90,8 @@ public static class CatalogInfrastructure
         });
 
         services.AddModuleCommandPersistence<CatalogDbContext, IUnitOfWork, CatalogUnitOfWork>();
+        services.AddModuleCommandRepositories<CatalogDbContext>();
 
-        services.AddScoped<IBrandCommandRepository, BrandRepository>();
-        services.AddScoped<ITaxRateCommandRepository, TaxRateRepository>();
-        services.AddScoped<ICategoryCommandRepository, CategoryRepository>();
-        services.AddScoped<IProductCommandRepository, ProductRepository>();
-        services.AddScoped<IProductImageCommandRepository, ProductImageRepository>();
-        services.AddScoped<IHomepageSectionCommandRepository, HomepageSectionRepository>();
-        services.AddScoped<IWishlistItemCommandRepository, WishlistItemRepository>();
-        services.AddScoped<IProductStockAlertCommandRepository, ProductStockAlertRepository>();
         services.AddHttpContextAccessor();
         services.AddScoped<ICatalogStorefrontCaller, CatalogStorefrontCaller>();
         services.AddScoped<ICatalogMutationActor, CatalogMutationActor>();

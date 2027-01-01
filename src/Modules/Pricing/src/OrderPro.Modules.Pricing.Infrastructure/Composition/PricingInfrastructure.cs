@@ -54,14 +54,7 @@ public static class PricingInfrastructure
         });
 
         services.AddModuleCommandPersistence<PricingDbContext, IUnitOfWork, PricingUnitOfWork>();
-        services.AddScoped<IVendorCommandRepository, VendorRepository>();
-        services.AddScoped<IVendorBranchCommandRepository, VendorBranchRepository>();
-        services.AddScoped<
-            OrderPro.Modules.Pricing.Application.VendorBranches.Commands.SaveBranchCoverage.IBranchCoverageWriter,
-            BranchCoverageWriter>();
-        services.AddScoped<IVendorProductCommandRepository, VendorProductRepository>();
-        services.AddScoped<IVendorPriceCommandRepository, VendorPriceRepository>();
-        services.AddScoped<IVendorPriceHistoryCommandRepository, VendorPriceHistoryRepository>();
+        services.AddModuleCommandRepositories<PricingDbContext>();
         services.AddModuleBusinessIdempotency<PricingWriteModule, PricingDbContext, PricingIdempotencyPolicy>();
         services.AddScoped<IPricingCaller, PricingCaller>();
 

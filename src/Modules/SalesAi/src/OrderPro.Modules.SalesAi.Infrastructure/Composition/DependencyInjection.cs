@@ -44,16 +44,10 @@ public static class DependencyInjection
                 sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.SalesAi))
                 .AddModuleDomainOutbox<SalesAiDbContext>(provider));
         services.AddModuleCommandPersistence<SalesAiDbContext, IUnitOfWork, SalesAiUnitOfWork>();
+        services.AddModuleCommandRepositories<SalesAiDbContext>();
         services.AddModuleMessaging<SalesAiWriteModule, SalesAiDbContext, IUnitOfWork>(
             new ModuleMessagingRoutes(Schemas.SalesAi), new ModuleMessagingOptions(),
             Application.AssemblyReference.Assembly, startWorkers: false);
-        services.AddScoped<IDailySalesBriefingCommandRepository, DailySalesBriefingCommandRepository>();
-        services.AddScoped<ISalesDecisionCommandRepository, SalesDecisionCommandRepository>();
-        services.AddScoped<IPersonalizedOfferCommandRepository, PersonalizedOfferCommandRepository>();
-        services.AddScoped<IPersonalizedOfferEventCommandRepository, PersonalizedOfferEventCommandRepository>();
-        services.AddScoped<ISalesOpportunityCommandRepository, SalesOpportunityCommandRepository>();
-        services.AddScoped<ISalesPolicyCommandRepository, SalesPolicyCommandRepository>();
-        services.AddScoped<IVisitSlotCommandRepository, VisitSlotCommandRepository>();
         services.AddScoped<OrderPro.Modules.SalesAi.Application.Briefings.Queries.GetBriefing.IGetBriefingQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Briefings.Queries.GetBriefingQueryRepository>();
         services.AddScoped<OrderPro.Modules.SalesAi.Application.Briefings.Queries.GetBriefings.IGetBriefingsQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Briefings.Queries.GetBriefingsQueryRepository>();
         services.AddScoped<OrderPro.Modules.SalesAi.Application.Briefings.Queries.SearchBriefings.ISearchBriefingsQueryRepository, OrderPro.Modules.SalesAi.Infrastructure.Briefings.Queries.SearchBriefingsQueryRepository>();
