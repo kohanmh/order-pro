@@ -1,37 +1,42 @@
-using OrderPro.Modules.Catalog.Bootstrapper;
-using OrderPro.Modules.Customers.Bootstrapper;
-using OrderPro.Modules.Engagement.Bootstrapper;
-using OrderPro.Modules.MarketingIntel.Bootstrapper;
-using OrderPro.Modules.Assistant.Bootstrapper;
-using OrderPro.Modules.SalesAi.Bootstrapper;
-using OrderPro.Modules.Notification.Bootstrapper;
-using OrderPro.Modules.FieldSales.Bootstrapper;
-using OrderPro.Modules.Finance.Bootstrapper;
-using OrderPro.Modules.Identity.Bootstrapper;
-using OrderPro.Modules.Inventory.Bootstrapper;
-using OrderPro.Modules.Ordering.Bootstrapper;
-using OrderPro.Modules.Pricing.Bootstrapper;
-using OrderPro.Modules.DataImport.Bootstrapper;
+using MassTransit;
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 
 namespace OrderPro.Api.Extensions;
 
 internal static class ModuleRegistrationExtensions
 {
-    internal static void AddOrderProModules(this IServiceCollection services, IConfiguration configuration, IConfiguration customersConfiguration)
+    internal static IModuleBootstrapper[] DiscoverModules() =>
+        ModuleBootstrapperDiscovery.FromHost(typeof(ModuleRegistrationExtensions).Assembly);
+
+    internal static void AddOrderProModules(this IServiceCollection services, IReadOnlyList<IModuleBootstrapper> modules,
+        Func<IModuleBootstrapper, IConfiguration> configuration)
     {
-        services.AddIdentityModule(configuration.ForModule("identity"));
-        services.AddCustomersModule(customersConfiguration);
-        services.AddCatalogModule(configuration.ForModule("catalog"));
-        services.AddOrderingModule(configuration.ForModule("ordering"));
-        services.AddPricingModule(configuration.ForModule("pricing"));
-        services.AddInventoryModule(configuration.ForModule("inventory"));
-        services.AddFinanceModule(configuration.ForModule("finance"));
-        services.AddFieldSalesModule(configuration.ForModule("fieldsales"));
-        services.AddEngagementModule(configuration.ForModule("engagement"));
-        services.AddNotificationModule(configuration.ForModule("notification"));
-        services.AddMarketingIntelModule(configuration.ForModule("marketingintel"));
-        services.AddAssistantModule(configuration.ForModule("assistant"));
-        services.AddSalesAiModule(configuration.ForModule("salesai"));
-        services.AddDataImportModule(configuration.ForModule("dataImport"));
+        foreach (IModuleBootstrapper module in modules)
+        {
+            module.RegisterServices(services, configuration(module));
+        }
+    }
+
+    internal static Action<IRegistrationConfigurator, string>[] ConfigureModuleConsumers(
+        this IReadOnlyList<IModuleBootstrapper> modules, Func<IModuleBootstrapper, IConfiguration> configuration,
+        string redisConnectionString)
+    {
+        List<Action<IRegistrationConfigurator, string>> consumers = [];
+        foreach (IModuleBootstrapper module in modules.OrderBy(module => module.ConsumerOrder ?? int.MaxValue)
+                     .ThenBy(module => module.Name, StringComparer.Ordinal))
+        {
+            Action<IRegistrationConfigurator, string>? callback = module.ConfigureConsumers(configuration(module), redisConnectionString);
+            if (module.ConsumerOrder.HasValue != (callback is not null))
+            {
+                throw new InvalidOperationException($"Module {module.Name} must declare both its consumer order and configuration, or neither.");
+            }
+
+            if (callback is not null)
+            {
+                consumers.Add(callback);
+            }
+        }
+
+        return [.. consumers];
     }
 }

@@ -7,16 +7,9 @@ using OrderPro.Api.Middleware;
 using OrderPro.Api.Configurations;
 using OrderPro.BuildingBlocks.Application;
 using OrderPro.BuildingBlocks.Infrastructure;
+using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
-using OrderPro.Modules.Catalog.Bootstrapper;
-using OrderPro.Modules.Customers.Bootstrapper;
-using OrderPro.Modules.Notification.Bootstrapper;
-using OrderPro.Modules.Finance.Bootstrapper;
-using OrderPro.Modules.Identity.Bootstrapper;
-using OrderPro.Modules.Inventory.Bootstrapper;
-using OrderPro.Modules.Ordering.Bootstrapper;
-using OrderPro.Modules.Pricing.Bootstrapper;
 using Serilog;
 using OrderPro.Api.OpenTelemetry;
 using OrderPro.BuildingBlocks.Infrastructure.EventBus;
@@ -42,28 +35,14 @@ builder.Services.AddSwaggerGen(options =>
     options.CustomSchemaIds(t => t.FullName?.Replace("+", "."));
 });
 
-builder.Services.AddApplication([
-    OrderPro.Modules.Identity.Application.AssemblyReference.Assembly,
-    CustomersModule.ApplicationAssembly,
-    CatalogModule.ApplicationAssembly,
-    OrderPro.Modules.Ordering.Application.AssemblyReference.Assembly,
-    OrderPro.Modules.Pricing.Application.AssemblyReference.Assembly,
-    InventoryModule.ApplicationAssembly,
-    FinanceModule.ApplicationAssembly,
-    OrderPro.Modules.FieldSales.Application.AssemblyReference.Assembly,
-    OrderPro.Modules.Engagement.Application.AssemblyReference.Assembly,
-    OrderPro.Modules.Notification.Application.AssemblyReference.Assembly,
-    OrderPro.Modules.MarketingIntel.Application.AssemblyReference.Assembly,
-    OrderPro.Modules.Assistant.Application.AssemblyReference.Assembly,
-    OrderPro.Modules.SalesAi.Application.AssemblyReference.Assembly,
-    OrderPro.Modules.DataImport.Application.AssemblyReference.Assembly
-]);
+IModuleBootstrapper[] modules = ModuleRegistrationExtensions.DiscoverModules();
+builder.Services.AddApplication([.. modules.Select(module => module.ApplicationAssembly)]);
 
 string redisConnectionString = builder.Configuration.GetConnectionString("Cache")!;
 string rabbitMqConnectionString = builder.Configuration.GetConnectionString("Queue")!;
 var rabbitMqSettings = new RabbitMqSettings(rabbitMqConnectionString);
 
-builder.Configuration.AddModuleConfiguration(["customers", "identity", "catalog", "ordering", "pricing", "inventory", "finance", "fieldsales", "engagement", "notification", "marketingintel", "assistant", "salesai", "dataImport"], builder.Environment);
+builder.Configuration.AddModuleConfiguration([.. modules.OrderBy(module => module.ConfigurationOrder).ThenBy(module => module.Name, StringComparer.Ordinal).Select(module => module.Name)], builder.Environment);
 
 if (builder.Environment.IsDevelopment() ||
     builder.Environment.IsEnvironment("Local") ||
@@ -75,21 +54,14 @@ if (builder.Environment.IsDevelopment() ||
 
 string databaseConnectionString = DbConnectionFactory.GetRequiredConnectionString(builder.Configuration, "ReadDatabase");
 _ = DbConnectionFactory.GetRequiredConnectionString(builder.Configuration, "WriteDatabase");
-IConfiguration catalogConfiguration = builder.Configuration.ForModule("catalog");
-IConfiguration customersConfiguration = builder.Configuration.ForCustomers(builder.Environment, args);
+Dictionary<string, IConfiguration> moduleConfigurations = modules.ToDictionary(module => module.Name, module =>
+    module.UseExternalConnectionOverrides
+        ? builder.Configuration.ForModuleWithExternalConnectionOverrides(module.Name, builder.Environment, args)
+        : builder.Configuration.ForModule(module.Name), StringComparer.OrdinalIgnoreCase);
 
 builder.Services.AddInfrastructure(
     DiagnosticsConfig.ServiceName,
-    [
-        OrderingModule.ConfigureConsumers(redisConnectionString, builder.Configuration.ForModule("ordering")),
-        CustomersModule.ConfigureConsumers(customersConfiguration),
-        CatalogModule.ConfigureConsumers(catalogConfiguration),
-        PricingModule.ConfigureConsumers(builder.Configuration.ForModule("pricing")),
-        InventoryModule.ConfigureConsumers(builder.Configuration.ForModule("inventory")),
-        FinanceModule.ConfigureConsumers(builder.Configuration.ForModule("finance")),
-        NotificationModule.ConfigureConsumers(builder.Configuration.ForModule("notification")),
-        IdentityModule.ConfigureConsumers(builder.Configuration.ForModule("identity"))
-    ],
+    modules.ConfigureModuleConsumers(module => moduleConfigurations[module.Name], redisConnectionString),
     rabbitMqSettings,
     databaseConnectionString,
     redisConnectionString,
@@ -102,7 +74,7 @@ builder.Services.AddHealthChecks()
     .AddRabbitMqHealthCheck(rabbitMqSettings)
     .AddUrlGroup(keyCloakHealthUri);
 
-builder.Services.AddOrderProModules(builder.Configuration, customersConfiguration);
+builder.Services.AddOrderProModules(modules, module => moduleConfigurations[module.Name]);
 
 builder.Services.AddCorsConfiguration(builder.Configuration);
 builder.Services.AddRateLimitingConfiguration();

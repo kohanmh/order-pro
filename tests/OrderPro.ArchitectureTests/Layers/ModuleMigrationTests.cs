@@ -134,7 +134,7 @@ public sealed class ModuleMigrationTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(configuration);
-        services.AddOrderProModules(configuration, configuration.ForModule("customers"));
+        services.AddOrderProModules(ModuleRegistrationExtensions.DiscoverModules(), module => configuration.ForModule(module.Name));
         return services;
     }
 

@@ -19,7 +19,7 @@ internal static class ConfigurationExtensions
             .AddConfiguration(configuration.GetSection($"ModuleConnectionOverrides:{module}"))
             .Build();
 
-    internal static IConfiguration ForCustomers(this IConfiguration configuration, IHostEnvironment environment, string[] args)
+    internal static IConfiguration ForModuleWithExternalConnectionOverrides(this IConfiguration configuration, string module, IHostEnvironment environment, string[] args)
     {
         using var external = new ConfigurationManager();
         if (environment.IsDevelopment() || environment.IsEnvironment("Local") || environment.IsEnvironment("Local-stage"))
@@ -29,7 +29,7 @@ internal static class ConfigurationExtensions
 
         external.AddEnvironmentVariables();
         external.AddCommandLine(args);
-        IConfigurationSection connections = external.GetSection("ModuleConnectionOverrides:customers:ConnectionStrings");
+        IConfigurationSection connections = external.GetSection($"ModuleConnectionOverrides:{module}:ConnectionStrings");
         var overrides = new Dictionary<string, string?>();
         foreach (string name in new[] { "ReadDatabase", "WriteDatabase" })
         {
@@ -40,7 +40,7 @@ internal static class ConfigurationExtensions
         }
 
         return new ConfigurationBuilder()
-            .AddConfiguration(configuration.ForModule("customers"))
+            .AddConfiguration(configuration.ForModule(module))
             .AddInMemoryCollection(overrides)
             .Build();
     }

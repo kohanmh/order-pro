@@ -37,4 +37,16 @@
     <ProjectReference Include="..\..\Modules\DataImport\src\OrderPro.Modules.DataImport.Bootstrapper\OrderPro.Modules.DataImport.Bootstrapper.csproj" />
   </ItemGroup>
 
+  <Target Name="DeclareModuleBootstrapperManifest" BeforeTargets="GetAssemblyAttributes">
+    <ItemGroup>
+      <_ModuleBootstrapperReference Include="@(ProjectReference)"
+          Condition="$([System.String]::Copy('%(ProjectReference.Filename)').EndsWith('.Bootstrapper'))" />
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute"
+          Condition="'%(_ModuleBootstrapperReference.Filename)' != ''">
+        <_Parameter1>OrderPro.ModuleBootstrapper</_Parameter1>
+        <_Parameter2>%(_ModuleBootstrapperReference.Filename)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
 </Project>
