@@ -5,6 +5,7 @@ using OrderPro.Modules.DataImport.Domain.ImportRecords;
 
 namespace OrderPro.Modules.DataImport.Infrastructure.Apply.StoreVendorBranches;
 
+[EtlRegistrationOrder(70)]
 internal sealed partial class StoreVendorBranchesImportApplicator(
     ICustomersImportApi customerApi,
     ILogger<StoreVendorBranchesImportApplicator> logger) : IImportEntityApplicator

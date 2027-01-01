@@ -5,6 +5,7 @@ using OrderPro.Modules.DataImport.Domain.ImportRecords;
 
 namespace OrderPro.Modules.DataImport.Infrastructure.Apply.Categories;
 
+[EtlRegistrationOrder(20)]
 internal sealed partial class CategoriesImportApplicator(
     ICatalogImportApi catalogApi,
     ILogger<CategoriesImportApplicator> logger) : IImportEntityApplicator

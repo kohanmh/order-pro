@@ -5,6 +5,7 @@ using OrderPro.Modules.DataImport.Infrastructure.Extract.Source;
 
 namespace OrderPro.Modules.DataImport.Infrastructure.Extract.Readers.Products;
 
+[EtlRegistrationOrder(10)]
 internal sealed class ProductsEtlTableReader(IDapperQueryExecutor<DataImportSourceQueryModule> executor) : IEtlTableReader
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);

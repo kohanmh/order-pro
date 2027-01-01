@@ -1,4 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.Modules.DataImport.Infrastructure.Apply;
+using OrderPro.Modules.DataImport.Bootstrapper;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
@@ -15,6 +19,32 @@ namespace OrderPro.Modules.DataImport.ArchitectureTests;
 
 public sealed class DataImportArchitectureTests
 {
+    [Fact]
+    public void Etl_discovery_preserves_every_scoped_registration_and_dependency_order()
+    {
+        IServiceCollection services = new ServiceCollection();
+        IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["ConnectionStrings:WriteDatabase"] = "Server=localhost;Database=Unused;Integrated Security=true" }).Build();
+        services.AddDataImportModule(configuration);
+        services.AddDiscoveredEtlServices();
+
+        AssertRegistrations(typeof(IEtlTableReader),
+            ["ProductsEtlTableReader", "CategoriesEtlTableReader", "BrandsEtlTableReader", "ProductCategoriesEtlTableReader",
+             "VendorProductsEtlTableReader", "VendorPricesEtlTableReader", "StoresEtlTableReader", "CustomersEtlTableReader", "StoreVendorBranchesEtlTableReader"]);
+        AssertRegistrations(typeof(IImportEntityApplicator),
+            ["BrandsImportApplicator", "CategoriesImportApplicator", "ProductsImportApplicator", "ProductCategoriesImportApplicator",
+             "CustomersImportApplicator", "StoresImportApplicator", "StoreVendorBranchesImportApplicator"]);
+
+        void AssertRegistrations(Type contract, string[] expected)
+        {
+            ServiceDescriptor[] registrations = services.Where(service => service.ServiceType == contract).ToArray();
+            Assert.Equal(expected, registrations.Select(service => service.ImplementationType!.Name));
+            Assert.All(registrations, service => Assert.Equal(ServiceLifetime.Scoped, service.Lifetime));
+            Assert.Equal(contract.Assembly.DefinedTypes.Count(type => type.IsClass && !type.IsAbstract
+                && !type.ContainsGenericParameters && contract.IsAssignableFrom(type)), registrations.Length);
+        }
+    }
+
     [Fact]
     public void Generic_domain_and_command_persistence_are_owned_by_the_module()
     {
