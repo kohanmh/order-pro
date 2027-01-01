@@ -6,6 +6,7 @@ using OrderPro.Modules.Ordering.Application.Orders.Commands.ApplyDistributorTran
 
 namespace OrderPro.Modules.Ordering.Application.Events;
 
+[IntegrationEventRoute(typeof(DistributorOrderOutcomeUnknownIntegrationEvent), "inventory", "ordering.distributor-outcomeunknown", "distributor-order-outcomeunknown-integration-event", 1)]
 internal sealed class DistributorOrderOutcomeUnknownIntegrationEventHandler(ISender sender)
     : IntegrationEventHandler<DistributorOrderOutcomeUnknownIntegrationEvent>
 {

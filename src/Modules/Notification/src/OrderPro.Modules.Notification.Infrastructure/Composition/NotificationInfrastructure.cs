@@ -75,15 +75,10 @@ public static class NotificationInfrastructure
         services.AddSingleton<IVapidPublicKey, ConfiguredVapidPublicKey>();
         services.AddScoped<IMarketingGate, MarketingGate>();
         services.AddScoped<ICampaignOutcomeClient, CampaignOutcomeClient>();
-        foreach (Type handler in handlers.GetTypes().Where(type => !type.IsAbstract && type.IsAssignableTo(typeof(IIntegrationEventHandler))))
-        {
-            services.TryAddScoped(handler);
-        }
 
         var routes = new ModuleMessagingRoutes("notification", preserveLegacyTypedInbox: true);
-        routes.AddInboxHandler<OrderPlacedNotificationRequestedIntegrationEvent>(handlers, "ordering", "notification.order-placed");
         services.AddModuleMessaging<NotificationWriteModule, NotificationDbContext, IUnitOfWork>(
-            routes, MessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly);
+            routes, MessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true);
     }
 
     private static void RemoveSmsResilienceHandlers(IList<DelegatingHandler> handlers, IServiceProvider _)
@@ -108,10 +103,9 @@ public static class NotificationInfrastructure
         return options;
     }
 
-    public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
+    public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options, System.Reflection.Assembly handlerAssembly)
     {
         registration.AddModuleEnvelopeConsumer<NotificationDbContext, IUnitOfWork>("notification", options);
-        registration.AddModuleContractConsumer<NotificationDbContext, IUnitOfWork, OrderPlacedNotificationRequestedIntegrationEvent>(
-            "order-placed-notification-requested-integration-event", instanceId);
+        registration.AddDiscoveredModuleContractConsumers<NotificationDbContext, IUnitOfWork>(handlerAssembly, instanceId);
     }
 }

@@ -6,6 +6,7 @@ using OrderPro.Modules.Identity.IntegrationEvents;
 
 namespace OrderPro.Modules.Customers.Presentation.Customers.Events;
 
+[IntegrationEventRoute(typeof(UserRegisteredIntegrationEvent), "identity", "customers.user-registered", "user-registered-integration-event", 1)]
 internal sealed class UserRegisteredIntegrationEventHandler(ISender sender)
     : IntegrationEventHandler<UserRegisteredIntegrationEvent>
 {

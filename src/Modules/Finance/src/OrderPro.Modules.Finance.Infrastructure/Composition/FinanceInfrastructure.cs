@@ -47,15 +47,8 @@ public static class FinanceInfrastructure
         services.Configure<WalletReceiptStorageOptions>(configuration.GetSection(WalletReceiptStorageOptions.SectionName));
         services.AddSingleton<IWalletReceiptStore, FileSystemWalletReceiptStore>();
 
-        foreach (Type handler in presentation.GetTypes().Where(type => !type.IsAbstract && type.IsAssignableTo(typeof(IIntegrationEventHandler))))
-        {
-            services.TryAddScoped(handler);
-        }
         var routes = new ModuleMessagingRoutes("finance", preserveLegacyTypedInbox: true);
-        routes.AddInboxHandler<InvoiceIssuanceRequestedIntegrationEvent>(presentation, "ordering", "finance.invoice-issuance-requested");
-        routes.AddOutgoing<InvoiceIssuedIntegrationEvent>();
-        routes.AddOutgoing<InvoiceIssuanceFailedIntegrationEvent>();
-        services.AddModuleMessaging<FinanceWriteModule, FinanceDbContext, IUnitOfWork>(routes, GetMessagingOptions(configuration), presentation, domainHandlersAssembly: Application.AssemblyReference.Assembly);
+        services.AddModuleMessaging<FinanceWriteModule, FinanceDbContext, IUnitOfWork>(routes, GetMessagingOptions(configuration), presentation, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
     }
 
     public static ModuleMessagingOptions GetMessagingOptions(IConfiguration configuration)
@@ -65,9 +58,9 @@ public static class FinanceInfrastructure
         return options;
     }
 
-    public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
+    public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options, System.Reflection.Assembly handlerAssembly)
     {
         registration.AddModuleEnvelopeConsumer<FinanceDbContext, IUnitOfWork>("finance", options);
-        registration.AddModuleContractConsumer<FinanceDbContext, IUnitOfWork, InvoiceIssuanceRequestedIntegrationEvent>("invoice-issuance-requested-integration-event", instanceId);
+        registration.AddDiscoveredModuleContractConsumers<FinanceDbContext, IUnitOfWork>(handlerAssembly, instanceId);
     }
 }

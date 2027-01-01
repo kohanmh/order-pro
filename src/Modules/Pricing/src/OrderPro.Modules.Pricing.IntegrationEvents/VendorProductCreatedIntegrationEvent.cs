@@ -2,6 +2,7 @@
 
 namespace OrderPro.Modules.Pricing.IntegrationEvents;
 
+[PublishedIntegrationEvent(1)]
 public sealed class VendorProductCreatedIntegrationEvent : IntegrationEvent
 {
     public VendorProductCreatedIntegrationEvent(

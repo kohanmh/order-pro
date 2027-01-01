@@ -14,7 +14,8 @@ namespace OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 public static class ModuleMessagingRegistration
 {
     public static void AddModuleMessaging<TModule, TDbContext, TUnitOfWork>(this IServiceCollection services,
-        ModuleMessagingRoutes routes, ModuleMessagingOptions settings, Assembly handlers, bool startWorkers = true, Assembly? domainHandlersAssembly = null)
+        ModuleMessagingRoutes routes, ModuleMessagingOptions settings, Assembly handlers, bool startWorkers = true, Assembly? domainHandlersAssembly = null,
+        bool discoverIntegrationHandlers = false, Assembly? integrationContractsAssembly = null)
         where TDbContext : DbContext where TUnitOfWork : class, ICommandUnitOfWork
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -30,6 +31,16 @@ public static class ModuleMessagingRegistration
         if (domainHandlersAssembly is not null)
         {
             ModuleDomainEventRegistration.AddHandlers(services, routes, domainHandlersAssembly);
+        }
+
+        if (discoverIntegrationHandlers)
+        {
+            ModuleIntegrationEventRegistration.AddHandlers(services, routes, handlers);
+        }
+
+        if (integrationContractsAssembly is not null)
+        {
+            ModuleIntegrationEventRegistration.AddOutgoing(routes, integrationContractsAssembly);
         }
 
         services.AddModuleInbox<TDbContext, TUnitOfWork>(handlers, consumerOutbox: true);

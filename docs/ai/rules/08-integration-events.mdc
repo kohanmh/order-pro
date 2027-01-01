@@ -31,6 +31,10 @@ For Customers, follow the [Customers reference rule](12-customers-reference.mdc)
 
 Pass the owning module Application assembly explicitly as `domainHandlersAssembly` to `AddModuleMessaging`. BuildingBlocks discovers concrete closed `IDomainEventHandler<T>` implementations, registers them scoped by concrete type, and derives exact local event routes. Handlers for the same event run in deterministic ordinal full-name order; do not make handlers depend on registration order. Enable the owning Unified worker when introducing a domain handler. Preserve existing domain event type names, persisted source/version/IDs, Integration Event declarations, Inbox HandlerKey values and RabbitMQ endpoints. Explicit route registration remains available for isolated fixtures.
 
+## Integration event composition
+
+Annotate each concrete consumer handler with `IntegrationEventRoute`: exact contract type, stable Source, HandlerKey, typed RabbitMQ endpoint and Version. Pass the designated handler assembly to Unified messaging with `discoverIntegrationHandlers: true`, and use the same assembly for `AddDiscoveredModuleContractConsumers`. BuildingBlocks registers scoped handlers, inbox routes and closed typed consumers from that metadata. Do not derive persisted identities or endpoint names from class names, and do not scan arbitrary assemblies. An unannotated handler is a configuration error. Use `PublishedIntegrationEvent(version)` on explicitly supported transactional Outbox contracts and pass the owning contracts assembly as `integrationContractsAssembly`. Do not opt saga-only typed publications into the Outbox implicitly. Preserve existing envelope consumers, InstanceId, source headers, failure policies and historical routes. Explicit registration remains supported for isolated fixtures.
+
 ## Existing non-Unified Outbox path
 
 ```text

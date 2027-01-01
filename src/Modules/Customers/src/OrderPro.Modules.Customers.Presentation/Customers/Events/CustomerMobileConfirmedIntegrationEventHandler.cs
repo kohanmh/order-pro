@@ -6,6 +6,7 @@ using OrderPro.Modules.Identity.IntegrationEvents;
 
 namespace OrderPro.Modules.Customers.Presentation.Customers.Events;
 
+[IntegrationEventRoute(typeof(CustomerMobileConfirmedIntegrationEvent), "identity", "customers.mobile-confirmed", "customer-mobile-confirmed-integration-event", 1)]
 internal sealed class CustomerMobileConfirmedIntegrationEventHandler(ISender sender)
     : IntegrationEventHandler<CustomerMobileConfirmedIntegrationEvent>
 {

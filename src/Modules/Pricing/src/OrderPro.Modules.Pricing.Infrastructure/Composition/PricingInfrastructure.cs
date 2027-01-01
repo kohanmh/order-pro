@@ -52,11 +52,8 @@ public static class PricingInfrastructure
         services.AddHttpContextAccessor();
 
         var routes = new ModuleMessagingRoutes("pricing");
-        routes.AddOutgoing<VendorProductCreatedIntegrationEvent>();
-        routes.AddOutgoing<VendorProductUpdatedIntegrationEvent>();
-        routes.AddOutgoing<VendorProductArchivedIntegrationEvent>();
         services.AddModuleMessaging<PricingWriteModule, PricingDbContext, IUnitOfWork>(
-            routes, GetPricingMessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly);
+            routes, GetPricingMessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
     }
 
     public static ModuleMessagingOptions GetPricingMessagingOptions(IConfiguration configuration)

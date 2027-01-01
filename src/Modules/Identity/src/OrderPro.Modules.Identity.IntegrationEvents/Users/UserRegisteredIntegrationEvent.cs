@@ -2,6 +2,7 @@ using OrderPro.BuildingBlocks.Application.EventBus;
 
 namespace OrderPro.Modules.Identity.IntegrationEvents;
 
+[PublishedIntegrationEvent(1)]
 public sealed class UserRegisteredIntegrationEvent : IntegrationEvent
 {
     public UserRegisteredIntegrationEvent(

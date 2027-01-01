@@ -5,6 +5,7 @@ using OrderPro.Modules.Inventory.IntegrationEvents;
 
 namespace OrderPro.Modules.Inventory.Presentation.Events;
 
+[IntegrationEventRoute(typeof(InventoryReservationRequestedIntegrationEvent), "ordering", "inventory.reservation-requested", "inventory-reservation-requested-integration-event", 1)]
 internal sealed class InventoryReservationRequestedIntegrationEventHandler(ISender sender)
     : IntegrationEventHandler<InventoryReservationRequestedIntegrationEvent>
 {

@@ -2,6 +2,7 @@ using OrderPro.BuildingBlocks.Application.EventBus;
 
 namespace OrderPro.Modules.Ordering.IntegrationEvents;
 
+[PublishedIntegrationEvent(1)]
 public sealed class OrderCompletedIntegrationEvent : IntegrationEvent
 {
     public OrderCompletedIntegrationEvent(

@@ -8,6 +8,7 @@ using OrderPro.Modules.Notification.IntegrationEvents;
 
 namespace OrderPro.Modules.Notification.Presentation.Events;
 
+[IntegrationEventRoute(typeof(OrderPlacedNotificationRequestedIntegrationEvent), "ordering", "notification.order-placed", "order-placed-notification-requested-integration-event", 1)]
 internal sealed class OrderPlacedNotificationRequestedIntegrationEventHandler(ISender sender)
     : IntegrationEventHandler<OrderPlacedNotificationRequestedIntegrationEvent>
 {

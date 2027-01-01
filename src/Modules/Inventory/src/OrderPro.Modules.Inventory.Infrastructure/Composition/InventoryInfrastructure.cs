@@ -48,19 +48,9 @@ public static class InventoryInfrastructure
         services.AddScoped<IDistributorReservationLookup, DistributorReservationLookup>();
         services.ConfigureOptions<ConfigureProcessDistributorTransferEventsJob>();
         services.AddHttpContextAccessor();
-        foreach (Type handler in handlers.GetTypes().Where(type => !type.IsAbstract && type.IsAssignableTo(typeof(IIntegrationEventHandler))))
-        {
-            services.TryAddScoped(handler);
-        }
         var routes = new ModuleMessagingRoutes("inventory", preserveLegacyTypedInbox: true);
-        routes.AddInboxHandler<InventoryReservationRequestedIntegrationEvent>(handlers, "ordering", "inventory.reservation-requested");
-        routes.AddInboxHandler<InventoryReleaseRequestedIntegrationEvent>(handlers, "ordering", "inventory.release-requested");
-        routes.AddOutgoing<InventoryReservedIntegrationEvent>();
-        routes.AddOutgoing<DistributorOrderAcceptedIntegrationEvent>();         routes.AddOutgoing<DistributorOrderRejectedIntegrationEvent>();         routes.AddOutgoing<DistributorOrderReconciledIntegrationEvent>();         routes.AddOutgoing<DistributorOrderOutcomeUnknownIntegrationEvent>();
-        routes.AddOutgoing<InventoryReleasedIntegrationEvent>();
-        routes.AddOutgoing<InventoryReservationFailedIntegrationEvent>();
         services.AddModuleMessaging<InventoryWriteModule, InventoryDbContext, IUnitOfWork>(routes,
-            GetInventoryMessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly);
+            GetInventoryMessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
     }
 
     public static ModuleMessagingOptions GetInventoryMessagingOptions(IConfiguration configuration)
@@ -86,10 +76,9 @@ public static class InventoryInfrastructure
         return options;
     }
 
-    public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
+    public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options, System.Reflection.Assembly handlerAssembly)
     {
         registration.AddModuleEnvelopeConsumer<InventoryDbContext, IUnitOfWork>("inventory", options);
-        registration.AddModuleContractConsumer<InventoryDbContext, IUnitOfWork, InventoryReservationRequestedIntegrationEvent>("inventory-reservation-requested-integration-event", instanceId);
-        registration.AddModuleContractConsumer<InventoryDbContext, IUnitOfWork, InventoryReleaseRequestedIntegrationEvent>("inventory-release-requested-integration-event", instanceId);
+        registration.AddDiscoveredModuleContractConsumers<InventoryDbContext, IUnitOfWork>(handlerAssembly, instanceId);
     }
 }

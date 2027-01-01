@@ -27,6 +27,6 @@ public static class InventoryModule
     public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration)
     {
         ModuleMessagingOptions options = InventoryInfrastructure.GetInventoryMessagingOptions(configuration);
-        return (registration, instanceId) => InventoryInfrastructure.ConfigureConsumers(registration, instanceId, options);
+        return (registration, instanceId) => InventoryInfrastructure.ConfigureConsumers(registration, instanceId, options, Presentation.AssemblyReference.Assembly);
     }
 }

@@ -129,10 +129,8 @@ public static class IdentityInfrastructure
         services.AddScoped<IPermissionService, PermissionService>();
 
         var routes = new ModuleMessagingRoutes("identity");
-        routes.AddOutgoing<UserRegisteredIntegrationEvent>();
-        routes.AddOutgoing<CustomerMobileConfirmedIntegrationEvent>();
         services.AddModuleMessaging<IdentityWriteModule, IdentityDbContext, IUnitOfWork>(
-            routes, GetMessagingOptions(configuration), Application.AssemblyReference.Assembly, domainHandlersAssembly: Application.AssemblyReference.Assembly);
+            routes, GetMessagingOptions(configuration), Application.AssemblyReference.Assembly, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
     }
 
     private static string? ReadRuntimeValue(IConfiguration configuration, string key) =>

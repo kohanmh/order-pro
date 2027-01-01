@@ -12,11 +12,6 @@ public static class DependencyInjection
         services.AddEndpoints(AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
 
-        foreach (Type handler in AssemblyReference.Assembly.GetTypes()
-                     .Where(type => type.IsClass && !type.IsAbstract && type.IsAssignableTo(typeof(IIntegrationEventHandler))))
-        {
-            services.TryAddScoped(handler);
-        }
 
         return services;
     }

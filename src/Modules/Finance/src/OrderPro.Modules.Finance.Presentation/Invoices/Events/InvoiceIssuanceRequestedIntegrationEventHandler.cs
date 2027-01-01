@@ -11,6 +11,7 @@ using OrderPro.Modules.Finance.IntegrationEvents;
 
 namespace OrderPro.Modules.Finance.Presentation.Events;
 
+[IntegrationEventRoute(typeof(InvoiceIssuanceRequestedIntegrationEvent), "ordering", "finance.invoice-issuance-requested", "invoice-issuance-requested-integration-event", 1)]
 internal sealed class InvoiceIssuanceRequestedIntegrationEventHandler(
     ISender sender,
     ITransactionalEventPublisher<FinanceWriteModule> bus,

@@ -27,6 +27,6 @@ public static class CatalogModule
     public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration)
     {
         ModuleMessagingOptions options = CatalogInfrastructure.GetCatalogMessagingOptions(configuration);
-        return (registration, instanceId) => CatalogInfrastructure.ConfigureConsumers(registration, instanceId, options);
+        return (registration, instanceId) => CatalogInfrastructure.ConfigureConsumers(registration, instanceId, options, Presentation.AssemblyReference.Assembly);
     }
 }

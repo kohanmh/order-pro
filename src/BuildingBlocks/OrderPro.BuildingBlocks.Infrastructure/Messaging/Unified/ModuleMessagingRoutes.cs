@@ -38,10 +38,13 @@ public sealed class ModuleMessagingRoutes
         AddInboxHandler(typeof(TEvent), assembly.GetTypes().Single(type => !type.IsAbstract
             && type.IsAssignableTo(typeof(IIntegrationEventHandler<TEvent>))), source, handlerKey, version);
 
-    public void AddOutgoing<TEvent>(int version = 1) where TEvent : class, IIntegrationEvent
+    public void AddOutgoing<TEvent>(int version = 1) where TEvent : class, IIntegrationEvent =>
+        AddOutgoing(typeof(TEvent), version);
+
+    internal void AddOutgoing(Type contract, int version)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(version, 1);
-        outbound.Add((MessageUrn.ForTypeString<TEvent>(), version), typeof(TEvent));
+        outbound.Add((MessageUrn.ForTypeString(contract), version), contract);
     }
 
     public void AddDomainHandler<TEvent, THandler>()
@@ -101,7 +104,7 @@ public sealed class ModuleMessagingRoutes
 
     internal static string Queue(string module) => $"orderpro-module-{module}";
 
-    private void AddInboxHandler(Type contract, Type handler, string source, string handlerKey, int version)
+    internal void AddInboxHandler(Type contract, Type handler, string source, string handlerKey, int version)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(handlerKey);
         var registration = new InboxRoute(contract, handler, ValidateModule(source), handlerKey, version);

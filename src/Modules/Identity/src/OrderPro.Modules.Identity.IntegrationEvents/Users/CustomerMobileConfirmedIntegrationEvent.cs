@@ -2,6 +2,7 @@ using OrderPro.BuildingBlocks.Application.EventBus;
 
 namespace OrderPro.Modules.Identity.IntegrationEvents;
 
+[PublishedIntegrationEvent(1)]
 public sealed class CustomerMobileConfirmedIntegrationEvent(
     Guid id, DateTime occurredOnUtc, Guid userId,
     string firstName, string lastName, string mobile, string nationalCode) : IntegrationEvent(id, occurredOnUtc)

@@ -25,5 +25,5 @@ public static class FinanceModule
     }
 
     public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration) =>
-        (registration, instanceId) => FinanceInfrastructure.ConfigureConsumers(registration, instanceId, FinanceInfrastructure.GetMessagingOptions(configuration));
+        (registration, instanceId) => FinanceInfrastructure.ConfigureConsumers(registration, instanceId, FinanceInfrastructure.GetMessagingOptions(configuration), Presentation.AssemblyReference.Assembly);
 }

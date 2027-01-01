@@ -2,6 +2,7 @@ using OrderPro.BuildingBlocks.Application.EventBus;
 
 namespace OrderPro.Modules.Inventory.IntegrationEvents;
 
+[PublishedIntegrationEvent(1)]
 public sealed class InventoryReservationFailedIntegrationEvent : IntegrationEvent
 {
     public InventoryReservationFailedIntegrationEvent(

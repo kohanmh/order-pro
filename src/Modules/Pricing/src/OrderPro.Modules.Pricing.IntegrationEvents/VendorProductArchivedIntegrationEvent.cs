@@ -2,6 +2,7 @@ using OrderPro.BuildingBlocks.Application.EventBus;
 
 namespace OrderPro.Modules.Pricing.IntegrationEvents;
 
+[PublishedIntegrationEvent(1)]
 public sealed class VendorProductArchivedIntegrationEvent : IntegrationEvent
 {
     public VendorProductArchivedIntegrationEvent(

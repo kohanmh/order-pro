@@ -7,6 +7,7 @@ using OrderPro.Modules.Ordering.IntegrationEvents;
 
 namespace OrderPro.Modules.Ordering.Application.Events;
 
+[IntegrationEventRoute(typeof(OrderCancellationRequestedIntegrationEvent), "ordering", "ordering.cancellation-requested", "order-cancellation-requested-integration-event", 1)]
 internal sealed class OrderCancellationRequestedIntegrationEventHandler(ISender sender)
     : IntegrationEventHandler<OrderCancellationRequestedIntegrationEvent>
 {

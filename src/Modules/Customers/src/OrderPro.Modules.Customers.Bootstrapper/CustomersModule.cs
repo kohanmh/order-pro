@@ -28,6 +28,6 @@ public static class CustomersModule
     public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration)
     {
         ModuleMessagingOptions options = Infrastructure.DependencyInjection.GetCustomersMessagingOptions(configuration);
-        return (registration, instanceId) => Infrastructure.DependencyInjection.ConfigureCustomersConsumers(registration, instanceId, options);
+        return (registration, instanceId) => Infrastructure.DependencyInjection.ConfigureCustomersConsumers(registration, instanceId, options, Presentation.AssemblyReference.Assembly);
     }
 }

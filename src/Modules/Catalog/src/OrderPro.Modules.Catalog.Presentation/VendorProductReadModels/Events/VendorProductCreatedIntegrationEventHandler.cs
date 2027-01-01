@@ -6,6 +6,7 @@ using OrderPro.Modules.Pricing.IntegrationEvents;
 
 namespace OrderPro.Modules.Catalog.Presentation.VendorProductReadModels.Events;
 
+[IntegrationEventRoute(typeof(VendorProductCreatedIntegrationEvent), "pricing", "catalog.vendor-product-created", "vendor-product-created-integration-event", 1)]
 internal sealed class VendorProductCreatedIntegrationEventHandler(ISender sender)
     : IntegrationEventHandler<VendorProductCreatedIntegrationEvent>
 {

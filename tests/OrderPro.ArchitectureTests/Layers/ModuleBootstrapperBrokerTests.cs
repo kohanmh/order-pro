@@ -76,6 +76,12 @@ public sealed class ModuleBootstrapperBrokerTests
                 QueueDeclareOk queue = await channel.QueueDeclarePassiveAsync(ModuleMessagingRoutes.Queue(module.Name), ct);
                 Assert.True(queue.ConsumerCount > 0, $"No consumer for {module.Name}.");
             }
+
+            foreach (string endpointName in ModuleIntegrationEventRegistrationTests.Inbound.Select(route => route.Endpoint))
+            {
+                QueueDeclareOk queue = await channel.QueueDeclarePassiveAsync($"{endpointName}-bootstrapper-test", ct);
+                Assert.True(queue.ConsumerCount > 0, $"No consumer for {endpointName}.");
+            }
         }
         finally
         {

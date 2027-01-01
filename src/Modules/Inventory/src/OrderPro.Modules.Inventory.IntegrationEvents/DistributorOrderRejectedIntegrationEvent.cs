@@ -2,6 +2,7 @@
 
 namespace OrderPro.Modules.Inventory.IntegrationEvents;
 
+[PublishedIntegrationEvent(1)]
 public sealed class DistributorOrderRejectedIntegrationEvent : IntegrationEvent
 {
     public DistributorOrderRejectedIntegrationEvent(

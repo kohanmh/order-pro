@@ -2,6 +2,7 @@ using OrderPro.BuildingBlocks.Application.EventBus;
 
 namespace OrderPro.Modules.Finance.IntegrationEvents;
 
+[PublishedIntegrationEvent(1)]
 public sealed class InvoiceIssuedIntegrationEvent : IntegrationEvent
 {
     public InvoiceIssuedIntegrationEvent(

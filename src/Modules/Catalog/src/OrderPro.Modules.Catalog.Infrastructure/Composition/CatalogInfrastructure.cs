@@ -45,15 +45,10 @@ namespace OrderPro.Modules.Catalog.Infrastructure;
 public static class CatalogInfrastructure
 {
     public static void ConfigureConsumers(IRegistrationConfigurator registrationConfigurator, string instanceId,
-        ModuleMessagingOptions options)
+        ModuleMessagingOptions options, System.Reflection.Assembly handlerAssembly)
     {
         registrationConfigurator.AddModuleEnvelopeConsumer<CatalogDbContext, IUnitOfWork>("catalog", options);
-        registrationConfigurator.AddModuleContractConsumer<CatalogDbContext, IUnitOfWork, VendorProductCreatedIntegrationEvent>(
-            "vendor-product-created-integration-event", instanceId);
-        registrationConfigurator.AddModuleContractConsumer<CatalogDbContext, IUnitOfWork, VendorProductUpdatedIntegrationEvent>(
-            "vendor-product-updated-integration-event", instanceId);
-        registrationConfigurator.AddModuleContractConsumer<CatalogDbContext, IUnitOfWork, VendorProductArchivedIntegrationEvent>(
-            "vendor-product-archived-integration-event", instanceId);
+        registrationConfigurator.AddDiscoveredModuleContractConsumers<CatalogDbContext, IUnitOfWork>(handlerAssembly, instanceId);
     }
 
     public static void AddCatalogInfrastructure(this IServiceCollection services, IConfiguration configuration, Assembly handlers)
@@ -135,19 +130,11 @@ public static class CatalogInfrastructure
 
     private static void AddMessaging(IServiceCollection services, IConfiguration configuration, Assembly handlers)
     {
-        foreach (Type handler in handlers.GetTypes().Where(type => !type.IsAbstract
-            && type.IsAssignableTo(typeof(IIntegrationEventHandler))))
-        {
-            services.TryAddScoped(handler);
-        }
 
         var routes = new ModuleMessagingRoutes("catalog", preserveLegacyTypedInbox: true);
-        routes.AddInboxHandler<VendorProductCreatedIntegrationEvent>(handlers, "pricing", "catalog.vendor-product-created");
-        routes.AddInboxHandler<VendorProductUpdatedIntegrationEvent>(handlers, "pricing", "catalog.vendor-product-updated");
-        routes.AddInboxHandler<VendorProductArchivedIntegrationEvent>(handlers, "pricing", "catalog.vendor-product-archived");
 
         services.AddModuleMessaging<CatalogWriteModule, CatalogDbContext, IUnitOfWork>(
-            routes, GetCatalogMessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly);
+            routes, GetCatalogMessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true);
     }
 }
 // => Migration & Update Database

@@ -45,13 +45,10 @@ public static class DependencyInjection
         return messaging.GetSection("Unified").Get<ModuleMessagingOptions>() ?? new();
     }
 
-    public static void ConfigureCustomersConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
+    public static void ConfigureCustomersConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options, System.Reflection.Assembly handlerAssembly)
     {
         registration.AddModuleEnvelopeConsumer<CustomersDbContext, ICustomersUnitOfWork>("customers", options);
-        registration.AddModuleContractConsumer<CustomersDbContext, ICustomersUnitOfWork, UserRegisteredIntegrationEvent>(
-            "user-registered-integration-event", instanceId);
-        registration.AddModuleContractConsumer<CustomersDbContext, ICustomersUnitOfWork, CustomerMobileConfirmedIntegrationEvent>(
-            "customer-mobile-confirmed-integration-event", instanceId);
+        registration.AddDiscoveredModuleContractConsumers<CustomersDbContext, ICustomersUnitOfWork>(handlerAssembly, instanceId);
     }
 
     public static IServiceCollection AddCustomersInfrastructure(this IServiceCollection services, IConfiguration configuration)
@@ -125,10 +122,8 @@ public static class DependencyInjection
         this IServiceCollection services, Assembly handlerAssembly, IConfiguration configuration)
     {
         var routes = new ModuleMessagingRoutes("customers");
-        routes.AddInboxHandler<UserRegisteredIntegrationEvent>(handlerAssembly, "identity", "customers.user-registered");
-        routes.AddInboxHandler<CustomerMobileConfirmedIntegrationEvent>(handlerAssembly, "identity", "customers.mobile-confirmed");
         services.AddModuleMessaging<CustomersWriteModule, CustomersDbContext, ICustomersUnitOfWork>(
             routes, GetCustomersMessagingOptions(configuration),
-            handlerAssembly, domainHandlersAssembly: Application.AssemblyReference.Assembly);
+            handlerAssembly, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true);
     }
 }

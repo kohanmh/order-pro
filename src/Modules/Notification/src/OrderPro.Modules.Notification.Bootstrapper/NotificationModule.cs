@@ -32,5 +32,5 @@ public static class NotificationModule
 
     public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration) =>
         (registration, instanceId) => NotificationInfrastructure.ConfigureConsumers(
-            registration, instanceId, NotificationInfrastructure.MessagingOptions(configuration));
+            registration, instanceId, NotificationInfrastructure.MessagingOptions(configuration), Presentation.AssemblyReference.Assembly);
 }

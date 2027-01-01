@@ -99,22 +99,9 @@ public static class OrderingInfrastructure
 
 
         System.Reflection.Assembly handlers = Application.AssemblyReference.Assembly;
-        foreach (Type handler in handlers.GetTypes().Where(type => !type.IsAbstract && type.IsAssignableTo(typeof(IIntegrationEventHandler))))
-        {
-            services.TryAddScoped(handler);
-        }
         var routes = new ModuleMessagingRoutes("ordering", preserveLegacyTypedInbox: true);
-        routes.AddInboxHandler<OrderCancellationRequestedIntegrationEvent>(handlers, "ordering", "ordering.cancellation-requested");
-        routes.AddInboxHandler<DistributorOrderAcceptedIntegrationEvent>(handlers, "inventory", "ordering.distributor-accepted");
-        routes.AddInboxHandler<DistributorOrderRejectedIntegrationEvent>(handlers, "inventory", "ordering.distributor-rejected");
-        routes.AddInboxHandler<DistributorOrderReconciledIntegrationEvent>(handlers, "inventory", "ordering.distributor-reconciled");
-        routes.AddInboxHandler<DistributorOrderOutcomeUnknownIntegrationEvent>(handlers, "inventory", "ordering.distributor-outcomeunknown");
-        routes.AddInboxHandler<OrderCompletionRequestedIntegrationEvent>(handlers, "ordering", "ordering.completion-requested");
-        routes.AddOutgoing<OrderSubmittedIntegrationEvent>();
-        routes.AddOutgoing<OrderCompletedIntegrationEvent>();
-        routes.AddOutgoing<OrderCanceledIntegrationEvent>();
         routes.SetDomainFailurePolicy(OutboxRetryPolicy.Classify);
-        services.AddModuleMessaging<OrderingWriteModule, OrderingDbContext, IUnitOfWork>(routes, GetOrderingMessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly);
+        services.AddModuleMessaging<OrderingWriteModule, OrderingDbContext, IUnitOfWork>(routes, GetOrderingMessagingOptions(configuration), handlers, domainHandlersAssembly: Application.AssemblyReference.Assembly, discoverIntegrationHandlers: true, integrationContractsAssembly: IntegrationEvents.AssemblyReference.Assembly);
         services.ConfigureOptions<ConfigureReconcileDiscountReservationsJob>();
 
 
@@ -159,11 +146,6 @@ public static class OrderingInfrastructure
     public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
     {
         registration.AddModuleEnvelopeConsumer<OrderingDbContext, IUnitOfWork>("ordering", options);
-        registration.AddModuleContractConsumer<OrderingDbContext, IUnitOfWork, OrderCancellationRequestedIntegrationEvent>("order-cancellation-requested-integration-event", instanceId);
-        registration.AddModuleContractConsumer<OrderingDbContext, IUnitOfWork, DistributorOrderAcceptedIntegrationEvent>("distributor-order-accepted-integration-event", instanceId);
-        registration.AddModuleContractConsumer<OrderingDbContext, IUnitOfWork, DistributorOrderRejectedIntegrationEvent>("distributor-order-rejected-integration-event", instanceId);
-        registration.AddModuleContractConsumer<OrderingDbContext, IUnitOfWork, DistributorOrderReconciledIntegrationEvent>("distributor-order-reconciled-integration-event", instanceId);
-        registration.AddModuleContractConsumer<OrderingDbContext, IUnitOfWork, DistributorOrderOutcomeUnknownIntegrationEvent>("distributor-order-outcomeunknown-integration-event", instanceId);
-        registration.AddModuleContractConsumer<OrderingDbContext, IUnitOfWork, OrderCompletionRequestedIntegrationEvent>("order-completion-requested-integration-event", instanceId);
+        registration.AddDiscoveredModuleContractConsumers<OrderingDbContext, IUnitOfWork>(Application.AssemblyReference.Assembly, instanceId);
     }
 }
