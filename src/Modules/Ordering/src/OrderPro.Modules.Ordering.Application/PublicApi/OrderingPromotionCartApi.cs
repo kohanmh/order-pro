@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using MediatR;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartQuantitySnapshot;
@@ -10,6 +11,7 @@ namespace OrderPro.Modules.Ordering.Application.PublicApi;
 /// Request-scoped promotion cart API. GetLatest is memoized so a single HTTP
 /// request (batch status, or accidental double load) builds the snapshot once.
 /// </summary>
+[ModulePublicApi(typeof(IOrderingPromotionCartApi))]
 internal sealed class OrderingPromotionCartApi(ISender sender) : IOrderingPromotionCartApi
 {
     private readonly Dictionary<LatestKey, Task<Result<PromotionCartSnapshot>>> _latest = [];

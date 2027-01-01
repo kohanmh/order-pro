@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using MassTransit;
 using System.Reflection;
@@ -26,12 +27,8 @@ public static class IdentityModule
         services.AddEndpoints(ModuleAssemblyDiscovery.PresentationOf<IdentityBootstrapper>());
         services.AddApiVersioningConfiguration();
         services.AddIdentityInfrastructure(configuration);
-        services.AddScoped<IIdentityCategoryGrantApi, IdentityCategoryGrantApi>();
-        services.AddScoped<IIdentityUserDirectoryApi, IdentityUserDirectoryApi>();
-        services.AddScoped<IIdentityRuntimeSettingsApi, IdentityRuntimeSettingsApi>();
-        services.AddScoped<IIdentityPostalInquiryApi, IdentityPostalInquiryApi>();
-        services.AddScoped<IIdentityNotificationDirectoryApi>(sp => new IdentityNotificationDirectoryApi(
-            sp.GetRequiredService<ISender>(), sp.GetRequiredService<IOptions<IdentityInternalOptions>>().Value));
+        services.AddModulePublicApis(ModuleAssemblyDiscovery.ApplicationOf<IdentityBootstrapper>());
+        services.AddModulePublicApis(System.Reflection.Assembly.GetExecutingAssembly());
         return services;
     }
     public static Action<IRegistrationConfigurator, string> ConfigureConsumers(IConfiguration configuration) =>

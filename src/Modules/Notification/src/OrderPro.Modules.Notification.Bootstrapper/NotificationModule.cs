@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using System.Reflection;
 using MassTransit;
@@ -21,12 +22,8 @@ public static class NotificationModule
         services.AddEndpoints(presentation);
         services.AddApiVersioningConfiguration();
         services.AddNotificationInfrastructure(configuration);
-        services.AddScoped<INotificationApi, NotificationApi>();
-        services.AddScoped<INotificationSendApi, NotificationSendApi>();
-        services.AddScoped<INotificationReminderApi>(sp => new NotificationReminderApi(
-            sp.GetRequiredService<MediatR.ISender>(),
-            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Application.Abstractions.Security.NotificationInternalOptions>>().Value));
-        services.AddScoped<INotificationSelfFollowupApi, NotificationSelfFollowupApi>();
+        services.AddModulePublicApis(ModuleAssemblyDiscovery.ApplicationOf<NotificationBootstrapper>());
+        services.AddModulePublicApis(System.Reflection.Assembly.GetExecutingAssembly());
         services.AddScoped<SelfFollowupEnqueuer>();
         return services;
     }

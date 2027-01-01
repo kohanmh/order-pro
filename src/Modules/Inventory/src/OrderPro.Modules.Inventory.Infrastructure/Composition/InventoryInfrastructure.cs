@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.Inventory.Domain.Distributor;
 using OrderPro.Modules.Inventory.PublicApi;
@@ -45,7 +46,7 @@ public static class InventoryInfrastructure
         services.AddModuleBusinessIdempotency<InventoryWriteModule, InventoryDbContext, OrderPro.Modules.Inventory.Application.Abstractions.Idempotency.InventoryIdempotencyPolicy>();
         services.AddScoped<StockTransferWorkflow>();
         services.AddScoped<IInventoryCaller, InventoryCaller>();
-        services.AddScoped<IDistributorStockReservationApi, DistributorStockReservationApi>();
+        services.AddModulePublicApis(System.Reflection.Assembly.GetExecutingAssembly());
         services.AddScoped<IDistributorReservationLookup, DistributorReservationLookup>();
         services.AddModuleQuartzJobs<InventoryDbContext>();
         services.AddHttpContextAccessor();

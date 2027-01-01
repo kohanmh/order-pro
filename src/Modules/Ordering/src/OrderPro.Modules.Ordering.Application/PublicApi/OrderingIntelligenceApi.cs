@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using MediatR;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
@@ -11,6 +12,7 @@ using OrderPro.Modules.Ordering.PublicApi.Intelligence;
 
 namespace OrderPro.Modules.Ordering.Application.PublicApi;
 
+[ModulePublicApi(typeof(IOrderingIntelligenceApi))]
 internal sealed class OrderingIntelligenceApi(ISender sender, IOrderingCaller caller) : IOrderingIntelligenceApi
 {
     public Task<Result<IReadOnlyList<OrderingIntelligenceOrder>>> ListOrdersAsync(Guid? customerId, CancellationToken cancellationToken) =>

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.MarketingIntel.Application.PublicApi;
 using OrderPro.Modules.MarketingIntel.PublicApi.Events;
@@ -9,7 +10,6 @@ public static class DependencyInjection
 {
     public static void AddMarketingIntelApplication(this IServiceCollection services)
     {
-        services.AddScoped<IMarketingSegmentAudienceApi, MarketingSegmentAudienceApi>();
-        services.AddScoped<IMarketingEventIntakeApi, MarketingEventIntakeApi>();
+        services.AddModulePublicApis(System.Reflection.Assembly.GetExecutingAssembly());
     }
 }

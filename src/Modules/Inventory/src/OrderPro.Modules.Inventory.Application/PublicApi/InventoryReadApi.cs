@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using MediatR;
 using OrderPro.Modules.Inventory.Application.Abstractions.Identity;
 using OrderPro.Modules.Inventory.Application.Assistant.Queries.GetAssistantIncoming;
@@ -10,6 +11,9 @@ using OrderPro.Modules.Inventory.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Application.PublicApi;
 
+[ModulePublicApi(typeof(InventoryReadApi))]
+[ModulePublicApi(typeof(IInventoryAssistantApi), typeof(InventoryReadApi))]
+[ModulePublicApi(typeof(IInventoryIntelligenceApi), typeof(InventoryReadApi))]
 internal sealed class InventoryReadApi(ISender sender, IInventoryCaller caller) : IInventoryAssistantApi, IInventoryIntelligenceApi
 {
     private static readonly Error Denied = Error.Forbidden("Inventory.AccessDenied", "Inventory permission is required.");

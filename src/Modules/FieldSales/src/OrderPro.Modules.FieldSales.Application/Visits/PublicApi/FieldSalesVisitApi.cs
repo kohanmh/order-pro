@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using MediatR;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Identity;
@@ -8,6 +9,7 @@ using OrderPro.Modules.FieldSales.PublicApi;
 
 namespace OrderPro.Modules.FieldSales.Application.Visits.PublicApi;
 
+[ModulePublicApi(typeof(IFieldSalesVisitApi))]
 public sealed class FieldSalesVisitApi(ISender sender, IFieldSalesVisitorCaller caller) : IFieldSalesVisitApi
 {
     public async Task<Result<FieldSalesWeeklyPlan>> GetWeeklyPlansAsync(Guid subjectId, CancellationToken cancellationToken)

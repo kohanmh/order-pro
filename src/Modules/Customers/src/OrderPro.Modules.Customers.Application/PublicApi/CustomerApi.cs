@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using OrderPro.Modules.Customers.Application.Customers.Commands.CreateRegisteredCustomer;
@@ -29,6 +30,11 @@ using DomainAccessRequestStatus = OrderPro.Modules.Customers.Domain.VendorBranch
 
 namespace OrderPro.Modules.Customers.Application.PublicApi;
 
+[ModulePublicApi(typeof(CustomerApi))]
+[ModulePublicApi(typeof(ICustomerDirectoryApi), typeof(CustomerApi))]
+[ModulePublicApi(typeof(ICustomerStoreAccessApi), typeof(CustomerApi))]
+[ModulePublicApi(typeof(ICustomersImportApi), typeof(CustomerApi))]
+[ModulePublicApi(typeof(ICustomerCheckoutApi), typeof(CustomerApi))]
 internal sealed partial class CustomerApi(ISender sender, ILogger<CustomerApi> logger, IActiveStoreCheckoutLease checkoutLease, ICustomerCaller? caller = null)
     : ICustomerDirectoryApi, ICustomerStoreAccessApi, ICustomersImportApi, ICustomerCheckoutApi
 {

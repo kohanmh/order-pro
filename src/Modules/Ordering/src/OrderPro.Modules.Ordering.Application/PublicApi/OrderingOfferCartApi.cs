@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using MediatR;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
@@ -6,6 +7,7 @@ using OrderPro.Modules.Ordering.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.PublicApi;
 
+[ModulePublicApi(typeof(IOrderingOfferCartApi))]
 internal sealed class OrderingOfferCartApi(ISender sender, IOrderingCartCaller caller) : IOrderingOfferCartApi
 {
     public async Task<bool> AddOfferProductsAsync(Guid customerId, Guid storeId, IReadOnlyList<OrderingCartProductLine> lines,

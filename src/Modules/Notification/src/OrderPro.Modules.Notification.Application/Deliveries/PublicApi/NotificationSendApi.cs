@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using System.Security.Claims;
 using MediatR;
 using OrderPro.BuildingBlocks.Application.Security;
@@ -10,6 +11,7 @@ using OrderPro.Modules.Notification.PublicApi;
 
 namespace OrderPro.Modules.Notification.Application.PublicApi;
 
+[ModulePublicApi(typeof(INotificationSendApi))]
 internal sealed class NotificationSendApi(ISender sender, INotificationCaller caller) : INotificationSendApi
 {
     public const string SendPermission = "notification-send";
@@ -50,6 +52,7 @@ internal sealed class NotificationReminderApi(ISender sender, NotificationIntern
             : Task.FromResult(Result.Failure<int>(Error.Unauthorized("Notification.InternalKey", "Internal key is required.")));
 }
 
+[ModulePublicApi(typeof(INotificationSelfFollowupApi))]
 internal sealed class NotificationSelfFollowupApi(INotificationCaller caller, SelfFollowupEnqueuer enqueuer)
     : INotificationSelfFollowupApi
 {

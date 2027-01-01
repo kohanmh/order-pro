@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.Ordering.PublicApi.Intelligence;
 using OrderPro.Modules.Ordering.Application.PublicApi;
@@ -27,16 +28,7 @@ public static class OrderingModule
         services.AddEndpoints(ModuleAssemblyDiscovery.PresentationOf<OrderingBootstrapper>());
         services.AddApiVersioningConfiguration();
         services.AddOrderingInfrastructure(configuration);
-        services.AddScoped<IOrderingPromotionCartApi, OrderingPromotionCartApi>();
-        services.AddScoped<IOrderingCartApi, OrderingCartApi>();
-        services.AddScoped<IOrderingOfferCartApi, OrderingOfferCartApi>();
-        services.AddScoped<IOrderingPurchaseHistoryApi, OrderingPurchaseHistoryApi>();
-        services.AddScoped<IOrderingApi, OrderingApi>();
-        services.AddScoped<IOrderingMethodsApi>(sp => sp.GetRequiredService<IOrderingApi>());
-        services.AddScoped<IOrderingFulfillmentLookupApi>(sp => sp.GetRequiredService<IOrderingApi>());
-        services.AddScoped<IOrderingVisitOrdersApi>(sp => sp.GetRequiredService<IOrderingApi>());
-        services.AddScoped<IOrderingOrderItemDirectoryApi, OrderingOrderItemDirectoryApi>();
-        services.AddScoped<IOrderingIntelligenceApi, OrderingIntelligenceApi>();
+        services.AddModulePublicApis(ModuleAssemblyDiscovery.ApplicationOf<OrderingBootstrapper>());
         return services;
     }
 

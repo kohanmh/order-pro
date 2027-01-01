@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using System.Globalization;
 using MediatR;
 using Microsoft.Extensions.Logging;
@@ -12,6 +13,7 @@ using OrderPro.Modules.Identity.PublicApi;
 
 namespace OrderPro.Modules.Identity.Application.Users.PublicApi;
 
+[ModulePublicApi(typeof(IIdentityUserDirectoryApi))]
 internal sealed class IdentityUserDirectoryApi(ISender sender, ILogger<IdentityUserDirectoryApi> logger) : IIdentityUserDirectoryApi
 {
     public async Task<IReadOnlyDictionary<Guid, IdentityUserLookup>> GetUsersByIdsAsync(

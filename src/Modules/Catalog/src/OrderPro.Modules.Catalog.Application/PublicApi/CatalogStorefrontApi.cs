@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using System.Security.Claims;
 using MediatR;
 using OrderPro.BuildingBlocks.Application.Authentication;
@@ -16,6 +17,7 @@ using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.PublicApi;
 
+[ModulePublicApi(typeof(ICatalogStorefrontApi))]
 internal sealed class CatalogStorefrontApi(
     ISender sender, ICatalogStorefrontCaller caller, IFieldSalesApi fieldSales, IPricingAvailabilityApi pricing) : ICatalogStorefrontApi
 {

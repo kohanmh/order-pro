@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.SalesAi.Application.PublicApi;
 using OrderPro.Modules.SalesAi.PublicApi.FieldSales;
@@ -14,7 +15,7 @@ public static class SalesAiModule
     public static IServiceCollection AddSalesAiModule(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddSalesAiInfrastructure(configuration);
-        services.AddScoped<ISalesAiFieldSalesApi, SalesAiFieldSalesApi>();
+        services.AddModulePublicApis(ModuleAssemblyDiscovery.ApplicationOf<SalesAiBootstrapper>());
         services.AddEndpoints(ModuleAssemblyDiscovery.PresentationOf<SalesAiBootstrapper>());
         services.AddApiVersioningConfiguration();
         return services;

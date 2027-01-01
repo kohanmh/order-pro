@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using System.Globalization;
 using MediatR;
 using Microsoft.Extensions.Logging;
@@ -12,6 +13,7 @@ using OrderPro.Modules.Identity.PublicApi;
 
 namespace OrderPro.Modules.Identity.Application.Settings.PublicApi;
 
+[ModulePublicApi(typeof(IIdentityRuntimeSettingsApi))]
 internal sealed class IdentityRuntimeSettingsApi(ISender sender, ILogger<IdentityRuntimeSettingsApi> logger) : IIdentityRuntimeSettingsApi
 {
     public async Task<bool> GetBoolRuntimeSettingAsync(

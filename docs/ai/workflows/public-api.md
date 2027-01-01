@@ -27,3 +27,7 @@ Keep expected failures as `Result` / `Error` values with stable contract semanti
 ## 5. Verify
 
 Update/add ArchitectureTests for the allowed contract reference and acyclic Module graph. Add provider ContractTests for the interface, facade mapping, and registration, plus consumer tests for behavior/failure handling as selected by `09-testing.mdc`. Do not test this in-process contract by routing through HTTP.
+
+### PublicApi registration
+
+Provider implementations opt in to the shared `ModulePublicApiRegistration.AddModulePublicApis` discovery with `[ModulePublicApi(typeof(IContract))]` in their owning Application layer (or an existing reviewed Infrastructure adapter). Register only the exact owned contract. To preserve an existing shared scoped instance, declare its primary registration and specify the alias target explicitly, e.g. `[ModulePublicApi(typeof(IReadApi), typeof(IPrimaryApi))]`. A concrete primary key is permitted only as an alias anchor. For explicit construction from options or other provider dependencies, declare a provider-owned Bootstrapper factory implementing `IModulePublicApiFactory<TContract>` with a public static `Create(IServiceProvider)`; discovery preserves scoped factory semantics. The composition root invokes the scanner on its own layer; do not add manual per-contract registrations, scan unrelated assemblies, register every implemented interface, or change consumer contracts or authorization. Duplicate exports and invalid ownership or alias targets fail startup.

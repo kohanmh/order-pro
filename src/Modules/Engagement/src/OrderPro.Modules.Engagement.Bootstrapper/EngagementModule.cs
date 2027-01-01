@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.Engagement.Application.Discounts.PublicApi;
 using OrderPro.Modules.Engagement.PublicApi;
@@ -19,8 +20,7 @@ public static class EngagementModule
         services.AddEndpoints(ModuleAssemblyDiscovery.PresentationOf<EngagementBootstrapper>());
         services.AddApiVersioningConfiguration();
         services.AddEngagementInfrastructure(configuration);
-        services.AddScoped<IEngagementPricingApi, EngagementPricingApi>();
-        services.AddScoped<IEngagementReservationApi, EngagementReservationApi>();
+        services.AddModulePublicApis(ModuleAssemblyDiscovery.ApplicationOf<EngagementBootstrapper>());
         return services;
     }
 }

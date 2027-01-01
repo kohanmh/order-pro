@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.Customers.Application.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
@@ -8,12 +9,7 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddCustomersApplication(this IServiceCollection services)
     {
-        services.AddScoped<CustomerApi>();
-        services.AddScoped<IDiscountAudienceDirectory, DiscountAudienceDirectory>();
-        services.AddScoped<ICustomerDirectoryApi>(sp => sp.GetRequiredService<CustomerApi>());
-        services.AddScoped<ICustomerStoreAccessApi>(sp => sp.GetRequiredService<CustomerApi>());
-        services.AddScoped<ICustomersImportApi>(sp => sp.GetRequiredService<CustomerApi>());
-        services.AddScoped<ICustomerCheckoutApi>(sp => sp.GetRequiredService<CustomerApi>());
+        services.AddModulePublicApis(System.Reflection.Assembly.GetExecutingAssembly());
 
         return services;
     }

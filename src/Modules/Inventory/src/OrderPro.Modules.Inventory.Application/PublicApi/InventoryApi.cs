@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using System.Data.Common;
 using MediatR;
 using Microsoft.Extensions.Logging;
@@ -9,6 +10,7 @@ using OrderPro.Modules.Inventory.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Application.PublicApi;
 
+[ModulePublicApi(typeof(IInventoryAvailabilityApi))]
 internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger) : IInventoryAvailabilityApi
 {
     public async Task<Result<decimal>> GetAvailableQuantityAsync(

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using MediatR;
 using Microsoft.Extensions.Options;
@@ -18,8 +19,7 @@ public static class MarketingIntelModule
     public static IServiceCollection AddMarketingIntelModule(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddMarketingIntelApplication();
-        services.AddScoped<IMarketingDeliveryApi>(provider => new MarketingDeliveryApi(
-            provider.GetRequiredService<ISender>(), provider.GetRequiredService<IOptions<MarketingIntelOptions>>().Value));
+        services.AddModulePublicApis(System.Reflection.Assembly.GetExecutingAssembly());
         services.AddMarketingIntelInfrastructure(configuration);
         services.AddEndpoints(ModuleAssemblyDiscovery.PresentationOf<MarketingIntelBootstrapper>());
         services.AddApiVersioningConfiguration();

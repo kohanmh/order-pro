@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using MediatR;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
@@ -19,6 +20,7 @@ using OrderPro.Modules.SalesAi.PublicApi.FieldSales;
 
 namespace OrderPro.Modules.SalesAi.Application.PublicApi;
 
+[ModulePublicApi(typeof(ISalesAiFieldSalesApi))]
 public sealed class SalesAiFieldSalesApi(ISender sender, ISalesAiCaller caller, ICustomerDirectoryClient customers) : ISalesAiFieldSalesApi
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
@@ -9,6 +10,7 @@ using OrderPro.Modules.Finance.PublicApi;
 
 namespace OrderPro.Modules.Finance.Application.FinancePortal.PublicApi;
 
+[ModulePublicApi(typeof(IFinanceApi))]
 internal sealed class FinanceApi(ISender sender, ILogger<FinanceApi> logger) : IFinanceApi
 {
     public async Task<Result<FinanceWalletSnapshot>> GetWalletAsync(

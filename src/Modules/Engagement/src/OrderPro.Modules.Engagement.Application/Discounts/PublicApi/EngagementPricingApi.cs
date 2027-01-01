@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using static OrderPro.Modules.Engagement.Application.Discounts.PublicApi.EngagementQuoteMapping;
 using OrderPro.Modules.Engagement.Application.Discounts.Queries;
 using OrderPro.Modules.Engagement.Domain.DiscountReservations;
@@ -17,6 +18,7 @@ using OrderPro.Modules.Engagement.PublicApi;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.PublicApi;
 
+[ModulePublicApi(typeof(IEngagementPricingApi))]
 internal sealed class EngagementPricingApi(ISender sender, IDateTimeProvider clock,
     ILogger<EngagementPricingApi> logger) : IEngagementPricingApi
 {

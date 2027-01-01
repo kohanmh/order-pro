@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using MediatR;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetIntelligenceProduct;
@@ -23,6 +24,14 @@ using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.PublicApi;
 
+[ModulePublicApi(typeof(CatalogApi))]
+[ModulePublicApi(typeof(ICatalogQueryApi), typeof(CatalogApi))]
+[ModulePublicApi(typeof(ICatalogProductDirectoryApi), typeof(CatalogApi))]
+[ModulePublicApi(typeof(ICatalogProductAccessApi), typeof(CatalogApi))]
+[ModulePublicApi(typeof(ICatalogPromotionApi), typeof(CatalogApi))]
+[ModulePublicApi(typeof(ICatalogImportApi), typeof(CatalogApi))]
+[ModulePublicApi(typeof(ICatalogLookupApi), typeof(CatalogApi))]
+[ModulePublicApi(typeof(ICatalogIntelligenceApi), typeof(CatalogApi))]
 internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : ICatalogQueryApi, ICatalogImportApi, ICatalogLookupApi, ICatalogIntelligenceApi
 {
     public Task<Result<CatalogIntelligencePage>> ListProductsAsync(

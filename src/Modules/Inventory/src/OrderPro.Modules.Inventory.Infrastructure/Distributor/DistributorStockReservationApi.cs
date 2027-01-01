@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using System.Data;
 using System.Data.Common;
@@ -9,6 +10,7 @@ using OrderPro.Modules.Inventory.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Infrastructure.PublicApi;
 
+[ModulePublicApi(typeof(IDistributorStockReservationApi))]
 internal sealed class DistributorStockReservationApi(
     OrderPro.Modules.Inventory.Application.Abstractions.Data.IDistributorReservationLookup lookup) : IDistributorStockReservationApi
 {

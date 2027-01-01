@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using OrderPro.Modules.FieldSales.Application.Visits.PublicApi;
 using System.Reflection;
@@ -20,8 +21,7 @@ public static class FieldSalesModule
         services.AddEndpoints(ModuleAssemblyDiscovery.PresentationOf<FieldSalesBootstrapper>());
         services.AddApiVersioningConfiguration();
         services.AddFieldSalesInfrastructure(configuration);
-        services.AddScoped<IFieldSalesApi, FieldSalesApi>();
-        services.AddScoped<IFieldSalesVisitApi, FieldSalesVisitApi>();
+        services.AddModulePublicApis(ModuleAssemblyDiscovery.ApplicationOf<FieldSalesBootstrapper>());
         return services;
     }
 }

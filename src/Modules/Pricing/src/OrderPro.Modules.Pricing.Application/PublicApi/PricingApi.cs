@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using OrderPro.Modules.Pricing.Application.Abstractions.Identity;
 using MediatR;
 using OrderPro.Modules.Pricing.Application.Vendors.Queries.LookupVendors;
@@ -28,6 +29,13 @@ using OrderPro.Modules.Pricing.Domain;
 
 namespace OrderPro.Modules.Pricing.Application.PublicApi;
 
+[ModulePublicApi(typeof(PricingApi))]
+[ModulePublicApi(typeof(IPricingQueryApi), typeof(PricingApi))]
+[ModulePublicApi(typeof(IPricingVendorDirectoryApi), typeof(PricingApi))]
+[ModulePublicApi(typeof(IPricingAvailabilityApi), typeof(PricingApi))]
+[ModulePublicApi(typeof(IPricingOfferApi), typeof(PricingApi))]
+[ModulePublicApi(typeof(IPricingCoverageApi), typeof(PricingApi))]
+[ModulePublicApi(typeof(IPricingImportApi), typeof(PricingApi))]
 internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger, IPricingCaller? caller = null) : IPricingQueryApi, IPricingImportApi
 {
     public async Task<Result<IReadOnlyList<PricingVendorBranchName>>> LookupVendorsAsync(

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
@@ -7,6 +8,7 @@ using OrderPro.Modules.FieldSales.PublicApi;
 
 namespace OrderPro.Modules.FieldSales.Application.Visitors.PublicApi;
 
+[ModulePublicApi(typeof(IFieldSalesApi))]
 public sealed class FieldSalesApi(ISender sender, ILogger<FieldSalesApi> logger) : IFieldSalesApi
 {
     public async Task<FieldSalesVisitorScopeLookup> GetVisitorSalesScopeAsync(

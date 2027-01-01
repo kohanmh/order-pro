@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 
 
 using OrderPro.Modules.Inventory.Application.Stocks.Queries;
@@ -7,6 +8,7 @@ using OrderPro.Modules.Inventory.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Application.PublicApi;
 
+[ModulePublicApi(typeof(IStoreSellableInventoryApi))]
 internal sealed class StoreSellableInventoryApi(ISellableInventoryQueryRepository repository) : IStoreSellableInventoryApi
 {
     public async Task<Result<IReadOnlyList<SellableInventoryItemResult>>> GetSellableAsync(

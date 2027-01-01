@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 using MediatR;
 using OrderPro.BuildingBlocks.Domain;
@@ -8,6 +9,7 @@ using OrderPro.Modules.Ordering.PublicApi.OrderItems;
 
 namespace OrderPro.Modules.Ordering.Application.PublicApi;
 
+[ModulePublicApi(typeof(IOrderingOrderItemDirectoryApi))]
 internal sealed class OrderingOrderItemDirectoryApi(ISender sender, IOrderingCaller caller) : IOrderingOrderItemDirectoryApi
 {
     public Task<Result<IReadOnlyList<OrderingOrderItemDirectoryRow>>> ListForOrderAsync(Guid orderId, CancellationToken cancellationToken) =>

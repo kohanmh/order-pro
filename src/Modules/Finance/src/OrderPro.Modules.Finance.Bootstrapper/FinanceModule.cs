@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using OrderPro.BuildingBlocks.Infrastructure.Composition;
 using System.Reflection;
 using MassTransit;
@@ -21,7 +22,7 @@ public static class FinanceModule
         services.AddEndpoints(presentation);
         services.AddApiVersioningConfiguration();
         services.AddFinanceInfrastructure(configuration);
-        services.AddScoped<IFinanceApi, FinanceApi>();
+        services.AddModulePublicApis(ModuleAssemblyDiscovery.ApplicationOf<FinanceBootstrapper>());
         return services;
     }
 

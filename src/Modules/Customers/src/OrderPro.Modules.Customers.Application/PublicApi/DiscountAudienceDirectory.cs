@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using System.Text.Json;
 using MediatR;
 using OrderPro.BuildingBlocks.Domain;
@@ -6,6 +7,7 @@ using OrderPro.Modules.Customers.Application.Customers.Queries.DiscountAudienceD
 
 namespace OrderPro.Modules.Customers.Application.PublicApi;
 
+[ModulePublicApi(typeof(IDiscountAudienceDirectory))]
 internal sealed class DiscountAudienceDirectory(ISender sender) : IDiscountAudienceDirectory
 {
     public async Task<IReadOnlyDictionary<Guid, int>> CountAsync(

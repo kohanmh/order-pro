@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using System.Text.Json;
 using MediatR;
 using OrderPro.BuildingBlocks.Domain;
@@ -15,6 +16,7 @@ using OrderPro.Modules.Ordering.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.PublicApi;
 
+[ModulePublicApi(typeof(IOrderingCartApi))]
 internal sealed class OrderingCartApi(ISender sender) : IOrderingCartApi
 {
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);

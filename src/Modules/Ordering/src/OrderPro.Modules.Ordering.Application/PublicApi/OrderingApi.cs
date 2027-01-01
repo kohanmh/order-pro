@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 using MediatR;
 using Microsoft.Extensions.Logging;
@@ -14,6 +15,10 @@ using OrderPro.Modules.Ordering.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.PublicApi;
 
+[ModulePublicApi(typeof(IOrderingApi))]
+[ModulePublicApi(typeof(IOrderingMethodsApi), typeof(IOrderingApi))]
+[ModulePublicApi(typeof(IOrderingFulfillmentLookupApi), typeof(IOrderingApi))]
+[ModulePublicApi(typeof(IOrderingVisitOrdersApi), typeof(IOrderingApi))]
 internal sealed class OrderingApi(ISender sender, ILogger<OrderingApi> logger, IOrderingCaller? caller = null) : IOrderingApi
 {
     public async Task<Result<IReadOnlyList<Guid>>> GetActiveMethodIdsAsync(

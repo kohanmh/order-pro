@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Composition;
 using MediatR;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Orders.Queries.GetNeighbourhoodBasket;
@@ -6,6 +7,7 @@ using OrderPro.Modules.Ordering.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.PublicApi;
 
+[ModulePublicApi(typeof(IOrderingPurchaseHistoryApi))]
 internal sealed class OrderingPurchaseHistoryApi(ISender sender) : IOrderingPurchaseHistoryApi
 {
     public async Task<Result<IReadOnlyList<OrderingTypicalBasketLine>>> GetTypicalBasketAsync(
