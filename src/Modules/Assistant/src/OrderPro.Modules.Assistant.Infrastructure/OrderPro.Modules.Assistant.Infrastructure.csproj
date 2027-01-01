@@ -16,4 +16,5 @@
   </ItemGroup>
   <ItemGroup><ProjectReference Include="..\..\..\Inventory\src\OrderPro.Modules.Inventory.PublicApi\OrderPro.Modules.Inventory.PublicApi.csproj" /></ItemGroup>
   <ItemGroup><ProjectReference Include="..\..\..\FieldSales\src\OrderPro.Modules.FieldSales.PublicApi\OrderPro.Modules.FieldSales.PublicApi.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="..\..\..\SalesAi\src\OrderPro.Modules.SalesAi.PublicApi\OrderPro.Modules.SalesAi.PublicApi.csproj" /></ItemGroup>
 </Project>

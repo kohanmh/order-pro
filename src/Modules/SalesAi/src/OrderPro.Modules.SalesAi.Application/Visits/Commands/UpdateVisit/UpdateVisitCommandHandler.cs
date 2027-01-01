@@ -6,12 +6,12 @@ using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Application.Visits.Commands.UpdateVisit;
 
-internal sealed class UpdateVisitCommandHandler(ISalesAiRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+internal sealed class UpdateVisitCommandHandler(IVisitSlotCommandRepository visits, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<UpdateVisitCommand>
 {
     public async Task<Result> Handle(UpdateVisitCommand request, CancellationToken cancellationToken)
     {
-        VisitSlot? visit = await store.GetVisitAsync(request.Id, cancellationToken);
+        VisitSlot? visit = await visits.GetByIdAsync(request.Id, cancellationToken);
         if (visit is null)
         {
             return Result.Failure(SalesAiErrors.NotFound);

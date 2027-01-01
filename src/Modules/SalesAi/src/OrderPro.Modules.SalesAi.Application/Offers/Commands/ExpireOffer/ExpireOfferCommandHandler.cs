@@ -6,12 +6,12 @@ using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Application.Offers.Commands.ExpireOffer;
 
-internal sealed class ExpireOfferCommandHandler(ISalesAiRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+internal sealed class ExpireOfferCommandHandler(IPersonalizedOfferCommandRepository offers, IPersonalizedOfferEventCommandRepository offerEvents, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<ExpireOfferCommand>
 {
     public async Task<Result> Handle(ExpireOfferCommand request, CancellationToken cancellationToken)
     {
-        PersonalizedOffer? offer = await store.GetOfferAsync(request.Id, cancellationToken);
+        PersonalizedOffer? offer = await offers.GetByIdAsync(request.Id, cancellationToken);
         if (offer is null)
         {
             return Result.Failure(SalesAiErrors.NotFound);
@@ -23,7 +23,7 @@ internal sealed class ExpireOfferCommandHandler(ISalesAiRepository store, IUnitO
             return changed;
         }
 
-        store.AddOfferEvent(PersonalizedOfferEvent.Record(offer.Id, OfferEventKind.Expired, clock.UtcNow));
+        offerEvents.Add(PersonalizedOfferEvent.Record(offer.Id, OfferEventKind.Expired, clock.UtcNow));
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }

@@ -2,13 +2,14 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.SalesAi.Domain.Briefings;
 
-public sealed class DailySalesBriefing
+public sealed class DailySalesBriefing : AggregateRoot<Guid>
 {
-    private DailySalesBriefing()
+    private DailySalesBriefing() { }
+
+    private DailySalesBriefing(Guid id) : base(id)
     {
     }
 
-    public Guid Id { get; private set; }
     public Guid VisitorUserId { get; private set; }
     public Guid? CreatedBy { get; private set; }
     public DateOnly BriefingDate { get; private set; }
@@ -52,9 +53,8 @@ public sealed class DailySalesBriefing
             return Result.Failure<DailySalesBriefing>(SalesAiErrors.Invalid);
         }
 
-        var briefing = new DailySalesBriefing
+        var briefing = new DailySalesBriefing(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             VisitorUserId = visitorUserId,
             CreatedBy = details is null ? visitorUserId : details.CreatedBy,
             BriefingDate = briefingDate,

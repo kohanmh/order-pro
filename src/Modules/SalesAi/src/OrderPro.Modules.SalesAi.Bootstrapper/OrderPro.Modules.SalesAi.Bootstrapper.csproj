@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\OrderPro.Modules.SalesAi.Infrastructure\OrderPro.Modules.SalesAi.Infrastructure.csproj" />
+    <ProjectReference Include="..\OrderPro.Modules.SalesAi.Presentation\OrderPro.Modules.SalesAi.Presentation.csproj" />
+  </ItemGroup>
+</Project>

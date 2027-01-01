@@ -7,7 +7,7 @@ using OrderPro.Modules.SalesAi.Domain;
 namespace OrderPro.Modules.SalesAi.Application.Offers.Commands.RejectCustomerOffer;
 
 internal sealed class RejectCustomerOfferCommandHandler(
-    ISalesAiRepository store,
+    IPersonalizedOfferCommandRepository offers, IPersonalizedOfferEventCommandRepository offerEvents,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<RejectCustomerOfferCommand>
 {
@@ -15,7 +15,7 @@ internal sealed class RejectCustomerOfferCommandHandler(
         RejectCustomerOfferCommand request,
         CancellationToken cancellationToken)
     {
-        PersonalizedOffer? offer = await store.GetOfferAsync(request.Id, cancellationToken);
+        PersonalizedOffer? offer = await offers.GetByIdAsync(request.Id, cancellationToken);
         if (offer is null
             || offer.CustomerId != request.CustomerId
             || offer.StoreId is Guid storeId && storeId != request.StoreId
@@ -31,7 +31,7 @@ internal sealed class RejectCustomerOfferCommandHandler(
             return rejected;
         }
 
-        store.AddOfferEvent(PersonalizedOfferEvent.Record(offer.Id, OfferEventKind.Rejected, now));
+        offerEvents.Add(PersonalizedOfferEvent.Record(offer.Id, OfferEventKind.Rejected, now));
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }

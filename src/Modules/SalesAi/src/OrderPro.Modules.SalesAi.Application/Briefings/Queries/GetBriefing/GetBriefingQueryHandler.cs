@@ -1,6 +1,3 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Identity;
@@ -10,39 +7,12 @@ using OrderPro.Modules.SalesAi.Domain;
 namespace OrderPro.Modules.SalesAi.Application.Briefings.Queries.GetBriefing;
 
 internal sealed class GetBriefingQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IGetBriefingQueryRepository repository,
     IUserDirectoryClient users) : IQueryHandler<GetBriefingQuery, BriefingResponse>
 {
     public async Task<Result<BriefingResponse>> Handle(GetBriefingQuery request, CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                b.Id,
-                b.VisitorUserId,
-                b.CreatedBy,
-                b.BriefingDate,
-                b.Title,
-                b.Notes,
-                b.Body,
-                b.RevenueTarget,
-                b.MaxDiscountPercent,
-                b.PushBrandsJson,
-                b.PushProductIdsJson,
-                b.MandatoryProductIdsJson,
-                b.PromoOfWeek,
-                b.PriorityCustomerIdsJson,
-                b.PriorityStoreIdsJson,
-                b.IsPublished,
-                b.CreatedAtUtc,
-                b.UpdatedAtUtc
-            FROM [salesai].Briefings AS b
-            WHERE b.Id = @Id;
-            """;
-
-        BriefingRow? row = await connection.QuerySingleOrDefaultAsync<BriefingRow>(
-            new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+        GetBriefingRow? row = await repository.ReadAsync(request, cancellationToken);
         if (row is null)
         {
             return Result.Failure<BriefingResponse>(SalesAiErrors.NotFound);
@@ -83,23 +53,5 @@ internal sealed class GetBriefingQueryHandler(
     private static BriefingNamedRef? NamedOrNull(Guid? id, IReadOnlyDictionary<Guid, string> names) =>
         id is Guid value && value != Guid.Empty ? Named(value, names) : null;
 
-    private sealed record BriefingRow(
-        Guid Id,
-        Guid VisitorUserId,
-        Guid? CreatedBy,
-        DateTime BriefingDate,
-        string Title,
-        string Notes,
-        string Body,
-        decimal RevenueTarget,
-        decimal? MaxDiscountPercent,
-        string PushBrandsJson,
-        string PushProductIdsJson,
-        string MandatoryProductIdsJson,
-        string PromoOfWeek,
-        string PriorityCustomerIdsJson,
-        string PriorityStoreIdsJson,
-        bool IsPublished,
-        DateTime CreatedAtUtc,
-        DateTime UpdatedAtUtc);
+
 }

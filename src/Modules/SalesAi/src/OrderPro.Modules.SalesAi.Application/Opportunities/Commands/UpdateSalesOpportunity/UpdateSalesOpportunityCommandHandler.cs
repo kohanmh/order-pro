@@ -8,21 +8,21 @@ using OrderPro.Modules.SalesAi.Domain;
 namespace OrderPro.Modules.SalesAi.Application.Opportunities.Commands.UpdateSalesOpportunity;
 
 internal sealed class UpdateSalesOpportunityCommandHandler(
-    ISalesAiRepository store,
+    ISalesOpportunityCommandRepository opportunities, ISalesDecisionCommandRepository decisions,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     ICatalogProductClient catalog) : ICommandHandler<UpdateSalesOpportunityCommand>
 {
     public async Task<Result> Handle(UpdateSalesOpportunityCommand request, CancellationToken cancellationToken)
     {
-        SalesOpportunity? opportunity = await store.GetOpportunityAsync(request.Id, cancellationToken);
+        SalesOpportunity? opportunity = await opportunities.GetByIdAsync(request.Id, cancellationToken);
         if (opportunity is null)
         {
             return Result.Failure(SalesAiErrors.NotFound);
         }
 
         Result productCheck = await SalesOpportunityCommandSupport.EnsureProductOrderableAsync(
-            store,
+            decisions,
             unitOfWork,
             catalog,
             request.CustomerId,

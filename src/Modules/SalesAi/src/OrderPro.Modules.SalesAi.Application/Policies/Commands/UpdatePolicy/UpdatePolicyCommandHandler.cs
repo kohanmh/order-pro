@@ -6,12 +6,12 @@ using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Application.Policies.Commands.UpdatePolicy;
 
-internal sealed class UpdatePolicyCommandHandler(ISalesAiRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+internal sealed class UpdatePolicyCommandHandler(ISalesPolicyCommandRepository policyRepository, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<UpdatePolicyCommand>
 {
     public async Task<Result> Handle(UpdatePolicyCommand request, CancellationToken cancellationToken)
     {
-        SalesPolicy? policy = await store.GetPolicyAsync(request.Id, cancellationToken);
+        SalesPolicy? policy = await policyRepository.GetByIdAsync(request.Id, cancellationToken);
         if (policy is null)
         {
             return Result.Failure(SalesAiErrors.NotFound);

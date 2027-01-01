@@ -5,18 +5,18 @@ using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Application.Briefings.Commands.DeleteBriefing;
 
-internal sealed class DeleteBriefingCommandHandler(ISalesAiRepository store, IUnitOfWork unitOfWork)
+internal sealed class DeleteBriefingCommandHandler(IDailySalesBriefingCommandRepository briefings, IUnitOfWork unitOfWork)
     : ICommandHandler<DeleteBriefingCommand>
 {
     public async Task<Result> Handle(DeleteBriefingCommand request, CancellationToken cancellationToken)
     {
-        DailySalesBriefing? briefing = await store.GetBriefingByIdAsync(request.Id, cancellationToken);
+        DailySalesBriefing? briefing = await briefings.GetByIdAsync(request.Id, cancellationToken);
         if (briefing is null)
         {
             return Result.Failure(SalesAiErrors.NotFound);
         }
 
-        store.RemoveBriefing(briefing);
+        briefings.Delete(briefing);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }

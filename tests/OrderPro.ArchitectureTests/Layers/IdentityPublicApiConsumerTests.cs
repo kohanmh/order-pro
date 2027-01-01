@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.FieldSales.Bootstrapper;
 using OrderPro.Modules.Identity.PublicApi;
 using OrderPro.Modules.MarketingIntel.Infrastructure;
-using OrderPro.Modules.SalesAi.Infrastructure;
+using OrderPro.Modules.SalesAi.Bootstrapper;
 using FieldDirectory = OrderPro.Modules.FieldSales.Application.Abstractions.Identity.IUserDirectoryClient;
 using MarketingDirectory = OrderPro.Modules.MarketingIntel.Application.Abstractions.Identity.IUserDirectoryClient;
 using SalesDirectory = OrderPro.Modules.SalesAi.Application.Abstractions.Identity.IUserDirectoryClient;
@@ -23,8 +23,6 @@ public sealed class IdentityPublicApiConsumerTests
         {
             ["ConnectionStrings:WriteDatabase"] = "Server=unused;Database=fixture;User ID=writer;Password=unused",
             ["ConnectionStrings:ReadDatabase"] = "Server=unused;Database=fixture;User ID=reader;Password=unused",
-            ["SalesAi:Ordering:BaseUrl"] = "http://127.0.0.1:1/",
-            ["SalesAi:MarketingIntel:BaseUrl"] = "http://127.0.0.1:1/"
         };
         IServiceCollection services = new ServiceCollection().AddLogging();
         services.AddFieldSalesModule(config);

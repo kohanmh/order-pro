@@ -2,13 +2,14 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.SalesAi.Domain.Visits;
 
-public sealed class VisitSlot
+public sealed class VisitSlot : AggregateRoot<Guid>
 {
-    private VisitSlot()
+    private VisitSlot() { }
+
+    private VisitSlot(Guid id) : base(id)
     {
     }
 
-    public Guid Id { get; private set; }
     public Guid VisitorUserId { get; private set; }
     public Guid? CustomerId { get; private set; }
     public Guid? StoreId { get; private set; }
@@ -47,9 +48,8 @@ public sealed class VisitSlot
             return Result.Failure<VisitSlot>(SalesAiErrors.Invalid);
         }
 
-        return new VisitSlot
+        return new VisitSlot(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             VisitorUserId = visitorUserId,
             CustomerId = SalesAiText.EmptyToNull(customerId),
             StoreId = SalesAiText.EmptyToNull(storeId),

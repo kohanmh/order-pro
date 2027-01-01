@@ -1,0 +1,6 @@
+namespace OrderPro.Modules.SalesAi.Application.Briefings.Queries.SearchBriefings;
+
+public interface ISearchBriefingsQueryRepository
+{
+    Task<List<SearchBriefingsRow>> ReadAsync(string? search, BriefingSearchCursor? cursor, int limit, CancellationToken cancellationToken);
+}

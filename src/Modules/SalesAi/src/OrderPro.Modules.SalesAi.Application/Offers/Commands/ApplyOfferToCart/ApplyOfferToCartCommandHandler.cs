@@ -8,14 +8,14 @@ using OrderPro.Modules.SalesAi.Domain;
 namespace OrderPro.Modules.SalesAi.Application.Offers.Commands.ApplyOfferToCart;
 
 internal sealed class ApplyOfferToCartCommandHandler(
-    ISalesAiRepository store,
+    ISalesOpportunityCommandRepository opportunities, IPersonalizedOfferCommandRepository offers, IPersonalizedOfferEventCommandRepository offerEvents,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     ISalesCartClient cartClient) : ICommandHandler<ApplyOfferToCartCommand>
 {
     public async Task<Result> Handle(ApplyOfferToCartCommand request, CancellationToken cancellationToken)
     {
-        PersonalizedOffer? offer = await store.GetOfferAsync(request.Id, cancellationToken);
+        PersonalizedOffer? offer = await offers.GetByIdAsync(request.Id, cancellationToken);
         if (offer is null)
         {
             return Result.Failure(SalesAiErrors.NotFound);
@@ -42,14 +42,19 @@ internal sealed class ApplyOfferToCartCommandHandler(
                 return accepted;
             }
 
-            store.AddOfferEvent(PersonalizedOfferEvent.Record(offer.Id, OfferEventKind.Accepted, now));
+            offerEvents.Add(PersonalizedOfferEvent.Record(offer.Id, OfferEventKind.Accepted, now));
         }
 
         if (request.StoreId is Guid storeId && storeId != Guid.Empty)
         {
-            string key = string.IsNullOrWhiteSpace(request.IdempotencyKey)
-                ? offer.Id.ToString("D")
-                : request.IdempotencyKey.Trim();
+            if (!IdempotencyKey.TryNormalizeOptional(request.IdempotencyKey, out string key))
+            {
+                return Result.Failure(SalesAiErrors.CartApplyFailed);
+            }
+            if (!IdempotencyKey.IsPresent(key))
+            {
+                key = offer.Id.ToString("D");
+            }
             bool applied = await cartClient.AddProductsAsync(
                 offer.CustomerId,
                 storeId,
@@ -70,11 +75,11 @@ internal sealed class ApplyOfferToCartCommandHandler(
 
             if (!alreadyApplied)
             {
-                store.AddOfferEvent(PersonalizedOfferEvent.Record(offer.Id, OfferEventKind.AppliedToCart, now));
+                offerEvents.Add(PersonalizedOfferEvent.Record(offer.Id, OfferEventKind.AppliedToCart, now));
             }
         }
 
-        foreach (SalesOpportunity opportunity in await store.ListOpenOpportunitiesAsync(offer.CustomerId, cancellationToken))
+        foreach (SalesOpportunity opportunity in await opportunities.ListOpenOpportunitiesAsync(offer.CustomerId, cancellationToken))
         {
             if (opportunity.ProductId == offer.ProductId)
             {

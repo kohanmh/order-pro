@@ -5,7 +5,7 @@ using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Application.Visits.Commands.ScheduleVisit;
 
-internal sealed class ScheduleVisitCommandHandler(ISalesAiRepository store, IUnitOfWork unitOfWork)
+internal sealed class ScheduleVisitCommandHandler(IVisitSlotCommandRepository visits, IUnitOfWork unitOfWork)
     : ICommandHandler<ScheduleVisitCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(ScheduleVisitCommand request, CancellationToken cancellationToken)
@@ -31,7 +31,7 @@ internal sealed class ScheduleVisitCommandHandler(ISalesAiRepository store, IUni
             return Result.Failure<Guid>(created.Error);
         }
 
-        store.AddVisit(created.Value);
+        visits.Add(created.Value);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return created.Value.Id;
     }

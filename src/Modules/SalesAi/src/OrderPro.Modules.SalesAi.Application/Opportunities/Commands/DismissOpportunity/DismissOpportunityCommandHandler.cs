@@ -5,12 +5,12 @@ using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Application.Opportunities.Commands.DismissOpportunity;
 
-internal sealed class DismissOpportunityCommandHandler(ISalesAiRepository store, IUnitOfWork unitOfWork)
+internal sealed class DismissOpportunityCommandHandler(ISalesOpportunityCommandRepository opportunities, IUnitOfWork unitOfWork)
     : ICommandHandler<DismissOpportunityCommand>
 {
     public async Task<Result> Handle(DismissOpportunityCommand request, CancellationToken cancellationToken)
     {
-        SalesOpportunity? opportunity = await store.GetOpportunityAsync(request.Id, cancellationToken);
+        SalesOpportunity? opportunity = await opportunities.GetByIdAsync(request.Id, cancellationToken);
         if (opportunity is null)
         {
             return Result.Failure(SalesAiErrors.NotFound);

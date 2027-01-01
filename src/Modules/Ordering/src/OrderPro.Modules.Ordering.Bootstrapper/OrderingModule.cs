@@ -28,6 +28,7 @@ public static class OrderingModule
         services.AddOrderingInfrastructure(configuration);
         services.AddScoped<IOrderingPromotionCartApi, OrderingPromotionCartApi>();
         services.AddScoped<IOrderingCartApi, OrderingCartApi>();
+        services.AddScoped<IOrderingOfferCartApi, OrderingOfferCartApi>();
         services.AddScoped<IOrderingPurchaseHistoryApi, OrderingPurchaseHistoryApi>();
         services.AddScoped<IOrderingApi, OrderingApi>();
         services.AddScoped<IOrderingMethodsApi>(sp => sp.GetRequiredService<IOrderingApi>());

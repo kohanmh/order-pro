@@ -2,13 +2,14 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.SalesAi.Domain.Opportunities;
 
-public sealed class SalesOpportunity
+public sealed class SalesOpportunity : AggregateRoot<Guid>
 {
-    private SalesOpportunity()
+    private SalesOpportunity() { }
+
+    private SalesOpportunity(Guid id) : base(id)
     {
     }
 
-    public Guid Id { get; private set; }
     public Guid CustomerId { get; private set; }
     public Guid? StoreId { get; private set; }
     public Guid? UserId { get; private set; }
@@ -44,9 +45,8 @@ public sealed class SalesOpportunity
             return Result.Failure<SalesOpportunity>(SalesAiErrors.Invalid);
         }
 
-        return new SalesOpportunity
+        return new SalesOpportunity(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             CustomerId = customerId,
             StoreId = SalesAiText.EmptyToNull(storeId),
             UserId = SalesAiText.EmptyToNull(userId),

@@ -15,9 +15,6 @@
     "Finance": {
       "BaseUrl": "http://127.0.0.1:8080/"
     },
-    "SalesAi": {
-      "BaseUrl": "http://127.0.0.1:8080/"
-    },
     "Engagement": {
       "BaseUrl": "http://127.0.0.1:8080/"
     },

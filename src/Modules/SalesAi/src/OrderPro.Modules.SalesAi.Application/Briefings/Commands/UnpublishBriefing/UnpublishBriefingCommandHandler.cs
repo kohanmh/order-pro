@@ -5,12 +5,12 @@ using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Application.Briefings.Commands.UnpublishBriefing;
 
-internal sealed class UnpublishBriefingCommandHandler(ISalesAiRepository store, IUnitOfWork unitOfWork)
+internal sealed class UnpublishBriefingCommandHandler(IDailySalesBriefingCommandRepository briefings, IUnitOfWork unitOfWork)
     : ICommandHandler<UnpublishBriefingCommand>
 {
     public async Task<Result> Handle(UnpublishBriefingCommand request, CancellationToken cancellationToken)
     {
-        DailySalesBriefing? briefing = await store.GetBriefingByIdAsync(request.Id, cancellationToken);
+        DailySalesBriefing? briefing = await briefings.GetByIdAsync(request.Id, cancellationToken);
         if (briefing is null)
         {
             return Result.Failure(SalesAiErrors.NotFound);

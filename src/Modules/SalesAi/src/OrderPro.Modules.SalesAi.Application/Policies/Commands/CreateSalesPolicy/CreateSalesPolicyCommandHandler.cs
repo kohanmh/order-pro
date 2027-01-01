@@ -6,7 +6,7 @@ using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Application.Policies.Commands.CreateSalesPolicy;
 
-internal sealed class CreateSalesPolicyCommandHandler(ISalesAiRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+internal sealed class CreateSalesPolicyCommandHandler(ISalesPolicyCommandRepository policyRepository, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<CreateSalesPolicyCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateSalesPolicyCommand request, CancellationToken cancellationToken)
@@ -21,7 +21,7 @@ internal sealed class CreateSalesPolicyCommandHandler(ISalesAiRepository store, 
             return Result.Failure<Guid>(created.Error);
         }
 
-        store.AddPolicy(created.Value);
+        policyRepository.Add(created.Value);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return created.Value.Id;
     }

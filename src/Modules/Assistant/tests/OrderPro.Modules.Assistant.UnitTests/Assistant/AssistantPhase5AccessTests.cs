@@ -308,9 +308,9 @@ public sealed class AssistantPhase5AccessTests
         handler.Enqueue(HttpStatusCode.InternalServerError, "fail");
         var gateway = new HttpAssistantGateway(new FixedFactory(handler), NullLogger<HttpAssistantGateway>.Instance);
 
-        Result<string> empty = await gateway.SendAsync("Assistant.SalesAi", "POST", "v1/sales-ai/offers/x/reject", "token", "{}", TestContext.Current.CancellationToken);
-        Result<string> invalid = await gateway.SendAsync("Assistant.SalesAi", "GET", "v1/sales-ai/policies", "token", null, TestContext.Current.CancellationToken);
-        Result<string> write = await gateway.SendAsync("Assistant.SalesAi", "POST", "v1/sales-ai/offers", "token", "{}", TestContext.Current.CancellationToken);
+        Result<string> empty = await gateway.SendAsync("Assistant.Engagement", "POST", "v1/engagement/fixture/reject", "token", "{}", TestContext.Current.CancellationToken);
+        Result<string> invalid = await gateway.SendAsync("Assistant.Engagement", "GET", "v1/engagement/fixture", "token", null, TestContext.Current.CancellationToken);
+        Result<string> write = await gateway.SendAsync("Assistant.Engagement", "POST", "v1/engagement/fixture", "token", "{}", TestContext.Current.CancellationToken);
 
         Assert.True(empty.IsSuccess);
         Assert.Equal(string.Empty, empty.Value);

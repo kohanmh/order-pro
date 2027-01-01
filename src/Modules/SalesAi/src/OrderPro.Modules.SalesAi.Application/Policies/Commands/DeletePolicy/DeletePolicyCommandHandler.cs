@@ -5,18 +5,18 @@ using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Application.Policies.Commands.DeletePolicy;
 
-internal sealed class DeletePolicyCommandHandler(ISalesAiRepository store, IUnitOfWork unitOfWork)
+internal sealed class DeletePolicyCommandHandler(ISalesPolicyCommandRepository policyRepository, IUnitOfWork unitOfWork)
     : ICommandHandler<DeletePolicyCommand>
 {
     public async Task<Result> Handle(DeletePolicyCommand request, CancellationToken cancellationToken)
     {
-        SalesPolicy? policy = await store.GetPolicyAsync(request.Id, cancellationToken);
+        SalesPolicy? policy = await policyRepository.GetByIdAsync(request.Id, cancellationToken);
         if (policy is null)
         {
             return Result.Failure(SalesAiErrors.NotFound);
         }
 
-        store.RemovePolicy(policy);
+        policyRepository.Delete(policy);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }

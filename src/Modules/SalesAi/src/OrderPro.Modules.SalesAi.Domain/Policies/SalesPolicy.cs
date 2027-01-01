@@ -2,13 +2,14 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.SalesAi.Domain.Policies;
 
-public sealed class SalesPolicy
+public sealed class SalesPolicy : AggregateRoot<Guid>
 {
-    private SalesPolicy()
+    private SalesPolicy() { }
+
+    private SalesPolicy(Guid id) : base(id)
     {
     }
 
-    public Guid Id { get; private set; }
     public string Code { get; private set; } = string.Empty;
     public string Name { get; private set; } = string.Empty;
     public string Description { get; private set; } = string.Empty;
@@ -43,9 +44,8 @@ public sealed class SalesPolicy
             return Result.Failure<SalesPolicy>(SalesAiErrors.Invalid);
         }
 
-        var policy = new SalesPolicy
+        var policy = new SalesPolicy(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             Code = SalesAiText.Slug(normalized, 64),
             Name = normalized,
             Description = string.Empty,

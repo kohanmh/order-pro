@@ -164,9 +164,11 @@
   <Folder Name="/src/Modules/SalesAi/" />
   <Folder Name="/src/Modules/SalesAi/src/">
     <Project Path="src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Application/OrderPro.Modules.SalesAi.Application.csproj" />
+    <Project Path="src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Bootstrapper/OrderPro.Modules.SalesAi.Bootstrapper.csproj" />
     <Project Path="src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Domain/OrderPro.Modules.SalesAi.Domain.csproj" />
     <Project Path="src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Infrastructure/OrderPro.Modules.SalesAi.Infrastructure.csproj" />
     <Project Path="src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Presentation/OrderPro.Modules.SalesAi.Presentation.csproj" />
+    <Project Path="src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.PublicApi/OrderPro.Modules.SalesAi.PublicApi.csproj" />
   </Folder>
   <Folder Name="/src/Modules/SalesAi/tests/">
     <Project Path="src/Modules/SalesAi/tests/OrderPro.Modules.SalesAi.UnitTests/OrderPro.Modules.SalesAi.UnitTests.csproj" />

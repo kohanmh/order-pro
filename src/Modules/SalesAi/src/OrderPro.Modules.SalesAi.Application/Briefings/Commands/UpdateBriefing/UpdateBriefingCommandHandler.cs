@@ -6,12 +6,12 @@ using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Application.Briefings.Commands.UpdateBriefing;
 
-internal sealed class UpdateBriefingCommandHandler(ISalesAiRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+internal sealed class UpdateBriefingCommandHandler(IDailySalesBriefingCommandRepository briefings, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<UpdateBriefingCommand>
 {
     public async Task<Result> Handle(UpdateBriefingCommand request, CancellationToken cancellationToken)
     {
-        DailySalesBriefing? briefing = await store.GetBriefingByIdAsync(request.Id, cancellationToken);
+        DailySalesBriefing? briefing = await briefings.GetByIdAsync(request.Id, cancellationToken);
         if (briefing is null)
         {
             return Result.Failure(SalesAiErrors.NotFound);

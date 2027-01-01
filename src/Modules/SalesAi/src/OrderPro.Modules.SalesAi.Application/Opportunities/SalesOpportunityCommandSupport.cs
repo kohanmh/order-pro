@@ -39,7 +39,7 @@ internal static class SalesOpportunityCommandSupport
     }
 
     public static async Task<Result> EnsureProductOrderableAsync(
-        ISalesAiRepository store,
+        ISalesDecisionCommandRepository decisions,
         IUnitOfWork unitOfWork,
         ICatalogProductClient catalog,
         Guid customerId,
@@ -58,7 +58,7 @@ internal static class SalesOpportunityCommandSupport
             return Result.Success();
         }
 
-        store.AddDecision(SalesDecision.Record(
+        decisions.Add(SalesDecision.Record(
             SalesDecisionKind.Opportunity,
             customerId,
             id,

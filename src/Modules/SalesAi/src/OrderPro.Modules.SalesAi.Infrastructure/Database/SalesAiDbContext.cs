@@ -1,22 +1,17 @@
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.SalesAi.Application.Abstractions.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Messaging.Unified;
 using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Infrastructure.Database;
 
-public sealed class SalesAiDbContext(DbContextOptions<SalesAiDbContext> options) : DbContext(options), IUnitOfWork
+public sealed class SalesAiDbContext(DbContextOptions<SalesAiDbContext> options) : ModuleDbContext(options)
 {
-    internal DbSet<SalesPolicy> Policies { get; set; }
-    internal DbSet<SalesOpportunity> Opportunities { get; set; }
-    internal DbSet<PersonalizedOffer> Offers { get; set; }
-    internal DbSet<PersonalizedOfferEvent> OfferEvents { get; set; }
-    internal DbSet<DailySalesBriefing> Briefings { get; set; }
-    internal DbSet<VisitSlot> Visits { get; set; }
-    internal DbSet<SalesDecision> Decisions { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schemas.SalesAi);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(SalesAiDbContext).Assembly);
+        modelBuilder.ConfigureModuleMessaging(Schemas.SalesAi, useCoveringInboxClaimIndex: true);
     }
 }

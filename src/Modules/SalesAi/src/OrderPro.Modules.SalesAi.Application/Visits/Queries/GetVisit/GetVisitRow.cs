@@ -1,0 +1,27 @@
+namespace OrderPro.Modules.SalesAi.Application.Visits.Queries.GetVisit;
+
+public sealed record GetVisitRow(
+        Guid Id,
+        Guid VisitorUserId,
+        Guid? CustomerId,
+        Guid? StoreId,
+        Guid? BriefingId,
+        Guid? OpportunityId,
+        Guid? JourneyRunId,
+        DateTime StartsAtUtc,
+        DateTime EndsAtUtc,
+        string Status,
+        string Channel,
+        string DraftLinesJson,
+        DateTime? DraftPreparedAtUtc,
+        DateTime? NotifiedAtUtc,
+        DateTime? OpenedAtUtc,
+        DateTime? CompletedAtUtc,
+        string Outcome,
+        string OutreachJson,
+        string FollowupJson,
+        string MetadataJson,
+        DateTime CreatedAtUtc,
+        DateTime UpdatedAtUtc,
+        string? BriefingTitle,
+        string? OpportunityTitle);

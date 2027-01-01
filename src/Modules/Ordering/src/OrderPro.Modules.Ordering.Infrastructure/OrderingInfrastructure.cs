@@ -96,6 +96,7 @@ public static class OrderingInfrastructure
         services.AddScoped<ICartCommandRepository, CartCommandRepository>();
         services.AddHttpContextAccessor();
         services.AddScoped<IOrderingCaller, OrderingCaller>();
+        services.AddScoped<IOrderingCartCaller, OrderingCartCaller>();
         services.AddSingleton<ICartCache, CartCache>();
         services.AddScoped<IPaymentMethodCommandRepository, PaymentMethodCommandRepository>();
         services.AddScoped<IDeliveryMethodCommandRepository, DeliveryMethodCommandRepository>();

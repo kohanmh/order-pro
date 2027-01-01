@@ -9,4 +9,5 @@
   <ItemGroup>
     <InternalsVisibleTo Include="OrderPro.Modules.SalesAi.UnitTests" />
   </ItemGroup>
+  <ItemGroup><ProjectReference Include="..\OrderPro.Modules.SalesAi.PublicApi\OrderPro.Modules.SalesAi.PublicApi.csproj" /></ItemGroup>
 </Project>

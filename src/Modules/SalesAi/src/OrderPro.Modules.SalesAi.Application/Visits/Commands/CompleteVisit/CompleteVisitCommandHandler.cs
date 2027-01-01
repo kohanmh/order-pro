@@ -5,12 +5,12 @@ using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Application.Visits.Commands.CompleteVisit;
 
-internal sealed class CompleteVisitCommandHandler(ISalesAiRepository store, IUnitOfWork unitOfWork)
+internal sealed class CompleteVisitCommandHandler(IVisitSlotCommandRepository visits, IUnitOfWork unitOfWork)
     : ICommandHandler<CompleteVisitCommand>
 {
     public async Task<Result> Handle(CompleteVisitCommand request, CancellationToken cancellationToken)
     {
-        VisitSlot? visit = await store.GetVisitAsync(request.Id, cancellationToken);
+        VisitSlot? visit = await visits.GetByIdAsync(request.Id, cancellationToken);
         if (visit is null)
         {
             return Result.Failure(SalesAiErrors.NotFound);

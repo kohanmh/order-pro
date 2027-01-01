@@ -44,7 +44,7 @@ using OrderPro.Modules.Notification.Domain.Deliveries;
 using OrderPro.Modules.Notification.Infrastructure.Database;
 using OrderPro.Modules.Notification.PublicApi;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Notification;
-using OrderPro.Modules.SalesAi.Infrastructure;
+using OrderPro.Modules.SalesAi.Bootstrapper;
 
 namespace OrderPro.Modules.Notification.IntegrationTests;
 
@@ -90,9 +90,6 @@ public sealed class NotificationPublicApiSqlTests
 
             const string unrouted = "http://127.0.0.1:1/";
             builder.Configuration["Notification:MarketingIntel:BaseUrl"] = unrouted;
-            builder.Configuration["SalesAi:Identity:BaseUrl"] = unrouted;
-            builder.Configuration["SalesAi:Ordering:BaseUrl"] = unrouted;
-            builder.Configuration["SalesAi:MarketingIntel:BaseUrl"] = unrouted;
             builder.Services.AddApplication([
                 NotificationModule.ApplicationAssembly, Modules.Identity.Application.AssemblyReference.Assembly,
                 Modules.MarketingIntel.Application.AssemblyReference.Assembly]);

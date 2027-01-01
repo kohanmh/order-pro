@@ -6,12 +6,12 @@ using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Application.Offers.Commands.AcceptOffer;
 
-internal sealed class AcceptOfferCommandHandler(ISalesAiRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+internal sealed class AcceptOfferCommandHandler(IPersonalizedOfferCommandRepository offers, IPersonalizedOfferEventCommandRepository offerEvents, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<AcceptOfferCommand>
 {
     public async Task<Result> Handle(AcceptOfferCommand request, CancellationToken cancellationToken)
     {
-        PersonalizedOffer? offer = await store.GetOfferAsync(request.Id, cancellationToken);
+        PersonalizedOffer? offer = await offers.GetByIdAsync(request.Id, cancellationToken);
         if (offer is null)
         {
             return Result.Failure(SalesAiErrors.NotFound);
@@ -23,7 +23,7 @@ internal sealed class AcceptOfferCommandHandler(ISalesAiRepository store, IUnitO
             return changed;
         }
 
-        store.AddOfferEvent(PersonalizedOfferEvent.Record(offer.Id, OfferEventKind.Accepted, clock.UtcNow));
+        offerEvents.Add(PersonalizedOfferEvent.Record(offer.Id, OfferEventKind.Accepted, clock.UtcNow));
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }

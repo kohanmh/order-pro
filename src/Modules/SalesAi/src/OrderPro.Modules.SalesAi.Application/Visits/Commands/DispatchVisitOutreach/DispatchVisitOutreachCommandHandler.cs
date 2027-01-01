@@ -10,7 +10,7 @@ using OrderPro.Modules.SalesAi.Domain;
 namespace OrderPro.Modules.SalesAi.Application.Visits.Commands.DispatchVisitOutreach;
 
 internal sealed class DispatchVisitOutreachCommandHandler(
-    ISalesAiRepository store,
+    ISalesDecisionCommandRepository decisions, IVisitSlotCommandRepository visits,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     IMarketingGateClient marketingGate,
@@ -18,7 +18,7 @@ internal sealed class DispatchVisitOutreachCommandHandler(
 {
     public async Task<Result> Handle(DispatchVisitOutreachCommand request, CancellationToken cancellationToken)
     {
-        VisitSlot? visit = await store.GetVisitAsync(request.Id, cancellationToken);
+        VisitSlot? visit = await visits.GetByIdAsync(request.Id, cancellationToken);
         if (visit is null)
         {
             return Result.Failure(SalesAiErrors.NotFound);
@@ -28,7 +28,7 @@ internal sealed class DispatchVisitOutreachCommandHandler(
         bool allowed = await marketingGate.CanSendVisitSmsAsync(visit.VisitorUserId, cancellationToken);
         if (!allowed)
         {
-            store.AddDecision(SalesDecision.Record(
+            decisions.Add(SalesDecision.Record(
                 SalesDecisionKind.VisitOutreach,
                 visit.CustomerId,
                 null,
@@ -54,7 +54,7 @@ internal sealed class DispatchVisitOutreachCommandHandler(
         });
         if (!queued)
         {
-            store.AddDecision(SalesDecision.Record(
+            decisions.Add(SalesDecision.Record(
                 SalesDecisionKind.VisitOutreach,
                 visit.CustomerId,
                 null,

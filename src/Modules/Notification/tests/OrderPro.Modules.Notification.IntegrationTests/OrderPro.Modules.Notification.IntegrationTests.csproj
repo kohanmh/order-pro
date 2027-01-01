@@ -22,7 +22,7 @@
     <ProjectReference Include="..\..\..\MarketingIntel\src\OrderPro.Modules.MarketingIntel.Infrastructure\OrderPro.Modules.MarketingIntel.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\MarketingIntel\src\OrderPro.Modules.MarketingIntel.Bootstrapper\OrderPro.Modules.MarketingIntel.Bootstrapper.csproj" />
     <ProjectReference Include="..\..\..\FieldSales\src\OrderPro.Modules.FieldSales.Bootstrapper\OrderPro.Modules.FieldSales.Bootstrapper.csproj" />
-    <ProjectReference Include="..\..\..\SalesAi\src\OrderPro.Modules.SalesAi.Infrastructure\OrderPro.Modules.SalesAi.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\SalesAi\src\OrderPro.Modules.SalesAi.Bootstrapper\OrderPro.Modules.SalesAi.Bootstrapper.csproj" />
     <ProjectReference Include="..\..\..\Engagement\src\OrderPro.Modules.Engagement.Bootstrapper\OrderPro.Modules.Engagement.Bootstrapper.csproj" />
     <ProjectReference Include="..\..\..\Assistant\src\OrderPro.Modules.Assistant.Infrastructure\OrderPro.Modules.Assistant.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\Ordering\src\OrderPro.Modules.Ordering.Presentation\OrderPro.Modules.Ordering.Presentation.csproj" />

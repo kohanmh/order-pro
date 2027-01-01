@@ -83,7 +83,7 @@ public static class AssistantModule
         services.AddHttpContextAccessor();
         services.AddTransient<AuthTokenHandler>();
         services.ConfigureOptions<ConfigureAssistantRetentionJob>();
-        RegisterPeerClient(services, configuration, "Assistant.SalesAi", "Assistant:SalesAi");
+        services.AddScoped<SalesAiPublicApiGateway>();
         RegisterPeerClient(services, configuration, "Assistant.Engagement", "Assistant:Engagement");
 
 

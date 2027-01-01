@@ -1,0 +1,7 @@
+is_global = true
+orderpro_persistence_module = OrderPro.Modules.SalesAi
+orderpro_persistence_configuration_owner = OrderPro.Modules.SalesAi.Infrastructure.DependencyInjection
+orderpro_persistence_context_owners = OrderPro.Modules.SalesAi.Infrastructure.DependencyInjection|OrderPro.Modules.SalesAi.Infrastructure.Database.SalesAiDbContext|OrderPro.Modules.SalesAi.Infrastructure.Database.Commands.SalesAiUnitOfWork
+orderpro_persistence_query_module = OrderPro.Modules.SalesAi.Infrastructure.Database.Queries.SalesAiQueryModule
+orderpro_persistence_idempotency_executor = true
+orderpro_persistence_idempotency_write_module = OrderPro.Modules.SalesAi.Application.Abstractions.Data.SalesAiWriteModule

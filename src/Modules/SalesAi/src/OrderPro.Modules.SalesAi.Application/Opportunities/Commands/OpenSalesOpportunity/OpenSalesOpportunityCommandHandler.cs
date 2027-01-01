@@ -8,7 +8,7 @@ using OrderPro.Modules.SalesAi.Domain;
 namespace OrderPro.Modules.SalesAi.Application.Opportunities.Commands.OpenSalesOpportunity;
 
 internal sealed class OpenSalesOpportunityCommandHandler(
-    ISalesAiRepository store,
+    ISalesOpportunityCommandRepository opportunities, ISalesDecisionCommandRepository decisions,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     ICatalogProductClient catalog) : ICommandHandler<OpenSalesOpportunityCommand, Guid>
@@ -17,7 +17,7 @@ internal sealed class OpenSalesOpportunityCommandHandler(
     {
         DateTime now = clock.UtcNow;
         Result productCheck = await SalesOpportunityCommandSupport.EnsureProductOrderableAsync(
-            store,
+            decisions,
             unitOfWork,
             catalog,
             request.CustomerId,
@@ -55,7 +55,7 @@ internal sealed class OpenSalesOpportunityCommandHandler(
             return Result.Failure<Guid>(created.Error);
         }
 
-        store.AddOpportunity(created.Value);
+        opportunities.Add(created.Value);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return created.Value.Id;
     }

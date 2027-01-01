@@ -1,6 +1,3 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Customers;
@@ -10,7 +7,7 @@ using OrderPro.Modules.SalesAi.Domain;
 namespace OrderPro.Modules.SalesAi.Application.Opportunities.Queries.GetSalesOpportunity;
 
 internal sealed class GetSalesOpportunityQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IGetSalesOpportunityQueryRepository repository,
     ICustomerDirectoryClient customers,
     IUserDirectoryClient users)
     : IQueryHandler<GetSalesOpportunityQuery, SalesOpportunityResponse>
@@ -19,30 +16,7 @@ internal sealed class GetSalesOpportunityQueryHandler(
         GetSalesOpportunityQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
-            """
-            SELECT
-                o.Id,
-                o.CustomerId,
-                o.StoreId,
-                o.UserId,
-                o.ProductId,
-                o.OpportunityType,
-                o.Title,
-                o.Reason,
-                o.Score,
-                o.Status,
-                o.MetadataJson,
-                o.DetectedAtUtc,
-                o.ExpiresAtUtc,
-                o.Source,
-                o.CreatedAtUtc
-            FROM [salesai].Opportunities AS o
-            WHERE o.Id = @Id;
-            """;
-
-        OpportunityRow? row = await connection.QuerySingleOrDefaultAsync<OpportunityRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+        GetSalesOpportunityRow? row = await repository.ReadAsync(request, cancellationToken);
         if (row is null)
         {
             return Result.Failure<SalesOpportunityResponse>(SalesAiErrors.NotFound);
@@ -88,20 +62,5 @@ internal sealed class GetSalesOpportunityQueryHandler(
     private static SalesOpportunityNamedRef? NamedOrNull(Guid? id, IReadOnlyDictionary<Guid, string> names) =>
         id is Guid value && value != Guid.Empty ? Named(value, names) : null;
 
-    private sealed record OpportunityRow(
-        Guid Id,
-        Guid CustomerId,
-        Guid? StoreId,
-        Guid? UserId,
-        Guid? ProductId,
-        string OpportunityType,
-        string Title,
-        string Reason,
-        decimal Score,
-        string Status,
-        string MetadataJson,
-        DateTime DetectedAtUtc,
-        DateTime? ExpiresAtUtc,
-        string Source,
-        DateTime CreatedAtUtc);
+
 }

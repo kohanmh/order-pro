@@ -10,14 +10,14 @@ using OrderPro.Modules.SalesAi.Domain;
 namespace OrderPro.Modules.SalesAi.Application.Offers.Commands.UpdateOffer;
 
 internal sealed class UpdateOfferCommandHandler(
-    ISalesAiRepository store,
+    ISalesPolicyCommandRepository policyRepository, IPersonalizedOfferCommandRepository offers,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     ICatalogProductClient catalog) : ICommandHandler<UpdateOfferCommand>
 {
     public async Task<Result> Handle(UpdateOfferCommand request, CancellationToken cancellationToken)
     {
-        PersonalizedOffer? offer = await store.GetOfferAsync(request.Id, cancellationToken);
+        PersonalizedOffer? offer = await offers.GetByIdAsync(request.Id, cancellationToken);
         if (offer is null)
         {
             return Result.Failure(SalesAiErrors.NotFound);
@@ -52,7 +52,7 @@ internal sealed class UpdateOfferCommandHandler(
             return Result.Failure(approval.Error);
         }
 
-        IReadOnlyList<SalesPolicy> policies = await store.ListPoliciesAsync(cancellationToken);
+        IReadOnlyList<SalesPolicy> policies = await policyRepository.ListPoliciesAsync(cancellationToken);
         SalesPolicyRules rules = SalesPolicyEvaluator.Combine(policies, request.PolicyId);
         decimal discount = SalesPolicyEvaluator.DiscountPercent(
             request.ListPriceMinorUnits,

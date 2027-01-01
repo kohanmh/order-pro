@@ -9,7 +9,7 @@ using OrderPro.Modules.SalesAi.Domain;
 namespace OrderPro.Modules.SalesAi.Application.Visits.Commands.PrepareVisitDraft;
 
 internal sealed class PrepareVisitDraftCommandHandler(
-    ISalesAiRepository store,
+    IDailySalesBriefingCommandRepository briefings, ISalesOpportunityCommandRepository opportunities, IVisitSlotCommandRepository visits,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     ICatalogProductClient catalog)
@@ -17,7 +17,7 @@ internal sealed class PrepareVisitDraftCommandHandler(
 {
     public async Task<Result> Handle(PrepareVisitDraftCommand request, CancellationToken cancellationToken)
     {
-        VisitSlot? visit = await store.GetVisitAsync(request.Id, cancellationToken);
+        VisitSlot? visit = await visits.GetByIdAsync(request.Id, cancellationToken);
         if (visit is null)
         {
             return Result.Failure(SalesAiErrors.NotFound);
@@ -33,7 +33,7 @@ internal sealed class PrepareVisitDraftCommandHandler(
         var candidates = new List<(Guid ProductId, string Reason, string Source)>();
         if (request.BriefingId is Guid briefingId)
         {
-            DailySalesBriefing? briefing = await store.GetBriefingByIdAsync(briefingId, cancellationToken);
+            DailySalesBriefing? briefing = await briefings.GetByIdAsync(briefingId, cancellationToken);
             if (briefing is not null)
             {
                 foreach (Guid productId in ParseIds(briefing.Body))
@@ -55,7 +55,7 @@ internal sealed class PrepareVisitDraftCommandHandler(
 
         if (visit.CustomerId is Guid customerId)
         {
-            foreach (SalesOpportunity opportunity in await store.ListOpenOpportunitiesAsync(customerId, cancellationToken))
+            foreach (SalesOpportunity opportunity in await opportunities.ListOpenOpportunitiesAsync(customerId, cancellationToken))
             {
                 if (opportunity.ProductId is Guid productId)
                 {

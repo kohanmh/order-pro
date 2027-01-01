@@ -94,7 +94,11 @@ public sealed class AdminListSearchSqlTests
                 [dir.FullName, "src", "Modules", "SalesAi", "src", "OrderPro.Modules.SalesAi.Application", .. relativeParts]);
             if (File.Exists(candidate))
             {
-                return File.ReadAllText(candidate);
+                string repository = Path.Combine(dir.FullName, "src", "Modules", "SalesAi", "src",
+                    "OrderPro.Modules.SalesAi.Infrastructure", relativeParts[0], "Queries",
+                    relativeParts[^1].Replace("QueryHandler.cs", "QueryRepository.cs", StringComparison.Ordinal));
+                Assert.True(File.Exists(repository), repository);
+                return File.ReadAllText(candidate) + File.ReadAllText(repository);
             }
 
             dir = dir.Parent;

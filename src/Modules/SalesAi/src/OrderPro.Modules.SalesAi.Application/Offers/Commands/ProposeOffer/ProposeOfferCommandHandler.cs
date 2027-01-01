@@ -10,7 +10,7 @@ using OrderPro.Modules.SalesAi.Domain;
 namespace OrderPro.Modules.SalesAi.Application.Offers.Commands.ProposeOffer;
 
 internal sealed class ProposeOfferCommandHandler(
-    ISalesAiRepository store,
+    IPersonalizedOfferCommandRepository offers, ISalesDecisionCommandRepository decisions, ISalesPolicyCommandRepository policyRepository, IPersonalizedOfferEventCommandRepository offerEvents,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     ICatalogProductClient catalog) : ICommandHandler<ProposeOfferCommand, Guid>
@@ -24,7 +24,7 @@ internal sealed class ProposeOfferCommandHandler(
             IReadOnlySet<Guid> existing = await catalog.FindExistingProductIdsAsync([catalogId], cancellationToken);
             if (!existing.Contains(catalogId))
             {
-                store.AddDecision(SalesDecision.Record(
+                decisions.Add(SalesDecision.Record(
                     SalesDecisionKind.Offer,
                     request.CustomerId,
                     catalogId,
@@ -54,7 +54,7 @@ internal sealed class ProposeOfferCommandHandler(
             return Result.Failure<Guid>(approval.Error);
         }
 
-        IReadOnlyList<SalesPolicy> policies = await store.ListPoliciesAsync(cancellationToken);
+        IReadOnlyList<SalesPolicy> policies = await policyRepository.ListPoliciesAsync(cancellationToken);
         SalesPolicyRules rules = SalesPolicyEvaluator.Combine(policies, request.PolicyId);
         decimal discount = SalesPolicyEvaluator.DiscountPercent(
             request.ListPriceMinorUnits,
@@ -67,7 +67,7 @@ internal sealed class ProposeOfferCommandHandler(
             discount);
 
         DateTime dayStart = now.Date;
-        int offersToday = await store.CountOffersForCustomerOnUtcDateAsync(
+        int offersToday = await offers.CountOffersForCustomerOnUtcDateAsync(
             request.CustomerId,
             dayStart,
             dayStart.AddDays(1),
@@ -75,7 +75,7 @@ internal sealed class ProposeOfferCommandHandler(
         Result capOk = SalesPolicyEvaluator.DailyCapAllowed(rules, offersToday);
         if (capOk.IsFailure)
         {
-            store.AddDecision(SalesDecision.Record(
+            decisions.Add(SalesDecision.Record(
                 SalesDecisionKind.Offer,
                 request.CustomerId,
                 productId,
@@ -110,8 +110,8 @@ internal sealed class ProposeOfferCommandHandler(
             return Result.Failure<Guid>(created.Error);
         }
 
-        store.AddOffer(created.Value);
-        store.AddOfferEvent(PersonalizedOfferEvent.Record(created.Value.Id, OfferEventKind.Proposed, now));
+        offers.Add(created.Value);
+        offerEvents.Add(PersonalizedOfferEvent.Record(created.Value.Id, OfferEventKind.Proposed, now));
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return created.Value.Id;
     }

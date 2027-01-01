@@ -28,7 +28,7 @@ using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Domain.Conversations;
 using OrderPro.Modules.Assistant.Infrastructure;
 using OrderPro.Modules.SalesAi.Domain.Policies;
-using OrderPro.Modules.SalesAi.Infrastructure;
+using OrderPro.Modules.SalesAi.Bootstrapper;
 using OrderPro.Modules.MarketingIntel.Domain.Campaigns;
 
 namespace OrderPro.ArchitectureTests.Layers;
@@ -536,7 +536,7 @@ public class ModuleTests : BaseTest
             InventoryPublicApiNamespace,
             FinancePublicApiNamespace,
             FieldSalesPublicApiNamespace,
-            "OrderPro.Modules.MarketingIntel.PublicApi"
+            "OrderPro.Modules.MarketingIntel.PublicApi", "OrderPro.Modules.SalesAi.PublicApi"
         ];
 
         List<Assembly> assemblies =
@@ -582,7 +582,7 @@ public class ModuleTests : BaseTest
             CatalogPublicApiNamespace,
             PricingPublicApiNamespace,
             EngagementPublicApiNamespace,
-            InventoryPublicApiNamespace
+            InventoryPublicApiNamespace, OrderingPublicApiNamespace
         ];
 
         List<Assembly> assemblies =
@@ -590,7 +590,8 @@ public class ModuleTests : BaseTest
             typeof(SalesPolicy).Assembly,
             Modules.SalesAi.Application.AssemblyReference.Assembly,
             Modules.SalesAi.Presentation.AssemblyReference.Assembly,
-            typeof(SalesAiModule).Assembly
+            typeof(SalesAiModule).Assembly,
+            typeof(OrderPro.Modules.SalesAi.Infrastructure.DependencyInjection).Assembly
         ];
 
         Types.InAssemblies(assemblies)

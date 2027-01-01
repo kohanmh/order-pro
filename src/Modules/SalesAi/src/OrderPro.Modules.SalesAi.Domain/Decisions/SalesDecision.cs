@@ -1,12 +1,15 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.SalesAi.Domain.Decisions;
 
-public sealed class SalesDecision
+public sealed class SalesDecision : Entity<Guid>
 {
-    private SalesDecision()
+    private SalesDecision() { }
+
+    private SalesDecision(Guid id) : base(id)
     {
     }
 
-    public Guid Id { get; private set; }
     public SalesDecisionKind Kind { get; private set; }
     public Guid? CustomerId { get; private set; }
     public Guid? ProductId { get; private set; }
@@ -21,9 +24,8 @@ public sealed class SalesDecision
         SalesDecisionOutcome outcome,
         string reason,
         DateTime now) =>
-        new()
+        new(Guid.NewGuid())
         {
-            Id = Guid.NewGuid(),
             Kind = kind,
             CustomerId = customerId is null || customerId == Guid.Empty ? null : customerId,
             ProductId = productId is null || productId == Guid.Empty ? null : productId,

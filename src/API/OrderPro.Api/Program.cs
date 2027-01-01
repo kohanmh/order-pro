@@ -14,7 +14,7 @@ using OrderPro.Modules.Customers.Bootstrapper;
 using OrderPro.Modules.Engagement.Bootstrapper;
 using OrderPro.Modules.MarketingIntel.Bootstrapper;
 using OrderPro.Modules.Assistant.Infrastructure;
-using OrderPro.Modules.SalesAi.Infrastructure;
+using OrderPro.Modules.SalesAi.Bootstrapper;
 using OrderPro.Modules.Notification.Bootstrapper;
 using OrderPro.Modules.FieldSales.Bootstrapper;
 using OrderPro.Modules.Finance.Bootstrapper;
