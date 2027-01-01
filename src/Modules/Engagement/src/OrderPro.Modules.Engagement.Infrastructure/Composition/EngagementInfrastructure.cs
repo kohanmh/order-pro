@@ -97,17 +97,9 @@ public static class EngagementInfrastructure
 
     public static ModuleMessagingOptions GetMessagingOptions(IConfiguration configuration)
     {
-        IConfigurationSection messaging = configuration.GetSection("Engagement:Messaging");
-        if (configuration.GetSection("Engagement:Outbox").Exists() || configuration.GetSection("Engagement:Inbox").Exists()
-            || messaging.GetValue<bool>("UseConsumerOutbox") || messaging.GetValue<bool>("TransactionalOutbox:Enabled")
-            || !messaging.GetValue("Unified:Enabled", true) || messaging.GetValue<bool>("Unified:ReadLegacyReceipts"))
-        {
-            throw new InvalidOperationException("Engagement requires Unified messaging. Migrate legacy Outbox and Inbox settings first.");
-        }
-
-        var options = new ModuleMessagingOptions();
-        messaging.GetSection("Unified").Bind(options);
-        return options;
+        const string error = "Engagement requires Unified messaging. Migrate legacy Outbox and Inbox settings first.";
+        return ModuleMessagingConfiguration.Read(configuration, "Engagement", new ModuleMessagingOptions(), error,
+            new LegacyMessagingSections(LegacyMessagingSectionPolicy.RejectBeforeModeCheck, ["Outbox", "Inbox"], error));
     }
 }
 // => Migration & Update Database

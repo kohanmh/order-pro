@@ -104,28 +104,11 @@ public static class CatalogInfrastructure
     public static ModuleMessagingOptions GetCatalogMessagingOptions(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        IConfigurationSection messaging = configuration.GetSection("Catalog:Messaging");
-        if (messaging.GetValue<bool>("UseConsumerOutbox") || messaging.GetValue<bool>("TransactionalOutbox:Enabled")
-            || !messaging.GetValue("Unified:Enabled", true) || messaging.GetValue<bool>("Unified:ReadLegacyReceipts"))
-        {
-            throw new InvalidOperationException("Catalog requires Unified messaging. Retired messaging modes and legacy receipt reads cannot be enabled.");
-        }
-
-        IConfigurationSection unified = messaging.GetSection("Unified");
-        // Legacy keys must be explicitly migrated; preserve existing no-key operational defaults.
-        IConfigurationSection legacyInbox = configuration.GetSection("Catalog:Inbox");
-        if ((legacyInbox["BatchSize"] is not null && unified["Delivery:BatchSize"] is null)
-            || (legacyInbox["IntervalInSeconds"] is not null && unified["Delivery:PollMilliseconds"] is null))
-        {
-            throw new InvalidOperationException("Move Catalog:Inbox settings to Catalog:Messaging:Unified:Delivery before startup.");
-        }
-
-        var options = new ModuleMessagingOptions
-        {
-            Delivery = new() { BatchSize = 50, PollMilliseconds = 5_000 }
-        };
-        unified.Bind(options);
-        return options;
+        return ModuleMessagingConfiguration.Read(configuration, "Catalog",
+            ModuleMessagingConfiguration.StandardDeliveryDefaults(),
+            "Catalog requires Unified messaging. Retired messaging modes and legacy receipt reads cannot be enabled.",
+            new LegacyMessagingSections(LegacyMessagingSectionPolicy.RequireUnifiedReplacement, ["Inbox"],
+                "Move Catalog:Inbox settings to Catalog:Messaging:Unified:Delivery before startup."));
     }
 
     private static void AddMessaging(IServiceCollection services, IConfiguration configuration)

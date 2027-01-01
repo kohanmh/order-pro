@@ -54,9 +54,8 @@ public static class FinanceInfrastructure
 
     public static ModuleMessagingOptions GetMessagingOptions(IConfiguration configuration)
     {
-        var options = new ModuleMessagingOptions { Delivery = new() { BatchSize = 50, PollMilliseconds = 5_000 } };
-        configuration.GetSection("Finance:Messaging:Unified").Bind(options);
-        return options;
+        return ModuleMessagingConfiguration.Read(configuration, "Finance",
+            ModuleMessagingConfiguration.StandardDeliveryDefaults());
     }
 
     public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)

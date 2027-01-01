@@ -36,14 +36,8 @@ public static class DependencyInjection
     public static ModuleMessagingOptions GetCustomersMessagingOptions(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        IConfigurationSection messaging = configuration.GetSection("Customers:Messaging");
-        if (messaging.GetValue<bool>("UseConsumerOutbox") || messaging.GetValue<bool>("TransactionalOutbox:Enabled")
-            || !messaging.GetValue("Unified:Enabled", true) || messaging.GetValue<bool>("Unified:ReadLegacyReceipts"))
-        {
-            throw new InvalidOperationException("Customers requires Unified messaging. Retired messaging modes and legacy receipt reads cannot be enabled.");
-        }
-
-        return messaging.GetSection("Unified").Get<ModuleMessagingOptions>() ?? new();
+        return ModuleMessagingConfiguration.Read(configuration, "Customers",
+            retiredModeError: "Customers requires Unified messaging. Retired messaging modes and legacy receipt reads cannot be enabled.");
     }
 
     public static void ConfigureCustomersConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)

@@ -97,11 +97,7 @@ public static class NotificationInfrastructure
 
     public static ModuleMessagingOptions MessagingOptions(IConfiguration configuration)
     {
-        int poll = configuration.GetValue("Notification:Inbox:IntervalInSeconds", 5) * 1000;
-        int batch = configuration.GetValue("Notification:Inbox:BatchSize", 50);
-        var options = new ModuleMessagingOptions { Delivery = new() { BatchSize = batch, PollMilliseconds = poll } };
-        configuration.GetSection("Notification:Messaging:Unified").Bind(options);
-        return options;
+        return ModuleMessagingConfiguration.ReadWithLegacyInboxDefaults(configuration, "Notification");
     }
 
     public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)

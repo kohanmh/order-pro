@@ -129,17 +129,10 @@ public static class OrderingInfrastructure
 
     public static ModuleMessagingOptions GetOrderingMessagingOptions(IConfiguration configuration)
     {
-        IConfigurationSection messaging = configuration.GetSection("Ordering:Messaging");
-        if (messaging.GetValue<bool>("UseConsumerOutbox") || messaging.GetValue<bool>("TransactionalOutbox:Enabled")
-            || !messaging.GetValue("Unified:Enabled", true) || messaging.GetValue<bool>("Unified:ReadLegacyReceipts")
-            || configuration.GetSection("Ordering:Inbox").Exists() || configuration.GetSection("Ordering:Outbox").Exists())
-        {
-            throw new InvalidOperationException("Ordering requires Unified messaging settings. Migrate legacy Inbox/Outbox options.");
-        }
-        IConfigurationSection unified = messaging.GetSection("Unified");
-        var options = new ModuleMessagingOptions { Delivery = new() { BatchSize = 50, PollMilliseconds = 5_000, MaxAttempts = 10 } };
-        unified.Bind(options);
-        return options;
+        const string error = "Ordering requires Unified messaging settings. Migrate legacy Inbox/Outbox options.";
+        return ModuleMessagingConfiguration.Read(configuration, "Ordering",
+            new ModuleMessagingOptions { Delivery = new() { BatchSize = 50, PollMilliseconds = 5_000, MaxAttempts = 10 } }, error,
+            new LegacyMessagingSections(LegacyMessagingSectionPolicy.RejectAfterModeCheck, ["Inbox", "Outbox"], error));
     }
 
     public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)

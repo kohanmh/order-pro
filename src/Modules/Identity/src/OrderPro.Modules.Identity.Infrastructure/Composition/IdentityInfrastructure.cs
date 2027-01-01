@@ -162,16 +162,10 @@ public static class IdentityInfrastructure
 
     public static ModuleMessagingOptions GetMessagingOptions(IConfiguration configuration)
     {
-        IConfigurationSection messaging = configuration.GetSection("Identity:Messaging");
-        if (configuration.GetSection("Identity:Outbox").Exists() || configuration.GetSection("Identity:Inbox").Exists()
-            || messaging.GetValue<bool>("UseConsumerOutbox") || messaging.GetValue<bool>("TransactionalOutbox:Enabled")
-            || !messaging.GetValue("Unified:Enabled", true) || messaging.GetValue<bool>("Unified:ReadLegacyReceipts"))
-        {
-            throw new InvalidOperationException("Identity requires Unified messaging. Migrate legacy Outbox and Inbox settings first.");
-        }
-        var options = new ModuleMessagingOptions { Delivery = new() { BatchSize = 20, PollMilliseconds = 15_000 } };
-        messaging.GetSection("Unified").Bind(options);
-        return options;
+        const string error = "Identity requires Unified messaging. Migrate legacy Outbox and Inbox settings first.";
+        return ModuleMessagingConfiguration.Read(configuration, "Identity",
+            new ModuleMessagingOptions { Delivery = new() { BatchSize = 20, PollMilliseconds = 15_000 } }, error,
+            new LegacyMessagingSections(LegacyMessagingSectionPolicy.RejectBeforeModeCheck, ["Outbox", "Inbox"], error));
     }
 
     public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)

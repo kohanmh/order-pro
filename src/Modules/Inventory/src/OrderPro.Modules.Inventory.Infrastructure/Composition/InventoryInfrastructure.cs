@@ -56,25 +56,10 @@ public static class InventoryInfrastructure
 
     public static ModuleMessagingOptions GetInventoryMessagingOptions(IConfiguration configuration)
     {
-        IConfigurationSection messaging = configuration.GetSection("Inventory:Messaging");
-        if (messaging.GetValue<bool>("UseConsumerOutbox") || messaging.GetValue<bool>("TransactionalOutbox:Enabled")
-            || !messaging.GetValue("Unified:Enabled", true) || messaging.GetValue<bool>("Unified:ReadLegacyReceipts"))
-        {
-            throw new InvalidOperationException("Inventory requires Unified messaging.");
-        }
-        IConfigurationSection unified = messaging.GetSection("Unified");
-        foreach (string name in new[] { "Inbox", "Outbox" })
-        {
-            IConfigurationSection legacy = configuration.GetSection($"Inventory:{name}");
-            if ((legacy["BatchSize"] is not null && unified["Delivery:BatchSize"] is null)
-                || (legacy["IntervalInSeconds"] is not null && unified["Delivery:PollMilliseconds"] is null))
-            {
-                throw new InvalidOperationException("Migrate Inventory legacy Inbox/Outbox to Inventory:Messaging:Unified:Delivery.");
-            }
-        }
-        var options = new ModuleMessagingOptions { Delivery = new() { BatchSize = 50, PollMilliseconds = 5_000 } };
-        unified.Bind(options);
-        return options;
+        return ModuleMessagingConfiguration.Read(configuration, "Inventory",
+            ModuleMessagingConfiguration.StandardDeliveryDefaults(), "Inventory requires Unified messaging.",
+            new LegacyMessagingSections(LegacyMessagingSectionPolicy.RequireUnifiedReplacement, ["Inbox", "Outbox"],
+                "Migrate Inventory legacy Inbox/Outbox to Inventory:Messaging:Unified:Delivery."));
     }
 
     public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)

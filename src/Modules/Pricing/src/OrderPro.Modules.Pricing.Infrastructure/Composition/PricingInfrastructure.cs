@@ -59,24 +59,10 @@ public static class PricingInfrastructure
 
     public static ModuleMessagingOptions GetPricingMessagingOptions(IConfiguration configuration)
     {
-        IConfigurationSection messaging = configuration.GetSection("Pricing:Messaging");
-        if (messaging.GetValue<bool>("UseConsumerOutbox") || messaging.GetValue<bool>("TransactionalOutbox:Enabled")
-            || !messaging.GetValue("Unified:Enabled", true) || messaging.GetValue<bool>("Unified:ReadLegacyReceipts"))
-        {
-            throw new InvalidOperationException("Pricing requires Unified messaging.");
-        }
-
-        IConfigurationSection unified = messaging.GetSection("Unified");
-        IConfigurationSection legacy = configuration.GetSection("Pricing:Outbox");
-        if ((legacy["BatchSize"] is not null && unified["Delivery:BatchSize"] is null)
-            || (legacy["IntervalInSeconds"] is not null && unified["Delivery:PollMilliseconds"] is null))
-        {
-            throw new InvalidOperationException("Migrate Pricing:Outbox settings to Pricing:Messaging:Unified:Delivery.");
-        }
-
-        var options = new ModuleMessagingOptions { Delivery = new() { BatchSize = 50, PollMilliseconds = 5_000 } };
-        unified.Bind(options);
-        return options;
+        return ModuleMessagingConfiguration.Read(configuration, "Pricing",
+            ModuleMessagingConfiguration.StandardDeliveryDefaults(), "Pricing requires Unified messaging.",
+            new LegacyMessagingSections(LegacyMessagingSectionPolicy.RequireUnifiedReplacement, ["Outbox"],
+                "Migrate Pricing:Outbox settings to Pricing:Messaging:Unified:Delivery."));
     }
 
     public static void ConfigureConsumers(IRegistrationConfigurator registration, string instanceId, ModuleMessagingOptions options)
