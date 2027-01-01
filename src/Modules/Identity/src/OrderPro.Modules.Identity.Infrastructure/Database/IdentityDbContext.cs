@@ -9,14 +9,8 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database;
 public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> options) : ModuleDbContext(options), IOtpAtomicOperations
 {
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.HasDefaultSchema(Schemas.Identity);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(IdentityDbContext).Assembly);
-        modelBuilder.ConfigureModuleMessaging(Schemas.Identity, useCoveringInboxClaimIndex: true);
-
-
-    }
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        ConfigureOwnedModuleModel(modelBuilder, Schemas.Identity);
 
     Task<int> IOtpAtomicOperations.InvalidateAsync(string mobile, OtpPurpose purpose, CancellationToken cancellationToken) =>
         Set<OtpCode>().Where(code => code.Mobile == mobile && code.Purpose == purpose && !code.IsUsed)

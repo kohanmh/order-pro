@@ -5,6 +5,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Api.Extensions;
@@ -18,6 +19,8 @@ namespace OrderPro.ArchitectureTests.Layers;
 
 public sealed class ModuleMigrationTests
 {
+    private static readonly string[] CoveringInboxIndexProperties = ["NextAttemptAtUtc", "OccurredOnUtc", "Id"];
+
     private static readonly string[] ModuleNames =
     [
         "Assistant", "Catalog", "Customers", "DataImport", "Engagement", "FieldSales", "Finance",
@@ -61,7 +64,60 @@ public sealed class ModuleMigrationTests
             Assert.Equal(context.Model.GetDefaultSchema(), options.MigrationsHistoryTableSchema);
             Assert.Equal("__EFMigrationsHistory", options.MigrationsHistoryTableName);
             Assert.NotEmpty(context.Database.GetMigrations());
+            Assert.False(context.Database.HasPendingModelChanges(), $"{type.Name}: model must match the existing migration snapshot.");
+            string schema = type.Name.Replace("DbContext", "", StringComparison.Ordinal).ToLowerInvariant();
+            Assert.Equal(schema, context.Model.GetDefaultSchema());
+            foreach (string table in new[] { "InboxMessages", "OutboxMessages", "IdempotencyRecords" })
+            {
+                Assert.Single(context.Model.GetEntityTypes(), entity => entity.GetTableName() == table && entity.GetSchema() == schema);
+            }
+
+            Microsoft.EntityFrameworkCore.Metadata.IEntityType inbox =
+                Assert.Single(context.Model.GetEntityTypes(), entity => entity.GetTableName() == "InboxMessages");
+            Assert.Contains(inbox.GetIndexes(), index => index.Properties.Select(property => property.Name)
+                .SequenceEqual(CoveringInboxIndexProperties));
+            Microsoft.EntityFrameworkCore.Metadata.IEntityType outbox =
+                Assert.Single(context.Model.GetEntityTypes(), entity => entity.GetTableName() == "OutboxMessages");
+            bool customers = type.Name == "CustomersDbContext";
+            Assert.Equal(customers, outbox.GetIndexes().Any(index => index.GetDatabaseName() == "IX_OutboxMessages_NonConfirmPendingClaim"));
+            Assert.Equal(customers, outbox.GetIndexes().Any(index => index.GetDatabaseName() == "IX_OutboxMessages_EventKindActiveClaim"));
         }
+    }
+
+    [Fact]
+    public async Task Existing_design_time_factories_preserve_offline_connections_and_owned_migration_history()
+    {
+        const string write = "Server=localhost;Database=OrderProDesignTimeMetadata;User ID=writer;Password=unused;TrustServerCertificate=True";
+        IServiceCollection services = RegisterModules(write);
+        Type[] contexts = MigrationExtensions.DiscoverModuleDbContexts(services);
+        string[] expectedFactories = ["Engagement", "Finance", "Identity", "Notification"];
+        var actualFactories = new List<string>();
+        foreach (Type type in contexts)
+        {
+            Type contract = typeof(IDesignTimeDbContextFactory<>).MakeGenericType(type);
+            Type[] factories = [.. type.Assembly.DefinedTypes.Where(candidate => candidate.IsClass
+                && !candidate.IsAbstract && contract.IsAssignableFrom(candidate))];
+            if (factories.Length == 0)
+            {
+                continue;
+            }
+
+            Type factory = Assert.Single(factories);
+            string module = type.Name.Replace("DbContext", "", StringComparison.Ordinal);
+            actualFactories.Add(module);
+            object instance = Activator.CreateInstance(factory, nonPublic: true)!;
+            await using var context = (ModuleDbContext)contract.GetMethod("CreateDbContext")!.Invoke(instance, [Array.Empty<string>()])!;
+            var connection = new SqlConnectionStringBuilder(context.Database.GetConnectionString());
+            Assert.Equal("127.0.0.1,1", connection.DataSource);
+            Assert.Equal(module + "DesignTime", connection.InitialCatalog);
+            Assert.True(connection.IntegratedSecurity);
+            var options = RelationalOptionsExtension.Extract(context.GetService<IDbContextOptions>());
+            Assert.Equal(module.ToLowerInvariant(), options.MigrationsHistoryTableSchema);
+            Assert.Equal("__EFMigrationsHistory", options.MigrationsHistoryTableName);
+            Assert.False(context.Database.HasPendingModelChanges(), $"{type.Name}: design-time model must match the existing migration snapshot.");
+        }
+
+        Assert.Equal(expectedFactories, actualFactories.Order(StringComparer.Ordinal));
     }
 
     [Fact]

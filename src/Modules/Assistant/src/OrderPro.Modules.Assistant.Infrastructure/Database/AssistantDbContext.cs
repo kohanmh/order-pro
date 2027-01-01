@@ -10,10 +10,6 @@ namespace OrderPro.Modules.Assistant.Infrastructure.Database;
 public sealed class AssistantDbContext(DbContextOptions<AssistantDbContext> options) : ModuleDbContext(options)
 {
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.HasDefaultSchema(Schemas.Assistant);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AssistantDbContext).Assembly);
-        modelBuilder.ConfigureModuleMessaging(Schemas.Assistant, useCoveringInboxClaimIndex: true);
-    }
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        ConfigureOwnedModuleModel(modelBuilder, Schemas.Assistant);
 }

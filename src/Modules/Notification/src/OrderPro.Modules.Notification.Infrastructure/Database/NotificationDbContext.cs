@@ -9,12 +9,8 @@ namespace OrderPro.Modules.Notification.Infrastructure.Database;
 public sealed class NotificationDbContext(DbContextOptions<NotificationDbContext> options)
     : ModuleDbContext(options), IDeliveryLease
 {
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.HasDefaultSchema(Schemas.Notification);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(NotificationDbContext).Assembly);
-        modelBuilder.ConfigureModuleMessaging(Schemas.Notification, useCoveringInboxClaimIndex: true);
-    }
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        ConfigureOwnedModuleModel(modelBuilder, Schemas.Notification);
 
     public async Task<IReadOnlyList<Delivery>> ClaimDueAsync(
         int take,

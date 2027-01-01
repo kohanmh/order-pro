@@ -8,10 +8,6 @@ namespace OrderPro.Modules.SalesAi.Infrastructure.Database;
 public sealed class SalesAiDbContext(DbContextOptions<SalesAiDbContext> options) : ModuleDbContext(options)
 {
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.HasDefaultSchema(Schemas.SalesAi);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(SalesAiDbContext).Assembly);
-        modelBuilder.ConfigureModuleMessaging(Schemas.SalesAi, useCoveringInboxClaimIndex: true);
-    }
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        ConfigureOwnedModuleModel(modelBuilder, Schemas.SalesAi);
 }

@@ -49,7 +49,7 @@ An existing retry/hedging policy is not evidence that it is safe. Confirm the pr
 
 Use one DbContext and schema per Module. Apply that Module's entity configurations and BuildingBlocks Inbox/Outbox configurations only when the Module uses those tables. Keep EF sets inside approved persistence owners. Discover Customers entities through their EF configurations. Implement Domain repositories in Infrastructure and never return `IQueryable`.
 
-Configure the default schema and apply mappings from the owning Infrastructure assembly. Prefer restrictive cross-row delete behavior and do not add foreign keys to another Module's tables.
+Configure the default schema and apply mappings from the owning Infrastructure assembly through the shared ModuleDbContext.ConfigureOwnedModuleModel helper, retaining each module's messaging index options. Prefer restrictive cross-row delete behavior and do not add foreign keys to another Module's tables.
 
 Command repositories load the Aggregate needed by a Command. `Insert`/`Delete` stage changes; Application owns the use case's UnitOfWork save. Migrations live in `Infrastructure/Database/Migrations/` and use the owning Module's schema for migration history.
 

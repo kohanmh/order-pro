@@ -8,18 +8,8 @@ public sealed class CustomersDbContext(
     DbContextOptions<CustomersDbContext> options)
     : ModuleDbContext(options)
 {
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.HasDefaultSchema(Schemas.Customers);
-
-        modelBuilder.ApplyConfigurationsFromAssembly(
-            typeof(CustomersDbContext).Assembly);
-
-        modelBuilder.ConfigureModuleMessaging(
-            Schemas.Customers,
-            useCoveringInboxClaimIndex: true,
-            useNonConfirmPendingClaimIndex: true,
-            useEventKindActiveClaimIndex: true);
-    }
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        ConfigureOwnedModuleModel(modelBuilder, Schemas.Customers,
+            useNonConfirmPendingClaimIndex: true, useEventKindActiveClaimIndex: true);
 
 }

@@ -18,13 +18,8 @@ public sealed class FinanceDbContext : ModuleDbContext
         SavingChanges += (_, _) => EnsureLedgerIsAppendOnly();
     }
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.HasDefaultSchema(Schemas.Finance);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(FinanceDbContext).Assembly);
-
-        modelBuilder.ConfigureModuleMessaging(Schemas.Finance, useCoveringInboxClaimIndex: true);
-    }
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        ConfigureOwnedModuleModel(modelBuilder, Schemas.Finance);
 
     private void EnsureLedgerIsAppendOnly()
     {

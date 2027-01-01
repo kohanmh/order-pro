@@ -10,7 +10,7 @@ Each Module owns one schema, one DbContext, and one migration stream on the shar
 
 Use the Module's lowercase schema (`identity`, `customers`, `ordering`, `catalog`, `pricing`, `inventory`, `finance`, `fieldsales`, `engagement`, `notification`, `marketingintel`, `assistant`, `salesai`, `dataimport`, …) as its EF default schema and Dapper qualifier. Use that same schema for the Module's `__EFMigrationsHistory` table.
 
-Keep EF configurations in the owning Infrastructure project. Configure keys, required fields and lengths, decimal precision, concurrency tokens, computed properties, indexes, owned collections, and same-schema foreign keys explicitly. Do not put EF mapping attributes on Domain types or create cross-Module foreign keys.
+Keep EF configurations in the owning Infrastructure project. Configure keys, required fields and lengths, decimal precision, concurrency tokens, computed properties, indexes, owned collections, and same-schema foreign keys explicitly. Do not put EF mapping attributes on Domain types or create cross-Module foreign keys. ModuleDbContext provides ConfigureOwnedModuleModel to apply the owning context assembly mappings and shared messaging configuration in order; pass the owned schema and preserve its explicit index options. Existing offline design-time factories use ModuleDesignTimeOptions.Create<TDbContext> with the existing design-time database name and schema. Do not use live credentials or create a migration for a model-preserving refactor.
 
 ## Migrations and model snapshots
 

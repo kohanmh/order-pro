@@ -8,10 +8,6 @@ public sealed class MarketingIntelDbContext(DbContextOptions<MarketingIntelDbCon
     : ModuleDbContext(options)
 {
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.HasDefaultSchema(Schemas.MarketingIntel);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(MarketingIntelDbContext).Assembly);
-        modelBuilder.ConfigureModuleMessaging(Schemas.MarketingIntel, useCoveringInboxClaimIndex: true);
-    }
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        ConfigureOwnedModuleModel(modelBuilder, Schemas.MarketingIntel);
 }

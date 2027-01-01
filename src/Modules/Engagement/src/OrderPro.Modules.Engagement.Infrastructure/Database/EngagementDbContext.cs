@@ -12,13 +12,8 @@ public sealed class EngagementDbContext(DbContextOptions<EngagementDbContext> op
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.AddInterceptors(ImmutableDiscountLedgerInterceptor.Instance);
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.HasDefaultSchema(Schemas.Engagement);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(EngagementDbContext).Assembly);
-
-        modelBuilder.ConfigureModuleMessaging(Schemas.Engagement, useCoveringInboxClaimIndex: true);
-    }
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        ConfigureOwnedModuleModel(modelBuilder, Schemas.Engagement);
 
 }
 

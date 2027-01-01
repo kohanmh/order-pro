@@ -13,12 +13,8 @@ public sealed class InventoryDbContext : ModuleDbContext
         SavingChanges += (_, _) => EnsureAppendOnlyRecords();
     }
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.HasDefaultSchema(Schemas.Inventory);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(InventoryDbContext).Assembly);
-        modelBuilder.ConfigureModuleMessaging(Schemas.Inventory, useCoveringInboxClaimIndex: true);
-    }
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        ConfigureOwnedModuleModel(modelBuilder, Schemas.Inventory);
 
     private void EnsureAppendOnlyRecords()
     {

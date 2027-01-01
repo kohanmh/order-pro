@@ -13,13 +13,8 @@ public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> option
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.AddInterceptors(OrderHistoryStateInterceptor.Instance);
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.HasDefaultSchema(Schemas.Ordering);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(OrderingDbContext).Assembly);
-
-        modelBuilder.ConfigureModuleMessaging(Schemas.Ordering, useCoveringInboxClaimIndex: true);
-    }
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        ConfigureOwnedModuleModel(modelBuilder, Schemas.Ordering);
 
 }
 
